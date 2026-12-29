@@ -1,4 +1,6 @@
-// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences
+// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences, apps/web/src/titan, apps/web/src/drawings
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { saveNotificationDevice, removeNotificationDevice, testNotification } from '#notifications/notifications.service.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createECDH, randomUUID } from 'node:crypto'
@@ -832,6 +834,13 @@ test(
       },
     ).click()
     await sky.waitFor({ state: 'hidden' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Titan chat',
+        exact: true,
+      },
+    ).click()
     await chat.waitFor()
     await nextFrames({
       page,
@@ -919,6 +928,13 @@ test(
       },
     ).click()
     await sky.waitFor({ state: 'hidden' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Titan chat',
+        exact: true,
+      },
+    ).click()
     await expect.poll(composerPlace).toEqual(inOrdinaryChat)
     await until({
       what: 'the confirmed global end',
@@ -1664,5 +1680,502 @@ test(
         '--end',
       ],
     })
+  },
+)
+
+type TestTitan = Awaited<ReturnType<Othrys['titan']>>
+
+async function writeSummary({
+  titan,
+  body,
+}: {
+  titan: TestTitan
+  body: string
+}) {
+  const current = await titan.owner({
+    args: [
+      'hypnos',
+      '--summary',
+    ],
+  })
+  await titan.owner({
+    args: [
+      'hypnos',
+      '--write-summary',
+      body,
+      '--period',
+      current.period.id,
+      '--source',
+      current.source,
+      '--expected-revision',
+      String(current.summary?.revision ?? 0),
+      '--event-id',
+      randomUUID(),
+      '--actor',
+      'titan',
+    ],
+  })
+}
+
+const summaryView = ({ page }: { page: Page }) => page.getByRole(
+  'region',
+  { name: 'Hypnos summary conversation' },
+)
+
+async function openSummaryMenu({ page }: { page: Page }) {
+  const selected = page.getByRole(
+    'navigation',
+    { name: 'Titan navigation' },
+  ).locator('[aria-current="page"]')
+  await selected.press('Shift+F10')
+  await page.getByRole(
+    'menuitem',
+    { name: 'Hypnos summary' },
+  ).press('Enter')
+}
+
+test(
+  'the saved message follows activity in place until I’m back opens that period',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Native export',
+      ],
+    })
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Summary',
+        exact: true,
+      },
+    ).press('Enter')
+    const summary = summaryView({ page })
+    await summary.getByText('No saved summary yet.').waitFor()
+    expect(await summary.getByRole('article').count()).toBe(0)
+    await writeSummary({
+      titan,
+      body: `Still checking [@Native export](othrys-task:${card.id}).`,
+    })
+    const reply = summary.getByRole('article')
+    const chip = reply.getByRole(
+      'button',
+      { name: /Open task Native export/ },
+    )
+    await chip.waitFor()
+    const original = await reply.elementHandle()
+    await titan.owner({
+      args: [
+        'outcome',
+        card.id,
+        'done',
+        '--note',
+        'Delivered to the owner',
+      ],
+    })
+    await summary.getByText('Activity is ahead of the summary.').waitFor()
+    await summary.getByText(/Delivered to the owner/).waitFor()
+    await reply.getByText(/Still checking/).waitFor()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--decision',
+        'Kept one layout',
+        '--why',
+        'The existing examples fit',
+      ],
+    })
+    await summary.getByText('Kept one layout').waitFor()
+    await summary.getByText(/Missing .*basis/).waitFor()
+    await summary.getByText('Decision details').click()
+    await summary.getByText('The existing examples fit').waitFor()
+    await writeSummary({
+      titan,
+      body: 'The export is ready.',
+    })
+    await reply.getByText('The export is ready.').waitFor()
+    await summary.getByText(/^Updated /).waitFor()
+    expect(await summary.getByText(/Revision|Source/).count()).toBe(0)
+    await summary.getByRole(
+      'heading',
+      { name: 'While you’re away' },
+    ).waitFor()
+    expect(await summary.getByText('Activity is ahead of the summary.').count()).toBe(0)
+    expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+    await page.getByRole(
+      'button',
+      { name: 'Open Hypnos' },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: 'I’m back' },
+    ).click()
+    await summary.getByText('The export is ready.').waitFor()
+    await summary.getByRole(
+      'heading',
+      { name: 'While you were away' },
+    ).waitFor()
+    expect(new URL(page.url()).searchParams.get('hypnos')).toBe(period.id)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    expect(app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id)).toBe(false)
+  },
+)
+
+test(
+  'touch comments keep the existing Titan draft and send the saved quote and period link through ordinary chat',
+  async () => {
+    const titan = await app.titan()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const composer = workspace.locator('.titan-chat .composer .composer-text')
+    const draft = 'Use the original names.'
+    await composer.fill(draft)
+    const original = await composer.elementHandle()
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const quote = 'Keep the published order'
+    await writeSummary({
+      titan,
+      body: quote,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Summary',
+        exact: true,
+      },
+    ).tap()
+    const summary = summaryView({ page })
+    const paragraph = summary.getByText(
+      quote,
+      { exact: true },
+    )
+    await paragraph.waitFor()
+    expect(await composer.getAttribute('aria-placeholder')).toBe('Message Titan…')
+    await paragraph.tap()
+    await paragraph.evaluate(element => getSelection()?.selectAllChildren(element))
+    await page.getByRole(
+      'group',
+      {
+        name: 'Selected text',
+        exact: true,
+      },
+    )
+      .getByRole(
+        'button',
+        {
+          name: 'Comment',
+          exact: true,
+        },
+      )
+      .tap()
+    const comment = 'Please keep it for the archive too.'
+    await summary.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    ).fill(comment)
+    expect(await composer.innerText()).toBe(draft)
+    expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Titan chat',
+        exact: true,
+      },
+    ).tap()
+    await workspace.getByRole(
+      'button',
+      { name: 'Comments · 1' },
+    ).tap()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByText(comment).waitFor()
+    await dialog.getByRole(
+      'button',
+      { name: 'Show in chat' },
+    ).tap()
+    await summary.getByText(
+      quote,
+      { exact: true },
+    ).first()
+      .waitFor()
+    await expect.poll(() => summary.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+      .evaluate(element => document.activeElement === element)).toBe(true)
+    await writeSummary({
+      titan,
+      body: 'The summary has moved on.',
+    })
+    await summary.getByText('The summary has moved on.').waitFor()
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Send reply',
+        exact: true,
+      },
+    ).tap()
+    const chat = workspace.getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    const link = chat.getByRole(
+      'link',
+      { name: 'Hypnos summary' },
+    )
+    await link.waitFor()
+    const path = `/titan/${titan.id}/?hypnos=${period.id}`
+    expect(await link.getAttribute('href')).toBe(path)
+    const received = await until({
+      what: 'the selected Titan to receive the quote, note and ordinary draft',
+      check: () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+        .flatMap(session => session.received)
+        .find(text => text.includes(comment)),
+    })
+    expect(received).toContain(`> ${quote}`)
+    expect(received).toContain(draft)
+    expect(received).toContain(path)
+    expect(received).toContain(`hypnos:${period.id}:1`)
+    expect(received).toContain(`othrys hypnos --summary --period ${period.id}`)
+    expect(received).not.toContain('othrys titan message --id')
+    await link.tap()
+    await summary.getByText('The summary has moved on.').waitFor()
+    expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+  },
+)
+
+test(
+  'Earlier searches only this Titan’s saved summaries after restart and accepts the keyboard selection',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    await other.owner({ args: ['pause'] })
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    await writeSummary({
+      titan,
+      body: 'First saved layout.',
+    })
+    await writeSummary({
+      titan: other,
+      body: 'Another Titan’s layout.',
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    await writeSummary({
+      titan: other,
+      body: 'Only the other Titan wrote here.',
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    await writeSummary({
+      titan,
+      body: 'Latest saved layout.',
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    await app.restart({ restored: titan })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await openSummaryMenu({ page })
+    const summary = summaryView({ page })
+    await summary.getByText('Latest saved layout.').waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Earlier',
+        exact: true,
+      },
+    ).press('Enter')
+    const dialog = page.getByRole(
+      'dialog',
+      { name: 'Past summaries' },
+    )
+    const search = dialog.getByRole(
+      'combobox',
+      { name: 'Search summaries' },
+    )
+    const saved = dialog.getByRole(
+      'button',
+      { name: /Updated/ },
+    )
+    await expect.poll(() => saved.count()).toBe(2)
+    expect(await dialog.getByText(/Revision|Source/).count()).toBe(0)
+    await search.fill('no matching period')
+    await dialog.getByText('Nothing found.').waitFor()
+    await search.fill(period.id)
+    await expect.poll(() => saved.count()).toBe(1)
+    await search.press('Enter')
+    await summary.getByText('First saved layout.').waitFor()
+    expect(new URL(page.url()).searchParams.get('hypnos')).toBe(period.id)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    expect(app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id)).toBe(false)
+  },
+)
+
+test(
+  'a saved task drawing fits the phone, stays pinned and sends a place to the summary Titan',
+  async () => {
+    const titan = await app.titan()
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({ key: 'saved-proposal' })
+    const file = join(
+      folder,
+      'proposal.html',
+    )
+
+    const draw = ({ words }: { words: string }) => {
+      writeFileSync(
+        file,
+        `<!doctype html><title>Proposal</title><h1>${words}</h1>`,
+      )
+
+      return titan.as({ session: worker }).run({
+        args: [
+          'drawing',
+          '--page',
+          file,
+        ],
+      })
+    }
+
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const { task } = await draw({ words: 'First proposal' })
+    await writeSummary({
+      titan,
+      body: `See [@Task saved-proposal](othrys-task:${task}).`,
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    expect((await draw({ words: 'Second proposal' })).version).toBe(2)
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await openSummaryMenu({ page })
+    const summary = summaryView({ page })
+    const drawing = summary.getByRole(
+      'region',
+      { name: 'Drawing Proposal' },
+    )
+    const frame = drawing.locator('iframe')
+    const inside = frame.contentFrame()
+    const original = inside.getByText('First proposal')
+    await original.waitFor()
+    await page.setViewportSize({
+      width: 390,
+      height: 844,
+    })
+    const phone = drawing.getByRole(
+      'radio',
+      { name: 'Phone' },
+    )
+    await expect.poll(() => phone.getAttribute('aria-checked')).toBe('true')
+    const fits = await frame.evaluate(element =>
+      element.clientWidth <= element.parentElement!.clientWidth)
+    expect(fits).toBe(true)
+    expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await drawing.getByRole(
+      'radio',
+      { name: 'Comment' },
+    ).click()
+    await expect.poll(() => inside.locator('html').evaluate(root => root.style.cursor)).toBe('crosshair')
+    await original.click()
+    const note = 'Keep the earlier headline.'
+    await page.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    ).fill(note)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Send reply',
+        exact: true,
+      },
+    ).click()
+    const received = await until({
+      what: 'the normal Titan to receive the saved drawing comment',
+      check: () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+        .flatMap(session => session.received)
+        .find(text => text.includes(note)),
+    })
+    expect(received).toContain('Comments on your drawing "Proposal", version 1')
+    expect(received).toContain('> First proposal')
+    expect(received).toContain(`/titan/${titan.id}/?hypnos=${period.id}`)
+    expect(received).toContain(`othrys hypnos --summary --period ${period.id}`)
+    expect(received).toContain(task)
+    expect(worker.received.some(text => text.includes(note))).toBe(false)
   },
 )
