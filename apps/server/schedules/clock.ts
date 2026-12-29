@@ -1,4 +1,4 @@
-import { queueScheduleNotices } from './notices.ts'
+import { queueScheduleNotices, sendScheduledMessage } from './notices.ts'
 import { PREVIOUS_RUN_NEEDS_OWNER } from './names.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
@@ -18,7 +18,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { readSchedules, type SavedSchedule } from './read.ts'
 import { recordSchedule } from './files.ts'
 import { runRequest } from './run-folders.ts'
-import { notifyScheduledReminder, scheduleUnavailable } from './schedules.service.ts'
+import { scheduleUnavailable } from './schedules.service.ts'
 import { scheduleTiming } from './timing.ts'
 import type { Schedule, ScheduleRun } from './model.ts'
 
@@ -291,18 +291,14 @@ export function createScheduleClock({
       attempted.add(run.id)
 
       if (request.action.kind === 'reminder') {
-        const receipt = await notifyScheduledReminder({
-          titanId: request.titanId,
-          id: run.id,
-          title: request.title,
-          body: request.action.text,
-          scheduleId: request.id,
-          dueAt: run.dueAt,
+        await sendScheduledMessage({
+          schedule: request,
+          text: request.action.text,
+          run,
         })
         run = {
           ...run,
           status: 'due',
-          notification: receipt.status,
         }
       } else {
         await startWorker({
