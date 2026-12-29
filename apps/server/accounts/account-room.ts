@@ -9,13 +9,14 @@ import { windowWords } from './quota-state.ts'
 const FULL_PERCENT = 100
 const SHORTEST_TIME_LEFT = 0.01
 
+const EVEN_PACE = 1
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
 
 interface Room {
   window: string
   left: number
-  timeLeft: number
+  pace: number
 }
 
 function roomIn({ window }: { window: QuotaWindow }): Room | undefined {
@@ -33,7 +34,7 @@ function roomIn({ window }: { window: QuotaWindow }): Room | undefined {
   return {
     window: window.label,
     left,
-    timeLeft: Math.max(
+    pace: left / Math.max(
       timeLeft,
       SHORTEST_TIME_LEFT,
     ),
@@ -109,46 +110,30 @@ export function tightestRoom({
   return rooms.toSorted((
     a,
     b,
-  ) => a.left / a.timeLeft - b.left / b.timeLeft)[0]
+  ) => a.pace - b.pace)[0]
 }
 
-export function quotaPriority({
-  scopes,
+export function roomPerAgent({
+  room,
   agents,
+  keepsRoom,
 }: {
-  scopes: EffectiveQuota[]
+  room?: Room
   agents: number
+  keepsRoom: boolean
 }): number | undefined {
-  const scores = scopes.flatMap(scope => scope.selection?.status === 'known' && Number.isFinite(scope.selection.spendPriority) ? [scope.selection.spendPriority!] : [])
-
-  if (!scores.length) {
+  if (!room) {
     return undefined
   }
 
-  const score = Math.min(...scores)
+  const free = keepsRoom ? room.pace - EVEN_PACE : room.pace
 
-  return score < 0 ? score * (agents + 1) : score / (agents + 1)
+  return free / (agents + 1)
 }
 
-interface QuotaRank {
-  priority?: number
-  projectedExhaustion: boolean
-  agents: number
-}
-
-export function compareQuota({
-  left,
-  right,
-}: {
-  left: QuotaRank
-  right: QuotaRank
-}): number {
-  const known = Number(right.priority !== undefined) - Number(left.priority !== undefined)
-
-  return known || Number(left.projectedExhaustion) - Number(right.projectedExhaustion)
-    || (right.priority ?? -Infinity) - (left.priority ?? -Infinity)
-    || left.agents - right.agents
-}
+// ponytail: every agent counts as an even pace, whatever its model or plan; measure each agent's use if visitors turn out to cost far more or less.
+export const sparesRoom = ({ perAgent }: { perAgent?: number }): boolean =>
+  perAgent !== undefined && perAgent >= EVEN_PACE
 
 function ageText({ readAt }: { readAt: string }): string {
   const minutes = Math.max(
@@ -196,10 +181,7 @@ export function accountStanding({
   limit?: TitanLimit
 }): {
   room?: Room
-  priority?: number
-  projectedExhaustion: boolean
-  agents: number
-  sparesRoom: boolean
+  perAgent?: number
   keepsRoom?: string
   words: string
 } {
@@ -224,13 +206,11 @@ export function accountStanding({
 
   return {
     room,
-    agents,
-    priority: quotaPriority({
-      scopes,
+    perAgent: roomPerAgent({
+      room,
       agents,
+      keepsRoom: keepsRoom !== undefined,
     }),
-    projectedExhaustion: scopes.some(scope => scope.runway?.status === 'projected_exhaustion'),
-    sparesRoom: room !== undefined && room.left >= room.timeLeft * (agents + 2),
     keepsRoom,
     words,
   }
@@ -297,3 +277,43 @@ export function agentsOnAccounts(): Map<string, number> {
 
   return counts
 }
+
+export function quotaPriority({
+  scopes,
+  agents,
+}: {
+  scopes: EffectiveQuota[]
+  agents: number
+}): number | undefined {
+  const scores = scopes.flatMap(({ selection }) => {
+    const score = selection?.spendPriority
+    const scored = selection?.status === 'known' && typeof score === 'number' && Number.isFinite(score)
+
+    return scored ? [score] : []
+  })
+
+  if (!scores.length) {
+    return undefined
+  }
+
+  const score = Math.min(...scores)
+
+  return score / (agents + 1)
+}
+
+interface QuotaRank {
+  priority?: number
+  projectedExhaustion: boolean
+  agents: number
+}
+
+export function compareQuota({
+  left,
+  right,
+}: {
+  left: QuotaRank
+  right: QuotaRank
+}): number {
+  return (right.priority ?? -Infinity) - (left.priority ?? -Infinity) || 0
+}
+
