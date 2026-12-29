@@ -1,3 +1,6 @@
+// Marks a record copied from the previous agent's session, whose own transcript already shows it in the chat.
+export const CARRIED_RECORD = { othrysCarried: true }
+
 type ConversationText = {
   type: 'text'
   text: string

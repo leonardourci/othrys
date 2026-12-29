@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
+import { CARRIED_RECORD } from './conversation.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
 import { conversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
 
@@ -231,6 +232,7 @@ export function writePiSession({
   }) => {
     const id = randomBytes(ENTRY_ID_BYTES).toString('hex')
     const entry = {
+      ...CARRIED_RECORD,
       type: 'message',
       id,
       parentId,

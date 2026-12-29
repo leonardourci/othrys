@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { transcriptPath } from './claude.ts'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
+import { CARRIED_RECORD } from './conversation.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
 import { conversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
 
@@ -86,6 +87,7 @@ export function writeClaudeSession({
 
     const uuid: string = randomUUID()
     const record = {
+      ...CARRIED_RECORD,
       parentUuid: parent,
       isSidechain: false,
       type: turn.role,

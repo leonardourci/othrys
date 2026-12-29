@@ -5,7 +5,7 @@ import { readCodexTranscript } from './codex.ts'
 import { readPiConversation, readPiTranscript } from './pi-transcript.ts'
 import { readClaudeConversation } from './conversation-claude.ts'
 import { readCodexConversation } from './conversation-codex.ts'
-import { buildConversation } from './conversation.ts'
+import { buildConversation, CARRIED_RECORD } from './conversation.ts'
 import type { Conversation, ConversationEntry, ConversationReader } from './conversation.ts'
 import type { TranscriptReader, TranscriptRecord } from './provider.ts'
 
@@ -16,6 +16,17 @@ const readers: TranscriptReader[] = [
   readCodexTranscript,
   readClaudeTranscript,
 ]
+
+const isCarried = ({ record }: { record: unknown }) => typeof record === 'object' && record !== null
+  && Object.keys(CARRIED_RECORD).every(mark => mark in record)
+
+const NOTHING_SAID = {
+  messages: [],
+  traces: [],
+  calls: [],
+  results: [],
+  notes: [],
+}
 
 export function readTranscriptRecord({
   record,
@@ -29,6 +40,15 @@ export function readTranscriptRecord({
       source,
     })
 
+    if (parsed && isCarried({ record })) {
+      return {
+        role: parsed.role,
+        at: parsed.at,
+        digest: parsed.digest,
+        ...NOTHING_SAID,
+      }
+    }
+
     if (parsed) {
       return parsed
     }
@@ -37,11 +57,7 @@ export function readTranscriptRecord({
   // The same role a Claude record without a type gets; no reader matches it.
   return {
     role: 'undefined',
-    messages: [],
-    traces: [],
-    calls: [],
-    results: [],
-    notes: [],
+    ...NOTHING_SAID,
   }
 }
 
