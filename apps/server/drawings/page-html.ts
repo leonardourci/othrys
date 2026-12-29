@@ -1,5 +1,10 @@
 import type { DefaultTreeAdapterTypes } from 'parse5'
 
+const DOCTYPE = /^(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i
+
+// What Othrys adds goes after the doctype: anything before it switches a page to the browser's old layout rules.
+export const doctypeOf = ({ html }: { html: string }): string => DOCTYPE.exec(html)?.[0] ?? ''
+
 type PageElement = DefaultTreeAdapterTypes.Element
 type PageNode = DefaultTreeAdapterTypes.Node
 

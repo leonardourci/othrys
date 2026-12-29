@@ -1,6 +1,6 @@
 import { LONGEST_SELECTOR, MOST_STEPS } from './steps.ts'
 
-// KEEP: Added to each page as it is served. Othrys cannot reach into a page without an origin, so this is its hand inside:
+// KEEP: Added to the start of each page as it is served, so a press counts from the moment its button shows. Othrys cannot reach into a page without an origin, so this is its hand inside:
 // it keeps the scroll position, sets light or dark, in Comment turns a press into a place, shows a mark only while its
 // place is on screen, and repeats the owner's presses to bring a place back.
 export const IN_THE_PAGE = `<script>
@@ -229,12 +229,12 @@ export const IN_THE_PAGE = `<script>
   const reveal = async place => {
     let shown = bringIntoView(place)
     // The page then loads fresh, and Othrys asks for the place again.
-    if (!shown && steps.length) return location.reload()
+    if (!shown && (steps.length || repeating)) return location.reload()
     if (!shown) {
       await repeat(place.steps ?? [])
       shown = await soon(() => bringIntoView(place))
     }
-    tell({ othrysRevealed: !!shown })
+    tell({ othrysRevealed: { pressedAt: place.pressedAt, shown: !!shown } })
     if (!shown || marks.some(mark => elementOf(mark) === shown)) return
     putOnTop()
     cover(near, shown)
