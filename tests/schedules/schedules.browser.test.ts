@@ -2161,7 +2161,7 @@ test(
       titan,
       at: now,
     })
-    const own = [
+    const own: string[] = [
       later,
       off,
       sooner,
