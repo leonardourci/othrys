@@ -1986,12 +1986,10 @@ test(
       }).count() === 1,
     })
     expect(await grid.boundingBox()).toEqual(before)
-    await day({ date: '2027-01-06' }).click({
-      position: {
-        x: 5,
-        y: 60,
-      },
-    })
+    await button({
+      within: page,
+      name: 'Open Wednesday, Jan 6',
+    }).click()
     await until({
       what: 'the day by its hours',
       check: async () => await span({ name: 'Day' }).getAttribute('aria-checked') === 'true' && await page.getByRole(
@@ -2637,5 +2635,317 @@ test(
       check: async () => page.url().includes(`/titan/${other.id}/`)
         && await dialog({ page }).count() === 0,
     })
+  },
+)
+
+const CALENDAR_NOW = '2027-01-05T15:00:00.000Z'
+
+async function openCalendar({
+  titan,
+  ...options
+}: Omit<Parameters<typeof openSchedules>[0], 'at'>) {
+  computerZone()
+  useFakeClock({
+    now: CALENDAR_NOW,
+    dateOnly: true,
+  })
+  const page = await openSchedules({
+    titan,
+    at: CALENDAR_NOW,
+    ...options,
+  })
+  await view({
+    page,
+    name: 'Calendar',
+  }).click()
+  const day = ({ date }: { date: string }) => page.getByRole(
+    'group',
+    {
+      name: date,
+      exact: true,
+    },
+  )
+  const span = ({ name }: { name: string }) => page.getByRole(
+    'radio',
+    {
+      name,
+      exact: true,
+    },
+  )
+  await day({ date: '2027-01-09' }).waitFor()
+
+  return {
+    page,
+    day,
+    span,
+    hours: page.getByRole(
+      'list',
+      {
+        name: 'Hours',
+        exact: true,
+      },
+    ),
+    form: dialog({
+      page,
+      name: 'New schedule',
+    }),
+    startsAt: () => chipText({
+      within: page,
+      name: /^Date and time/,
+    }),
+    back: () => button({
+      within: page,
+      name: 'Back to Schedules',
+    }).click(),
+  }
+}
+
+test(
+  'with a mouse an empty spot of the calendar starts a new schedule at its day and time, which then stands there lit up',
+  async () => {
+    const titan = await app.titan()
+    const {
+      page,
+      day,
+      span,
+      hours,
+      form,
+      startsAt,
+      back,
+    } = await openCalendar({
+      titan,
+      reducedMotion: false,
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          document.addEventListener(
+            'animationstart',
+            ({
+              animationName,
+              target,
+            }) => {
+              if (animationName === 'lit-up') {
+                document.documentElement.dataset.litUp = (target as HTMLElement).getAttribute('aria-label')!
+              }
+            },
+          )
+        })
+      },
+    })
+    const friday = day({ date: '2027-01-08' })
+    const spot = button({
+      within: friday,
+      name: 'New schedule, Friday, Jan 8 at 9:00 AM',
+    })
+    const opacity = () => spot.evaluate(element => getComputedStyle(element).opacity)
+    expect(await opacity()).toBe('0')
+    await friday.hover()
+    expect(await opacity()).toBe('1')
+    await button({
+      within: friday,
+      name: 'Open Friday, Jan 8',
+    }).hover()
+    expect(await opacity()).toBe('0')
+    await friday.click()
+    await form.waitFor()
+    expect(await startsAt()).toBe('Friday 9:00 AM')
+    await button({
+      within: form,
+      name: /^Repeat/,
+    }).click()
+    await option({
+      within: form,
+      name: 'Every chosen day',
+    }).click()
+    expect(await form.getByRole(
+      'listbox',
+      { name: 'Days' },
+    ).getByRole(
+      'option',
+      { selected: true },
+    )
+      .allInnerTexts()).toEqual(['Friday'])
+    await page.keyboard.press('Escape')
+    await button({
+      within: form,
+      name: /^Repeat/,
+    }).click()
+    await option({
+      within: form,
+      name: 'Once',
+    }).click()
+    await button({
+      within: form,
+      name: /^Date and time/,
+    }).click()
+    await button({
+      within: form,
+      name: '2027-01-20',
+    }).click()
+    await page.keyboard.press('Escape')
+    await button({
+      within: form,
+      name: /^Repeat/,
+    }).click()
+    await option({
+      within: form,
+      name: 'Every chosen day',
+    }).click()
+    expect(await form.getByRole(
+      'listbox',
+      { name: 'Days' },
+    ).getByRole(
+      'option',
+      { selected: true },
+    )
+      .allInnerTexts()).toEqual(['Wednesday'])
+    await page.keyboard.press('Escape')
+    await back()
+    expect(await span({ name: 'Week' }).getAttribute('aria-checked')).toBe('true')
+    await day({ date: '2027-01-05' }).click()
+    expect(await startsAt()).toBe('today 11:00 AM')
+    await back()
+    await day({ date: '2027-01-04' }).click()
+    await until({
+      what: 'a past day opened by its hours',
+      check: async () => await span({ name: 'Day' }).getAttribute('aria-checked') === 'true',
+    })
+    expect(await page.getByRole(
+      'button',
+      { name: /^New schedule, / },
+    ).count()).toBe(0)
+    await hours.getByRole('listitem').nth(15)
+      .click()
+    expect(await form.count()).toBe(0)
+    await span({ name: 'Month' }).click()
+    await button({
+      within: page,
+      name: 'Open Friday, Jan 22',
+    }).click()
+    await button({
+      within: page,
+      name: 'New schedule, Friday, Jan 22 at 3:00 PM',
+    }).focus()
+    await page.keyboard.press('Enter')
+    await form.waitFor()
+    expect(await startsAt()).toBe('Jan 22 3:00 PM')
+    await back()
+    await span({ name: 'Month' }).click()
+    await button({
+      within: page,
+      name: 'New schedule, Wednesday, Jan 20 at 9:00 AM',
+    }).focus()
+    await page.keyboard.press('Enter')
+    await field({
+      within: form,
+      name: /^Message /,
+    }).fill('Water the ferns')
+    await button({
+      within: form,
+      name: 'Create',
+    }).click()
+    await button({
+      within: day({ date: '2027-01-20' }),
+      name: /^Water the ferns/,
+    }).waitFor()
+    expect(titled({ title: 'Water the ferns' })?.when).toEqual({
+      kind: 'once',
+      at: '2027-01-20T14:00:00.000Z',
+    })
+    await until({
+      what: 'the day of the new schedule lighting up',
+      check: () => page.evaluate(() => document.documentElement.dataset.litUp === '2027-01-20'),
+    })
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.litUp
+    })
+    await button({
+      within: day({ date: '2027-01-20' }),
+      name: /^Water the ferns/,
+    }).click()
+    await back()
+    await day({ date: '2027-01-20' }).waitFor()
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await page.evaluate(() => document.documentElement.dataset.litUp)).toBeUndefined()
+  },
+)
+
+test(
+  'on a phone a press on a spot offers a new schedule or the day, and a press elsewhere closes the offer',
+  async () => {
+    const titan = await app.titan()
+    const {
+      page,
+      day,
+      span,
+      hours,
+      form,
+      startsAt,
+      back,
+    } = await openCalendar({
+      titan,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    const menu = page.getByRole('menu')
+    const choice = ({ name }: { name: string | RegExp }) => menu.getByRole(
+      'menuitem',
+      { name },
+    )
+    expect(await button({
+      within: day({ date: '2027-01-04' }),
+      name: /^New schedule/,
+    }).count()).toBe(0)
+    await button({
+      within: day({ date: '2027-01-07' }),
+      name: 'New schedule, Thursday, Jan 7 at 9:00 AM',
+    }).tap()
+    await choice({ name: /^New schedule/ }).tap()
+    await form.waitFor()
+    expect(await startsAt()).toBe('Thursday 9:00 AM')
+    await back()
+    await span({ name: 'Month' }).tap()
+    const cell = day({ date: '2027-01-13' })
+    const place = {
+      position: {
+        x: 10,
+        y: 60,
+      },
+    }
+    await cell.tap(place)
+    await menu.waitFor()
+    await cell.tap({
+      position: {
+        x: 10,
+        y: 40,
+      },
+    })
+    await until({
+      what: 'the menu closed by a second press',
+      check: async () => await menu.count() === 0,
+    })
+    await cell.tap(place)
+    await choice({ name: 'Open day' }).tap()
+    await until({
+      what: 'the day by its hours',
+      check: async () => await span({ name: 'Day' }).getAttribute('aria-checked') === 'true',
+    })
+    await hours.getByRole('listitem').nth(12)
+      .tap({
+        position: {
+          x: 10,
+          y: 10,
+        },
+      })
+    await menu.waitFor()
+    expect(await choice({ name: 'Open day' }).count()).toBe(0)
+    await choice({ name: /12:00\sPM$/ }).tap()
+    await form.waitFor()
+    expect(await startsAt()).toBe('Jan 13 12:00 PM')
   },
 )

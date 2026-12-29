@@ -15,7 +15,7 @@ import { Choices } from '#web-shared/ui/add-menu.tsx'
 import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { nextWholeHour, wallPassed } from '#web-shared/time.ts'
+import { nextWholeHour, wallPassed, type WallMoment } from '#web-shared/time.ts'
 import { useLeave } from '#web-shared/use-leave.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import { AgentChip, type AgentChoice } from './agent-chip.tsx'
@@ -320,6 +320,7 @@ export function ScheduleEditor({
   titanId,
   titans,
   timezone,
+  begin,
   command,
   save,
   children,
@@ -329,6 +330,7 @@ export function ScheduleEditor({
   titanId: string
   titans: ScheduleTitan[]
   timezone: string
+  begin?: WallMoment
   command: Command
   save({ fields }: { fields: Partial<Schedule> }): Promise<unknown>
   children?: ReactNode
@@ -337,7 +339,7 @@ export function ScheduleEditor({
   const [
     start,
     setStart,
-  ] = useState(() => nextWholeHour({
+  ] = useState(() => begin ?? nextWholeHour({
     now: Date.now(),
     timezone,
   }))
@@ -479,7 +481,9 @@ export function ScheduleEditor({
         }) : at <= now
         const over = when.repeat === 'once' && past
 
-        if (over && !original && !changes.when) {
+        const chosen = !!begin || !!changes.when
+
+        if (over && !original && !chosen) {
           setStart(nextWholeHour({
             now,
             timezone,
@@ -488,7 +492,7 @@ export function ScheduleEditor({
           return
         }
 
-        setPassed(over && !!changes.when)
+        setPassed(over && chosen)
       }
 
       watch()
@@ -658,6 +662,7 @@ export function ScheduleEditor({
         <WhenChips
           draft={when}
           timezone={timezone}
+          start={begin}
           change={retime}
           commit={commit}
         />
