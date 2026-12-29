@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, an open drawing hides every other card and closes none of them, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, an open drawing hides every other card and closes none of them, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,7 @@ import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
-import { nextFrames, openShadows, openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan, takesPresses } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -137,25 +137,17 @@ const drawingOf = ({ page }: { page: Page }) => {
   }
 }
 
-// For a moment after a frame loads, Chrome still gives a press on it to the page outside.
-const takesPresses = ({ inside }: { inside: FrameLocator }) => {
-  const root = inside.locator('html')
-
-  return expect.poll(async () => {
-    await root.hover({
-      position: {
-        x: 1,
-        y: 1,
-      },
-    })
-
-    return root.evaluate(element => element.matches(':hover'))
-  }).toBe(true)
-}
+const drawingTakesPresses = ({ inside }: { inside: FrameLocator }) => takesPresses({
+  target: inside.locator('html'),
+  position: {
+    x: 1,
+    y: 1,
+  },
+})
 
 const openDrawing = async ({ page }: { page: Page }) => {
   const drawing = drawingOf({ page })
-  await takesPresses(drawing)
+  await drawingTakesPresses(drawing)
 
   return drawing
 }
@@ -1182,7 +1174,7 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: only the top line of a comment goes to its place, not its microphone or its cross',
+  '$name: only the top line of a comment goes to its place, not its text, its microphone or its cross',
   async ({
     viewport,
     touch,
@@ -1215,7 +1207,8 @@ test.for([
     })
     await inside.getByText('Runs at noon').click()
     const comment = page.locator(`[data-floating-card="${id}"] .comment-card`)
-    await comment.locator('.composer-text').fill('Later')
+    const text = comment.locator('.composer-text')
+    await text.fill('Later')
 
     await inside.locator('html').evaluate(() => {
       const heard = window as unknown as { timesSentToPlace: number }
@@ -1238,6 +1231,24 @@ test.for([
 
       return inside.locator('html').evaluate(() => (window as unknown as { timesSentToPlace: number }).timesSentToPlace)
     }
+
+    const cross = comment.getByRole(
+      'button',
+      { name: 'Remove comment' },
+    )
+
+    await text.click()
+    await page.keyboard.type('Pressed')
+    await comment.click({
+      position: {
+        x: 5,
+        y: 20,
+      },
+    })
+    await cross.press('Tab')
+    await page.keyboard.type('Tabbed')
+    expect(await text.innerText()).toMatch(/Pressed.*Tabbed|Tabbed.*Pressed/)
+    expect(await timesSentToPlace()).toBe(0)
 
     const microphone = comment.getByRole(
       'button',
@@ -1265,10 +1276,7 @@ test.for([
       ).click()
     }
 
-    await comment.getByRole(
-      'button',
-      { name: 'Remove comment' },
-    ).click()
+    await cross.click()
     await comment.waitFor({ state: 'detached' })
     expect(await timesSentToPlace()).toBe(1)
   },
@@ -1312,7 +1320,10 @@ test(
       'button',
       { name: 'Forget' },
     ).click()
-    await written.click()
+    await card.getByRole(
+      'button',
+      { name: /^Show Code .+ in the drawing$/ },
+    ).click()
     await page.getByText('This part of the drawing did not open again').waitFor()
     expect(await written.innerText()).toBe('Keep this one')
   },
@@ -1343,6 +1354,10 @@ test(
     const { inside } = await openDrawing({ page })
     const comments = page.locator(`[data-floating-card="${id}"] .comment-card`)
     const written = ({ place }: { place: string }) => comments.filter({ hasText: place }).locator('.composer-text')
+    const pressTopLine = ({ place }: { place: string }) => comments.getByRole(
+      'button',
+      { name: `Show ${place} in the drawing` },
+    ).click()
     const finishOpening = () => inside.locator('html').evaluate(() => (window as unknown as { finishOpening(): void }).finishOpening())
 
     const comment = async ({ place }: { place: string }) => {
@@ -1372,7 +1387,7 @@ test(
     ).click()
     await comment({ place: 'Every day' })
 
-    await written({ place: 'Runs at noon' }).click()
+    await pressTopLine({ place: 'Runs at noon' })
     await inside.getByText('Opening').waitFor()
     const address = (await inside.owner().getAttribute('src'))!
     const freshPage = Promise.withResolvers<() => void>()
@@ -1390,7 +1405,7 @@ test(
         },
       )
     }))
-    await written({ place: 'Every day' }).click()
+    await pressTopLine({ place: 'Every day' })
     const letFreshPageLoad = await freshPage.promise
     await answered
     letFreshPageLoad()
@@ -1591,7 +1606,7 @@ test.for([
     ).first()
       .click()
     await inside.getByText('Second revision').waitFor()
-    await takesPresses({ inside })
+    await drawingTakesPresses({ inside })
     await choose({ name: 'Blue' })
     await choose({ name: 'No floor' })
     await expect.poll(answers).toEqual([
