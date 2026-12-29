@@ -64,17 +64,6 @@ export function useHypnosPresentation({
 
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
-
-  const closeRulesAfterNavigatingAway = () =>
-    setRulesTitan(current => onTitanPage && current === titanId ? current : undefined)
-
-  useEffect(
-    closeRulesAfterNavigatingAway,
-    [
-      titanId,
-      onTitanPage,
-    ],
-  )
   const summary = onTitanPage ? new URLSearchParams(connection.navigation.search).get('hypnos') : null
   const pendingReturn = useRef<symbol>(undefined)
   useLayoutEffect(

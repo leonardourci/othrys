@@ -92,8 +92,8 @@ export async function changeHypnos({
   enabled: boolean
 }) {
   const resource = resourceFor()
-  const args = [
-    enabled ? '--start' : '--end',
+  const args = enabled ? ['--start'] : [
+    '--end',
     '--event-id',
     crypto.randomUUID(),
   ]

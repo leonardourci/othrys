@@ -175,21 +175,16 @@ export function useHypnosRules({
   }
 
   const verify = async ({
-    reviewed,
     finish,
   }: {
     reviewed: string
     finish(): Promise<EditOutcome> | undefined
   }) => {
-    if (resource.snapshot().view?.rules !== reviewed) {
-      return false
-    }
-
     const saving = finish()
     const expected = resource.snapshot().view?.rules
 
     if (saving && await saving !== 'saved') {
-      return false
+      throw new Error('The preference was not saved.')
     }
 
     const receipt = await command({

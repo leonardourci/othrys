@@ -168,9 +168,8 @@ function RulesEditor({
     rows: choices.map(rule => prepareRow({ item: { title: rule } })),
     query: search.query,
   }).map(match => match.row.item.title)
-  const hitsWithOpenDraft = draft ? matches.length + 1 : matches.length
-
   const imageLoading = !!draft && hasPendingImage({ text: draft.text })
+  const hitsWithOpenDraft = draft && !imageLoading ? matches.length + 1 : matches.length
 
   const finish = () => {
     if (!draft || !editable || imageLoading || finished.current === draft) {
@@ -208,7 +207,7 @@ function RulesEditor({
     changeDraft({ draft })
   }
 
-  const start = async ({ button }: { button: HTMLButtonElement }) => {
+  const start = async () => {
     setChecking(true)
     setStartError('')
 
@@ -218,10 +217,6 @@ function RulesEditor({
         finish,
       })
 
-      if (!button.isConnected) {
-        return
-      }
-
       if (!verified) {
         search.type({ query: '' })
         setStartError('Review the latest preferences before starting Hypnos.')
@@ -230,8 +225,8 @@ function RulesEditor({
       }
 
       view.switchMode({ enabled: true })
-    } catch (error) {
-      setStartError(error instanceof Error ? error.message : String(error))
+    } catch {
+      setStartError('Could not check preferences.')
     } finally {
       setChecking(false)
     }
@@ -241,8 +236,8 @@ function RulesEditor({
   const error = rules.error || startWarning
   const action = view.enabled ? 'I’m back' : 'Start Hypnos'
   const scope = checking ? 'Checking preferences…' : 'Away for all Titans'
-  const canStart = editable && !imageLoading && !rules.saving && !saving
-  const disabled = view.returning || !connection.connected || (!view.enabled && !canStart)
+  const canStart = rules.loaded && !checking && !imageLoading
+  const disabled = view.returning || !connection.connected || (view.enabled ? saving : !canStart)
 
   return (
     <Dialog
@@ -250,6 +245,11 @@ function RulesEditor({
       lead={<Icon name="hypnos-sign" size={ICON_SIZE.heading} />}
       close={() => {
         finish()
+
+        if (!view.enabled && !checking) {
+          view.switchMode({ enabled: true })
+        }
+
         close()
       }}
       className="h-usage-window-height w-dialog-wide overflow-hidden"
@@ -328,12 +328,12 @@ function RulesEditor({
           className="shrink-0 max-phone:min-h-11"
           disabled={disabled}
           onMouseDown={event => event.preventDefault()}
-          onClick={({ currentTarget }) => {
+          onClick={({ detail }) => {
             if (view.enabled) {
               finish()
               view.switchMode({ enabled: false })
-            } else {
-              void start({ button: currentTarget })
+            } else if (detail > 0) {
+              void start()
             }
           }}
         >{action}
@@ -388,12 +388,8 @@ export function HypnosRulesWindow({
     try {
       const outcome = await write
 
-      if (outcome === 'refused') {
-        search.type({ query: '' })
-
-        if (refused) {
-          setDraft(current => current && holdsNewText({ draft: current }) ? current : refused)
-        }
+      if (outcome === 'refused' && refused) {
+        setDraft(current => current && holdsNewText({ draft: current }) ? current : refused)
       }
 
       return outcome
