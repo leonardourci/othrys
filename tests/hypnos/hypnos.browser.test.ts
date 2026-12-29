@@ -121,31 +121,42 @@ test(
       { exact: true },
     ).waitFor()
     expect(await fixed.getByRole('button').count()).toBe(0)
-    const merge = dialog.getByRole(
+    // Not the first suggestion, so moving selected chips forward would change the order.
+    const suggestion = dialog.getByRole(
       'button',
       {
-        name: 'Merge when checks pass',
+        name: 'Release when checks pass',
         exact: true,
       },
     )
+    const chips = dialog.getByRole(
+      'group',
+      {
+        name: 'Preferences',
+        exact: true,
+      },
+    ).getByRole('button')
     await until({
       what: 'preferences to load',
-      check: () => merge.isEnabled(),
+      check: () => suggestion.isEnabled(),
     })
-    const control = await merge.elementHandle()
-    await merge.click()
-    expect(await merge.getAttribute('aria-pressed')).toBe('true')
+    const control = await suggestion.elementHandle()
+    const order = await chips.allTextContents()
+    await suggestion.click()
+    expect(await suggestion.getAttribute('aria-pressed')).toBe('true')
+    expect(await chips.allTextContents()).toEqual(order)
     await until({
       what: 'the held preference write',
       check: () => held.release,
     })
-    expect((await titan.owner({ args: ['hypnos'] })).rules).not.toContain('Merge when checks pass')
+    expect((await titan.owner({ args: ['hypnos'] })).rules).not.toContain('Release when checks pass')
     held.release!()
     await until({
       what: 'the preference to be saved',
-      check: async () => (await titan.owner({ args: ['hypnos'] })).rules.includes('Merge when checks pass'),
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules.includes('Release when checks pass'),
     })
-    expect(await merge.evaluate(
+    expect(await chips.allTextContents()).toEqual(order)
+    expect(await suggestion.evaluate(
       (
         element,
         before,
@@ -195,9 +206,9 @@ test(
     await openPreferences({ page })
     await until({
       what: 'the other Titan’s preferences to load',
-      check: () => merge.isEnabled(),
+      check: () => suggestion.isEnabled(),
     })
-    expect(await merge.getAttribute('aria-pressed')).toBe('false')
+    expect(await suggestion.getAttribute('aria-pressed')).toBe('false')
     expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
   },
 )

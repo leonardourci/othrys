@@ -6,8 +6,8 @@ import { setImmediate as backgroundStarted } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { syncBuiltinESMExports } from 'node:module'
 import { runningSkyTasks } from '#web-hypnos/sky-tasks.ts'
-import fs, { rmSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import fs, { chmodSync, rmSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, test, onTestFinished, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
@@ -41,6 +41,41 @@ const events = () => readFileSync(
 ).trim()
   .split('\n')
   .map(line => JSON.parse(line))
+
+const failDirectorySync = ({
+  dir,
+  when = () => true,
+}: {
+  dir: string
+  when?(): boolean
+}) => {
+  const original = fs.fsyncSync
+  const failure = vi.spyOn(
+    fs,
+    'fsyncSync',
+  )
+  failure.mockImplementation(() => {
+    const [descriptor] = failure.mock.lastCall!
+
+    if (when() && fs.fstatSync(descriptor).ino === fs.statSync(dir).ino) {
+      throw Object.assign(
+        new Error('Synthetic preference directory sync failure'),
+        { code: 'EIO' },
+      )
+    }
+
+    original(descriptor)
+  })
+  syncBuiltinESMExports()
+
+  const restore = () => {
+    failure.mockRestore(); syncBuiltinESMExports()
+  }
+
+  onTestFinished(restore)
+
+  return restore
+}
 
 beforeAll(async () => {
   app = await startOthrys(runtime)
@@ -171,6 +206,17 @@ test(
         outside,
       ],
     })).code).toBe('USAGE')
+    chmodSync(
+      saved.rulesFile,
+      0o000,
+    )
+    expect((await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        rules,
+      ],
+    })).rules).toBe(rules)
   },
 )
 
@@ -188,29 +234,46 @@ test(
       folder,
       { recursive: true },
     )
-    const original = fs.fsyncSync
-    const failure = vi.spyOn(
-      fs,
-      'fsyncSync',
-    )
-      // eslint-disable-next-line othrys/object-params -- Node owns fsyncSync’s positional descriptor.
-      .mockImplementation(fd => {
-        if (fs.fstatSync(fd).ino === fs.statSync(folder).ino) {
-          throw Object.assign(
-            new Error('Synthetic preference directory sync failure'),
-            { code: 'EIO' },
-          )
-        }
+    const restore = failDirectorySync({ dir: folder })
+    const rules = 'Keep the documentation current\n'
+    const args = [
+      'hypnos',
+      '--rules',
+      rules,
+      '--expected-rules',
+      initial.rules,
+    ]
 
-        original(fd)
-      })
-    syncBuiltinESMExports()
-
-    const restore = () => {
-      failure.mockRestore(); syncBuiltinESMExports()
+    try {
+      const before = hypnos().pages().revision
+      await titan.ownerRefused({ args })
+      expect(readFileSync(
+        initial.rulesFile,
+        'utf8',
+      )).toBe(rules)
+      expect(hypnos().pages().revision).toBeGreaterThan(before)
+      await titan.ownerRefused({ args })
+      restore()
+      expect((await titan.owner({ args })).rules).toBe(rules)
+    } finally {
+      restore()
     }
+  },
+)
 
-    onTestFinished(restore)
+test(
+  'a first preference is not acknowledged until its new Titan folder is durable in the hypnos folder',
+  async () => {
+    const titan = await app.titan()
+    const initial = await titan.owner({ args: ['hypnos'] })
+    expect(existsSync(dirname(initial.rulesFile))).toBe(false)
+    const restore = failDirectorySync({
+      dir: join(
+        othrysHome(),
+        'hypnos',
+      ),
+      when: () => existsSync(initial.rulesFile),
+    })
     const rules = 'Keep the documentation current\n'
     const args = [
       'hypnos',
@@ -226,7 +289,6 @@ test(
         initial.rulesFile,
         'utf8',
       )).toBe(rules)
-      await titan.ownerRefused({ args })
       restore()
       expect((await titan.owner({ args })).rules).toBe(rules)
     } finally {

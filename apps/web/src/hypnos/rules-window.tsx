@@ -123,10 +123,8 @@ function RulesEditor({
   const search = useListSearch()
   const editable = rules.loaded && connection.connected && !rules.readOnly
   const choices = [
-    ...new Set([
-      ...rules.lines,
-      ...SUGGESTIONS,
-    ]),
+    ...rules.lines.filter(rule => !SUGGESTIONS.includes(rule)),
+    ...SUGGESTIONS,
   ]
   const matches = filterRows({
     rows: choices.map(rule => prepareRow({ item: { title: rule } })),
