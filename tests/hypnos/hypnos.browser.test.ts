@@ -2796,7 +2796,15 @@ test(
       '2',
       '3',
     ])
-    await switchTo({ mode: 'Play' })
+
+    const setting = ({ name }: { name: string }) => drawing.getByRole(
+      'radio',
+      { name },
+    )
+    const dark = await setting({ name: 'Dark' }).getAttribute('aria-checked')
+    const scheme = dark === 'true' ? 'Light' : 'Dark'
+    await setting({ name: 'Phone' }).click()
+    await setting({ name: scheme }).click()
     await notes.filter({ hasText: 'Which layout?' }).locator('.composer-text')
       .fill('Rows, with labels.')
     expect((await draw({
@@ -2808,6 +2816,32 @@ test(
       body: 'Review the second proposal.',
     })
     await inside.getByText('Second proposal').waitFor()
+
+    for (const name of [
+      'Phone',
+      scheme,
+      'Comment',
+    ]) {
+      expect(await setting({ name }).getAttribute('aria-checked')).toBe('true')
+    }
+
+    await expect.poll(() => inside.locator('html').evaluate(root => [
+      root.style.colorScheme,
+      root.style.cursor,
+    ])).toEqual([
+      scheme.toLowerCase(),
+      'crosshair',
+    ])
+    expect(await marks()).toEqual([])
+    await inside.getByText('Second proposal').click()
+    await expect.poll(marks).toEqual(['4'])
+    await expect.poll(() => isFocused({
+      field: notes.filter({ hasText: 'Second proposal' }).locator('.composer-text'),
+    })).toBe(true)
+    await switchTo({
+      mode: 'Play',
+      fromNote: true,
+    })
     await choose({ text: 'Grid' })
     await expect.poll(written).toEqual([
       note,
