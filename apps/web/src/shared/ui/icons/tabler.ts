@@ -45,6 +45,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   parent: IconArrowFork,
   'task-card': IconCalendar,
   calendar: IconCalendar,
+  list: IconList,
   filter: IconFilter2,
   repeat: IconRepeat,
   link: IconLink,

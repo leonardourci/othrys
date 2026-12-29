@@ -18,7 +18,7 @@ import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
-import { ScheduleCalendar, type CalendarSpan } from './calendar.tsx'
+import { ScheduleCalendar } from './calendar.tsx'
 import { FilterChips, filterOptions, passes, PAST, projectName } from './filters.tsx'
 import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
@@ -28,21 +28,14 @@ const VIEWS = [
   {
     value: 'list',
     label: 'List',
+    icon: 'list',
   },
   {
-    value: 'day',
-    label: 'Day',
-  },
-  {
-    value: 'week',
-    label: 'Week',
-  },
-  {
-    value: 'month',
-    label: 'Month',
+    value: 'calendar',
+    label: 'Calendar',
+    icon: 'calendar',
   },
 ]
-type View = 'list' | CalendarSpan
 
 function refusalShown() {}
 
@@ -220,7 +213,7 @@ export function Schedules({
   const [
     view,
     setView,
-  ] = useState<View>('list')
+  ] = useState('list')
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
@@ -416,7 +409,7 @@ export function Schedules({
           label="View"
           value={view}
           options={VIEWS}
-          onChange={({ value }) => setView(value as View)}
+          onChange={({ value }) => setView(value)}
         />
       </span>
     </ChipList>
@@ -473,19 +466,17 @@ export function Schedules({
         )}
       </div>
     )
-  } else if (view !== 'list' && timezone) {
+  } else if (view === 'calendar' && timezone) {
     body = (
       <>
         {tools}
         <ScheduleCalendar
-          span={view}
           titans={titans}
           filters={filters}
           timezone={timezone}
           commandFor={commandFor}
           connected={connected}
           changes={entries}
-          showDay={() => setView('day')}
           open={select}
           openTask={task}
         />

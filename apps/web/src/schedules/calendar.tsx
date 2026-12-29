@@ -6,6 +6,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { clock, dayName, formatClockTime, localFields, WEEKDAYS } from '#web-shared/time.ts'
@@ -14,7 +15,22 @@ import { passes, PAST } from './filters.tsx'
 import { repeatText } from './format.ts'
 import { runLabel, runTone } from './runs.tsx'
 
-export type CalendarSpan = 'day' | 'week' | 'month'
+type CalendarSpan = 'day' | 'week' | 'month'
+
+const SPANS = [
+  {
+    value: 'day',
+    label: 'Day',
+  },
+  {
+    value: 'week',
+    label: 'Week',
+  },
+  {
+    value: 'month',
+    label: 'Month',
+  },
+]
 
 const WEEK = 7
 const DAY_MS = 24 * 60 * 60_000
@@ -242,18 +258,15 @@ function CalendarItem({
 }
 
 export function ScheduleCalendar({
-  span,
   titans,
   filters,
   timezone,
   commandFor,
   connected,
   changes,
-  showDay,
   open,
   openTask,
 }: {
-  span: CalendarSpan
   titans: ScheduleTitan[]
   filters: string[]
   timezone: string
@@ -261,7 +274,6 @@ export function ScheduleCalendar({
   connected: boolean
   // Read again when a schedule or its latest run changes.
   changes: ScheduleView[]
-  showDay(): void
   open({ id }: { id: string }): void
   openTask({ id }: { id: string }): void
 }) {
@@ -269,6 +281,10 @@ export function ScheduleCalendar({
     at: new Date().toISOString(),
     timezone,
   }).date
+  const [
+    span,
+    setSpan,
+  ] = useState<CalendarSpan>('week')
   const [
     date,
     setDate,
@@ -406,7 +422,7 @@ export function ScheduleCalendar({
 
   return (
     <>
-      <div className="flex items-center gap-1 border-b border-line px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
         <IconButton icon="chevron_left" label="Earlier" onClick={() => move({ by: -1 })} />
         <IconButton icon="chevron_right" label="Later" onClick={() => move({ by: 1 })} />
         <h3 aria-live="polite" className="font-medium first-letter:uppercase">{heading({
@@ -415,7 +431,15 @@ export function ScheduleCalendar({
           timezone,
         })}
         </h3>
-        <ChipButton className="ml-auto" onClick={() => setDate(today)}>Today</ChipButton>
+        <span className="ml-auto flex items-center gap-2 max-phone:ml-0 max-phone:w-full max-phone:justify-between">
+          <ChipButton onClick={() => setDate(today)}>Today</ChipButton>
+          <Segmented
+            label="Days shown"
+            value={span}
+            options={SPANS}
+            onChange={({ value }) => setSpan(value as CalendarSpan)}
+          />
+        </span>
       </div>
       {error && <div className="px-4 pt-2"><ErrorBanner role="alert">{error}</ErrorBanner></div>}
       {span === 'day' ? (
@@ -467,7 +491,7 @@ export function ScheduleCalendar({
                 className={`flex min-h-18 min-w-0 cursor-pointer flex-col gap-0.5 border-r border-b border-line p-1.25 hover:bg-hover nth-[7n]:border-r-0 ${span === 'week' ? 'max-phone:min-h-0 max-phone:border-r-0 max-phone:px-4' : 'max-phone:items-center'} ${outside ? 'opacity-55' : ''}`}
                 onClick={() => {
                   setDate(day)
-                  showDay()
+                  setSpan('day')
                 }}
               >
                 <span className="flex items-center gap-1.25 text-meta text-muted">
