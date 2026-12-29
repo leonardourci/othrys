@@ -1280,14 +1280,16 @@ test(
         name: 'Hypnos preferences',
         exact: true,
       },
-    ).click()
+    )
+      .click()
     await page.getByRole('dialog').getByRole(
       'button',
       {
         name: 'Edit Keep the documentation current',
         exact: true,
       },
-    ).waitFor()
+    )
+      .waitFor()
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
     await titan.owner({
       args: [
