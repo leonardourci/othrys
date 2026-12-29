@@ -57,7 +57,7 @@ beforeAll(async () => {
     process.env,
     fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
-  othrys = await startOthrys({ stallDelay: 1000 })
+  othrys = await startOthrys({ stallCheckDelay: 250 })
 })
 
 const pullRequest = ({

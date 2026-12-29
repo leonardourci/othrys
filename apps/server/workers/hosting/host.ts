@@ -65,7 +65,7 @@ import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
-import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
+import { WAKE_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
@@ -161,7 +161,7 @@ export function createHost({
   queued = () => {},
   wakeDelay = WAKE_MS,
   wakeClock,
-  stallDelay = STALL_MS,
+  stallCheckDelay,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
   stopGrace,
@@ -197,7 +197,7 @@ export function createHost({
   queued?(): void
   wakeDelay?: number
   wakeClock?: ReminderScheduler
-  stallDelay?: number
+  stallCheckDelay?: number
   busyDelay?: number
   idleDelay?: number
   stopGrace?: number
@@ -1193,7 +1193,7 @@ export function createHost({
   // A stall or an ended wait makes no event, so it is polled.
   const stalls = createStallChecks({
     titanId,
-    stallDelay,
+    stallCheckDelay,
     busyDelay,
     now: stallNow && (() => stallNow({ titanId })),
     live,
@@ -1202,14 +1202,14 @@ export function createHost({
   })
   const jobEnds = createJobEndChecks({
     titanId,
-    stallDelay,
+    stallCheckDelay,
     live,
     closing,
     send,
   })
   const reviewChecks = createReviewChecks({
     titanId,
-    stallDelay,
+    stallCheckDelay,
     live,
     closing,
     changed,

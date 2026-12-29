@@ -346,7 +346,7 @@ export interface OthrysOptions {
   codexConfig?: Record<string, unknown>
   upgradeRoot?: string
   restart?(): void | Promise<void>
-  stallDelay?: number
+  stallCheckDelay?: number
   idleDelay?: number
   stallNow?({ titanId }: { titanId: string }): number
   upgradeCheckNow?(): number
@@ -354,6 +354,7 @@ export interface OthrysOptions {
   probeTimeout?: number
   taskFilesRecheckMs?: number
   heatCheckMs?: number
+  clockCheckMs?: number
   accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
@@ -371,7 +372,7 @@ export async function startOthrys({
   codexConfig,
   upgradeRoot,
   restart,
-  stallDelay,
+  stallCheckDelay,
   idleDelay,
   stallNow,
   upgradeCheckNow,
@@ -379,6 +380,7 @@ export async function startOthrys({
   probeTimeout,
   taskFilesRecheckMs,
   heatCheckMs,
+  clockCheckMs,
   accountCheckMs,
   build,
   hypnosKeepAwake,
@@ -441,7 +443,7 @@ export async function startOthrys({
         'no-upgrade-folder',
       ),
       restart,
-      stallDelay,
+      stallCheckDelay,
       idleDelay,
       stallNow,
       upgradeCheckNow,
@@ -449,6 +451,7 @@ export async function startOthrys({
       probeTimeout,
       taskFilesRecheckMs,
       heatCheckMs,
+      clockCheckMs,
       accountCheckMs,
       calmAfterStartMs,
       build,

@@ -5,6 +5,7 @@ import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EffectiveDispatch, Harness } from '#accounts/dispatch-config.ts'
 import { accountLabel } from '#accounts/account-choice.ts'
+import { withPick } from '#titan/agent-to-run.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -311,23 +312,14 @@ export function SelectionMenu({
       return
     }
 
-    const sameAccount = harness === agent.harness && selectedAccount === account
-    const next: AgentConfig = {
-      harness,
-      account: selectedAccount,
-      model: choice.value,
-    }
-
-    if (sameAccount) {
-      Object.assign(
-        next,
-        agent,
-        {
-          account: selectedAccount,
-          model: choice.value,
-        },
-      )
-    }
+    const next = withPick({
+      present: agent,
+      pick: {
+        harness,
+        account: selectedAccount,
+        model: choice.value,
+      },
+    })
 
     change({ next })
 
@@ -523,6 +515,19 @@ export function SelectionMenu({
   )
 }
 
+export const AccountModelLabel = ({
+  model,
+  account,
+}: {
+  model: string
+  account: string
+}) => (
+  <span className="account-model-label flex max-w-45 min-w-0 flex-col text-left leading-prose-heading [&>small]:truncate [&>small]:text-meta [&>small]:text-muted [&>span]:truncate [&>span]:text-ui">
+    <span>{model}</span>
+    <small>{account}</small>
+  </span>
+)
+
 export function AccountModelPicker({
   label,
   modelLabel,
@@ -553,10 +558,7 @@ export function AccountModelPicker({
       trigger={(
         <>
           <Icon name={provider.icon} size={ICON_SIZE.heading} />
-          <span className="account-model-label flex max-w-45 min-w-0 flex-col leading-prose-heading [&>small]:truncate [&>small]:text-meta [&>small]:text-muted [&>span]:truncate [&>span]:text-ui">
-            <span>{modelLabel}</span>
-            <small>{name}</small>
-          </span>
+          <AccountModelLabel model={modelLabel} account={name} />
         </>
       )}
     >

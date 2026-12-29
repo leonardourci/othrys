@@ -24,13 +24,13 @@ const followsReviews = ({ card }: { card: Card }) =>
 
 export function createReviewChecks({
   titanId,
-  stallDelay,
+  stallCheckDelay = CHECK_MS,
   live,
   closing,
   changed,
 }: {
   titanId: string
-  stallDelay: number
+  stallCheckDelay?: number
   live: Map<string, Live>
   closing(): boolean
   changed(): void
@@ -196,10 +196,7 @@ export function createReviewChecks({
   look()
   const timer = setInterval(
     look,
-    Math.min(
-      stallDelay / 4,
-      CHECK_MS,
-    ),
+    stallCheckDelay,
   )
   timer.unref()
 

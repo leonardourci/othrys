@@ -371,3 +371,47 @@ test(
     })
   },
 )
+
+test(
+  'a task started from its card without an account takes the one with the most room, not the one Titan runs on',
+  async () => {
+    const busy = login({ answer: 'five-hours-going' })
+    const free = login({ answer: 'week-only' })
+    shareAccounts({ personal: [busy] })
+    expect((await titan.chat({ text: 'Begin on the busy one' })).env.CLAUDE_CONFIG_DIR).toBe(busy.folder)
+    shareAccounts({
+      personal: [
+        busy,
+        free,
+      ],
+    })
+    const folder = titan.folder({ name: 'from-its-card' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'From its card',
+        '--key',
+        'from-its-card',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'from-its-card',
+        '--harness',
+        'claude',
+        '--model',
+        'sonnet',
+        '--text',
+        'Begin here',
+      ],
+    })
+    expect((await titan.agent({ cwd: folder })).env.CLAUDE_CONFIG_DIR).toBe(free.folder)
+  },
+)

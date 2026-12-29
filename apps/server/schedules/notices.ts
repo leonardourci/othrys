@@ -5,6 +5,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { readSchedules } from './read.ts'
 import { recordSchedule } from './files.ts'
+import { runRequest } from './run-folders.ts'
 import { PREVIOUS_RUN_NEEDS_OWNER } from './names.ts'
 
 const reported = new Set<string>()
@@ -30,14 +31,19 @@ export async function queueScheduleNotices({
         continue
       }
 
-      const target = run.request?.titanId ?? titanId
-      const id = `schedule:${run.id}:notice`
-      const title = run.request?.title ?? schedule.title
-      const link = `[${title}](/titan/${encodeURIComponent(titanId)}/?schedule=${schedule.id})`
-      const detail = `${link} · run ${run.id}: ${run.status === 'failed' ? 'Failed to start. ' : ''}${run.detail ?? 'The scheduled run failed'}`
+      let target = titanId
       const started = performance.now()
 
       try {
+        const request = runRequest({
+          folder: saved.folder,
+          run,
+        })
+        target = request?.titanId ?? titanId
+        const id = `schedule:${run.id}:notice`
+        const title = request?.title ?? schedule.title
+        const link = `[${title}](/titan/${encodeURIComponent(titanId)}/?schedule=${schedule.id})`
+        const detail = `${link} · run ${run.id}: ${run.status === 'failed' ? 'Failed to start. ' : ''}${run.detail ?? 'The scheduled run failed'}`
         await withWriter({
           titanId: target,
           fn: ({ writer }) => applyDecision({

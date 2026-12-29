@@ -1,4 +1,3 @@
-import { requireWorkerAccount } from '#titan/limit.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
@@ -108,7 +107,10 @@ export function createHostedDelivery({
 
       if (state === 'failed' && reply.worker && (backInLine || paused)) {
         data.state = 'queued'
-        data.worker = { agent: reply.worker.agent }
+        data.worker = {
+          agent: reply.worker.agent,
+          once: reply.worker.once,
+        }
       }
 
       if (detail) {
@@ -242,14 +244,6 @@ export function createHostedDelivery({
             titanId,
             task: card.id,
           })
-
-          if (!live.has(sessionId({ agent: card.agent }))) {
-            requireWorkerAccount({
-              titanId,
-              state: writer.state,
-              card,
-            })
-          }
 
           const settling = copySettling({
             titanId,

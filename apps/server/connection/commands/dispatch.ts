@@ -31,6 +31,13 @@ import { threadCommand } from './thread.ts'
 
 type ThreadSubscriptions = ReturnType<typeof createThreadSubscriptions>
 
+const REFUSED_BEFORE_SAVING = new Set([
+  'VALIDATION_ERROR',
+  'NO_ROUTE',
+  'NO_ACCOUNTS',
+  'ACCOUNT_NOT_ALLOWED',
+])
+
 // A command the server answers itself: the tab that sent it, its id and arguments, and how to answer.
 export type CommandRequest = {
   ws: TitanClient
@@ -212,7 +219,7 @@ export function createServerCommands({
             }
 
             // A concurrent request may still commit after a lock or I/O failure.
-            saved = code === 'VALIDATION_ERROR' || code === 'NO_ROUTE' ? false : undefined
+            saved = REFUSED_BEFORE_SAVING.has(code) ? false : undefined
           } catch { /* An unreadable log cannot establish whether the save committed. */ }
         }
       }

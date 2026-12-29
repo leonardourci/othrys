@@ -1,13 +1,12 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Catalog } from '#chat/transcripts-catalog.ts'
 import type { createCatalogIndex } from '#chat/transcripts-catalog-index.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { DEFAULT_HARNESS, HARNESSES } from '#agents/providers.ts'
 import type { createHost } from '#workers/hosting/host.ts'
 import type { TitanState } from '#store/model.ts'
@@ -100,10 +99,7 @@ export function createCatalog({
       ref: args[0],
     })
     const receiving = card.id === TITAN_CARD
-      ? titanCandidate({
-        state: state(),
-        dispatch: effectiveDispatch().dispatch,
-      }).harness
+      ? titanAgent({ state: state() }).harness
       : card.agent?.provider
     const currentCard = catalogCard({
       card,

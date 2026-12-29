@@ -95,6 +95,8 @@ export type HostedTool = {
   id: string
   running: boolean
 }
+export const THINKING_SIGNAL_MS = 30_000
+
 export type HostedThinking = {
   type: 'thinking'
   id: string

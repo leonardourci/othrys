@@ -1,4 +1,5 @@
-import { watchSchedules } from '#schedules/changes.ts'
+import { schedulesChanged, watchSchedules } from '#schedules/changes.ts'
+import { createClockJumpCheck } from './clock-jump.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
@@ -62,10 +63,10 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
+import { keepAgentsAtWork } from '#titan/agent-loan.ts'
 import { HAND_EDIT, onSettingsChange, readSettingsFile, resetSettingsReadCache, settingsPath, unreadSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { keepAgentsAtWork } from '#titan/kept-agent.ts'
 import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
@@ -87,6 +88,7 @@ const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
+const CLOCK_CHECK_MS = 60_000
 const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
 const SHOW_WAIT_AFTER_MS = 1000
@@ -164,6 +166,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  clockCheckMs?: number
   accountCheckMs?: number
   calmAfterStartMs?: number
   upgradeCheckNow?(): number
@@ -1713,6 +1716,10 @@ export async function startServer({
     }),
     options.heatCheckMs ?? HEAT_CHECK_MS,
   ).unref()
+  const clockCheck = setInterval(
+    createClockJumpCheck({ jumped: schedulesChanged }),
+    options.clockCheckMs ?? CLOCK_CHECK_MS,
+  ).unref()
   const accountCheck = setInterval(
     () => background({
       name: 'accounts at work',
@@ -1787,6 +1794,7 @@ export async function startServer({
     stopHeat()
     scheduleChanges.abort()
     clearInterval(heat)
+    clearInterval(clockCheck)
     clearInterval(accountCheck)
     clearInterval(retry)
     clearInterval(upgradeTimer)

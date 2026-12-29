@@ -562,16 +562,9 @@ test(
       '--event-id',
       'retry-start',
     ]
-    await titan.owner({ args })
-    await until({
-      what: 'the missing account refuses the start',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'chat',
-          'retry',
-        ],
-      })).thread.entries.some((entry: { receipt?: string }) => entry.receipt === 'failed'),
+    expect(await titan.ownerRefused({ args })).toMatchObject({
+      code: 'NO_ACCOUNTS',
+      error: expect.stringContaining('account claude:later is not registered for claude'),
     })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(0)
     await titan.owner({
@@ -842,7 +835,7 @@ test(
         '--text',
         'Go ahead with the readme',
         '--harness',
-        'claude',
+        'codex',
         '--event-id',
         'early-go',
       ],
