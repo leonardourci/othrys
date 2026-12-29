@@ -445,10 +445,16 @@ export function Schedules({
     hide()
   }
 
-  const task = ({ id }: { id: string }) => {
+  const task = ({
+    id,
+    titan = owner,
+  }: {
+    id: string
+    titan?: string
+  }) => {
     close()
     openTask({
-      titan: owner,
+      titan,
       id,
     })
   }
