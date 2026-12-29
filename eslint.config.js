@@ -207,6 +207,11 @@ const CHIP_RESTRICTION = {
 }
 
 const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
+const SCREEN_AWAKE = 'apps/web/src/voice/screen-awake.ts'
+const WAKE_LOCK_RESTRICTION = {
+  property: 'wakeLock',
+  message: 'Keep dictation awake through useScreenAwake in #web-voice/screen-awake.ts.',
+}
 const CLIPBOARD = 'apps/web/src/shared/clipboard.ts'
 const CLIPBOARD_RESTRICTION = {
   object: 'navigator',
@@ -827,11 +832,15 @@ export default tseslint.config(
   },
   {
     files: ['apps/web/**'],
-    ignores: [CLIPBOARD],
+    ignores: [
+      CLIPBOARD,
+      SCREEN_AWAKE,
+    ],
     rules: {
       'no-restricted-properties': [
         'error',
         CLIPBOARD_RESTRICTION,
+        WAKE_LOCK_RESTRICTION,
       ],
     },
   },
@@ -840,11 +849,13 @@ export default tseslint.config(
     ignores: [
       CLIPBOARD,
       NOTIFICATION_BROWSER,
+      SCREEN_AWAKE,
     ],
     rules: {
       'no-restricted-properties': [
         'error',
         CLIPBOARD_RESTRICTION,
+        WAKE_LOCK_RESTRICTION,
         ...NOTIFICATION_RESTRICTIONS,
         NATIVE_NOTIFICATION_RESTRICTION,
         PROMISE_RESTRICTION,
@@ -860,6 +871,7 @@ export default tseslint.config(
       'no-restricted-properties': [
         'error',
         CLIPBOARD_RESTRICTION,
+        WAKE_LOCK_RESTRICTION,
         ...NOTIFICATION_RESTRICTIONS,
         PROMISE_RESTRICTION,
       ],
@@ -871,6 +883,19 @@ export default tseslint.config(
       'no-restricted-properties': [
         'error',
         CLIPBOARD_RESTRICTION,
+        WAKE_LOCK_RESTRICTION,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [SCREEN_AWAKE],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        ...NOTIFICATION_RESTRICTIONS,
+        NATIVE_NOTIFICATION_RESTRICTION,
         PROMISE_RESTRICTION,
       ],
     },
@@ -881,6 +906,7 @@ export default tseslint.config(
       'no-restricted-properties': [
         'error',
         ...NOTIFICATION_RESTRICTIONS,
+        WAKE_LOCK_RESTRICTION,
         PROMISE_RESTRICTION,
       ],
     },
@@ -900,6 +926,7 @@ export default tseslint.config(
           message: 'Read and show clock times through #web-shared/time.ts.',
         },
         CLIPBOARD_RESTRICTION,
+        WAKE_LOCK_RESTRICTION,
         ...NOTIFICATION_RESTRICTIONS,
         PROMISE_RESTRICTION,
       ],
