@@ -1521,6 +1521,14 @@ test(
       titanId: titan.id,
       reducedMotion: true,
     })
+    await button({
+      within: page,
+      name: 'Schedules',
+    }).waitFor()
+    await nextFrames({
+      page,
+      count: 2,
+    })
     await page.keyboard.press('Alt+KeyK')
     await row({
       page,
@@ -1820,8 +1828,7 @@ test(
     await until({
       what: 'every run, older pages included',
       check: async () => {
-        await page.getByText('Loading older runs…').scrollIntoViewIfNeeded()
-          .catch(() => undefined)
+        await page.getByText('Loading older runs…').evaluateAll(({ 0: line }) => line?.scrollIntoView())
 
         return await runs.count() === 55
       },
