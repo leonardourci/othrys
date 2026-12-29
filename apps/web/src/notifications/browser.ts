@@ -13,7 +13,6 @@ interface DevicePreference {
   id: string
   enabled: boolean
   intent: string
-  revision?: string
 }
 
 const preferenceKey = () => `othrys:notifications:${document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content ?? ''}`
@@ -46,7 +45,6 @@ function preference(): DevicePreference | undefined {
     id: uuid.safeParse(saved.id).success ? saved.id! : crypto.randomUUID(),
     enabled: value.enabled,
     intent: uuid.safeParse(saved.intent).success ? saved.intent! : crypto.randomUUID(),
-    revision: typeof saved.revision === 'string' ? saved.revision : undefined,
   }
 
   if (normalized.id !== saved.id || normalized.intent !== saved.intent) {
@@ -64,16 +62,11 @@ const currentIntent = ({ saved }: { saved: DevicePreference }) => {
   return sameDevice && current.enabled === saved.enabled
 }
 
-function publishDevice({ saved }: { saved: DevicePreference }) {
-  if (currentIntent({ saved })) {
-    savePreference({
-      value: {
-        ...saved,
-        revision: crypto.randomUUID(),
-      },
-    })
-    dispatchEvent(new Event(DEVICE_CHANGED))
-  }
+// KEEP: Never saves anything. Another tab's newer choice can still be on its way here, and a save would undo it.
+function announceDevice() {
+  const channel = new BroadcastChannel(DEVICE_CHANGED)
+  channel.postMessage(null)
+  channel.close()
 }
 
 export function onNotificationDeviceChange({ changed }: { changed(): void }) {
@@ -81,15 +74,10 @@ export function onNotificationDeviceChange({ changed }: { changed(): void }) {
     return android.onNotificationDeviceChange({ changed })
   }
 
-  addEventListener(
-    DEVICE_CHANGED,
-    changed,
-  )
+  const channel = new BroadcastChannel(DEVICE_CHANGED)
+  channel.onmessage = changed
 
-  return () => removeEventListener(
-    DEVICE_CHANGED,
-    changed,
-  )
+  return () => channel.close()
 }
 
 function desiredPreference({ enabled }: { enabled: boolean }): DevicePreference {
@@ -329,7 +317,7 @@ async function enrollNotifications({
           }),
         ],
       })
-      publishDevice({ saved })
+      announceDevice()
     },
   )
 }
@@ -388,7 +376,7 @@ async function removeEnrollment({
           saved.id,
         ],
       })
-      publishDevice({ saved })
+      announceDevice()
     },
   )
 }

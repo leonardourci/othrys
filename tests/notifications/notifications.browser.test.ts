@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
+import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/storage.ts'
 import { changeNotifications, readNotifications } from '#notifications/files.ts'
@@ -1204,47 +1205,74 @@ test(
   },
 )
 
+async function notificationsOnInTwoTabs({
+  holdEnroll,
+}: {
+  holdEnroll?: { release?(): void }
+} = {}) {
+  const titan = await othrys.titan()
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    beforeLoad: ({ page }) => browserNotifications({
+      page,
+      port: othrys.port(),
+      shared: true,
+    }),
+  })
+  await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+  const toggle = page.getByRole(
+    'switch',
+    { name: 'Notifications on this device' },
+  )
+  await toggle.click()
+  await until({
+    what: 'first tab enabled',
+    check: async () => await toggle.getAttribute('aria-checked') === 'true' && await page.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    ).isEnabled(),
+  })
+  const second = await page.context().newPage()
+  await browserNotifications({
+    page: second,
+    port: othrys.port(),
+    shared: true,
+    holdEnroll,
+  })
+  await second.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+  const other = second.getByRole(
+    'switch',
+    { name: 'Notifications on this device' },
+  )
+  await until({
+    what: 'second tab sees enabled device',
+    check: async () => await other.getAttribute('aria-checked') === 'true',
+  })
+
+  return {
+    page,
+    toggle,
+    second,
+    other,
+  }
+}
+
+const deviceId = ({ page }: { page: Page }): Promise<string> => page.evaluate(() => {
+  const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!
+
+  return JSON.parse(localStorage.getItem(key)!).id
+})
+
 test(
   'a later On in another tab wins over a delayed unsubscribe',
   async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      beforeLoad: ({ page }) => browserNotifications({
-        page,
-        port: othrys.port(),
-        shared: true,
-      }),
-    })
-    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
-    const toggle = page.getByRole(
-      'switch',
-      { name: 'Notifications on this device' },
-    )
-    await toggle.click()
-    await until({
-      what: 'first tab enabled',
-      check: async () => await toggle.getAttribute('aria-checked') === 'true' && await page.getByRole(
-        'button',
-        { name: 'Send a test notice' },
-      ).isEnabled(),
-    })
-    const second = await page.context().newPage()
-    await browserNotifications({
-      page: second,
-      port: othrys.port(),
-      shared: true,
-    })
-    await second.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
-    const other = second.getByRole(
-      'switch',
-      { name: 'Notifications on this device' },
-    )
-    await until({
-      what: 'second tab sees enabled device',
-      check: async () => await other.getAttribute('aria-checked') === 'true',
-    })
+    const {
+      page,
+      toggle,
+      second,
+      other,
+    } = await notificationsOnInTwoTabs()
     await page.evaluate(() => (Reflect.get(
       window,
       'notificationTest',
@@ -1273,13 +1301,41 @@ test(
         { name: 'Send a test notice' },
       ).isEnabled(),
     })
-    const id = await second.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    const id = await deviceId({ page: second })
     expect(notificationPage()?.devices.filter(device => device === id)).toHaveLength(1)
     await other.click()
     await until({
       what: 'final Off removes the one device',
       check: () => !notificationPage()?.devices.includes(id),
     })
+  },
+)
+
+test(
+  'an Off stays Off when another tab finishes its own setup before it has heard of it',
+  async () => {
+    const setup: { release?(): void } = {}
+    const {
+      page,
+      toggle,
+      second,
+    } = await notificationsOnInTwoTabs({ holdEnroll: setup })
+    const id = await deviceId({ page })
+    await until({
+      what: 'the setup of the second tab to reach the server',
+      check: () => setup.release !== undefined,
+    })
+    await second.evaluate(() => {
+      const heardSoFar = new Map(Object.entries(localStorage))
+      Storage.prototype.getItem = heardSoFar.get.bind(heardSoFar) as Storage['getItem']
+    })
+    await toggle.click()
+    setup.release!()
+    await until({
+      what: 'the Off to remove the device',
+      check: () => !notificationPage()?.devices.includes(id),
+    })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
   },
 )
 
@@ -1780,7 +1836,10 @@ test(
           expect(result.posted).toBe(0)
         }
 
-        expect(await clock.pending()).toEqual([])
+        await until({
+          what: 'every timer of the worker to be cleared',
+          check: async () => (await clock.pending()).length === 0,
+        })
       } finally {
         await clock.restore()
       }
