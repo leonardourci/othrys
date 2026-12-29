@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type ComponentProps, type ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipButton, ChipTrigger } from './chip.tsx'
 import { Button } from './controls.tsx'
@@ -54,6 +54,8 @@ export function ChipOptions({
   )
 }
 
+const EmptyChip = ({ ...props }: ComponentProps<typeof ChipButton>) => <ChipButton {...props} look="empty" />
+
 // A chip that shows its value and opens what changes it.
 export function ChipPicker({
   label,
@@ -61,6 +63,7 @@ export function ChipPicker({
   mark,
   text,
   detail,
+  look = 'plain',
   remove,
   children,
 }: {
@@ -69,6 +72,7 @@ export function ChipPicker({
   mark?: ReactNode
   text: string
   detail?: ReactNode
+  look?: 'plain' | 'empty'
   remove?(): void
   children({ close }: { close(): void }): ReactNode
 }) {
@@ -86,7 +90,7 @@ export function ChipPicker({
     return (
       <Popover
         label={name}
-        as={ChipButton}
+        as={look === 'empty' ? EmptyChip : ChipButton}
         trigger={trigger}
         className={PANEL}
         below
