@@ -1,4 +1,4 @@
-// Runs for: .github
+// Runs for: .github, deslop.config.json
 // Holds: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, which edits keep the code fingerprint, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -248,7 +248,7 @@ test(
       },
       {
         path: 'apps/hook/Cargo.lock',
-        commands: ['hook'],
+        commands: [],
         instructions: [
           'review-code',
           'audit-tests',
@@ -343,6 +343,16 @@ test(
         path,
       ).toHaveLength(instructions.length)
     }
+
+    expect(select({
+      config,
+      paths: ['apps/hook/src/titan_files.rs'],
+    }).checks).toEqual(expect.arrayContaining([
+      'Lint, build and tests',
+      'Hook program on ubuntu-24.04',
+      'Hook program on macos-15-intel',
+      'Hook program on windows-2025',
+    ]))
 
     const selected = select({
       config,
@@ -462,15 +472,24 @@ const notesScript = workflow.jobs.scope.steps.find((step: { id?: string }) => st
 test(
   'every configured CI check names a workflow job',
   () => {
-    const vitals = readWorkflow({ file: 'vitals.yml' }).jobs.checks
+    const matrixJobs: {
+      name: string
+      strategy: { matrix: { runner: string[] } }
+    }[] = [
+      readWorkflow({ file: 'vitals.yml' }).jobs.checks,
+      workflow.jobs['hook-checks'],
+    ]
     const jobNames = [
       ...Object.values<{ name: string }>(workflow.jobs).map(job => job.name),
       readWorkflow({ file: 'android.yml' }).jobs.debug.name,
       readWorkflow({ file: 'guarded-runner.yml' }).jobs.check.name,
-      ...vitals.strategy.matrix.runner.map((runner: string) => vitals.name.replace(
+      ...matrixJobs.flatMap(({
+        name,
+        strategy,
+      }) => strategy.matrix.runner.map(runner => name.replace(
         '${{ matrix.runner }}',
         runner,
-      )),
+      ))),
     ]
 
     for (const kind of config.kinds) {
@@ -725,13 +744,20 @@ test.each([
     status: 0,
   },
   {
-    name: 'a push of only release notes after a green run',
+    name: 'a push of only release notes after a green run of voice and hook changes',
     paths: [
       'apps/voice-server/src/service.rs',
       'apps/hook/src/main.rs',
     ],
     onlyNotes: true,
-    output: 'tests=all\nvoice=false\nhooks=false\n',
+    output: 'tests=all\nvoice=false\nhooks=true\n',
+    status: 0,
+  },
+  {
+    name: 'a push of only release notes after a green run of docs changes',
+    paths: ['docs/testing.md'],
+    onlyNotes: true,
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
 ])(

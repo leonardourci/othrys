@@ -162,7 +162,7 @@ export function recordChatFrames() {
         ]
       })
 
-      const composer = chat.closest('.chat-frame')?.querySelector(':scope > .composer')
+      const composer = chat.closest('.chat-frame')?.querySelector('.composer')
         ?.getBoundingClientRect()
 
       log.frames.push({

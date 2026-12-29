@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Schedule page.** Tonight and schedules share clock input and formatting, and schedule changes arrive through the resumed feed.
+- **Schedule page.** Schedules use the shared clock input and formatting, and schedule changes arrive through the resumed feed.

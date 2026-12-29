@@ -19,6 +19,7 @@ import { CommentsDialog, CommentsPill } from './comments-dialog.tsx'
 import { draftView, hasPendingImage } from './draft.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ComposerExpand } from './composer-expand.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ComposerShortcutHint } from './composer-shortcut-hint.tsx'
 import { useFieldVoice } from './composer-voice.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
@@ -53,6 +54,7 @@ export function Composer({
   unavailable = false,
   limitHeight = true,
   showFocusShortcut = false,
+  close,
   queue,
 }: {
   fieldLabel?: string
@@ -61,6 +63,7 @@ export function Composer({
   unavailable?: boolean
   limitHeight?: boolean
   showFocusShortcut?: boolean
+  close?(): void
   titanId: string
   storageIdentity: string
   card: string
@@ -349,16 +352,16 @@ export function Composer({
   const enterQueues = canQueue && enter === 'queue'
   const mainWay = enterQueues ? SEND_WAY.queue.name : 'Send'
   const sendHint = touch ? mainWay : `${mainWay} · Enter`
-  const expanded = touch && tall
-  const touchPadding = touch ? '[&_.composer-queue]:pr-7 [&_.composer-text]:pr-7' : ''
-  const showShortcutHint = showFocusShortcut && !touch
+  const expanded = touch && tall && !close
+  const cornerPadding = touch || close ? '[&_.composer-queue]:pr-7 [&_.composer-text]:pr-7' : ''
+  const showShortcutHint = showFocusShortcut && !touch && !close
   const sendTitle = sending ? 'Sending…' : `${sendHint}${thread?.route ? ` · through ${thread.via ?? 'the recorded route'}` : ''}`
   const sendDisabled = readOnly || unavailable || sending || disabled
 
   return (
     <ComposerFrame
       ref={form}
-      className={`data-tall:max-h-none! data-tall:[&_.composer-text]:max-h-composer-tall! data-tall:[&_.composer-text]:min-h-composer-tall ${touchPadding}`}
+      className={`data-tall:max-h-none! data-tall:[&_.composer-text]:max-h-composer-tall! data-tall:[&_.composer-text]:min-h-composer-tall ${cornerPadding}`}
       data-limit-height={limitHeight || undefined}
       data-tall={expanded || undefined}
       aria-busy={sending}
@@ -404,7 +407,16 @@ export function Composer({
           close={closeListing}
         />
       )}
-      {touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
+      {close ? (
+        <IconButton
+          className="absolute top-1 right-1 z-1"
+          label="Close composer"
+          icon="close"
+          size="compact"
+          onClick={close}
+        />
+      )
+        : touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
       <ComposerField
         ref={field}
         standalone={false}

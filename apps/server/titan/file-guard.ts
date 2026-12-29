@@ -2,7 +2,7 @@ import type { ToolHook } from '#agents/provider.ts'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readSettingsFile } from '#settings/file.ts'
-import { BEFORE_TITANS_FILE, NIGHT_RULES } from '#memory/names.ts'
+import { BEFORE_TITANS_FILE } from '#memory/names.ts'
 import { hookProgramPath } from '#setup/hook-program.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { configuredHome, expandHome, othrysHome } from '#store/paths.ts'
@@ -17,12 +17,13 @@ const FILE_TOOLS = [
 const MEMORY_FILES = [
   'memory/**',
   'titans/*/*.md',
+  'hypnos/*/rules.md',
   'projects/*/memory.md',
   BEFORE_TITANS_FILE,
 ]
 const MEMORY_NAMES = [
   'memory',
-  NIGHT_RULES,
+  'rules.md',
   basename(BEFORE_TITANS_FILE),
 ]
 const TIMEOUT_SECONDS = 3

@@ -117,7 +117,7 @@ jobs:
           elif [ "$wants_tests" = true ]; then
             tests=all
           fi
-          if [ "$ONLY_NOTES" = true ]; then voice=false hooks=false; fi
+          if [ "$ONLY_NOTES" = true ]; then voice=false; fi
           printf 'tests=%s\nvoice=%s\nhooks=%s\n' "$tests" "$voice" "$hooks" | tee -a "$GITHUB_OUTPUT"
 
       - id: parts

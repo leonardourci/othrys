@@ -5,7 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { NIGHT_RULES, OWNER_FILE } from './names.ts'
+import { OWNER_FILE } from './names.ts'
 
 export const memoryDir = () => join(
   othrysHome(),
@@ -15,10 +15,6 @@ export const memoryDir = () => join(
 export const projectFile = ({ project }: { project: Pick<TitanProject, 'name'> }) => `projects/${projectFolderName({ name: project.name })}.md`
 export const titanFile = ({ titanId }: { titanId: string }) => `titans/${titanId}.md`
 export const titanArchiveFile = ({ titanId }: { titanId: string }) => `archive/titans/${titanId}.md`
-export const nightRulesFile = ({ titanId }: { titanId: string }) => `titans/${titanId}/${NIGHT_RULES}`
-
-const NIGHT_RULES_PATH = /^titans\/[^/]+\/hypnos\.md$/
-export const isNightRules = ({ file }: { file: string }) => NIGHT_RULES_PATH.test(file)
 
 const beforeTitans = ({ file }: { file: string }) => /^(poleis\/.+|archive\/[^/]+)$/.test(file)
 
@@ -37,13 +33,12 @@ function folderMemory({ file }: { file: string }): {
   root: string
   parts: string[]
 } | undefined {
-  const nightOf = isNightRules({ file }) ? file.split('/')[1] : undefined
   const [
-    , kind = 'titans',
-    id = nightOf,
+    , kind,
+    id,
   ] = /^(projects|titans)\/([^/]+)\.md$/.exec(file) ?? []
 
-  if (!id || !(kind === 'projects' ? COMPONENT : TITAN_ID).test(id)) {
+  if (!kind || !id || !(kind === 'projects' ? COMPONENT : TITAN_ID).test(id)) {
     return undefined
   }
 
@@ -52,7 +47,7 @@ function folderMemory({ file }: { file: string }): {
     parts: [
       kind,
       id,
-      nightOf ? NIGHT_RULES : 'memory.md',
+      'memory.md',
     ],
   }
 }
@@ -168,10 +163,8 @@ function describe({
 
 function folderFiles({
   kind,
-  includeNight = false,
 }: {
   kind: 'projects' | 'titans'
-  includeNight?: boolean
 }): MemoryFile[] {
   const parent = join(
     othrysHome(),
@@ -195,21 +188,16 @@ function folderFiles({
       return []
     }
 
-    return [
-      file,
-      ...includeNight ? [nightRulesFile({ titanId: entry.name })] : [],
-    ].flatMap(file => describe({
+    return describe({
       file,
       path: memoryPath({ file }),
-    }))
+    })
   })
 }
 
 export function memoryFiles({
-  includeNight = false,
   includeOld = false,
 }: {
-  includeNight?: boolean
   includeOld?: boolean
 } = {}): MemoryFile[] {
   const root = memoryDir()
@@ -243,10 +231,7 @@ export function memoryFiles({
   return [
     ...shared,
     ...folderFiles({ kind: 'projects' }),
-    ...folderFiles({
-      kind: 'titans',
-      includeNight,
-    }),
+    ...folderFiles({ kind: 'titans' }),
   ].sort((
     a,
     b,

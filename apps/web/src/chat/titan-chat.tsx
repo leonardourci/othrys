@@ -1,3 +1,6 @@
+import { useHypnosView } from '#web-hypnos/view.tsx'
+import { SkyScene } from '#web-hypnos/sky-scene.tsx'
+import { SkyComposer } from '#web-hypnos/sky-composer.tsx'
 import { FirstStart } from '#web-setup/first-start.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
@@ -112,6 +115,8 @@ export const TitanChat = memo(function TitanChat({
   save({ patch }: { patch: unknown }): Promise<boolean>
   drafts: ChatDrafts
 }) {
+  const hypnos = useHypnosView()
+  const skyShown = hypnos.shown && hypnos.titanId === titanId
   const {
     comments,
   } = useDraftSnapshot({ drafts })
@@ -414,118 +419,139 @@ export const TitanChat = memo(function TitanChat({
   return (
     <aside
       className={`titan-chat relative flex min-h-0 flex-col overflow-visible max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      data-hypnos-chat={skyShown || undefined}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
         flexBasis: width ?? view.titanWidth,
       })}
     >
-      {down && (
-        <TitanHead
-          name={identity?.name ?? config.name}
-          icon={identity?.icon}
-          taken={identity?.taken ?? []}
-          editTitan={editTitan}
-          connected={connected}
-        >
-          <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
-        </TitanHead>
-      )}
-      <ChatConversation
-        place={place}
-        connected={connected}
-        command={command}
-        readTraces={readTraces}
-        title="Titan"
-        scroll={scroll}
-        older={thread.older}
-        loadingEarlier={thread.loadingEarlier}
-        error={thread.error}
-        status={statusLine}
-        messages={{
-          notes: page?.notes,
-          catalog,
-          labelColors: state.labelColors,
-          folds: chat.folds,
-          trailing: chat.trailing,
-          timings: chat.timings,
-          inline,
-          entries,
-          lookup,
-          assistantLabel: 'Titan',
-          notify,
-          openTask,
-          taskReferences: references,
-          comments,
-          drafts,
-          quote: ({ text }) => setDraft({
-            text: quoteInto({
-              draft: drafts.read().text,
-              text,
-            }),
-          }),
-          toolDetails: view.toolDetails,
-          thinkingDetails: view.thinkingDetails,
-          retry,
-          removeMessage: ({ entry }) => delivery.remove({
-            entry,
-            drafts,
-          }).catch(error => notify({ text: (error as Error).message })),
-        }}
-        empty={{
-          text: 'What are we working on?',
-          content: isNewHome && (
-            <FirstStart
-              hasProject={hasProject}
-              command={command}
-              connected={connected}
-              notify={notify}
-              ready={focusComposer}
-            />
-          ),
-        }}
-      >
-        <DispatchProposals
-          state={state}
-          command={command}
-          connected={connected}
-          notify={notify}
+      {skyShown && (
+        <SkyScene
+          appearance={hypnos.appearance}
+          since={hypnos.since}
+          timeZone={hypnos.timeZone}
+          tasks={hypnos.tasks}
+          returning={hypnos.returning}
+          returnFromAway={() => hypnos.switchMode({ enabled: false })}
+          openTask={hypnos.openTask}
         />
-      </ChatConversation>
-      <Composer
-        placeholder={state.pause ? 'Message Titan to resume work' : undefined}
-        showFocusShortcut
-        titanId={titanId}
-        storageIdentity={storageIdentity}
-        loadComment={thread.loadComment}
-        compacting={Boolean(compacting)}
-        card={TITAN_CARD}
-        title="Titan"
-        drafts={drafts}
-        thread={route}
-        command={deliver}
-        notify={notify}
-        projectRequest={projectRequest}
-        projectRequested={projectRequested}
-        stop={canStop ? stop : undefined}
-        queue={composerQueue}
-        meter={<UsageRing card={card} command={command} connected={connected} />}
-        settings={(
-          <TitanAgent
+      )}
+      <div className="hypnos-conversation" hidden={skyShown}>
+        {down && (
+          <TitanHead
+            name={identity?.name ?? config.name}
+            icon={identity?.icon}
+            taken={identity?.taken ?? []}
+            editTitan={editTitan}
+            connected={connected}
+          >
+            <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
+          </TitanHead>
+        )}
+        <ChatConversation
+          place={place}
+          connected={connected}
+          command={command}
+          readTraces={readTraces}
+          title="Titan"
+          scroll={scroll}
+          older={thread.older}
+          loadingEarlier={thread.loadingEarlier}
+          error={thread.error}
+          status={statusLine}
+          messages={{
+            notes: page?.notes,
+            catalog,
+            labelColors: state.labelColors,
+            folds: chat.folds,
+            trailing: chat.trailing,
+            timings: chat.timings,
+            inline,
+            entries,
+            lookup,
+            assistantLabel: 'Titan',
+            notify,
+            openTask,
+            taskReferences: references,
+            comments,
+            drafts,
+            quote: ({ text }) => setDraft({
+              text: quoteInto({
+                draft: drafts.read().text,
+                text,
+              }),
+            }),
+            toolDetails: view.toolDetails,
+            thinkingDetails: view.thinkingDetails,
+            retry,
+            removeMessage: ({ entry }) => delivery.remove({
+              entry,
+              drafts,
+            }).catch(error => notify({ text: (error as Error).message })),
+          }}
+          empty={{
+            text: 'What are we working on?',
+            content: isNewHome && (
+              <FirstStart
+                hasProject={hasProject}
+                command={command}
+                connected={connected}
+                notify={notify}
+                ready={focusComposer}
+              />
+            ),
+          }}
+        >
+          <DispatchProposals
             state={state}
             command={command}
             connected={connected}
             notify={notify}
           />
+        </ChatConversation>
+      </div>
+      <SkyComposer active={skyShown} titan={identity?.name ?? config.name}>
+        {({ close }) => (
+          <Composer
+            close={close}
+            placeholder={state.pause ? 'Message Titan to resume work' : undefined}
+            showFocusShortcut
+            titanId={titanId}
+            storageIdentity={storageIdentity}
+            loadComment={thread.loadComment}
+            compacting={Boolean(compacting)}
+            card={TITAN_CARD}
+            title="Titan"
+            drafts={drafts}
+            thread={route}
+            command={deliver}
+            notify={notify}
+            projectRequest={projectRequest}
+            projectRequested={projectRequested}
+            stop={canStop ? stop : undefined}
+            queue={composerQueue}
+            meter={<UsageRing card={card} command={command} connected={connected} />}
+            settings={(
+              <TitanAgent
+                state={state}
+                command={command}
+                connected={connected}
+                notify={notify}
+              />
+            )}
+          />
         )}
-      />
-      <WidthLine
-        label="Resize Titan panel"
-        field="titanWidth"
-        view={view}
-        save={save}
-        preview={({ value }) => setWidth(value)}
-      />
+      </SkyComposer>
+      {!skyShown && (
+        <WidthLine
+          label="Resize Titan panel"
+          field="titanWidth"
+          view={view}
+          save={save}
+          preview={({ value }) => setWidth(value)}
+        />
+      )}
     </aside>
   )
 })

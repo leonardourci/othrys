@@ -2,7 +2,15 @@ import { useEffect } from 'react'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 
-function publishWindowControlsColor() {
+const windowControls = () => (navigator as Navigator & {
+  windowControlsOverlay?: EventTarget & { visible: boolean }
+}).windowControlsOverlay
+
+export function publishWindowControlsColor() {
+  if (!windowControls()?.visible) {
+    return
+  }
+
   const color = getComputedStyle(document.documentElement).getPropertyValue('--color-background')
     .trim()
   const existing = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
@@ -35,15 +43,7 @@ export function useViewTheme({
       }
 
       const root = document.documentElement, dark = matchMedia('(prefers-color-scheme: dark)')
-      const { windowControlsOverlay } = navigator as Navigator & {
-        windowControlsOverlay?: EventTarget & { visible: boolean }
-      }
-
-      const updateWindowControls = () => {
-        if (windowControlsOverlay?.visible) {
-          publishWindowControlsColor()
-        }
-      }
+      const controls = windowControls()
 
       applyRuntimeStyle({
         element: root,
@@ -56,7 +56,7 @@ export function useViewTheme({
 
       const apply = () => {
         root.dataset.theme = view.theme === 'system' ? (dark.matches ? 'dark' : 'light') : view.theme
-        updateWindowControls()
+        publishWindowControlsColor()
       }
 
       apply(); dark.addEventListener(
@@ -64,9 +64,9 @@ export function useViewTheme({
         apply,
       )
 
-      windowControlsOverlay?.addEventListener(
+      controls?.addEventListener(
         'geometrychange',
-        updateWindowControls,
+        publishWindowControlsColor,
       )
 
       return () => {
@@ -74,9 +74,9 @@ export function useViewTheme({
           'change',
           apply,
         )
-        windowControlsOverlay?.removeEventListener(
+        controls?.removeEventListener(
           'geometrychange',
-          updateWindowControls,
+          publishWindowControlsColor,
         )
       }
     },

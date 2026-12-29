@@ -153,7 +153,7 @@ export function Panel({
       {news}
       {schedules}
       <UsageButton />
-      <HypnosButton titanId={titan?.id} />
+      <HypnosButton />
       {oracle}
       <IconButton
         label={settingsLabel}

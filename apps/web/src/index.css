@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./hypnos/sky.css";
 @custom-variant touch (@media (pointer: coarse) and (hover: none));
 /* Bundled fonts use the SIL Open Font License (see each folder's OFL.txt). */
 @font-face { font-family: "GFS Neohellenic"; src: url("/fonts/gfs-neohellenic/GFSNeohellenic.ttf") format("truetype"); font-weight: 400; font-display: swap; }
@@ -7,6 +8,48 @@
 @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Italic-Variable.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono/JetBrainsMono-Variable.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
 @theme {
+  --spacing-hypnos-orbit: 82px;
+  --spacing-hypnos-orbit-phone: 132px;
+  --spacing-hypnos-header: 210px;
+  --spacing-hypnos-header-phone: 215px;
+  --spacing-hypnos-water: 140px;
+  --spacing-hypnos-composer: 768px;
+  --color-hypnos-night-sky: #0c1626;
+  --color-hypnos-night-ink: #edf3fa;
+  --color-hypnos-night-muted: #d2dfef;
+  --color-hypnos-night-water-back: #1b446b;
+  --color-hypnos-night-water-middle: #153853;
+  --color-hypnos-night-water-front: #102b48;
+  --color-hypnos-sunrise-sky: #f3c8a4;
+  --color-hypnos-sunrise-ink: #4c302b;
+  --color-hypnos-sunrise-muted: #6f4436;
+  --color-hypnos-sunrise-water-back: #dd8b6b;
+  --color-hypnos-sunrise-water-middle: #ba6f5c;
+  --color-hypnos-sunrise-water-front: #935750;
+  --color-hypnos-sunrise-horizon: #f0ac83;
+  --color-hypnos-sunset-sky: #833b50;
+  --color-hypnos-sunset-ink: #fff0dd;
+  --color-hypnos-sunset-muted: #f7d9c4;
+  --color-hypnos-sunset-water-back: #a7505d;
+  --color-hypnos-sunset-water-middle: #7b3e59;
+  --color-hypnos-sunset-water-front: #562e4a;
+  --color-hypnos-sunset-horizon: #d87957;
+  --color-hypnos-accent-dark: #704000;
+  --color-hypnos-accent-light: #ffdf9b;
+  --color-hypnos-day-sky: #c8e4f5;
+  --color-hypnos-day-ink: #244c65;
+  --color-hypnos-day-muted: #3e5b6f;
+  --color-hypnos-day-water-back: #6cabd0;
+  --color-hypnos-day-water-middle: #3d84b4;
+  --color-hypnos-day-water-front: #1c5f8f;
+  --color-hypnos-star-wash: #91b3ce18;
+  --color-hypnos-paper-light: #fff7e733;
+  --color-hypnos-paper-shade: #14273b20;
+  --color-hypnos-paper-grain: #5c6b7a12;
+  --color-hypnos-cloud: #f7f4e6;
+  --color-hypnos-sun: #edc76a;
+  --color-hypnos-moon: #edddb3;
+
   --spacing: .25rem;
   --spacing-line: 1lh;
   --spacing-card-min: 260px;
@@ -61,13 +104,20 @@
   --color-gold-line: #997022;
   --color-gold-wash: #fff8e8;
   --color-slate: #505e71;
-  --color-rose: #8b4561;
-  --color-teal: #276a69;
-  --color-coral: #924b36;
-  --color-blue: #345e88;
-  --color-green: #386149;
-  --color-purple: #6e4f91;
-  --color-red: #9b4238;
+  --color-light-rose: #8b4561;
+  --color-rose: var(--color-light-rose);
+  --color-light-teal: #276a69;
+  --color-teal: var(--color-light-teal);
+  --color-light-coral: #924b36;
+  --color-coral: var(--color-light-coral);
+  --color-light-blue: #345e88;
+  --color-blue: var(--color-light-blue);
+  --color-light-green: #386149;
+  --color-green: var(--color-light-green);
+  --color-light-purple: #6e4f91;
+  --color-purple: var(--color-light-purple);
+  --color-light-red: #9b4238;
+  --color-red: var(--color-light-red);
   --color-shadow: #00000018;
   --color-control: #808080;
   --color-composer: #ffffff;

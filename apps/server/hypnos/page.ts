@@ -1,129 +1,25 @@
-import { createHash } from 'node:crypto'
-import { dayAfter, localDate, wallTime } from '#schedules/timing.ts'
-import type { createNightRuntime } from './runtime.ts'
-import type { Night } from './model.ts'
-import { readSettingsFile } from '#settings/file.ts'
-import { memoryPath, nightRulesFile, readMemory } from '#memory/files.ts'
+import type { HypnosMode } from './model.ts'
+import type { SkyCoordinates } from './sky-time.ts'
 
-const clockTime = ({
-  at,
-  timeZone,
-}: {
-  at: string
-  timeZone: string
-}) => new Intl.DateTimeFormat(
-  'en-GB',
-  {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  },
-).format(new Date(at))
-
-export function nightPage({
-  titanId,
-  night,
-  facts,
-  epoch,
-  revision,
-}: {
-  titanId: string
-  night?: Night
-  facts: ReturnType<ReturnType<typeof createNightRuntime>['view']>
+type HypnosPage = HypnosMode & {
+  available: true
   epoch: string
   revision: number
-}) {
-  const rulesMemoryFile = nightRulesFile({ titanId })
-  const rules = readMemory({ file: rulesMemoryFile })
-  const now = Date.now()
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const suggestedWakeTime = night ? clockTime({
-    at: night.wakeAt,
-    timeZone: night.timeZone,
-  }) : ''
-  let wakeAt = night && !night.endedAt ? night.wakeAt : ''
-
-  if (!wakeAt && suggestedWakeTime) {
-    let date = localDate({ at: now })
-    let at = wallTime({
-      date,
-      time: suggestedWakeTime,
-    })
-
-    if (at <= now) {
-      date = dayAfter({
-        date,
-        days: 1,
-      })
-      at = wallTime({
-        date,
-        time: suggestedWakeTime,
-      })
-    }
-
-    wakeAt = new Date(at).toISOString()
-  }
-
-  return {
-    available: true as const,
-    epoch,
-    revision,
-    titanId,
-    titanName: readSettingsFile().document.titans[titanId]?.name ?? titanId,
-    rulesFile: memoryPath({ file: rulesMemoryFile }),
-    rulesMemoryFile,
-    rules,
-    rulesRevision: createHash('sha256').update(rules)
-      .digest('hex'),
-    night: night && !night.endedAt ? night : null,
-    lastNight: night ?? null,
-    ...facts,
-    suggestedWakeTime: suggestedWakeTime || null,
-    timeZone,
-    now: new Date(now).toISOString(),
-    clockNow: clockTime({
-      at: new Date(now).toISOString(),
-      timeZone,
-    }),
-    wakeDay: wakeAt ? wakeDay({
-      at: wakeAt,
-      now,
-    }) : '',
-    wakeTime: wakeAt ? clockTime({
-      at: wakeAt,
-      timeZone,
-    }) : '',
+  timeZone: string
+  keepAwake: {
+    state: 'inactive' | 'starting' | 'active' | 'unavailable' | 'failed'
+    reason?: string
   }
 }
-
-export type HypnosPage = ReturnType<typeof nightPage>
 export type HypnosPageState = HypnosPage | {
   available: false
-  titanId: string
+  epoch: string
+  revision: number
   error: string
 }
 
-function wakeDay({
-  at,
-  now,
-}: {
-  at: string
+export interface HypnosClock {
   now: number
-}) {
-  const today = localDate({ at: now })
-  const date = localDate({ at: Date.parse(at) })
-
-  if (date === today) {
-    return 'today'
-  }
-
-  if (date === dayAfter({
-    date: today,
-    days: 1,
-  })) {
-    return 'tomorrow'
-  }
-
-  return date
+  timeZone: string
+  coordinates?: SkyCoordinates
 }

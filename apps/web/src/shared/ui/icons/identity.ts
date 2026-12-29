@@ -28,6 +28,36 @@ const OWN_BOX = 24
 
 export const IDENTITY_ICONS: IdentityIcon[] = [
   {
+    id: 'hypnos-sign',
+    label: 'Hypnos',
+    file: 'hypnos.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
+  {
+    id: 'hypnos-away',
+    label: 'Away',
+    file: 'hypnos-away.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos-away.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
+  {
+    id: 'hypnos-back',
+    label: 'I’m back',
+    file: 'hypnos-back.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos-back.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
+  {
     id: 'cronus',
     label: 'Cronus',
     file: 'cronus.svg',

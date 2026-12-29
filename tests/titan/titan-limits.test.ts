@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { basename, dirname, join } from 'node:path'
 import { loadTitan } from '#store/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import { memoryDir, memoryPath, nightRulesFile, readMemory, saveMemory } from '#memory/files.ts'
+import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { settingsPath } from '#settings/file.ts'
 import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota, forgetQuota } from '../setup/quota.ts'
@@ -719,6 +719,8 @@ test(
       'Bash(*my*notes*)',
       `Edit(/${memoryDir()}/**)`,
       'Bash(*memory*)',
+      'Bash(*rules.md*)',
+      `Read(/${process.env.OTHRYS_HOME!}/hypnos/*/rules.md)`,
     ]))
     expect(handlers.filter(handler => handler.if?.includes(work))).toEqual([])
 
@@ -867,11 +869,16 @@ test(
       'backups',
       'before-titans.json',
     )
-    const theirNightRules = memoryPath({ file: nightRulesFile({ titanId: titan.id }) })
+    const theirAwayPreferences = join(
+      process.env.OTHRYS_HOME!,
+      'hypnos',
+      titan.id,
+      'rules.md',
+    )
 
     for (const file of [
       copyOfAllMemories,
-      theirNightRules,
+      theirAwayPreferences,
     ]) {
       mkdirSync(
         dirname(file),
