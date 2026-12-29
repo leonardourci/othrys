@@ -129,7 +129,7 @@ export const TitanChat = memo(function TitanChat({
   const {
     comments,
   } = useDraftSnapshot({ drafts })
-  const showDrawingNotes = !skyShown && comments.some(comment => comment.drawing)
+  const showDrawingNotes = comments.some(comment => comment.drawing)
   const { setDraft } = drafts
   const scroll = useChatScroll()
   const [isNewHome] = useState(!hasProject)
@@ -545,8 +545,11 @@ export const TitanChat = memo(function TitanChat({
           />
         </ChatConversation>
       </div>
-      {showDrawingNotes && <DrawingNotes drafts={drafts} />}
-      <SkyComposer active={skyShown} titan={identity?.name ?? config.name}>
+      <SkyComposer
+        active={skyShown}
+        titan={identity?.name ?? config.name}
+        notes={showDrawingNotes && <DrawingNotes drafts={drafts} />}
+      >
         {({ close }) => (
           <Composer
             close={close}

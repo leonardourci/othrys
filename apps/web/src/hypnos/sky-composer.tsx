@@ -23,10 +23,12 @@ export function revealSkyComposer({ composer }: { composer: HTMLElement }): bool
 export function SkyComposer({
   titan,
   active,
+  notes,
   children,
 }: {
   titan: string
   active: boolean
+  notes?: ReactNode
   children({ close }: { close?: () => void }): ReactNode
 }) {
   const [
@@ -51,7 +53,7 @@ export function SkyComposer({
         return
       }
 
-      const field = content.current?.querySelector<HTMLElement>('.composer-text')
+      const field = content.current?.querySelector<HTMLElement>('.composer .composer-text')
 
       if (field) {
         focusAtEnd({
@@ -87,7 +89,10 @@ export function SkyComposer({
       >
         <Icon name="comments" size={ICON_SIZE.toolbar} /><span>Message {titan}…</span><Icon name="chevron_up" size={ICON_SIZE.badge} />
       </Button>
-      <div ref={content} className="hypnos-composer-content" hidden={active && !expanded}>{children({ close: active ? close : undefined })}</div>
+      <div ref={content} className="hypnos-composer-content" hidden={active && !expanded}>
+        {notes}
+        {children({ close: active ? close : undefined })}
+      </div>
     </div>
   )
 }
