@@ -1,9 +1,10 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { OverlaySurface } from './overlay-surface.tsx'
 import { useCovered } from '#web-shared/covered.tsx'
-import { useLayoutEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type CSSProperties, type MouseEvent } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
 
+import { useBackdropPress } from './backdrop-press.ts'
 import { IconButton } from './icon-button.tsx'
 import { NewerVersionNotice } from './newer-version-notice.tsx'
 
@@ -53,8 +54,7 @@ function OpenDialog({
     animating,
     setAnimating,
   ] = useState(false)
-  // A text selection dragged out of the panel ends on the backdrop; only a press there closes.
-  const pressed = useRef<EventTarget | null>(null)
+  const backdropPress = useBackdropPress({ close })
   useLayoutEffect(
     () => {
       const element = dialog.current
@@ -112,19 +112,6 @@ function OpenDialog({
     ],
   )
 
-  const backdropPressed = ({ target }: MouseEvent<HTMLElement>) => {
-    pressed.current = target
-  }
-
-  const backdropClicked = ({
-    target,
-    currentTarget,
-  }: MouseEvent<HTMLElement>) => {
-    if (target === currentTarget && pressed.current === currentTarget) {
-      close()
-    }
-  }
-
   const content = (
     <AnimatedOverlaySurface
       layoutScroll
@@ -166,8 +153,7 @@ function OpenDialog({
       onCancel={e => {
         e.preventDefault(); close()
       }}
-      onMouseDown={popover ? undefined : backdropPressed}
-      onClick={popover ? undefined : backdropClicked}
+      {...(popover ? {} : backdropPress)}
     >
       <header className={`dialog-head flex items-start gap-2 px-4 pt-3.5 [&>h2]:min-w-0 [&>h2]:flex-1 [&>h2]:font-brand ${divider ? 'border-b border-line pb-2.5' : ''}`}>
         {lead}
@@ -193,8 +179,7 @@ function OpenDialog({
         ref={layer}
         popover="manual"
         className="fixed inset-0 m-0 h-dvh w-screen max-w-none items-center justify-center overflow-hidden border-0 bg-shadow p-0 open:flex"
-        onMouseDown={backdropPressed}
-        onClick={backdropClicked}
+        {...backdropPress}
       >{content}
       </div>
     )

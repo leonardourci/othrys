@@ -238,6 +238,8 @@
   --animate-reply-appear: reply-appear var(--transition-duration-fast) var(--ease-ui);
   --spacing-dialog: min(600px, calc(100vw - 32px));
   --spacing-dialog-wide: min(820px, calc(100vw - 32px));
+  --spacing-focus-width: min(1040px, calc(100vw - 32px));
+  --spacing-focus-height: calc(100dvh - 2 * var(--spacing-topbar-height));
   --spacing-usage-window: min(920px, calc(100vw - 32px));
   --spacing-usage-window-height: min(640px, calc(100dvh - 32px));
   --spacing-machine-chart: 72px;

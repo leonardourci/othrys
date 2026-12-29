@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
+import { useModalCard } from '#web-shared/ui/modal-card.ts'
 import { focusAtEnd } from './composer-editable.ts'
 
 const COMPOSER = '.composer .composer-text'
@@ -40,7 +41,10 @@ export function useComposerShortcut({
         }
 
         const focusedChatComposer = chatComposer({ from: document.activeElement })
-        const composer = focusedChatComposer ?? shownTitanComposer({ titanId })
+        const modalChat = useModalCard.getState()?.querySelector('.chat-frame') ?? null
+        const composer = focusedChatComposer
+          ?? chatComposer({ from: modalChat })
+          ?? shownTitanComposer({ titanId })
 
         if (!composer) {
           return

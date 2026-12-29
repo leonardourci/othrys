@@ -1,3 +1,4 @@
+import { modalHost } from '#web-shared/ui/modal-host.ts'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { memo, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -104,11 +105,7 @@ export function ImageViewer({
   opener?: HTMLElement
   close(): void
 }) {
-  const [portalTarget] = useState(() => {
-    const source = opener ?? document.activeElement
-
-    return source?.closest('dialog:modal') ?? document.body
-  })
+  const [portalTarget] = useState(() => modalHost({ from: opener ?? document.activeElement }))
   const marker = useId()
   const effectAttached = useRef(false)
   const backRequested = useRef(false)

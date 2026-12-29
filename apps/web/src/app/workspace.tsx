@@ -1,6 +1,7 @@
 import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { AboveModalCard } from '#web-shared/ui/modal-card.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
@@ -12,7 +13,6 @@ import { ProfileSurface } from './profile-surface.tsx'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { createPortal } from 'react-dom'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#chat/mentions.ts'
@@ -642,6 +642,11 @@ export function TitanView({
     revealProject({ id })
   }
 
+  const stopUsingCard = () => setPageView(view => ({
+    ...view,
+    selected: null,
+  }))
+
   useEffect(() => onWorkspaceTarget({
     receive: ({ target }) => {
       if (target.titan !== navigation.titanId) {
@@ -659,6 +664,7 @@ export function TitanView({
       }
 
       if (target.chat) {
+        stopUsingCard()
         showChat()
       }
 
@@ -1331,11 +1337,12 @@ export function TitanView({
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
         >
-          {(starting || offline) && active && createPortal(
-            <StatusMessage viewport role="status">
-              {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
-            </StatusMessage>,
-            document.body,
+          {(starting || offline) && active && (
+            <AboveModalCard>
+              <StatusMessage viewport role="status">
+                {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
+              </StatusMessage>
+            </AboveModalCard>
           )}
           <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
             {!starting && !loaded && !offline && (
@@ -1403,6 +1410,7 @@ export function TitanView({
                     <FloatingCards
                       shown={active || !phone}
                       active={active}
+                      lastUsed={selected}
                       closeLast={floatActions.closeLast}
                       used={floatActions.used}
                       typed={floatActions.typed}
@@ -1524,16 +1532,17 @@ export function TitanView({
             </KeepWhileCovered>
           )}
         </FoldContent>
-        {notice && createPortal(
-          <StatusNotice role="status">
-            <span>{notice.text}</span>
-            <IconButton
-              label="Dismiss notification"
-              onClick={() => setNotice(null)}
-              icon="close"
-            />
-          </StatusNotice>,
-          document.body,
+        {notice && (
+          <AboveModalCard>
+            <StatusNotice role="status">
+              <span>{notice.text}</span>
+              <IconButton
+                label="Dismiss notification"
+                onClick={() => setNotice(null)}
+                icon="close"
+              />
+            </StatusNotice>
+          </AboveModalCard>
         )}
       </div>
       <HypnosRulesWindow connection={titan} titanId={navigation.titanId} />

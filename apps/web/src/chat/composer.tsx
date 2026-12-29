@@ -1,4 +1,3 @@
-import { TITAN_CARD } from '#titan/identity.ts'
 import { ComposerAction, ComposerBar, ComposerFrame } from './composer-ui.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { commandBytes, MAX_MESSAGE_BYTES } from '#connection/server-protocol.ts'
@@ -111,7 +110,7 @@ export function Composer({
     drafts,
     read: () => drafts.read().text,
     change: setDraft,
-    fallback: card === TITAN_CARD,
+    composer: true,
     surface: 'message',
   })
 

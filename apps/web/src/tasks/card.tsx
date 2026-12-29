@@ -5,8 +5,8 @@ import { useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from './task-view.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { ProfileSurface } from '#web-app/profile-surface.tsx'
-import { FloatingCard } from './floating-cards.tsx'
-import { useCardSize, useTaskChatOnly } from './presentation.ts'
+import { FloatingCard, useCardInUse } from './floating-cards.tsx'
+import { useCardSize } from './presentation.ts'
 import { Resize, type PanelSize } from '#web-shared/ui/resize.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -60,6 +60,7 @@ const STATE_SOURCE = {
 const FLOATING_SHELL = 'chat-layout task-chat-layout h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-screen-card-top max-phone:pb-screen-card-bottom'
 const FLOATING_SOURCE = 'border-gold-line!'
 const SUMMARY_AND_CHAT_LAYOUT = '[&>.task-chat]:min-h-card-chat [&>.task-chat]:border-t [&>.task-chat]:pt-2'
+const SUMMARY_BESIDE_CHAT_LAYOUT = '[&>.task-chat]:w-1/2 [&>.task-chat]:flex-none [&>.task-chat]:border-l'
 const SMALLEST_SUMMARY = 96
 const SUMMARY_ONLY_LAYOUT = '[&>.task-chat]:hidden'
 const CONTEXT_TAB = {
@@ -137,12 +138,18 @@ const cardTab = ({ id }: { id: string }) => id === 'activity' || id === 'chat' ?
 const cardLayout = ({
   chatOnly,
   chatBelow,
+  chatBeside,
 }: {
   chatOnly: boolean
   chatBelow: boolean
+  chatBeside: boolean
 }) => {
   if (chatOnly) {
     return ''
+  }
+
+  if (chatBeside) {
+    return SUMMARY_BESIDE_CHAT_LAYOUT
   }
 
   return chatBelow ? SUMMARY_AND_CHAT_LAYOUT : SUMMARY_ONLY_LAYOUT
@@ -234,11 +241,13 @@ export const TitanCard = memo(function TitanCard({
   const inlineElement = useRef<HTMLElement>(null)
   const floatElement = useRef<HTMLElement>(null)
   const element = selected ? floatElement : inlineElement
-  const {
-    chatOnly: prefersChatOnly,
-    toggleChatOnly,
-  } = useTaskChatOnly()
-  const phoneTabs = phoneLayout({ width: useWorkspaceViewport().width }) && selected
+  const phone = phoneLayout({ width: useWorkspaceViewport().width })
+  const phoneTabs = phone && selected
+  const inUse = useCardInUse({ id: card.id }) && selected
+  const [
+    focusAsked,
+    setFocusAsked,
+  ] = useState(false)
   const tabsId = useId()
   const [
     tab,
@@ -270,23 +279,24 @@ export const TitanCard = memo(function TitanCard({
     chatOverDrawing,
     setChatOverDrawing,
   ] = useState(false)
-  const wasSelected = useRef(selected)
+  const wasInUse = useRef(inUse)
   useEffect(
     () => {
-      if (wasSelected.current && !selected) {
+      if (wasInUse.current && !inUse) {
         setOpenDrawing(null)
+        setFocusAsked(false)
       }
 
-      wasSelected.current = selected
+      wasInUse.current = inUse
     },
-    [selected],
+    [inUse],
   )
-  const drawing = selected ? drawingShown({
+  const drawing = inUse ? drawingShown({
     open: openDrawing,
     card,
   }) : undefined
   // KEEP: Opened by name from here on, so it stays open once this look has made it old news.
-  const asked = selected && openDrawing !== null && openDrawing.name !== drawing?.name
+  const asked = inUse && openDrawing !== null && openDrawing.name !== drawing?.name
   useEffect(
     () => {
       if (asked) {
@@ -361,11 +371,14 @@ export const TitanCard = memo(function TitanCard({
   })
   const visibleTab = !phoneTabs && tab === 'chat' ? 'context' : tab
   const chatTab = visibleTab === 'chat'
-  const chatOnly = !!drawing || (phoneTabs ? chatTab : prefersChatOnly)
-  const chatBelow = !chatOnly && !phoneTabs
+  const chatOnly = !!drawing || (phoneTabs && chatTab)
+  const focused = inUse && focusAsked && !phone
+  const chatBeside = focused && !drawing
+  const chatBelow = !chatOnly && !phoneTabs && !chatBeside
   const openLayout = cardLayout({
     chatOnly,
     chatBelow,
+    chatBeside,
   })
   const {
     saved: savedHeight,
@@ -517,7 +530,23 @@ export const TitanCard = memo(function TitanCard({
 
   const menuActions = useStableActions({
     actions: {
-      close: () => void open({ id: card.id }),
+      close: () => {
+        if (focused) {
+          setFocusAsked(false)
+        } else {
+          void open({ id: card.id })
+        }
+      },
+      focus: () => {
+        setFocusAsked(true)
+
+        if (!selected) {
+          void open({
+            id: card.id,
+            pointer: true,
+          })
+        }
+      },
       pause: () => command({
         name: card.pause ? 'resume' : 'pause',
         args: [
@@ -594,7 +623,7 @@ export const TitanCard = memo(function TitanCard({
   const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome && !card.needsYou
   const hoverActions = useMemo(
     () => (
-      <HoverActions anchor={element}>
+      <HoverActions key={focused ? 'focused' : 'floating'} anchor={element}>
         {!selected && (
           <TaskDragHandle
             className="max-phone:hidden"
@@ -655,6 +684,16 @@ export const TitanCard = memo(function TitanCard({
             />
           </Tooltip>
         )}
+        {!phone && !focused && (
+          <Tooltip content="Focus">
+            <IconButton
+              label="Focus"
+              onClick={menuActions.focus}
+              icon="open"
+              size="compact"
+            />
+          </Tooltip>
+        )}
         <Tooltip content="Hide">
           <IconButton
             label="Hide"
@@ -673,6 +712,8 @@ export const TitanCard = memo(function TitanCard({
       command,
       notify,
       selected,
+      phone,
+      focused,
       connected,
       canStop,
       menuActions,
@@ -772,7 +813,7 @@ export const TitanCard = memo(function TitanCard({
           )}
           {floating && (
             <div className={`flex min-w-0 items-center justify-between gap-2 ${drawing ? 'hidden' : ''}`}>
-              {!drawing && (phoneTabs || !chatOnly) && (
+              {!drawing && (
                 <Tabs
                   divider={false}
                   prefix={tabsId}
@@ -792,14 +833,6 @@ export const TitanCard = memo(function TitanCard({
                     onClick={toggleChildren}
                   />
                 )}
-                {!phoneTabs && !drawing && (
-                  <IconButton
-                    icon={chatOnly ? 'summary_show' : 'summary_hide'}
-                    label={chatOnly ? 'Show task summary' : 'Focus on chat'}
-                    aria-pressed={chatOnly}
-                    onClick={toggleChatOnly}
-                  />
-                )}
                 {!drawing && (
                   <IconButton
                     icon="close"
@@ -813,7 +846,7 @@ export const TitanCard = memo(function TitanCard({
           )}
         </header>
         {floating && (
-          <div className={`card-open-content flex min-h-0 flex-1 flex-col pt-1.5 ${openLayout}`}>
+          <div className={`card-open-content flex min-h-0 flex-1 pt-1.5 ${chatBeside ? '' : 'flex-col'} ${openLayout}`}>
             <div
               hidden={chatOnly}
               className={`card-details relative mx-(--chat-inset) flex min-w-0 flex-col [&[hidden]]:hidden ${chatBelow ? 'mb-2 basis-1/2' : 'min-h-0 flex-1'}`}
@@ -980,7 +1013,9 @@ export const TitanCard = memo(function TitanCard({
         <FloatingCard
           id={card.id}
           title={card.title}
+          focused={focused}
           chatShown={chatOverDrawing}
+          leave={() => drawing ? setOpenDrawing(null) : setFocusAsked(false)}
           drawing={drawing && (
             <DrawingView
               key={drawing.name}

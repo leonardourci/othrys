@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page, Route } from 'playwright-core'
 import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { openTitan, outdatePage } from '../setup/browser/page.ts'
+import { focusFromPill, openTitan, outdatePage } from '../setup/browser/page.ts'
 import { nameAtFrontOfBar } from '../setup/browser/titans.ts'
 
 type MicrophoneTestWindow = Window & {
@@ -593,7 +593,7 @@ test(
 )
 
 test(
-  'with a task chat open and nothing focused the shortcut still starts in Titan’s composer',
+  'with a task chat open and nothing focused the shortcut still starts in Titan’s composer, and in the card’s once the card is the focus window',
   async () => {
     const {
       titan,
@@ -639,6 +639,17 @@ test(
     await page.keyboard.press('Alt+KeyT')
     await expect.poll(() => composer.textContent()).toBe(`Titan draft ${MOCKED} ${MOCKED}`)
     expect(await worker.textContent()).toBe('Worker draft')
+
+    await focusFromPill({
+      page,
+      card: page.locator('[data-floating-card] .card'),
+    })
+    await page.locator('[data-floating-card]:modal').waitFor()
+    await page.keyboard.press('Alt+KeyT')
+    await stop.waitFor()
+    await page.keyboard.press('Alt+KeyT')
+    await expect.poll(() => worker.textContent()).toBe(`Worker draft ${MOCKED}`)
+    expect(await composer.textContent()).toBe(`Titan draft ${MOCKED} ${MOCKED}`)
   },
 )
 

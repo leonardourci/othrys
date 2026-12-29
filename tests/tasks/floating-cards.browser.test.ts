@@ -1,5 +1,5 @@
 // Runs for: apps/web/src/tasks, apps/web/src/chat
-// Holds: opening a card by mouse, touch or composer chip leaves no keyboard focus ring while Enter and Tab keep it, in Chrome and WebKit; a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens; the hand stands over a closed card and over what can be pressed, never over the words of an open card or of a closed card's form, and dragging over a message selects it and leaves the card open.
+// Holds: opening a card by mouse, touch or composer chip leaves no keyboard focus ring while Enter and Tab keep it, in Chrome and WebKit; a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens; the hand stands over a closed card and over what can be pressed, never over the words of an open card or of a closed card's form, and dragging over a message selects it and leaves the card open; Focus on a card's pill opens it as a window in the middle that alone takes presses and keeps the typed text, Escape, its cross and a press beside it put it back where it floated, and a phone has no Focus.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -7,7 +7,7 @@ import type { Locator, Page } from 'playwright-core'
 import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { focusFromPill, nextFrames, openTitan, pressableAround } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -284,7 +284,7 @@ test(
       return {
         clearOfChat: box.left >= chat.right,
         atTheRight: innerWidth - box.right < 40,
-        modal: element.closest('dialog') !== null,
+        modal: element.matches(':modal'),
       }
     })
     expect(layout).toEqual({
@@ -468,6 +468,161 @@ test(
       what: 'one place at a laptop width',
       check: async () => JSON.stringify(await floatingIds({ page })) === JSON.stringify([second]),
     })
+  },
+)
+
+test(
+  'Focus on the pill opens a card as a window in the middle, which alone takes presses until it goes back to its place',
+  async () => {
+    const {
+      titan,
+      ids: [
+        first,
+        second,
+        closed,
+      ],
+    } = await titanWithCards({
+      titles: [
+        'Focus first',
+        'Focus second',
+        'Focus closed',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: TWO_PLACES,
+      reducedMotion: true,
+    })
+
+    for (const id of [
+      first!,
+      second!,
+    ]) {
+      await openFromRow({
+        page,
+        id,
+      })
+    }
+
+    const card = floating({
+      page,
+      id: first!,
+    })
+    const box = messageBox({
+      page,
+      id: first!,
+    })
+    const pressable = ({ id }: { id: string }) => pressableAround({
+      page,
+      id,
+    })
+    const place = await card.boundingBox()
+    await box.fill('Half a thought')
+    await focusFromPill({
+      page,
+      card,
+    })
+    await expect.poll(() => pressable({ id: first! })).toEqual([])
+    const window = (await card.boundingBox())!
+    expect(window.x + window.width / 2).toBeCloseTo(
+      TWO_PLACES.width / 2,
+      0,
+    )
+    expect(window.width).toBeLessThan(TWO_PLACES.width)
+    expect(await box.innerText()).toBe('Half a thought')
+
+    await card.getByRole(
+      'tab',
+      { name: 'Activity' },
+    ).focus()
+    await page.keyboard.press('ControlOrMeta+l')
+    await expect.poll(() => box.evaluate(element => element === document.activeElement)).toBe(true)
+
+    const leaves = [
+      () => page.keyboard.press('Escape'),
+      () => card.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click(),
+      () => page.mouse.click(
+        5,
+        TWO_PLACES.height / 2,
+      ),
+    ]
+
+    for (const [
+      index,
+      leave,
+    ] of leaves.entries()) {
+      if (index > 0) {
+        await focusFromPill({
+          page,
+          card,
+        })
+        await expect.poll(() => pressable({ id: first! })).toEqual([])
+      }
+
+      await leave()
+      await expect.poll(() => card.boundingBox()).toEqual(place)
+      expect(await floatingIds({ page })).toEqual([
+        first,
+        second,
+      ])
+    }
+
+    expect(await box.innerText()).toBe('Half a thought')
+
+    await focusFromPill({
+      page,
+      card: page.locator('[data-column] .card').filter({ hasText: 'Focus closed' }),
+    })
+    await expect.poll(() => floatingIds({ page })).toContain(closed)
+    await expect.poll(() => pressable({ id: closed! })).toEqual([])
+  },
+)
+
+test(
+  'a phone has no Focus on the pill of a card',
+  async () => {
+    const {
+      titan,
+      ids: [id],
+    } = await titanWithCards({ titles: ['Phone pill'] })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: PHONE,
+      touch: true,
+    })
+    await openFromRow({
+      page,
+      id: id!,
+    })
+    const pill = page.locator('.card-menu:popover-open')
+
+    if (await pill.count() === 0) {
+      await floating({
+        page,
+        id: id!,
+      }).getByRole(
+        'button',
+        { name: 'Card actions' },
+      )
+        .click()
+    }
+
+    await pill.getByRole(
+      'button',
+      { name: 'Hide' },
+    ).waitFor()
+    expect(await pill.getByRole(
+      'button',
+      { name: 'Focus' },
+    ).count()).toBe(0)
   },
 )
 

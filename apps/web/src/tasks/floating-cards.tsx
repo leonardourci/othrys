@@ -1,7 +1,10 @@
-import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type Dispatch, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { FLOATING_CARDS, floatingCardsFitting, widestFloatingCard } from '#web-shared/card-sizing.ts'
 import { useCovered } from '#web-shared/covered.tsx'
+import { useBackdropPress } from '#web-shared/ui/backdrop-press.ts'
+import { useModalCard } from '#web-shared/ui/modal-card.ts'
+import { NewerVersionNotice } from '#web-shared/ui/newer-version-notice.tsx'
 import { Resize, type PanelSize } from '#web-shared/ui/resize.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useCardSize } from './presentation.ts'
@@ -10,10 +13,10 @@ const TWO_PLACES_FROM = 1800
 const THREE_PLACES_FROM = 2400
 const FLOATING_CARD = '[data-floating-card]'
 const MESSAGE_BOX = '.composer-text'
-const OWN_ESCAPE = 'dialog, [popover], [role=menu], [role=listbox]'
+const OWN_ESCAPE = 'dialog:modal, [popover], [role=menu], [role=listbox]'
 const CARD_ENTRY = 'floatingCard'
 
-export function plainEscape({ event }: { event: KeyboardEvent }): boolean {
+function plainEscape({ event }: { event: KeyboardEvent }): boolean {
   const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
   const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
 
@@ -21,6 +24,8 @@ export function plainEscape({ event }: { event: KeyboardEvent }): boolean {
 }
 
 const Layer = createContext<HTMLElement | null>(null)
+const CardInUse = createContext<string | null>(null)
+export const useCardInUse = ({ id }: { id: string }) => useContext(CardInUse) === id
 const ShowDraggedWidth = createContext<Dispatch<number | null>>(() => {})
 
 const placesInWindow = ({ width }: { width: number }) => {
@@ -80,6 +85,7 @@ const floatingCardOf = ({ target }: { target: EventTarget | null }) =>
 export function FloatingCards({
   shown,
   active,
+  lastUsed,
   closeLast,
   used,
   typed,
@@ -87,6 +93,7 @@ export function FloatingCards({
 }: {
   shown: boolean
   active: boolean
+  lastUsed: string | null
   closeLast(): void
   used({ id }: { id: string }): void
   typed({ id }: { id: string }): void
@@ -179,7 +186,9 @@ export function FloatingCards({
       window.addEventListener(
         'keydown',
         (event: KeyboardEvent) => {
-          if (!plainEscape({ event }) || !layer.querySelector(FLOATING_CARD)) {
+          const closes = plainEscape({ event }) && !useModalCard.getState()
+
+          if (!closes || !layer.querySelector(FLOATING_CARD)) {
             return
           }
 
@@ -205,16 +214,20 @@ export function FloatingCards({
         ref={setLayer}
         hidden={covered}
         style={runtimeStyle({ floatingCard: width === undefined ? undefined : `${width}px` })}
-        className="floating-cards pointer-events-none absolute inset-0 z-5 flex justify-end gap-3 overflow-hidden p-2 max-phone:fixed max-phone:z-75 max-phone:p-0 [&[hidden]]:hidden"
+        className="floating-cards pointer-events-none absolute inset-0 z-7 flex justify-end gap-3 overflow-hidden p-2 max-phone:fixed max-phone:z-75 max-phone:p-0 [&[hidden]]:hidden"
       />
       <ShowDraggedWidth value={setDragged}>
-        <Layer value={shown ? layer : null}>{children}</Layer>
+        <CardInUse value={active ? lastUsed : null}>
+          <Layer value={shown ? layer : null}>{children}</Layer>
+        </CardInUse>
       </ShowDraggedWidth>
     </>
   )
 }
 
-const DRAWING_SHELL = 'fixed inset-x-0 top-topbar-height bottom-0 max-phone:top-0'
+const FLOATING_SHELL = 'relative inset-auto h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'
+const FOCUS_SHELL = 'fixed inset-0 m-auto h-focus-height w-focus-width rounded-card shadow-dialog'
+const DRAWING_SHELL = 'fixed inset-0 h-dvh max-h-none w-screen max-w-none pt-window-top'
 const CARD_BESIDE_DRAWING = 'relative flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
 const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-2/3 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
 
@@ -265,39 +278,162 @@ function CardBorder({ besideDrawing }: { besideDrawing: boolean }) {
   )
 }
 
+const shellOf = ({
+  drawing,
+  focused,
+}: {
+  drawing: boolean
+  focused: boolean
+}) => {
+  if (drawing) {
+    return DRAWING_SHELL
+  }
+
+  return focused ? FOCUS_SHELL : FLOATING_SHELL
+}
+
+// After Settings, a window inside the card opens before the card does and would stay behind it.
+function raiseWhatIsOpenInside({ card }: { card: HTMLElement }) {
+  for (const popover of card.querySelectorAll<HTMLElement>(':popover-open')) {
+    popover.hidePopover()
+    popover.showPopover()
+  }
+
+  for (const dialog of card.querySelectorAll<HTMLDialogElement>('dialog:modal')) {
+    dialog.close()
+    dialog.showModal()
+  }
+}
+
+// The same element floats or is the modal, so its chat, its texts and a drawing stay as they are when that changes.
+function useModal({
+  modal,
+  inUse,
+}: {
+  modal: boolean
+  inUse: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(
+    () => {
+      const element = dialog.current
+
+      if (!element) {
+        return
+      }
+
+      const focused = document.activeElement
+      // Closing gives the focus back to this card, which would put it in use again after another one was opened.
+      element.inert = !inUse
+      element.close()
+      element.inert = false
+
+      if (!modal) {
+        element.setAttribute(
+          'open',
+          '',
+        )
+
+        return
+      }
+
+      element.showModal()
+      // Left alone, the browser moves the focus to the first control inside.
+      element.focus({ preventScroll: true })
+
+      if (focused instanceof HTMLElement && element.contains(focused)) {
+        focused.focus({ preventScroll: true })
+      }
+
+      raiseWhatIsOpenInside({ card: element })
+      useModalCard.setState(
+        element,
+        true,
+      )
+
+      return () => useModalCard.setState(
+        null,
+        true,
+      )
+    },
+    [modal],
+  )
+
+  return dialog
+}
+
 export function FloatingCard({
   id,
   title,
-  drawing,
-  chatShown = false,
-  children,
+  ...card
 }: {
   id: string
   title: string
   drawing?: ReactNode
+  focused: boolean
   chatShown?: boolean
+  leave(): void
   children: ReactNode
 }) {
   const layer = useContext(Layer)
 
-  if (!layer) {
-    return null
-  }
+  return layer && createPortal(
+    <OpenCard {...card} id={id} title={title} />,
+    layer,
+  )
+}
 
-  return createPortal(
-    <div
-      role="dialog"
+function OpenCard({
+  id,
+  title,
+  drawing,
+  focused,
+  chatShown = false,
+  leave,
+  children,
+}: ComponentProps<typeof FloatingCard>) {
+  const covered = useCovered()
+  const modal = !covered && (!!drawing || focused)
+  const inUse = useCardInUse({ id })
+  const dialog = useModal({
+    modal,
+    inUse,
+  })
+  const backdropPress = useBackdropPress({ close: leave })
+  const shell = shellOf({
+    drawing: !!drawing,
+    focused,
+  })
+
+  return (
+    <dialog
+      ref={dialog}
+      tabIndex={-1}
       aria-label={title}
       data-floating-card={id}
-      className={`pointer-events-auto flex min-w-0 flex-none bg-surface ${drawing ? DRAWING_SHELL : 'relative h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'}`}
+      className={`pointer-events-auto flex min-w-0 flex-none bg-surface text-ink outline-none backdrop:bg-shadow ${shell}`}
+      onCancel={event => {
+        // A file picker closed without a file sends the same event from inside.
+        if (event.target === event.currentTarget) {
+          event.preventDefault()
+          leave()
+        }
+      }}
+      // The browser closes a dialog without asking when Escape comes twice in a row.
+      onClose={({ currentTarget }) => {
+        if (!currentTarget.open) {
+          leave()
+        }
+      }}
+      {...(drawing ? {} : backdropPress)}
     >
       {drawing}
       <div className={drawing ? `${CARD_BESIDE_DRAWING} ${CHAT_OVER_DRAWING} ${chatShown ? '' : 'max-phone:hidden'}` : 'contents'}>
         {children}
-        <CardBorder besideDrawing={!!drawing} />
+        {(!!drawing || !focused) && <CardBorder besideDrawing={!!drawing} />}
       </div>
-    </div>,
-    layer,
+      {modal && <NewerVersionNotice />}
+    </dialog>
   )
 }
 

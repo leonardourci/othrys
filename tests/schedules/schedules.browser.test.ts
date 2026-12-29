@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { focusFromPill, nextFrames, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { deleteSchedule, recordSchedule } from '#schedules/files.ts'
@@ -2635,6 +2635,50 @@ test(
       check: async () => page.url().includes(`/titan/${other.id}/`)
         && await dialog({ page }).count() === 0,
     })
+  },
+)
+
+test(
+  'the chat opened from a schedule is not left behind a focused card',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Sort the shelf',
+      ],
+    })
+    addRun({
+      id: await seed({
+        titan,
+        title: 'Ask about the papers',
+      }),
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const card = page.locator('[data-floating-card]')
+    await focusFromPill({
+      page,
+      card: page.locator('[data-column] .card'),
+    })
+    await expect.poll(() => card.evaluate(element => element.matches(':modal'))).toBe(true)
+    await page.keyboard.press('Alt+KeyK')
+    await button({
+      within: page,
+      name: 'Ask about the papers',
+    }).click()
+    await run({
+      page,
+      text: `${nameOf(titan)} got the message`,
+    }).click()
+    await expect.poll(() => card.evaluate(element => element.matches(':modal'))).toBe(false)
+    expect(await card.isVisible()).toBe(true)
   },
 )
 

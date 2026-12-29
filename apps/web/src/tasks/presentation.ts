@@ -27,7 +27,6 @@ const subscribePresentation = (changed: () => void) => {
 }
 
 interface TaskPresentation {
-  chatOnly?: boolean
   cardWidth?: number
   summaryHeight?: number
 }
@@ -71,19 +70,6 @@ function useTaskPresentation() {
 
       dispatchEvent(new Event(PRESENTATION_CHANGED))
     },
-  }
-}
-
-export function useTaskChatOnly() {
-  const {
-    preferences,
-    change,
-  } = useTaskPresentation()
-  const chatOnly = preferences.chatOnly === true
-
-  return {
-    chatOnly,
-    toggleChatOnly: () => change({ patch: { chatOnly: !chatOnly } }),
   }
 }
 
