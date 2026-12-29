@@ -8,6 +8,24 @@ import { NOT_STARTED, RUNNING, stateChanges, type SavedStatus, type StateChange 
 import { saveEndedTurn } from './ran-days.ts'
 import { appendTimes, changeOf } from './times-file.ts'
 
+type RunListener = ({ titanId }: { titanId: string }) => void
+const runListeners = new Set<RunListener>()
+
+export function watchTaskRuns({
+  changed,
+  closing,
+}: {
+  changed: RunListener
+  closing: AbortSignal
+}) {
+  runListeners.add(changed)
+  closing.addEventListener(
+    'abort',
+    () => runListeners.delete(changed),
+    { once: true },
+  )
+}
+
 const unsavedStatuses = new WeakMap<NativeHome, Map<string, SavedStatus>>()
 
 const taskOf = ({ scope }: { scope: string }) => scope === TITAN_CARD ? undefined : scope
@@ -78,6 +96,12 @@ async function saveStateLine({
         change,
       ],
     })
+  }
+
+  if (task && (fact.to === RUNNING || fact.from === RUNNING)) {
+    for (const changed of runListeners) {
+      changed({ titanId: titan })
+    }
   }
 }
 
