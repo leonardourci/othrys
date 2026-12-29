@@ -24,13 +24,13 @@ function findingsWithoutQuestionsOf({ text }: { text: string }): string[] {
   return findings.filter(finding => !ASKED.test(finding) && !CLOSING.test(finding))
 }
 
-export function reviewDetails({
+export async function reviewDetails({
   task,
   run,
 }: {
   task: string
   run: string
-}): ReviewDetails {
+}): Promise<ReviewDetails> {
   const review = observedReviews({ task }).find(known => known.run === run)
 
   if (!review) {
@@ -41,6 +41,7 @@ export function reviewDetails({
   }
 
   const record = readReviewRecord({ path: review.record })
+  const finished = await finishedRecords({ folder: dirname(review.record) })
 
   return {
     questions: review.questions ? readQuestionsOfRunAndOpenOnes({
@@ -49,7 +50,7 @@ export function reviewDetails({
     }) : [],
     findings: findingsWithoutQuestionsOf({ text: record.findings }),
     checks: record.checks,
-    earlier: finishedRecords({ folder: dirname(review.record) })
+    earlier: finished
       .filter(({
         id,
         startedAt,
