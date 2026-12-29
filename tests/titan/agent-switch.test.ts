@@ -1,5 +1,4 @@
 // Runs for: apps/server/titan, apps/server/accounts, apps/server/workers, apps/server/messages, apps/server/agents/live-settings.ts, apps/server/connection/commands
-// Holds: the agent, account, model and effort picked for a Titan or a worker are what runs, also outside the Titan's accounts, and a pick that cannot run is refused where it was made.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'

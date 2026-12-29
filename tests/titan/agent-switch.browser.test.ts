@@ -1,5 +1,4 @@
 // Runs for: apps/server/titan, apps/web/src/titan, apps/web/src/agents, apps/web/src/accounts, apps/web/src/chat/chat-line.tsx, apps/web/src/connection
-// Holds: the composer of a Titan and of a worker names the agent that takes the next message, after a pick, a refused pick, a move by someone else and a change of the Titan's accounts.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
