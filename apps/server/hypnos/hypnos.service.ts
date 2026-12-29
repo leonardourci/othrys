@@ -230,9 +230,11 @@ export async function createHypnos({
     }
 
     let saved: ModeEvent[]
+    let savedMode: HypnosMode
 
     try {
       saved = readMode()
+      savedMode = foldMode({ events: saved })
     } catch {
       unreadable = true
       needsSync = false
@@ -243,7 +245,7 @@ export async function createHypnos({
 
     syncMode()
     events = saved
-    mode = foldMode({ events })
+    mode = savedMode
     unreadable = false
     needsSync = false
     changed()
