@@ -1,4 +1,12 @@
 .hypnos-scene, html:root[data-hypnos-sky] {
+  color-scheme: dark;
+  --color-rose: color-mix(in srgb, var(--color-dark-rose) 75%, var(--hypnos-ink));
+  --color-teal: color-mix(in srgb, var(--color-dark-teal) 75%, var(--hypnos-ink));
+  --color-coral: color-mix(in srgb, var(--color-dark-coral) 75%, var(--hypnos-ink));
+  --color-blue: color-mix(in srgb, var(--color-dark-blue) 75%, var(--hypnos-ink));
+  --color-green: color-mix(in srgb, var(--color-dark-green) 75%, var(--hypnos-ink));
+  --color-purple: color-mix(in srgb, var(--color-dark-purple) 75%, var(--hypnos-ink));
+  --color-red: color-mix(in srgb, var(--color-dark-red) 75%, var(--hypnos-ink));
   --hypnos-sky: var(--color-hypnos-night-sky);
   --hypnos-ink: var(--color-hypnos-night-ink);
   --hypnos-muted: var(--color-hypnos-night-muted);
@@ -110,6 +118,16 @@ html:root[data-hypnos-sky] {
   --color-raised: color-mix(in srgb, var(--hypnos-sky) 94%, var(--hypnos-ink));
   --color-line: color-mix(in srgb, var(--hypnos-ink) 65%, transparent);
   --color-control: var(--color-line);
+}
+html:root:is([data-hypnos-sky="day"], [data-hypnos-sky="sunrise"]) {
+  color-scheme: light;
+  --color-rose: color-mix(in srgb, var(--color-light-rose) 75%, var(--hypnos-ink));
+  --color-teal: color-mix(in srgb, var(--color-light-teal) 75%, var(--hypnos-ink));
+  --color-coral: color-mix(in srgb, var(--color-light-coral) 75%, var(--hypnos-ink));
+  --color-blue: color-mix(in srgb, var(--color-light-blue) 75%, var(--hypnos-ink));
+  --color-green: color-mix(in srgb, var(--color-light-green) 75%, var(--hypnos-ink));
+  --color-purple: color-mix(in srgb, var(--color-light-purple) 75%, var(--hypnos-ink));
+  --color-red: color-mix(in srgb, var(--color-light-red) 75%, var(--hypnos-ink));
 }
 .hypnos-composer-trigger.button { width: 100%; justify-content: start; gap: --spacing(2); border-color: var(--color-line); color: var(--hypnos-ink); background: var(--hypnos-sky); text-align: left; }
 .hypnos-composer-trigger.button > span { flex: 1; }

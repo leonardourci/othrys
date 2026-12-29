@@ -687,3 +687,158 @@ test(
     })
   },
 )
+
+test(
+  'links and status text stay readable in every sky with either owner theme',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'UTC',
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const serverClock = useFakeClock({
+      now: '2030-06-21T12:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    const sky = page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+
+    for (const theme of [
+      'light',
+      'dark',
+    ] as const) {
+      await page.emulateMedia({ colorScheme: theme })
+
+      for (const [
+        phase,
+        time,
+        scheme,
+      ] of [
+          [
+            'sunrise',
+            '05:45',
+            'light',
+          ],
+          [
+            'day',
+            '12:00',
+            'light',
+          ],
+          [
+            'sunset',
+            '18:15',
+            'dark',
+          ],
+          [
+            'night',
+            '00:00',
+            'dark',
+          ],
+        ]) {
+        await placeWindow({
+          page,
+          visible: false,
+          front: false,
+        })
+        serverClock.set({ at: `2030-06-21T${time}:00Z` })
+        await placeWindow({
+          page,
+          visible: true,
+          front: true,
+        })
+        await until({
+          what: `${phase} sky in ${theme} theme`,
+          check: async () => await sky.getAttribute('data-sky') === phase,
+        })
+        const reading = await page.evaluate(() => {
+          const root = document.documentElement
+          const sample = document.createElement('span')
+          document.body.appendChild(sample)
+
+          const luminance = ({ color }: { color: string }) => {
+            const channels = color.match(/[\d.]+/g)!.slice(
+              0,
+              3,
+            ).map(Number)
+            const scale = color.startsWith('color(') ? 1 : 255
+            const linear = channels.map(channel => {
+              const value = channel / scale
+
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+            })
+
+            return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722
+          }
+
+          const background = luminance({ color: getComputedStyle(root).backgroundColor })
+          const contrast = Object.fromEntries([
+            'blue',
+            'green',
+            'red',
+            'purple',
+            'rose',
+            'teal',
+            'coral',
+            'gold',
+          ].map(name => {
+            sample.style.color = `var(--color-${name})`
+            const foreground = luminance({ color: getComputedStyle(sample).color })
+
+            return [
+              name,
+              (Math.max(
+                background,
+                foreground,
+              ) + 0.05) / (Math.min(
+                background,
+                foreground,
+              ) + 0.05),
+            ]
+          }))
+          sample.remove()
+
+          return {
+            contrast,
+            scheme: getComputedStyle(root).colorScheme,
+          }
+        })
+        expect(reading.scheme).toBe(scheme)
+
+        for (const [
+          name,
+          ratio,
+        ] of Object.entries(reading.contrast)) {
+          expect(
+            ratio,
+            `${name} on ${phase} in ${theme}`,
+          ).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    }
+
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
