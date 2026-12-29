@@ -5,11 +5,11 @@ import type { TitanState } from '#store/model.ts'
 import { withWriter } from '#store/writer.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { saveSchedule } from './files.ts'
 import { HOUR_MS, type Schedule } from './model.ts'
-import { MOST_HOURS } from './names.ts'
+import { readSchedules } from './read.ts'
 
-const SOON_MS = 1000
 const UNTIL_WORDS = {
   'worker-started': 'its worker starts',
   'task-done': 'it is done',
@@ -39,18 +39,10 @@ function scheduleId({ reminder }: { reminder: TaskReminder }): string {
 }
 
 function whenOf({
-  reminder,
-  now,
-}: {
-  reminder: TaskReminder
-  now: number
-}): Schedule['when'] {
-  const at = new Date(Math.max(
-    Date.parse(reminder.at),
-    now + SOON_MS,
-  )).toISOString()
-
-  if (!reminder.repeat) {
+  at,
+  repeat,
+}: TaskReminder): Schedule['when'] {
+  if (!repeat) {
     return {
       kind: 'once',
       at,
@@ -60,12 +52,9 @@ function whenOf({
   return {
     kind: 'interval',
     firstAt: at,
-    hours: Math.min(
-      MOST_HOURS,
-      Math.max(
-        1,
-        Math.round(reminder.repeat.everyMs / HOUR_MS),
-      ),
+    hours: Math.max(
+      1,
+      Math.round(repeat.everyMs / HOUR_MS),
     ),
   }
 }
@@ -88,6 +77,70 @@ function textOf({
 
 const waits = ({ reminder }: { reminder: TaskReminder }) => !reminder.dueAt || !!reminder.repeat
 
+async function moveBell({
+  titanId,
+  card,
+  reminder,
+  now,
+}: {
+  titanId: string
+  card: Card
+  reminder: TaskReminder
+  now: number
+}) {
+  const id = scheduleId({ reminder })
+  const moved = readSchedules({ deleted: true }).some(saved => saved.id === id)
+
+  if (!moved) {
+    saveSchedule({
+      input: {
+        id,
+        titanId,
+        title: card.title.trim() || 'Reminder',
+        enabled: true,
+        when: whenOf(reminder),
+        action: {
+          kind: 'reminder',
+          text: textOf({
+            card,
+            reminder,
+          }),
+        },
+      } satisfies Schedule,
+      actor: 'othrys',
+      // Saved as of its own time, a bell that came due while Othrys was stopped still rings once.
+      now: Math.min(
+        now,
+        Date.parse(reminder.at),
+      ),
+      mostHours: Infinity,
+    })
+  }
+
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: card.id,
+        meta: {
+          id: `bell-moved:${reminder.id}`,
+          at: new Date(now).toISOString(),
+          actor: 'othrys',
+        },
+        change: {
+          type: 'task.reminder',
+          data: {
+            before: reminder.at,
+            after: null,
+          },
+        },
+      }),
+    }),
+  })
+}
+
 // Bells that hung on cards before schedules existed become messages to their Titan.
 export async function moveSavedBells({
   titanId,
@@ -105,48 +158,21 @@ export async function moveSavedBells({
       continue
     }
 
-    saveSchedule({
-      input: {
-        id: scheduleId({ reminder }),
+    try {
+      await moveBell({
         titanId,
-        title: card.title,
-        enabled: true,
-        when: whenOf({
-          reminder,
-          now,
-        }),
-        action: {
-          kind: 'reminder',
-          text: textOf({
-            card,
-            reminder,
-          }),
-        },
-      } satisfies Schedule,
-      actor: 'othrys',
-      now,
-    })
-    await withWriter({
-      titanId,
-      fn: ({ writer }) => applyDecision({
-        writer,
-        decision: titanEvent({
-          state: writer.state,
-          cardId: card.id,
-          meta: {
-            id: `bell-moved:${reminder.id}`,
-            at: new Date(now).toISOString(),
-            actor: 'othrys',
-          },
-          change: {
-            type: 'task.reminder',
-            data: {
-              before: reminder.at,
-              after: null,
-            },
-          },
-        }),
-      }),
-    })
+        card,
+        reminder,
+        now,
+      })
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'schedules.move-bell',
+        titanId,
+        taskId: card.id,
+        error,
+      })
+    }
   }
 }
