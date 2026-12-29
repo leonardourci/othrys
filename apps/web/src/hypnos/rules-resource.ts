@@ -143,10 +143,8 @@ export function useHypnosRules({
         command: guarded,
         name: 'hypnos',
         args: [
-          '--rules',
-          rules,
-          '--expected-rules',
-          current.rules,
+          `--rules=${rules}`,
+          `--expected-rules=${current.rules}`,
         ],
         patch: { rules },
         targets: ['rules'],

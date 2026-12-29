@@ -4,6 +4,8 @@ import { HYPNOS_FIXED_RULES } from '#hypnos/rules.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { ComposerField, type ComposerFieldHandle } from '#web-chat/composer-field.tsx'
 import { focusAtEnd } from '#web-chat/composer-editable.ts'
+import { hasPendingImage } from '#web-chat/draft.ts'
+import { titanTitle } from '#web-app/view.ts'
 import { composing } from '#web-shared/ime.ts'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -65,12 +67,16 @@ function PreferenceField({
       label="Preference"
       placeholder="What agents may decide alone, and what waits for you"
       value={draft.text}
-      change={({ text }) => change({
-        draft: {
-          ...draft,
-          text,
-        },
-      })}
+      change={({ text }) => {
+        if (!cancelled.current) {
+          change({
+            draft: {
+              ...draft,
+              text,
+            },
+          })
+        }
+      }}
       onBlur={() => {
         if (!cancelled.current) {
           finish()
@@ -139,8 +145,10 @@ function RulesEditor({
     }
   }
 
+  const imageLoading = !!draft && hasPendingImage({ text: draft.text })
+
   const finish = () => {
-    if (!draft || !editable || finished.current === draft) {
+    if (!draft || !editable || imageLoading || finished.current === draft) {
       return
     }
 
@@ -164,6 +172,10 @@ function RulesEditor({
   }
 
   const startDraft = ({ draft }: { draft: Draft }) => {
+    if (imageLoading) {
+      return
+    }
+
     finish()
     changeDraft({ draft })
   }
@@ -264,11 +276,12 @@ export function HypnosRulesWindow({
   }
 
   const identity = connection.navigation.titans.find(titan => titan.id === titanId)
+  const name = identity ? titanTitle(identity) : titanId
 
   return (
     <RulesEditor
       titanId={titanId}
-      title={`${identity?.name ?? titanId} · Hypnos`}
+      title={`${name} · Hypnos`}
       connection={connection}
       draft={draft}
       changeDraft={({ draft }) => setDraft(draft)}
