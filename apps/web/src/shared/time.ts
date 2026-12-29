@@ -374,6 +374,15 @@ export function nextWholeHour({
   }
 }
 
+export function nextDay({ date }: { date: string }) {
+  const next = new Date(Date.parse(date) + DAY_MS)
+
+  return next.toISOString().slice(
+    0,
+    10,
+  )
+}
+
 export function wallPassed({
   date,
   time,

@@ -4,7 +4,7 @@ import { Input } from '#web-shared/ui/controls.tsx'
 import { AddChip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
 import { Calendar, TimeList } from '#web-shared/ui/date-time.tsx'
-import { dayName, formatClockTime, localFields, WEEKDAYS } from '#web-shared/time.ts'
+import { dayName, formatClockTime, localFields, nextDay, wallPassed, WEEKDAYS } from '#web-shared/time.ts'
 import { daysText, intervalText } from './format.ts'
 
 const EVERY_DAY = WEEKDAYS.map((
@@ -26,6 +26,14 @@ export interface WhenDraft {
   slots: Slot[]
 }
 
+interface WhenChipsProps {
+  draft: WhenDraft
+  timezone: string
+  change({ patch }: { patch: Partial<WhenDraft> }): void
+  // The owner is done with one change: a panel closed, or a time was added or removed.
+  commit(): void
+}
+
 export function draftOf({
   when,
   timezone,
@@ -38,51 +46,52 @@ export function draftOf({
     time: string
   }
 }): WhenDraft {
-  const fresh: WhenDraft = {
+  const startingAt = ({
+    date,
+    time,
+  }: {
+    date: string
+    time: string
+  }): WhenDraft => ({
     repeat: 'once',
-    ...start,
+    date,
+    time,
     hours: '1',
     slots: [
       {
         days: EVERY_DAY,
-        time: start.time,
+        time,
       },
     ],
-  }
+  })
 
   switch (when?.kind) {
-    case undefined: return fresh
-    case 'once': return {
-      ...fresh,
-      ...localFields({
-        at: when.at,
-        timezone,
-      }),
-    }
+    case undefined: return startingAt(start)
+    case 'once': return startingAt(localFields({
+      at: when.at,
+      timezone,
+    }))
     case 'interval': return {
-      ...fresh,
-      ...localFields({
+      ...startingAt(localFields({
         at: when.firstAt,
         timezone,
-      }),
+      })),
       repeat: 'interval',
       hours: String(when.hours),
     }
     case 'daily': return {
-      ...fresh,
+      ...startingAt({
+        date: when.firstDate,
+        time: when.time,
+      }),
       repeat: 'days',
-      date: when.firstDate,
-      slots: [
-        {
-          days: EVERY_DAY,
-          time: when.time,
-        },
-      ],
     }
     case 'weekdays': return {
-      ...fresh,
+      ...startingAt({
+        date: when.firstDate,
+        time: when.time,
+      }),
       repeat: 'days',
-      date: when.firstDate,
       slots: [
         {
           days: when.days,
@@ -91,6 +100,51 @@ export function draftOf({
         ...when.also ?? [],
       ],
     }
+  }
+}
+
+// The time stays; the day starts over, because only "Once" shows it.
+function repeating({
+  draft,
+  repeat,
+  timezone,
+}: {
+  draft: WhenDraft
+  repeat: WhenDraft['repeat']
+  timezone: string
+}): Partial<WhenDraft> {
+  if (repeat === draft.repeat) {
+    return {}
+  }
+
+  const [
+    first,
+    ...others
+  ] = draft.slots
+  const time = draft.repeat === 'days' ? first!.time : draft.time
+  const now = Date.now()
+  const { date: today } = localFields({
+    at: new Date(now).toISOString(),
+    timezone,
+  })
+  const passed = wallPassed({
+    date: today,
+    time,
+    now,
+    timezone,
+  })
+
+  return {
+    repeat,
+    time,
+    date: repeat === 'once' && passed ? nextDay({ date: today }) : today,
+    slots: [
+      {
+        ...first!,
+        time,
+      },
+      ...others,
+    ],
   }
 }
 
@@ -148,12 +202,16 @@ const atMost = ({ hours }: { hours: string }) =>
 
 function RepeatChip({
   draft,
+  timezone,
   change,
-}: {
-  draft: WhenDraft
-  change({ patch }: { patch: Partial<WhenDraft> }): void
-}) {
+  commit,
+}: WhenChipsProps) {
   const hours = Number(draft.hours)
+  const repeated = ({ repeat }: { repeat: WhenDraft['repeat'] }) => repeating({
+    draft,
+    repeat,
+    timezone,
+  })
   const texts = {
     once: 'Once',
     days: 'Every',
@@ -161,7 +219,12 @@ function RepeatChip({
   }
 
   return (
-    <ChipPicker label="Repeat" icon="repeat" text={texts[draft.repeat]}>
+    <ChipPicker
+      label="Repeat"
+      icon="repeat"
+      text={texts[draft.repeat]}
+      closed={commit}
+    >
       {({ close }) => (
         <>
           <ChipOptions
@@ -178,7 +241,7 @@ function RepeatChip({
               },
             ]}
             choose={({ value }) => {
-              change({ patch: { repeat: value as WhenDraft['repeat'] } })
+              change({ patch: repeated({ repeat: value as WhenDraft['repeat'] }) })
               close()
             }}
           />
@@ -192,14 +255,14 @@ function RepeatChip({
               onFocus={event => event.target.select()}
               onChange={event => change({
                 patch: {
-                  repeat: 'interval',
+                  ...repeated({ repeat: 'interval' }),
                   hours: atMost({ hours: event.target.value }),
                 },
               })}
               onKeyDown={event => {
                 if (event.key === 'Enter') {
                   event.preventDefault()
-                  change({ patch: { repeat: 'interval' } })
+                  change({ patch: repeated({ repeat: 'interval' }) })
                   close()
                 }
               }}
@@ -216,11 +279,13 @@ function SlotChip({
   slot,
   timezone,
   change,
+  commit,
   remove,
 }: {
   slot: Slot
   timezone: string
   change({ slot }: { slot: Slot }): void
+  commit(): void
   remove?(): void
 }) {
   const toggled = ({ day }: { day: number }) => {
@@ -238,6 +303,7 @@ function SlotChip({
       icon="calendar"
       text={`${daysText({ days: slot.days })} ${formatClockTime({ time: slot.time })}`}
       remove={remove}
+      closed={commit}
     >
       {({ close }) => (
         <div className="flex gap-1.25">
@@ -287,11 +353,8 @@ function StartChip({
   draft,
   timezone,
   change,
-}: {
-  draft: WhenDraft
-  timezone: string
-  change({ patch }: { patch: Partial<WhenDraft> }): void
-}) {
+  commit,
+}: WhenChipsProps) {
   const time = formatClockTime({ time: draft.time })
   const day = dayName({
     date: draft.date,
@@ -304,6 +367,7 @@ function StartChip({
       label={once ? 'Date and time' : 'First run'}
       icon={once ? 'calendar' : 'reminder'}
       text={once ? `${day} ${time}` : `from ${time}`}
+      closed={commit}
     >
       {({ close }) => (
         <div className="flex gap-1.25">
@@ -337,19 +401,20 @@ export function WhenChips({
   draft,
   timezone,
   change,
-}: {
-  draft: WhenDraft
-  timezone: string
-  change({ patch }: { patch: Partial<WhenDraft> }): void
-}) {
+  commit,
+}: WhenChipsProps) {
   const { slots } = draft
+  const time = {
+    draft,
+    timezone,
+    change,
+    commit,
+  }
 
   return (
     <>
-      <RepeatChip draft={draft} change={change} />
-      {draft.repeat !== 'days' && (
-        <StartChip draft={draft} timezone={timezone} change={change} />
-      )}
+      <RepeatChip {...time} />
+      {draft.repeat !== 'days' && <StartChip {...time} />}
       {draft.repeat === 'days' && slots.map((
         slot,
         index,
@@ -366,14 +431,18 @@ export function WhenChips({
               ) => at === index ? slot : saved),
             },
           })}
-          remove={slots.length > 1 ? () => change({
-            patch: {
-              slots: slots.filter((
-                _,
-                at,
-              ) => at !== index),
-            },
-          }) : undefined}
+          commit={commit}
+          remove={slots.length > 1 ? () => {
+            change({
+              patch: {
+                slots: slots.filter((
+                  _,
+                  at,
+                ) => at !== index),
+              },
+            })
+            commit()
+          } : undefined}
         />
       ))}
       {draft.repeat === 'days' && (
@@ -394,6 +463,7 @@ export function WhenChips({
                 ],
               },
             })
+            commit()
           }}
         />
       )}
