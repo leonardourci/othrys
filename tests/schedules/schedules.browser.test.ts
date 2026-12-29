@@ -2677,7 +2677,7 @@ test(
       page,
       text: `${nameOf(titan)} got the message`,
     }).click()
-    await page.locator('.titan-chat .composer .composer-text').click()
+    await expect.poll(() => card.evaluate(element => element.matches(':modal'))).toBe(false)
     expect(await card.isVisible()).toBe(true)
   },
 )

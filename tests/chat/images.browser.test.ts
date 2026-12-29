@@ -7,7 +7,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { focusFromPill, nextFrames, openTitan } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 let titan: Titan
@@ -657,6 +657,53 @@ for (const engine of [
       await image.waitFor({ state: 'detached' })
       expect(await parent.isVisible()).toBe(true)
       expect(await opener.evaluate(element => element === document.activeElement)).toBe(true)
+    },
+  )
+
+  test(
+    `${engine}: an image opened from a focused card is still on top after Settings`,
+    async () => {
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        engine,
+      })
+      await focusFromPill({
+        page,
+        card: page.locator('[data-column] .card').filter({ has: page.locator(`[data-card="${parentTask}"]`) }),
+      })
+      const parent = page.locator('[data-floating-card]:modal')
+      await parent.getByRole(
+        'button',
+        {
+          name: 'View 0',
+          exact: true,
+        },
+      ).first()
+        .click()
+      const zoomIn = page.getByRole(
+        'dialog',
+        {
+          name: 'View 0',
+          exact: true,
+        },
+      ).getByRole(
+        'button',
+        {
+          name: 'Zoom in',
+          exact: true,
+        },
+      )
+      await zoomIn.waitFor()
+      await page.keyboard.press('ControlOrMeta+,')
+      await page.getByRole(
+        'button',
+        { name: 'Close Settings' },
+      ).click()
+      await zoomIn.click()
+      await page.keyboard.press('Escape')
+      await zoomIn.waitFor({ state: 'detached' })
+      expect(await parent.isVisible()).toBe(true)
     },
   )
 }

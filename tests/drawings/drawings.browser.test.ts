@@ -685,7 +685,7 @@ test(
 )
 
 test(
-  'Escape in Settings leaves the drawing behind it open, and the window opened over that drawing is on top again',
+  'Escape in Settings leaves the drawing behind it open',
   async () => {
     const {
       titan,
@@ -699,32 +699,8 @@ test(
       page,
       id,
     })
-    const {
-      view,
-      inside,
-    } = await openDrawing({ page })
-    await view.getByRole(
-      'radio',
-      { name: 'Comment' },
-    ).click()
-    await inside.getByText('Still here').click()
-    const card = floatingCard({
-      page,
-      id,
-    })
-    await card.locator('.comment-card .composer-text').fill('Keep this')
-    await card.getByRole(
-      'button',
-      {
-        name: 'Comments · 1',
-        exact: true,
-      },
-    ).click()
-    const comments = page.getByRole(
-      'dialog',
-      { name: 'Comments · 1' },
-    )
-    await comments.waitFor()
+    const { inside } = await openDrawing({ page })
+    await inside.getByText('Still here').waitFor()
     await page.keyboard.press('ControlOrMeta+,')
     const back = page.getByRole(
       'button',
@@ -733,17 +709,6 @@ test(
     await back.waitFor()
     await page.keyboard.press('Escape')
     await back.click()
-    await comments.getByRole(
-      'textbox',
-      { name: 'Comment on selected text' },
-    ).fill('Keep this one')
-    await comments.getByRole(
-      'button',
-      {
-        name: 'Close',
-        exact: true,
-      },
-    ).click()
     await inside.getByText('Still here').waitFor()
   },
 )
