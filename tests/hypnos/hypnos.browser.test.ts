@@ -318,6 +318,78 @@ test(
 )
 
 test(
+  'the chat composer lines up with the messages on its own background before and after the sky',
+  async () => {
+    const titan = await app.titan()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'complementary',
+      { name: 'Titan’s chat' },
+    )
+
+    const composerPlace = () => chat.evaluate(element => {
+      const messages = element.querySelector('.chat-stream')!.getBoundingClientRect()
+      const composer = element.querySelector('.composer')!
+      const box = composer.getBoundingClientRect()
+      const sample = document.createElement('span')
+      sample.style.backgroundColor = 'var(--color-composer)'
+      document.body.appendChild(sample)
+      const themeBackground = getComputedStyle(sample).backgroundColor
+      sample.remove()
+
+      return {
+        leftOfMessages: Math.abs(Math.round(box.left - messages.left)),
+        rightOfMessages: Math.abs(Math.round(box.right - messages.right)),
+        gapBelow: Math.round(element.getBoundingClientRect().bottom - box.bottom),
+        ownBackground: getComputedStyle(composer).backgroundColor === themeBackground,
+      }
+    })
+
+    const inOrdinaryChat = {
+      leftOfMessages: 0,
+      rightOfMessages: 0,
+      gapBelow: 12,
+      ownBackground: true,
+    }
+    await chat.waitFor()
+    await expect.poll(composerPlace).toEqual(inOrdinaryChat)
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    const sky = page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+    await sky.waitFor()
+    await sky.getByRole(
+      'button',
+      {
+        name: 'I’m back',
+        exact: true,
+      },
+    ).click()
+    await sky.waitFor({ state: 'hidden' })
+    await expect.poll(composerPlace).toEqual(inOrdinaryChat)
+    await until({
+      what: 'the confirmed global end',
+      check: async () => !(await titan.owner({ args: ['hypnos'] })).active,
+    })
+  },
+)
+
+test(
   'the sky fits phone and desktop, follows local solar time and stops its minute clock while hidden',
   async () => {
     vi.stubEnv(

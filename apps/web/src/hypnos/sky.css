@@ -134,11 +134,11 @@ html:root[data-hypnos-sky] {
 }
 .hypnos-composer-trigger.button { width: 100%; justify-content: start; gap: --spacing(2); border-color: var(--color-line); color: var(--hypnos-ink); background: var(--hypnos-sky); text-align: left; }
 .hypnos-composer-trigger.button > span { flex: 1; }
-.hypnos-composer .composer { --color-composer: var(--hypnos-sky); --color-ink: var(--hypnos-ink); --color-muted: var(--hypnos-muted); }
 
 .hypnos-conversation { display: contents; }
 .hypnos-conversation[hidden], .hypnos-composer-content[hidden] { display: none; }
 .hypnos-composer:not([data-hypnos-composer]), .hypnos-composer:not([data-hypnos-composer]) > .hypnos-composer-content { display: contents; }
+.hypnos-composer:not([data-hypnos-composer]) > .hypnos-composer-content > .composer { margin-inline: var(--chat-inset); margin-bottom: var(--chat-bottom-inset); }
 .hypnos-away-label { display: flex; align-items: center; gap: --spacing(1.25); }
 .titan-chat[data-hypnos-chat] { width: 100% !important; min-width: 0 !important; flex-basis: auto !important; }
 .titan-chat[data-hypnos-chat] > .hypnos-scene { flex: 1; }
