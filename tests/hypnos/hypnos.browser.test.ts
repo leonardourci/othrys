@@ -798,6 +798,7 @@ test(
             'teal',
             'coral',
             'gold',
+            'column-needs-you',
           ].map(name => {
             sample.style.color = `var(--color-${name})`
             const foreground = luminance({ color: getComputedStyle(sample).color })
@@ -821,6 +822,7 @@ test(
           }
         })
         expect(reading.scheme).toBe(scheme)
+        expect(await sky.evaluate(scene => getComputedStyle(scene).colorScheme)).toBe(scheme)
 
         for (const [
           name,

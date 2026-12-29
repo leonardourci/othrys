@@ -1,12 +1,13 @@
 .hypnos-scene, html:root[data-hypnos-sky] {
   color-scheme: dark;
-  --color-rose: color-mix(in srgb, var(--color-dark-rose) 75%, var(--hypnos-ink));
-  --color-teal: color-mix(in srgb, var(--color-dark-teal) 75%, var(--hypnos-ink));
-  --color-coral: color-mix(in srgb, var(--color-dark-coral) 75%, var(--hypnos-ink));
-  --color-blue: color-mix(in srgb, var(--color-dark-blue) 75%, var(--hypnos-ink));
-  --color-green: color-mix(in srgb, var(--color-dark-green) 75%, var(--hypnos-ink));
-  --color-purple: color-mix(in srgb, var(--color-dark-purple) 75%, var(--hypnos-ink));
-  --color-red: color-mix(in srgb, var(--color-dark-red) 75%, var(--hypnos-ink));
+  --hypnos-color-share: 75%;
+  --color-rose: color-mix(in srgb, var(--color-dark-rose) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-teal: color-mix(in srgb, var(--color-dark-teal) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-coral: color-mix(in srgb, var(--color-dark-coral) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-blue: color-mix(in srgb, var(--color-dark-blue) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-green: color-mix(in srgb, var(--color-dark-green) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-purple: color-mix(in srgb, var(--color-dark-purple) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-red: color-mix(in srgb, var(--color-dark-red) var(--hypnos-color-share), var(--hypnos-ink));
   --hypnos-sky: var(--color-hypnos-night-sky);
   --hypnos-ink: var(--color-hypnos-night-ink);
   --hypnos-muted: var(--color-hypnos-night-muted);
@@ -40,6 +41,7 @@
   --hypnos-water-front: var(--color-hypnos-sunrise-water-front);
 }
 .hypnos-scene[data-sky="sunset"], html:root[data-hypnos-sky="sunset"] {
+  --hypnos-color-share: 60%;
   --hypnos-sky: var(--color-hypnos-sunset-sky);
   --hypnos-ink: var(--color-hypnos-sunset-ink);
   --hypnos-muted: var(--color-hypnos-sunset-muted);
@@ -113,21 +115,22 @@ html:root[data-hypnos-sky] {
   --color-slate: var(--hypnos-muted);
   --color-gold: var(--hypnos-accent);
   --color-gold-line: var(--hypnos-accent);
+  --color-column-needs-you: var(--hypnos-accent);
   --color-gold-wash: color-mix(in srgb, var(--hypnos-sky) 88%, var(--hypnos-accent));
   --color-hover: color-mix(in srgb, var(--hypnos-sky) 94%, var(--hypnos-ink));
   --color-raised: color-mix(in srgb, var(--hypnos-sky) 94%, var(--hypnos-ink));
   --color-line: color-mix(in srgb, var(--hypnos-ink) 65%, transparent);
   --color-control: var(--color-line);
 }
-html:root:is([data-hypnos-sky="day"], [data-hypnos-sky="sunrise"]) {
+.hypnos-scene:is([data-sky="day"], [data-sky="sunrise"]), html:root:is([data-hypnos-sky="day"], [data-hypnos-sky="sunrise"]) {
   color-scheme: light;
-  --color-rose: color-mix(in srgb, var(--color-light-rose) 75%, var(--hypnos-ink));
-  --color-teal: color-mix(in srgb, var(--color-light-teal) 75%, var(--hypnos-ink));
-  --color-coral: color-mix(in srgb, var(--color-light-coral) 75%, var(--hypnos-ink));
-  --color-blue: color-mix(in srgb, var(--color-light-blue) 75%, var(--hypnos-ink));
-  --color-green: color-mix(in srgb, var(--color-light-green) 75%, var(--hypnos-ink));
-  --color-purple: color-mix(in srgb, var(--color-light-purple) 75%, var(--hypnos-ink));
-  --color-red: color-mix(in srgb, var(--color-light-red) 75%, var(--hypnos-ink));
+  --color-rose: color-mix(in srgb, var(--color-light-rose) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-teal: color-mix(in srgb, var(--color-light-teal) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-coral: color-mix(in srgb, var(--color-light-coral) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-blue: color-mix(in srgb, var(--color-light-blue) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-green: color-mix(in srgb, var(--color-light-green) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-purple: color-mix(in srgb, var(--color-light-purple) var(--hypnos-color-share), var(--hypnos-ink));
+  --color-red: color-mix(in srgb, var(--color-light-red) var(--hypnos-color-share), var(--hypnos-ink));
 }
 .hypnos-composer-trigger.button { width: 100%; justify-content: start; gap: --spacing(2); border-color: var(--color-line); color: var(--hypnos-ink); background: var(--hypnos-sky); text-align: left; }
 .hypnos-composer-trigger.button > span { flex: 1; }
