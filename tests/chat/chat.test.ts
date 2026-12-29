@@ -1682,6 +1682,12 @@ test(
       reply: 'not JSON',
     })
     expect(withoutNewDialog).toContain('nothing new')
+    // Titan gets an update the helper failed on, and once more when it leaves it unprocessed.
+    await until({
+      what: 'Titan to have seen the failed update both times',
+      check: () => loadTitan({ titanId: titan.id }).state.contextNotes
+        ?.some(note => note.task === id && note.deliveries === 2),
+    })
     await settled()
     const restarted = await helperTurn({
       report: 'Invoice export retried',
