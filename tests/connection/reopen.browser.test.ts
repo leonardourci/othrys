@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/memory, apps/web/src/poleis, apps/web/src/settings, apps/web/src/tasks
+// Runs for: apps/web/src/memory, apps/web/src/titan, apps/web/src/settings, apps/web/src/tasks
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Locator } from 'playwright-core'
@@ -145,7 +145,7 @@ test(
     })
     await click({
       role: 'button',
-      name: 'Poleis and projects',
+      name: 'Titans and projects',
     })
 
     for (const {

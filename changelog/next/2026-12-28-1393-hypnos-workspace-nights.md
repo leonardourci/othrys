@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Hypnos foundation.** Save workspace nights, version their rules and wake time, recover damaged history and deliver current instructions through the existing agent queues.
+- **Hypnos foundation.** Save each Titan's nights, version their rules and wake time, recover damaged history and deliver current instructions through the existing agent queues.

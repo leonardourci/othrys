@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { Settings } from '#settings/model.ts'
 import { HOST_HEADER } from '#settings/settings.ts'
-import { AddMenu } from '#web-poleis/add-menu.tsx'
-import { NameChips } from '#web-poleis/polis-chips.tsx'
+import { AddMenu } from '#web-shared/ui/add-menu.tsx'
+import { NameChips } from '#web-shared/ui/name-chips.tsx'
 import type { Save } from './titan-settings.tsx'
 
 export function AllowedHosts({

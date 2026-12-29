@@ -24,7 +24,7 @@ const recoverySchema = z.object({
     'ended',
   ]),
   folder: z.string().optional(),
-  workspaceId: z.string().optional(),
+  titanId: z.string().optional(),
   command: z.string().optional(),
 })
 type RecoveryRecord = z.infer<typeof recoverySchema>
@@ -90,10 +90,10 @@ export function createNightRecovery({
     return z.iso.datetime().safeParse(moment).success ? moment : undefined
   }
 
-  const relevant = ({ workspaceId }: { workspaceId?: string }): NightReadIssue[] => {
+  const relevant = ({ titanId }: { titanId?: string }): NightReadIssue[] => {
     pending = pending.filter(issue => {
       const time = folderTime({ folder: issue.folder })
-      const latest = nights.findLast(saved => saved.night.workspaceId === issue.workspaceId)
+      const latest = nights.findLast(saved => saved.night.titanId === issue.titanId)
       let superseded = false
 
       if (latest && issue.order !== undefined) {
@@ -117,7 +117,7 @@ export function createNightRecovery({
             at: new Date().toISOString(),
             type: 'ignored',
             folder: issue.folder,
-            workspaceId: issue.workspaceId,
+            titanId: issue.titanId,
           },
         })
         log({
@@ -132,24 +132,20 @@ export function createNightRecovery({
       return false
     })
 
-    return pending.filter(issue => !issue.workspaceId || issue.workspaceId === workspaceId)
+    return pending.filter(issue => !issue.titanId || issue.titanId === titanId)
   }
 
   return {
     relevant,
-    endedWorkspaces: () => [
-      ...new Set(records.filter(record => record.type === 'ended' && record.workspaceId !== undefined)
-        .map(record => record.workspaceId!)),
-    ],
     repeated: ({ id }: { id?: string }) => records.find(record => record.type === 'ended' && record.command === id && id !== undefined),
     clear: ({
-      workspaceId,
+      titanId,
       meta,
     }: {
-      workspaceId?: string
+      titanId?: string
       meta: Meta
     }): boolean => {
-      const errors = relevant({ workspaceId })
+      const errors = relevant({ titanId })
 
       for (const issue of errors) {
         if (!issue.folder) {
@@ -187,7 +183,7 @@ export function createNightRecovery({
             at: meta.at,
             type: 'set-aside',
             folder: issue.folder,
-            workspaceId,
+            titanId,
             command: meta.id,
           },
         })
@@ -205,13 +201,13 @@ export function createNightRecovery({
         })
       }
 
-      return errors.length > 0 || records.some(record => record.type === 'set-aside' && meta.id !== undefined && record.command === meta.id && record.workspaceId === workspaceId)
+      return errors.length > 0 || records.some(record => record.type === 'set-aside' && meta.id !== undefined && record.command === meta.id && record.titanId === titanId)
     },
     end: ({
-      workspaceId,
+      titanId,
       meta,
     }: {
-      workspaceId: string
+      titanId: string
       meta: Meta
     }) => save({
       record: {
@@ -219,7 +215,7 @@ export function createNightRecovery({
         id: randomUUID(),
         at: meta.at,
         type: 'ended',
-        workspaceId,
+        titanId,
         command: meta.id,
       },
     }),

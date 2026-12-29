@@ -2,7 +2,7 @@ import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
 import { upgradeMilestoneIcon } from '#upgrade/model.ts'
 import { namedVersions } from '#cli/version-name.ts'
 import { isHeatLine } from '#machines/heat-text.ts'
-import { isPolisWarning } from '#titan/polis-warning-text.ts'
+import { isAccountWarning } from '#titan/account-warning-text.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { clock, fullTime, withDeviceTimes } from '#web-shared/time.ts'
@@ -14,12 +14,12 @@ import { splitAccountUsers } from '#accounts/account-users.ts'
 import { cloneElement, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { TouchLineDetail } from './chat-line-touch.tsx'
 
-export const POLIS_WARNING_ICON = 'warning'
+export const ACCOUNT_WARNING_ICON = 'warning'
 const HEAT_ICON = 'temperature'
 
 function milestoneIconName({ text }: { text: string }) {
-  if (isPolisWarning({ text })) {
-    return POLIS_WARNING_ICON
+  if (isAccountWarning({ text })) {
+    return ACCOUNT_WARNING_ICON
   }
 
   if (isHeatLine({ text })) {

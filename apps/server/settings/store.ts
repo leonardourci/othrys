@@ -4,7 +4,6 @@ import type { TitanState } from '#store/model.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { inform } from '#cli/command-notices.ts'
 import type { Output } from '#cli/cli-support.ts'
-import { pageProjects, withPoleisInUse } from '#poleis/poleis.service.ts'
 import { viewFor } from '#preferences/view.ts'
 import { TitanError } from '#store/errors.ts'
 import { withAsyncRegistryLock } from '#store/storage.ts'
@@ -16,6 +15,7 @@ import { harnessAccount } from '#accounts/account-choice.ts'
 import { knownEfforts } from '#accounts/dispatch-check.ts'
 import { settingsNotice } from '#titan/settings-notice.ts'
 import { defaultTitanSettings, readSettingsFile, updateSettingsFile, type SettingsDocument } from './file.ts'
+import { shortHome } from '#store/paths.ts'
 
 export interface SettingsRead {
   settings: Settings
@@ -271,10 +271,17 @@ export function pageSettings(): PageSettings {
         helper: structuredClone(titan.helper),
         helperTurnMinutes: titan.helperTurnMinutes,
         reviewMinutes: titan.reviewMinutes,
+        folders: [...titan.folders ?? []],
+        ...titan.accounts ? { accounts: [...titan.accounts] } : {},
       },
     ])),
-    poleis: structuredClone(withPoleisInUse({ document }).poleis ?? {}),
-    projects: pageProjects({ document }),
+    projects: Object.fromEntries(Object.entries(document.projects).map(([
+      name,
+      { repo },
+    ]) => [
+      name,
+      { folder: repo && shortHome({ path: repo }) },
+    ])),
   }
 }
 

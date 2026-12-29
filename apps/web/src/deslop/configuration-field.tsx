@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ConfigurationError, ConfigurationField } from '#deslop/model.ts'
-import { AddMenu } from '#web-poleis/add-menu.tsx'
-import { NameChips } from '#web-poleis/polis-chips.tsx'
+import { AddMenu } from '#web-shared/ui/add-menu.tsx'
+import { NameChips } from '#web-shared/ui/name-chips.tsx'
 import { Button, Input, Switch } from '#web-shared/ui/controls.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 

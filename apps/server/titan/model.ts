@@ -22,7 +22,6 @@ export interface TitanConfig {
   removed?: boolean
   removing?: boolean
   removalWork?: Record<string, string>
-  polis?: string
   helper?: AgentConfig | false
   id: string
   name: string

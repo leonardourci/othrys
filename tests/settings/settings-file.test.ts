@@ -1,6 +1,6 @@
-// Runs for: apps/server/chat, apps/server/messages, apps/server/poleis, apps/server/preferences, apps/server/settings, apps/server/titan, apps/web/src/settings, scripts/settings-schema, settings.schema.json
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/server/preferences, apps/server/settings, apps/web/src/settings, scripts/settings-schema, settings.schema.json
 // Holds: `settings.json` as the truth for every setting: hand edits applied and recorded, an invalid edit kept out until fixed, each Titan's own helper and recheck interval, Titan names and projects, dispatch and accounts, the one-time move from older homes, `settings.schema.json` matching the code and refusing an edit at its key, export and restore with its dry run and version line, and `setup check` naming unlinked memory files, columns and GitHub repositories.
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { logsDir } from '#diagnostics/diagnostics.ts'
@@ -10,7 +10,6 @@ import { logFiles } from '#diagnostics/log-files.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, updateSettingsFile } from '#settings/file.ts'
-import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import type { SettingsText } from '#settings/text.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
@@ -165,12 +164,8 @@ test(
       change: ({ document }) => {
         document.global.logDays = 21
         document.global.logMaxMB = 333
-        document.poleis = {
-          home: {
-            folders: ['~/one'],
-            accounts: ['claude:test'],
-          },
-        }
+        document.titans[titan.id]!.folders = ['~/one']
+        document.titans[titan.id]!.accounts = ['claude:test']
       },
     })
     const opened = await send({ args: ['read'] })
@@ -1041,30 +1036,26 @@ test(
 )
 
 test(
-  'a polis takes registered accounts and its own folders, and a wrong entry says what to use instead',
+  'a Titan takes registered accounts, and a wrong entry says what to use instead',
   async () => {
     const titan = await othrys.titan()
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.poleis
-      },
-    }))
-    const personal = titan.folder({ name: 'personal' })
-    const app = titan.folder({ name: 'personal/app' })
-    const client = titan.folder({ name: 'client' })
-    const link = join(
-      client,
-      'app-link',
-    )
-    symlinkSync(
-      app,
-      link,
-    )
 
-    const issueWith = async ({ poleis }: { poleis: Record<string, Polis> }) => {
+    const issueWith = async ({
+      folders = [],
+      accounts,
+    }: {
+      folders?: string[]
+      accounts: string[]
+    }) => {
       editSettings({
         change: ({ document }) => {
-          document.poleis = poleis
+          Object.assign(
+            document.titans[titan.id]!,
+            {
+              folders,
+              accounts,
+            },
+          )
         },
       })
 
@@ -1076,70 +1067,22 @@ test(
       })).issue as string | undefined
     }
 
-    const polis = ({
-      folders,
-      accounts = ['claude:test'],
-    }: Partial<Polis>): Polis => ({
-      folders: folders ?? [],
-      accounts,
-    })
-
-    expect(await issueWith({
-      poleis: {
-        home: polis({
-          folders: [
-            personal,
-            app,
-          ],
-        }),
-        work: polis({ folders: [client] }),
-      },
-    })).toBeUndefined()
-
-    const unknown = await issueWith({ poleis: { work: polis({ accounts: ['claude:gone'] }) } })
-    expect(unknown).toContain('poleis.work.accounts[0]: claude:gone is not a registered account')
+    const unknown = await issueWith({ accounts: ['claude:gone'] })
+    expect(unknown).toContain(`titans.${titan.id}.accounts[0]: claude:gone is not a registered account`)
     expect(unknown).toContain('claude:test')
     expect(unknown).toContain('codex:test')
-    expect(await issueWith({ poleis: { work: polis({ accounts: [] }) } }))
-      .toContain('poleis.work.accounts: needs at least one account')
-
-    for (const folder of [
-      personal,
-      app,
-      link,
-      join(
-        link,
-        'not-created',
-      ),
-    ]) {
-      const overlap = await issueWith({
-        poleis: {
-          home: polis({ folders: [personal] }),
-          work: polis({ folders: [folder] }),
-        },
-      })
-      expect(overlap).toContain('a folder belongs to one polis')
-      expect(overlap).toContain('home')
-      expect(overlap).toContain('work')
-    }
+    expect(await issueWith({
+      folders: ['relative'],
+      accounts: ['claude:test'],
+    })).toContain(`titans.${titan.id}.folders[0]`)
 
     const missing = `~/${titan.id}-not-there`
     expect(await issueWith({
-      poleis: {
-        home: {
-          ...polis({
-            folders: [
-              '~',
-              missing,
-            ],
-          }),
-          color: 'teal',
-        },
-        work: {
-          ...polis({}),
-          color: 'gold',
-        },
-      },
+      folders: [
+        '~',
+        missing,
+      ],
+      accounts: [],
     })).toBeUndefined()
     const check = await operation({
       env: process.env,
@@ -1150,22 +1093,10 @@ test(
         titan.id,
       ],
     })
-    const warnings = parsed(check).missing.filter(({ name }: { name: string }) => name.startsWith('polis:'))
-      .filter(({ missing: problem }: { missing: string }) => !problem.startsWith('Titan '))
-    expect(warnings).toEqual([
-      expect.objectContaining({
-        name: 'polis:home',
-        missing: `folder ${missing} does not exist`,
-      }),
-      expect.objectContaining({
-        name: 'polis:work',
-        missing: expect.stringContaining('color gold is not one the page has; use teal, violet, rose, slate'),
-      }),
+    expect(parsed(check).missing.filter(({ name }: { name: string }) => name === `titan:${titan.id}`)).toEqual([
+      expect.objectContaining({ missing: `folder ${missing} does not exist` }),
+      expect.objectContaining({ missing: 'it has no account, so it starts nothing' }),
     ])
-    expect(parsed(check).missing).toContainEqual(expect.objectContaining({
-      name: 'polis:shared',
-      missing: expect.stringContaining(`Titan ${titan.id} is in polis shared, which poleis does not have`),
-    }))
   },
 )
 
@@ -1760,7 +1691,7 @@ test(
       text: 'Changed since the export\n',
     })
     saveMemory({
-      file: 'polis-notes.md',
+      file: 'other-notes.md',
       text: 'Not in the export\n',
     })
     writeFileSync(
@@ -1792,7 +1723,7 @@ test(
       ]),
       overwritten: ['owner.md'],
       added: [addedFile],
-      leftAlone: expect.arrayContaining(['polis-notes.md']),
+      leftAlone: expect.arrayContaining(['other-notes.md']),
       version: expect.stringContaining('Ask your Titan to help you sort out the differences'),
     })
     expect(readMemory({ file: 'owner.md' })).toBe('Changed since the export\n')
@@ -1812,7 +1743,7 @@ test(
     })
     expect(readMemory({ file: 'owner.md' })).toBe('Exported owner notes\n')
     expect(readMemory({ file: addedFile })).toBe('New project notes\n')
-    expect(readMemory({ file: 'polis-notes.md' })).toBe('Not in the export\n')
+    expect(readMemory({ file: 'other-notes.md' })).toBe('Not in the export\n')
 
     writeFileSync(
       bundle,

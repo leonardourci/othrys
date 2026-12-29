@@ -24,20 +24,19 @@ The project `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 - For a merge policy change, set the owner's choice of `owner`, `titan` or `auto`. Ask if the request leaves that choice open.
 - Use `othrys-arrange-columns` to order and group projects.
 
-## Poleis
+## Folders and accounts of a Titan
 
-`poleis.<name>` names the `folders` of one polis and the `accounts` its agents may use. A task's folder decides its polis, and a folder no polis lists uses the polis of its Titan, so name one in `titans.<id>.polis` for every Titan (without it a Titan is in `shared`). With no `poleis` in the file, any registered account may be used anywhere. Run `othrys dispatch --project <name>` before and after a change to see the polis and its accounts.
+`titans.<id>.folders` names the folders a Titan works in and `titans.<id>.accounts` the accounts it and its workers may use. Without `accounts` the Titan may use every registered account; an empty list starts nothing. A start in a folder that only other Titans have is refused. Run `othrys dispatch --titan <id>` before and after a change to see the accounts.
 
-- Change a polis's accounts or folders only when the owner asks: they are the owner's own limit.
-- Use the names already in `titans.<id>.polis` and `memory/poleis/<polis>.md`.
-- Register an account under `accounts` before naming it in a polis. A name that is not registered is refused with the valid ones. An account in no polis is used by no agent, and removing one with `othrys account remove` takes it out of its poleis.
-- A folder is absolute or under `~` and covers everything inside it. The same folder in two poleis, or one inside another polis's folder, is refused. `othrys setup check` lists a folder that does not exist.
-- `icon` and `color` are optional and only for the page. `othrys setup check` lists one the page does not have, with the ones it has.
-- `othrys polis --new --name <name> --accounts <account,...>` with optional `--folders`, `--icon` and `--color` makes a polis, and `othrys polis --name <name>` with those flags changes one. `--folders` and `--accounts` replace the whole list; for one folder or account use `--add <folder or account>` or `--drop <folder or account>`, which keep the others. Rename a polis only with `--rename <new name>`, which moves its Titans and its memory file too, and remove one without Titans with `--remove`. `othrys polis --name <name> --attach <project>` lets a second polis work on a project, on its own accounts, and `--detach <project>` takes it off; tasks that started keep their polis. The command runs the same checks as an edit and says what it refused. `othrys help polis` lists the icons and colors.
+- Change a Titan's accounts or folders only when the owner asks: they are the owner's own limit.
+- Register an account under `accounts` before naming it at a Titan. A name that is not registered is refused with the valid ones. Removing one with `othrys account remove` takes it from every Titan.
+- A folder is absolute or under `~` and covers everything inside it. The same folder may stand at more than one Titan. `othrys setup check` lists a folder that does not exist.
+- `othrys titan set --titan <id> --folders <folder,...> --accounts <account,...>` replaces the lists; for one folder or account use `--add <folder or account>` or `--drop <folder or account>`, which keep the others. The command runs the same checks as an edit and says what it refused.
+- Leave `poleis`, `titans.<id>.polis` and `projects.<name>.poleis` as they are when the file still has them: only the version before reads them.
 
 ## Dispatch levels and a Titan's agents
 
-Worker starts pick their model from the level named with `--level` and their account from the polis. The Titan's own agent and the Settings preview still use `rules`. Titan's own session and its helper use the accounts of the Titan's polis. When the account chosen for Titan leaves that polis, Titan runs on one that is in it and Othrys posts one chat message saying so.
+Worker starts pick their model from the level named with `--level` and their account from the Titan's. The Titan's own agent and the Settings preview still use `rules`. Titan's own session and its helper use the Titan's accounts. When the account chosen for Titan leaves that list, Titan runs on one that is in it and Othrys posts one chat message saying so.
 
 - `dispatch.levels` may contain `simple`, `medium`, `hard` and `premium`; their names, descriptions and default models are fixed in Othrys, and a level left out runs on those defaults. There is no default level. A level you set needs one `effort` an agent knows (a model that lacks it runs at its nearest lower one, or its lowest) and at least one entry in `models` (harness, model and an optional account), in preference order; it replaces the defaults for that level. Do not give a model its own effort; it is ignored. Run `othrys dispatch` before and after a change to see each level, its effort, its models, the efforts each takes and which one starts now.
 - `dispatch.helper` is the routine helper of every Titan: `auto`, or one `effort` and `models` in order like a level. While it is set, each Titan's own `titans.<id>.helper` is not read.

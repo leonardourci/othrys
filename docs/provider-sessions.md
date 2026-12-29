@@ -16,7 +16,7 @@ A worker card stays working while its session has native background work or one 
 
 ## The runner
 
-The runner is a small program (`apps/server/runner/program.ts`) that holds agent sessions outside the server. It loads the provider adapters and nothing of tasks, Titans, settings or the store: Othrys sends it all of that with a session's `open`, such as the hooks that keep an agent out of another polis and a command agent's command. ESLint refuses such an import in the adapters.
+The runner is a small program (`apps/server/runner/program.ts`) that holds agent sessions outside the server. It loads the provider adapters and nothing of tasks, Titans, settings or the store: Othrys sends it all of that with a session's `open`, such as the hooks that keep an agent out of another Titan's files and a command agent's command. ESLint refuses such an import in the adapters.
 
 Othrys starts it with the first agent it opens, detached as the voice server is and in a systemd scope of its own where Othrys runs under systemd. `<OTHRYS_HOME>/runner/<version>/server/running.json` records its process. It listens on 127.0.0.1 at a port of its own choice, and closes a connection whose first frame does not carry the home's token. Its log lines go to Othrys, which writes them into the home's logs with the runner's process ID.
 

@@ -1,4 +1,4 @@
-import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
+import { requireWorkerAccount } from '#titan/limit.ts'
 import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
@@ -1904,7 +1904,7 @@ export function createLiveSessions({
     const key = sessionId({ agent: card.agent })
 
     if (!live.has(key)) {
-      requireWorkerInPolis({
+      requireWorkerAccount({
         titanId,
         state: loadTitan({ titanId }).state,
         card,

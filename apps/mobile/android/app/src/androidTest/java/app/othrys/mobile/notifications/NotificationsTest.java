@@ -36,14 +36,13 @@ public class NotificationsTest {
     @Test public void timingUsesArrivalClockAndTheSharedThreshold() {
         String due = "2026-12-28T09:00:00.000Z";
         ZoneId utc = ZoneId.of("UTC");
-        assertNull(NotificationDisplay.timing(context, due, null, Instant.parse("2026-12-28T09:01:00Z"), utc, Locale.US));
-        assertEquals("Late, due 09:00", NotificationDisplay.timing(context, due, null, Instant.parse("2026-12-28T09:05:00Z"), utc, Locale.US));
-        String tomorrow = NotificationDisplay.timing(context, due, null, Instant.parse("2026-12-29T09:05:00Z"), utc, Locale.US);
+        assertNull(NotificationDisplay.timing(context, due, Instant.parse("2026-12-28T09:01:00Z"), utc, Locale.US));
+        assertEquals("Late, due 09:00", NotificationDisplay.timing(context, due, Instant.parse("2026-12-28T09:05:00Z"), utc, Locale.US));
+        String tomorrow = NotificationDisplay.timing(context, due, Instant.parse("2026-12-29T09:05:00Z"), utc, Locale.US);
         assertTrue(tomorrow.contains("Dec 28, 2026"));
         assertTrue(tomorrow.endsWith("09:00"));
-        assertNull(NotificationDisplay.timing(context, due, null, Instant.parse("2026-12-28T08:59:00Z"), utc, Locale.US));
-        assertEquals("Waited for the morning", NotificationDisplay.timing(context, null, "2026-12-28T08:00:00Z", Instant.parse("2026-12-28T09:00:00Z"), utc, Locale.US));
-        assertNull(NotificationDisplay.timing(context, "not a date", null, Instant.parse("2026-12-28T09:00:00Z"), utc, Locale.US));
+        assertNull(NotificationDisplay.timing(context, due, Instant.parse("2026-12-28T08:59:00Z"), utc, Locale.US));
+        assertNull(NotificationDisplay.timing(context, "not a date", Instant.parse("2026-12-28T09:00:00Z"), utc, Locale.US));
     }
 
     @Test public void unreadableOrCrossOriginContentHasAnOthrysFallback() throws Exception {

@@ -6,7 +6,6 @@ import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
 import type { TitanState } from '#store/model.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { emptyTitan } from '#store/empty-titan.ts'
 import { saveEventId,savedReply,type SaveCommand } from '#connection/save-receipts.ts'
 import type { ServerMessage } from '#connection/server-transport.ts'
@@ -499,7 +498,6 @@ export function createTitanConnection() {
           return preview ? {
             ...titan,
             name: preview.name,
-            polis: preview.polis ?? DEFAULT_POLIS,
           } : titan
         }),
       },
@@ -908,7 +906,6 @@ export function createTitanConnection() {
             settings: {
               ...withDefaults({ stored: home.settings.settings }),
               titans: home.settings.settings.titans,
-              poleis: home.settings.settings.poleis,
               projects: home.settings.settings.projects,
             },
             revision: home.settings.revision,

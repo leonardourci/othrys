@@ -70,7 +70,7 @@ function ChipMenu({
     <div className="model-chip-menu flex flex-col gap-0.5 [&>.eyebrow]:px-1.75 [&>.eyebrow]:pt-1.5">
       <span className="eyebrow">Account</span>
       <Button variant="menu-choice" aria-pressed={!candidate.account} onClick={choose({ act: () => actions.setAccount({}) })}>
-        {tick({ on: !candidate.account })}<span>First free in the polis</span>
+        {tick({ on: !candidate.account })}<span>First free of this Titan</span>
       </Button>
       {accounts.map(([
         name,
@@ -155,7 +155,7 @@ export function ModelChip({
   }) : []
   const listed = severalAccounts ? `${usable.length} accounts` : onlyAccount ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
   const account = nowOn ?? listed
-  const single = onlyAccount ? `Runs on ${onlyAccount}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
+  const single = onlyAccount ? `Runs on ${onlyAccount}` : `No ${PROVIDER_SHORT[candidate.harness]} account at this Titan`
   const uses = severalAccounts ? `Each start takes the one with the most quota: ${usable.join(', ')}` : single
 
   return (

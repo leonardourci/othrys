@@ -2,7 +2,7 @@ const LAST_SECTION = 'othrys:settings-section'
 
 export const SETTINGS_PATH = /^\/settings\/(?:([a-z-]+)\/)?$/
 const TITAN_SETTINGS_PATH = /^(\/titan\/[a-z0-9._-]+\/)(?:settings\/(?:([a-z-]+)\/)?|memory\/)$/
-export const POLEIS_SECTION = 'poleis'
+export const TITANS_SECTION = 'titans'
 
 export const sectionOf = ({ pathname }: { pathname: string }) => SETTINGS_PATH.exec(pathname)?.[1] ?? ''
 
@@ -18,7 +18,7 @@ export function moveOldSettingsAddress() {
     , origin,
     named = '',
   ] = TITAN_SETTINGS_PATH.exec(location.pathname) ?? []
-  const section = location.pathname.endsWith('/memory/') ? POLEIS_SECTION : named
+  const section = location.pathname.endsWith('/memory/') ? TITANS_SECTION : named
 
   if (origin) {
     history.replaceState(

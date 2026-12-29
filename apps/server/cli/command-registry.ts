@@ -54,7 +54,6 @@ const COMMAND_REGISTRY = {
     page: true,
     repeatable: true,
   },
-  polis: { page: true },
   deslop: { page: true },
   machines: {
     page: true,

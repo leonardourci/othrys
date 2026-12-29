@@ -10,7 +10,6 @@ import { cardStatus } from '#tasks/card-status.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { NightRecord } from './records.ts'
 import { readRecords, recordGaps } from './records.ts'
-import { nightRecipients } from './steering.ts'
 import type { SavedNight } from './model.ts'
 
 interface WorkedTask {
@@ -45,11 +44,7 @@ export async function nightCatchUp({
   }
   const history = readRecords({ night })
   const warnings = [...history.warnings]
-  const titans = new Set([
-    ...saved.events.flatMap(event => event.recipients),
-    ...nightRecipients({ workspaceId: night.workspaceId }),
-    night.titanId,
-  ])
+  const titans = new Set([night.titanId])
   const worked = new Map<string, WorkedTask>()
   const factsById = new Map<string, TitanEvent>()
 

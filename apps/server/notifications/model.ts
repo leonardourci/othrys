@@ -64,7 +64,8 @@ const deliverySchema = z.strictObject({
   code: z.number().optional(),
 })
 const noticeSchema = noticeInput.extend({
-  polis: z.string(),
+  // KEEP: the version before does not read a notice without it.
+  polis: z.string().default(''),
   createdAt: at,
   expiresAt: at,
   heldUntil: at.optional(),
@@ -88,10 +89,8 @@ export const notificationState = z.strictObject({
     z.string(),
     noticeSchema,
   ),
-  holds: z.record(
-    z.string(),
-    at,
-  ),
+  // KEEP: only the version before holds notices back, and it needs the list.
+  holds: z.unknown().transform(() => ({})),
 })
 export type NotifyInput = z.infer<typeof noticeInput>
 export type NotificationDevice = z.infer<typeof deviceSchema>

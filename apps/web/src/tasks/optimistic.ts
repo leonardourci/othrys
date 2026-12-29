@@ -360,13 +360,11 @@ export function optimisticState({
   if (name === 'titan' && action === 'set') {
     const title = option({ flag: '--name' })
     const identity = option({ flag: '--identity' })
-    const polis = option({ flag: '--polis' })
 
     return {
       ...state,
       config: {
         ...config,
-        polis: polis ?? config.polis,
         ...(title ? { name: title } : {}),
         titan: {
           ...config.titan,

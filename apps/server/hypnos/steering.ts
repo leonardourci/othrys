@@ -1,10 +1,6 @@
-import { DEFAULT_POLIS, ownerPolis } from '#memory/owner-polis.ts'
-import { log } from '#diagnostics/diagnostics.ts'
-import { readSettingsFile } from '#settings/file.ts'
 import { titanExists } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { nightWorkspace } from './workspace.ts'
 import { appendNight } from './files.ts'
 import type { Night, SavedNight } from './model.ts'
 
@@ -13,30 +9,7 @@ function nightNotice({ night }: { night: Night }): string {
     ? `ended at ${night.endedAt}: ${night.endReason}`
     : `recorded instructions version ${night.instructionVersion}, with wake ${night.wakeAt}`
 
-  return `Hypnos night ${night.id}, workspace ${night.workspaceId}, ${change}. This is a recorded workspace event. Follow only the current <othrys-hypnos> context for your current workspace, not a previous night's instructions. Keep ongoing work going.`
-}
-
-export function nightRecipients({ workspaceId }: { workspaceId: string }): string[] {
-  const { document } = readSettingsFile()
-
-  return Object.entries(document.titans).filter(([
-    titanId,
-    titan,
-  ]) => {
-    try {
-      return nightWorkspace({ polis: titan.polis ?? DEFAULT_POLIS }).id === workspaceId
-    } catch (error) {
-      log({
-        level: 'warn',
-        operation: 'hypnos.workspace',
-        titanId,
-        error,
-      })
-
-      return false
-    }
-  })
-    .map(([id]) => id)
+  return `Hypnos night ${night.id} ${change}. This is a recorded event. Follow only the current <othrys-hypnos> context, not a previous night's instructions. Keep ongoing work going.`
 }
 
 export async function queueNightNotice({
@@ -50,14 +23,7 @@ export async function queueNightNotice({
   titanId: string
   current(): boolean
 }): Promise<void> {
-  const { document } = readSettingsFile()
-  const titan = document.titans[titanId]
-
-  if (!titan || !titanExists({ titanId })) {
-    return
-  }
-
-  if (nightWorkspace({ polis: titan.polis ?? DEFAULT_POLIS }).id !== saved.night.workspaceId) {
+  if (!titanExists({ titanId })) {
     return
   }
 
@@ -74,12 +40,6 @@ export async function queueNightNotice({
         id,
       )) {
         return true
-      }
-
-      const polis = ownerPolis({ state: writer.state })
-
-      if (nightWorkspace({ polis }).id !== saved.night.workspaceId) {
-        return false
       }
 
       writer.append({

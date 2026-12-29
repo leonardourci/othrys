@@ -221,7 +221,6 @@ test.runIf(process.platform !== 'darwin')(
 type TrialReady = {
   url: string
   titan: string
-  polis: string
   proof: string
 }
 type Proof = {
@@ -427,8 +426,8 @@ test.runIf(process.platform === 'darwin')(
         args: [
           'create',
           id,
-          '--polis',
-          ready.polis,
+          '--accounts',
+          'codex:guarded-trial',
           '--helper',
           'off',
         ],

@@ -4,7 +4,7 @@ import { quotaResetTime } from '#accounts/quota-state.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { decideChatLine } from '#chat/chat-line.ts'
 import type { Meta } from '#cli/command-meta.ts'
-import { polisFor, requireInPolis } from '#poleis/poleis.service.ts'
+import { requireAccountOfTitan, titanLimit } from './limit.ts'
 import { applyDecision } from '#store/decision.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
@@ -137,8 +137,8 @@ export async function chooseTitanAgent({
   const { state } = loadTitan({ titanId })
 
   if (chosen.account) {
-    requireInPolis({
-      limit: polisFor({ titanId }),
+    requireAccountOfTitan({
+      limit: titanLimit({ titanId }),
       account: chosen.account,
     })
   }

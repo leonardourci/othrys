@@ -1,6 +1,6 @@
 import type { TitanState } from '#store/model.ts'
 import { background } from '#app/background.ts'
-import { polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
+import { titanLimit, type TitanLimit } from '#titan/limit.ts'
 import { TitanError } from '#store/errors.ts'
 import { accountsVersion } from './usage.service.ts'
 import { dispatchRevision, proposalStatus, type ProposalStatus } from './dispatch-apply.ts'
@@ -57,7 +57,7 @@ export function pageDocument(): PageDispatchDocument {
 const levels = new Map<string, Promise<LevelNow[]>>()
 let levelsVersion = ''
 
-function levelsOf({ limit }: { limit: PolisLimit }): Promise<LevelNow[]> {
+function levelsOf({ limit }: { limit: TitanLimit }): Promise<LevelNow[]> {
   const version = versionNow()
 
   if (levelsVersion !== version) {
@@ -117,7 +117,7 @@ export function createPageDispatch({
 
   const readStarts = async () => {
     const version = versionNow()
-    const found = await levelsOf({ limit: polisFor({ titanId }) })
+    const found = await levelsOf({ limit: titanLimit({ titanId }) })
 
     if (version === versionNow()) {
       starts = found

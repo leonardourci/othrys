@@ -46,8 +46,8 @@ test(
       text: '# Listing\n',
     })
     write({
-      file: 'poleis/listing.md',
-      text: '# Polis\n',
+      file: 'archive/titans/listing.md',
+      text: '# Archive\n',
     })
     write({
       file: 'projects/listing.txt',
@@ -63,7 +63,7 @@ test(
     })
     await until({
       what: 'the page to list both memory files',
-      check: () => listed({ file: 'projects/listing.md' }) && listed({ file: 'poleis/listing.md' }),
+      check: () => listed({ file: 'projects/listing.md' }) && listed({ file: 'archive/titans/listing.md' }),
     })
     const files = othrys.home().memory.map(entry => entry.file)
     expect(files).not.toContain('projects/listing.txt')

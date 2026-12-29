@@ -27,9 +27,9 @@ import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
 import { wasInterrupted } from './activity.ts'
 import { quietlyTryAccount, tryAccount } from '#accounts/account-waits.ts'
-import { requireInPolis, taskPolis } from '#poleis/poleis.service.ts'
+import { requireAccountOfTitan, taskLimit } from '#titan/limit.ts'
 import { harnessAccount } from '#accounts/account-choice.ts'
-import { polisDispatch, requireAccount } from '#accounts/titan-dispatch.ts'
+import { limitedDispatch, requireAccount } from '#accounts/titan-dispatch.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { holdCardQueue, nextCardBatch, readyCardBatch } from '#messages/queue/message-queue.service.ts'
 
@@ -41,8 +41,8 @@ const cardDispatch = ({
   titanId: string
   state: TitanState
   card: Card
-}) => polisDispatch({
-  limit: taskPolis({
+}) => limitedDispatch({
+  limit: taskLimit({
     titanId,
     state,
     card,
@@ -51,7 +51,7 @@ const cardDispatch = ({
   running: card.agent?.account,
 })
 
-function requireSwitchInPolis({
+function requireAccountForSwitch({
   titanId,
   state,
   card,
@@ -75,8 +75,8 @@ function requireSwitchInPolis({
 
   if (agent.account) {
     if (registered) {
-      requireInPolis({
-        limit: taskPolis({
+      requireAccountOfTitan({
+        limit: taskLimit({
           titanId,
           state,
           card,
@@ -267,7 +267,7 @@ export async function queueCardInput({
       }
 
       requireCardInputTarget({ card })
-      requireSwitchInPolis({
+      requireAccountForSwitch({
         titanId,
         state: writer.state,
         card,

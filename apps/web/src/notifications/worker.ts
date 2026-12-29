@@ -68,7 +68,6 @@ async function pushNotice({ value }: { value: unknown }) {
       data?: {
         id?: unknown
         dueAt?: unknown
-        heldUntil?: unknown
       }
     }
   } | null
@@ -95,7 +94,6 @@ async function pushNotice({ value }: { value: unknown }) {
   const title = notice.title
   const body = notice.body
   const dueAt = typeof notice.data?.dueAt === 'string' ? notice.data.dueAt : undefined
-  const heldUntil = typeof notice.data?.heldUntil === 'string' ? notice.data.heldUntil : undefined
   await inOrder({
     id,
     run: async () => {
@@ -109,7 +107,6 @@ async function pushNotice({ value }: { value: unknown }) {
 
       const timing = notificationTiming({
         dueAt,
-        heldUntil,
         now: Date.now(),
       })
       await worker.registration.showNotification(

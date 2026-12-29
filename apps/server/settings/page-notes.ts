@@ -21,11 +21,11 @@ interface PageText extends Omit<PageNote, 'order' | 'keywords'> {
 
 const PAGE_TEXT: Record<string, PageText> = {
   titanList: {
-    title: 'Poleis',
-    section: 'poleis',
-    icon: 'polis-temple',
+    title: 'Titans',
+    section: 'titans',
+    icon: 'titan',
     widget: 'titan-list',
-    widgetDescription: 'Each polis with its Titans, projects, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.',
+    widgetDescription: 'Each Titan with its projects, folders, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.',
     keywords: 'titan titans hide show remove delete repository repositories ownership list switcher width memory memories inscribe icon color folder folders deslop review reviews code quality check version update',
   },
   voice: {
@@ -109,7 +109,7 @@ const PAGE_TEXT: Record<string, PageText> = {
   },
   reviewMinutes: {
     title: 'Recheck interval',
-    section: 'poleis',
+    section: 'titans',
     icon: 'reminder',
     widget: 'review-minutes',
     keywords: 'timer interval minutes often check rechecks',
@@ -291,9 +291,9 @@ export const ACCOUNTS_DESCRIPTION = 'Agent logins from homes you already use. Ti
 
 export const SETTINGS_SECTIONS = [
   {
-    id: 'poleis',
-    label: 'Poleis and projects',
-    icon: 'polis-temple',
+    id: 'titans',
+    label: 'Titans and projects',
+    icon: 'titan',
   },
   {
     id: 'models',

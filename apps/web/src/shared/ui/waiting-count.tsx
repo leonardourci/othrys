@@ -1,6 +1,6 @@
 const TONES = {
   gold: 'bg-gold-fill text-gold-ink',
-  polis: 'bg-polis font-bold text-surface',
+  slate: 'bg-slate font-bold text-surface',
 }
 
 export function WaitingCount({

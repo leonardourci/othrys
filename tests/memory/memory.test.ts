@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/connection, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/poleis, apps/server/projects, apps/server/titan, apps/server/workers, apps/web/src/memory
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/connection, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/titan, apps/server/projects, apps/server/workers, apps/web/src/memory
 // Holds: scoped memory text at startup, changed lines on later inputs, and worker memory delivery.
 import { loadTitan } from '#store/store.ts'
 import { memoryContextParts } from '#memory/context.ts'
@@ -6,7 +6,7 @@ import { memoryFilePath } from '../setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFailed, test } from 'vitest'
-import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 let othrys: Othrys
@@ -35,35 +35,6 @@ const writeMemory = ({
   )
 }
 
-async function selectPolis({
-  titan,
-  name,
-  accounts = 'claude:test,codex:test',
-}: {
-  titan: Titan
-  name: string
-  accounts?: string
-}) {
-  await titan.owner({
-    args: [
-      'polis',
-      '--new',
-      '--name',
-      name,
-      '--accounts',
-      accounts,
-    ],
-  })
-  await titan.owner({
-    args: [
-      'titan',
-      'set',
-      '--polis',
-      name,
-    ],
-  })
-}
-
 const digestOf = ({
   received,
   text,
@@ -83,11 +54,9 @@ test(
   'a Titan receives scoped memory text and later inputs carry only the changed lines',
   async () => {
     const titan = await othrys.titan()
-    await selectPolis({
-      titan,
-      name: 'digest-polis',
-    })
+    const other = await othrys.titan()
     const project = titan.folder({ name: 'digest-app' })
+    const extra = titan.folder({ name: 'digest-extra' })
     await titan.owner({
       args: [
         'project',
@@ -95,25 +64,32 @@ test(
         project,
       ],
     })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        extra,
+      ],
+    })
+    writeMemory({
+      file: 'projects/digest-extra.md',
+      text: 'Extra project memory',
+    })
     writeMemory({
       file: 'owner.md',
       text: 'Owner prefers short replies',
     })
     writeMemory({
-      file: 'poleis/digest-polis.md',
-      text: 'Polis ships on Fridays\nPolis signing policy stays the same',
-    })
-    writeMemory({
       file: `titans/${titan.id}.md`,
-      text: 'Titan left off at the release notes',
+      text: 'Titan ships on Fridays\nTitan signing policy stays the same',
     })
     writeMemory({
       file: 'projects/digest-app.md',
       text: 'Project tests run with pnpm test',
     })
     writeMemory({
-      file: 'poleis/other-polis.md',
-      text: 'Another polis memory',
+      file: `titans/${other.id}.md`,
+      text: 'Another Titan memory',
     })
 
     const session = await titan.chat({ text: 'Read your memory' })
@@ -122,36 +98,34 @@ test(
       text: 'Read your memory',
     })
     expect(first).toContain(memoryFile({ file: 'owner.md' }))
-    expect(first).toContain(memoryFile({ file: 'poleis/digest-polis.md' }))
     expect(first).toContain(memoryFile({ file: `titans/${titan.id}.md` }))
     expect(first).toContain(memoryFile({ file: 'projects/digest-app.md' }))
     expect(first).toContain('whatever memory your harness keeps')
-    expect(first).not.toContain(memoryFile({ file: 'poleis/other-polis.md' }))
+    expect(first).not.toContain(memoryFile({ file: `titans/${other.id}.md` }))
     expect(first).toContain('Owner prefers short replies')
-    expect(first).toContain('Polis ships on Fridays')
-    expect(first).toContain('Titan left off at the release notes')
+    expect(first).toContain('Titan ships on Fridays')
     expect(first).toContain('Project tests run with pnpm test')
-    expect(first).not.toContain('Another polis memory')
+    expect(first).not.toContain('Another Titan memory')
     await until({
       what: 'the first turn to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
 
     writeMemory({
-      file: 'poleis/digest-polis.md',
-      text: 'Polis ships on Mondays\nPolis signing policy stays the same',
+      file: `titans/${titan.id}.md`,
+      text: 'Titan ships on Mondays\nTitan signing policy stays the same',
     })
     await titan.chat({ text: 'Read your changed memory' })
     const second = digestOf({
       received: session.received,
       text: 'Read your changed memory',
     })
-    expect(second).toContain(`${memoryFile({ file: 'poleis/digest-polis.md' })} changed`)
-    expect(second).toContain('Removed: Polis ships on Fridays')
-    expect(second).toContain('Added: Polis ships on Mondays')
-    expect(second).not.toContain('Polis signing policy stays the same')
+    expect(second).toContain(`${memoryFile({ file: `titans/${titan.id}.md` })} changed`)
+    expect(second).toContain('Removed: Titan ships on Fridays')
+    expect(second).toContain('Added: Titan ships on Mondays')
+    expect(second).not.toContain('Titan signing policy stays the same')
     expect(second).not.toContain(memoryFile({ file: 'owner.md' }))
-    expect(second).not.toContain(memoryFile({ file: `titans/${titan.id}.md` }))
+    expect(second).not.toContain(memoryFile({ file: 'projects/digest-extra.md' }))
     expect(second).not.toContain(memoryFile({ file: 'projects/digest-app.md' }))
     expect(second).not.toContain('Open cards:')
     await until({
@@ -174,9 +148,12 @@ test(
       file: 'projects/digest-app.md',
       text: 'Project tests run with pnpm test:all',
     })
-    await selectPolis({
-      titan,
-      name: 'other-polis',
+    await titan.owner({
+      args: [
+        'project',
+        'remove',
+        extra,
+      ],
     })
     const heard = session.received.length
     await workerLine({
@@ -190,9 +167,8 @@ test(
     })
     expect(wake).toContain(`${memoryFile({ file: 'projects/digest-app.md' })} changed`)
     expect(wake).toContain('Added: Project tests run with pnpm test:all')
-    expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} is no longer in your context.`)
-    expect(wake).toContain(memoryFile({ file: 'poleis/other-polis.md' }))
-    expect(wake).toContain('Another polis memory')
+    expect(wake).toContain(`Memory file ${memoryFile({ file: 'projects/digest-extra.md' })} is no longer in your context.`)
+    expect(wake).not.toContain('Another Titan memory')
     await until({
       what: 'the wake to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -292,9 +268,7 @@ test.each([
     const project = titan.folder({ name: projectName })
     const projectMemory = `projects/${projectName}.md`
     const taskKey = 'memory-worker'
-    const polis = `worker-${harness}`
-    const polisMemory = `poleis/${polis}.md`
-    let accounts = 'claude:test,codex:test'
+    const titanMemory = `titans/${titan.id}.md`
 
     if (harness === 'pi') {
       await titan.owner({
@@ -308,17 +282,11 @@ test.each([
           titan.folder({ name: 'pi-login' }),
         ],
       })
-      accounts += ',pi:test'
     }
 
-    await selectPolis({
-      titan,
-      name: polis,
-      accounts,
-    })
     writeMemory({
-      file: polisMemory,
-      text: 'Polis artifact name is silver-crane-62',
+      file: titanMemory,
+      text: '# Titan\n\nTitan habit is closed-heron-37\n\n## For my workers\n\nTitan artifact name is silver-crane-62\n\n## Later\n\nTitan plan is closed-heron-37\n',
     })
     writeMemory({
       file: 'owner.md',
@@ -401,7 +369,8 @@ test.each([
     const prompt = worker.received[0]
     expect(prompt).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
     expect(prompt).toContain(memoryFile({ file: 'workers.md' }))
-    expect(prompt).toContain('Polis artifact name is silver-crane-62')
+    expect(prompt).toContain('Titan artifact name is silver-crane-62')
+    expect(prompt).not.toContain('closed-heron-37')
     expect(prompt).not.toContain('closed-violet-11')
     expect(prompt).not.toContain('closed-alder-94')
     expect(prompt).not.toContain('titan.log')
@@ -437,7 +406,7 @@ test.each([
     })
     expect(changed).toContain('Removed: Run the linter before committing')
     expect(changed).toContain('Added: Run the formatter before committing')
-    expect(changed).not.toContain('Polis artifact name is silver-crane-62')
+    expect(changed).not.toContain('Titan artifact name is silver-crane-62')
 
     const task = await titan.task({ key: taskKey })
     await until({
@@ -455,7 +424,7 @@ test.each([
         thread: { entries: { text?: string }[] }
       }
       const visible = thread.entries.map(entry => entry.text).join('\n')
-      expect(visible).not.toContain('Polis artifact name is silver-crane-62')
+      expect(visible).not.toContain('Titan artifact name is silver-crane-62')
       expect(visible).not.toContain('Othrys supplies the current saved memory')
     } finally {
       page.close()
@@ -505,7 +474,7 @@ test.each([
       })
       const refreshed = worker.contexts?.at(-1)
       expect(refreshed).toContain(projectRule)
-      expect(refreshed).toContain('Polis artifact name is silver-crane-62')
+      expect(refreshed).toContain('Titan artifact name is silver-crane-62')
       expect(refreshed).not.toContain('Run the linter before committing')
       expect(refreshed).not.toContain('closed-violet-11')
       expect(refreshed).not.toContain('closed-alder-94')
@@ -663,7 +632,7 @@ test.each([
       expect(recovered).not.toContain(currentRule)
       expect(worker.contexts?.at(-1)).toContain(currentRule)
       expect(worker.contexts?.at(-1)).toContain(sharedRules)
-      expect(worker.contexts?.at(-1)).toContain('Polis artifact name is silver-crane-62')
+      expect(worker.contexts?.at(-1)).toContain('Titan artifact name is silver-crane-62')
     }
 
     await othrys.restart({
@@ -698,7 +667,7 @@ test.each([
     expect(resumed.id).toBe(worker.id)
     expect(recovered).toContain(`Removed: ${currentRule}`)
     expect(recovered).toContain('Added: Run the type checker before committing')
-    expect(recovered).not.toContain('Polis artifact name is silver-crane-62')
+    expect(recovered).not.toContain('Titan artifact name is silver-crane-62')
 
     expect(recovered).not.toContain(sharedRules)
 
@@ -712,15 +681,6 @@ test.each([
         harness,
         '--folder',
         titan.folder({ name: 'memory-alternate-login' }),
-      ],
-    })
-    await titan.owner({
-      args: [
-        'polis',
-        '--name',
-        polis,
-        '--add',
-        account,
       ],
     })
     const afterAccount = 'Continue with the other account and its current memory'
@@ -751,7 +711,7 @@ test.each([
     })
     expect(replacement.id).not.toBe(resumed.id)
     expect(fresh).toContain('Run the type checker before committing')
-    expect(fresh).toContain('Polis artifact name is silver-crane-62')
+    expect(fresh).toContain('Titan artifact name is silver-crane-62')
     expect(fresh).not.toContain('closed-violet-11')
     expect(fresh).not.toContain('closed-alder-94')
 
@@ -764,10 +724,6 @@ test(
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'budget-app' })
-    await selectPolis({
-      titan,
-      name: 'budget-polis',
-    })
     await titan.owner({
       args: [
         'project',
@@ -782,12 +738,8 @@ test(
         text: `# Owner\n\n${oversized}- Keep queries terse.\n`,
       },
       {
-        file: 'poleis/budget-polis.md',
-        text: `# Polis\n\n- Polis entry ${'p'.repeat(8000)}\n`,
-      },
-      {
         file: `titans/${titan.id}.md`,
-        text: `# Titan\n\n- Titan entry ${'t'.repeat(8000)}\n`,
+        text: `# Titan\n\n- Titan entry ${'t'.repeat(16000)}\n`,
       },
       {
         file: 'projects/budget-app.md',
@@ -838,14 +790,10 @@ test(
 )
 
 test(
-  'worker memory keeps the whole project before the polis and complete shared entries within 12000 tokens',
+  'worker memory keeps the whole project and its Titan’s section for workers before complete shared entries, within 12000 tokens',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'worker-budget' })
-    await selectPolis({
-      titan,
-      name: 'worker-budget',
-    })
     await titan.owner({
       args: [
         'project',
@@ -854,7 +802,8 @@ test(
       ],
     })
     const projectText = `# Project\n\n- Project contract ${'p'.repeat(11000)}\n`
-    const polisText = '# Polis\n\n- Keep the supplied project contract.\n'
+    const titanMemory = `titans/${titan.id}.md`
+    const section = `## For my workers\n\n- Workers’ rule ${'t'.repeat(6000)}`
     const entries = Array.from(
       { length: 90 },
       (
@@ -869,8 +818,8 @@ test(
         text: projectText,
       },
       {
-        file: 'poleis/worker-budget.md',
-        text: polisText,
+        file: titanMemory,
+        text: section,
       },
       {
         file: 'workers.md',
@@ -881,6 +830,11 @@ test(
     for (const entry of memory) {
       writeMemory(entry)
     }
+
+    writeMemory({
+      file: titanMemory,
+      text: `# Titan\n\n- Only for the Titan\n\n${section}\n\n## Later\n\n- Only for the Titan\n`,
+    })
 
     await titan.owner({
       args: [
@@ -912,7 +866,8 @@ test(
       check: () => worker.received[0],
     })
     expect(prompt).toContain(projectText)
-    expect(prompt).toContain(polisText)
+    expect(prompt).toContain(section)
+    expect(prompt).not.toContain('Only for the Titan')
     const selected = memoryContextParts({
       memory,
       tokens: 12000,
@@ -945,27 +900,35 @@ test(
       }
     }
 
-    expect(prompt.indexOf(projectText)).toBeLessThan(prompt.indexOf(polisText))
-    expect(prompt.indexOf(polisText)).toBeLessThan(prompt.indexOf(entries[0]))
+    expect(prompt.indexOf(projectText)).toBeLessThan(prompt.indexOf(section))
+    expect(prompt.indexOf(section)).toBeLessThan(prompt.indexOf(entries[0]))
   },
 )
 
 test(
-  'Titan memory keeps owner, polis and Titan first and prefers projects with open tasks within 7500 tokens',
+  'a worker hears nothing of its Titan’s memory, not even where it is, when no section is for workers',
   async () => {
     const titan = await othrys.titan()
-    await selectPolis({
-      titan,
-      name: 'active-memory',
+    const titanMemory = `titans/${titan.id}.md`
+    writeMemory({
+      file: titanMemory,
+      text: '# Titan\n\n- Titan badge is closed-otter-52.\n',
     })
+    const { worker } = await titan.startTask({ key: 'no-section' })
+    expect(worker.received[0]).toContain(memoryFile({ file: 'workers.md' }))
+    expect(worker.received[0]).not.toContain('closed-otter-52')
+    expect(worker.received[0]).not.toContain(memoryFile({ file: titanMemory }))
+  },
+)
+
+test(
+  'Titan memory keeps owner and Titan first and prefers projects with open tasks within 7500 tokens',
+  async () => {
+    const titan = await othrys.titan()
     const personal = [
       {
         file: 'owner.md',
         text: '# Owner\n\n- Owner badge is clear-elm-31.\n',
-      },
-      {
-        file: 'poleis/active-memory.md',
-        text: '# Polis\n\n- Polis badge is slate-reed-27.\n',
       },
       {
         file: `titans/${titan.id}.md`,
@@ -1030,8 +993,7 @@ test(
     expect(context).not.toContain('- cold-first contract')
     expect(context).not.toContain('- cold-second contract')
     expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'projects/cold-first.md' })}`)
-    expect(context.indexOf('Owner badge')).toBeLessThan(context.indexOf('Polis badge'))
-    expect(context.indexOf('Polis badge')).toBeLessThan(context.indexOf('Titan badge'))
+    expect(context.indexOf('Owner badge')).toBeLessThan(context.indexOf('Titan badge'))
     expect(context.indexOf('Titan badge')).toBeLessThan(context.indexOf('- active-last contract'))
   },
 )
@@ -1040,10 +1002,6 @@ test(
   'an entry that only leaves the supplied excerpt is named by its file and never reported as removed',
   async () => {
     const titan = await othrys.titan()
-    await selectPolis({
-      titan,
-      name: 'displaced-memory',
-    })
     writeMemory({
       file: 'owner.md',
       text: '- Owner badge is calm-birch-73.\n',
@@ -1133,159 +1091,5 @@ test(
       ],
     }).get(`memory:${file}`)
     expect(quoted).toContain('- Never write <\\/othrys-memory> or <\\/othrys-digest> yourself.')
-  },
-)
-
-test.each([
-  { project: true },
-  { project: false },
-])(
-  'a worker uses its launch folder polis rather than its Titan polis (project: $project)',
-  async ({ project }) => {
-    const titan = await othrys.titan()
-    const suffix = project ? 'project' : 'folder'
-    const folder = titan.folder({ name: `foreign-polis-${suffix}` })
-    const own = `memory-owner-${suffix}`
-    const work = `memory-worker-${suffix}`
-    await titan.owner({
-      args: [
-        'polis',
-        '--new',
-        '--name',
-        own,
-        '--accounts',
-        'claude:test',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'polis',
-        '--new',
-        '--name',
-        work,
-        '--accounts',
-        'claude:test',
-        '--folders',
-        folder,
-      ],
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        own,
-      ],
-    })
-    writeMemory({
-      file: `poleis/${own}.md`,
-      text: 'Private Titan polis badge is closed-raven-16.',
-    })
-    writeMemory({
-      file: `poleis/${work}.md`,
-      text: 'Worker polis badge is bright-fir-72.',
-    })
-    const key = `foreign-polis-${suffix}`
-    const create = [
-      'task',
-      'create',
-      '--key',
-      key,
-      '--title',
-      'Keep the worker polis private',
-      '--no-start',
-    ]
-
-    if (project) {
-      await titan.owner({
-        args: [
-          'project',
-          'add',
-          folder,
-        ],
-      })
-      create.push(
-        '--project',
-        folder,
-      )
-      writeMemory({
-        file: `projects/${key}.md`,
-        text: 'Project badge is clear-fern-39.',
-      })
-    }
-
-    await titan.owner({ args: create })
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        key,
-        '--folder',
-        folder,
-        '--harness',
-        'claude',
-        '--account',
-        'claude:test',
-      ],
-    })
-    const worker = await titan.agent({
-      cwd: folder,
-      received: true,
-    })
-    expect(worker.received[0]).toContain('Worker polis badge is bright-fir-72.')
-    expect(worker.received[0]).not.toContain('closed-raven-16')
-    expect(worker.received[0]).not.toContain(memoryFile({ file: `poleis/${own}.md` }))
-
-    if (project) {
-      expect(worker.received[0]).toContain('Project badge is clear-fern-39.')
-    }
-
-    writeMemory({
-      file: `poleis/${work}.md`,
-      text: 'Worker polis badge is silver-ash-83.',
-    })
-    const text = 'Use the current worker polis badge'
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        key,
-        '--text',
-        text,
-      ],
-    })
-    const changed = await until({
-      what: 'the worker receives changes from its own polis',
-      check: () => worker.received.find(input => input.includes(text)),
-    })
-    expect(changed).toContain('Removed: Worker polis badge is bright-fir-72.')
-    expect(changed).toContain('Added: Worker polis badge is silver-ash-83.')
-    expect(changed).not.toContain('closed-raven-16')
-    const task = await titan.task({ key })
-    await until({
-      what: 'the worker finishes before the scope restart',
-      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
-    })
-    await othrys.restart({ restored: titan })
-    const next = 'Continue without repeating the unchanged polis memory'
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        key,
-        '--text',
-        next,
-      ],
-    })
-    const resumed = await until({
-      what: 'the worker keeps its own polis after restart',
-      check: async () => {
-        const current = await titan.agent({ cwd: folder })
-
-        return current !== worker && current.received.find(input => input.includes(next))
-      },
-    })
-    expect(resumed).not.toContain('closed-raven-16')
-    expect(resumed).not.toContain('Worker polis badge is')
   },
 )

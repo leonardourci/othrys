@@ -1,4 +1,4 @@
-import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
+import { requireWorkerAccount } from '#titan/limit.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
@@ -244,7 +244,7 @@ export function createHostedDelivery({
           })
 
           if (!live.has(sessionId({ agent: card.agent }))) {
-            requireWorkerInPolis({
+            requireWorkerAccount({
               titanId,
               state: writer.state,
               card,

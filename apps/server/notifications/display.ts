@@ -2,21 +2,15 @@ import policy from './display-policy.json' with { type: 'json' }
 
 export function notificationTiming({
   dueAt,
-  heldUntil,
   now,
   locale,
   timeZone,
 }: {
   dueAt?: string
-  heldUntil?: string
   now: number
   locale?: string
   timeZone?: string
 }): string | undefined {
-  if (heldUntil) {
-    return policy.heldLabel
-  }
-
   if (!dueAt) {
     return undefined
   }
