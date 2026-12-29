@@ -1,13 +1,12 @@
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch, Harness } from '#accounts/dispatch-config.ts'
-import { LEVELS, type LevelName } from '#accounts/levels.ts'
 import { accountLabel } from '#accounts/account-choice.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
-import { Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
-import { Popover } from '#web-shared/ui/popover.tsx'
+import { AddChip, Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
-import { providerFor } from './account-model-picker.tsx'
-import { LevelBars } from './level-bars.tsx'
+import { providerFor, SelectionMenu } from './account-model-picker.tsx'
+import { ModelPicker } from './model-menu.tsx'
+import { runOrder } from './run-order.ts'
 
 const PROVIDER_SHORT: Record<Harness, string> = {
   agent: 'command',
@@ -16,189 +15,132 @@ const PROVIDER_SHORT: Record<Harness, string> = {
   pi: 'Pi',
 }
 
+export const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
+  harness: candidate.harness,
+  ...candidate.model ? { model: candidate.model } : {},
+  ...candidate.account ? { account: candidate.account } : {},
+})
+
 export const shortModel = ({ model }: { model?: string }) => model?.replace(
   /^claude-/,
   '',
 ) ?? 'default model'
 
-const accountLabels = ({
-  order,
-  effective,
-}: {
-  order: string[]
-  effective?: EffectiveDispatch
-}) => order.map(name => accountLabel({
-  name,
-  account: effective?.accounts[name],
-}))
-
-export interface ChipActions {
-  setAccount({ account }: { account?: string }): void
-  move({ by }: { by: -1 | 1 }): void
-  toggleLevel({ level }: { level: LevelName }): void
-  remove(): void
-}
-
-function ChipMenu({
-  candidate,
-  effective,
-  inLevels,
-  first,
-  last,
-  actions,
-  close,
-}: {
-  candidate: Candidate
-  effective?: EffectiveDispatch
-  inLevels: LevelName[]
-  first: boolean
-  last: boolean
-  actions: ChipActions
-  close(): void
-}) {
-  const accounts = Object.entries(effective?.accounts ?? {}).filter(([
-    , account,
-  ]) => account.provider === candidate.harness)
-
-  const choose = ({ act }: { act(): void }) => () => {
-    act(); close()
-  }
-
-  const tick = ({ on }: { on: boolean }) => <span className="inline-flex w-3.5 text-green">{on && <Icon name="check" size={ICON_SIZE.badge} />}</span>
-
-  return (
-    <div className="model-chip-menu flex flex-col gap-0.5 [&>.eyebrow]:px-1.75 [&>.eyebrow]:pt-1.5">
-      <span className="eyebrow">Account</span>
-      <Button variant="menu-choice" aria-pressed={!candidate.account} onClick={choose({ act: () => actions.setAccount({}) })}>
-        {tick({ on: !candidate.account })}<span>First free of this Titan</span>
-      </Button>
-      {accounts.map(([
-        name,
-        account,
-      ]) => (
-        <Button
-          key={name}
-          variant="menu-choice"
-          aria-pressed={candidate.account === name}
-          onClick={choose({ act: () => actions.setAccount({ account: name }) })}
-        >
-          {tick({ on: candidate.account === name })}
-          <span className="font-mono">{accountLabel({
-            name,
-            account,
-          })}
-          </span>
-        </Button>
-      ))}
-      <span className="eyebrow">Levels</span>
-      {[...LEVELS].reverse().map(level => (
-        <Button
-          key={level}
-          variant="menu-choice"
-          aria-pressed={inLevels.includes(level)}
-          onClick={choose({ act: () => actions.toggleLevel({ level }) })}
-        >
-          {tick({ on: inLevels.includes(level) })}<LevelBars level={level} /><span>{level}</span>
-        </Button>
-      ))}
-      <span className="eyebrow">Order</span>
-      <Button variant="menu-choice" disabled={first} onClick={choose({ act: () => actions.move({ by: -1 }) })}>
-        <Icon name="chevron_up" size={ICON_SIZE.inline} /><span>Try earlier</span>
-      </Button>
-      <Button variant="menu-choice" disabled={last} onClick={choose({ act: () => actions.move({ by: 1 }) })}>
-        <Icon name="chevron_down" size={ICON_SIZE.inline} /><span>Try later</span>
-      </Button>
-      <Button variant="menu-choice" className="text-red" onClick={choose({ act: actions.remove })}>
-        <Icon name="close" size={ICON_SIZE.inline} /><span>Remove</span>
-      </Button>
-    </div>
-  )
-}
-
 export function ModelChip({
   candidate,
-  order,
   effective,
-  startsNow,
+  command,
+  connected,
   startsOn,
   effort,
-  inLevels,
-  first,
-  last,
-  actions,
+  change,
+  remove,
 }: {
   candidate: Candidate
-  order: string[]
   effective?: EffectiveDispatch
-  startsNow: boolean
+  command: Command
+  connected: boolean
+  // The account it starts on now, for the one model of its list that quota picks.
   startsOn?: string
   effort?: {
     runs: string
     note: string
   }
-  inLevels: LevelName[]
-  first: boolean
-  last: boolean
-  actions: ChipActions
+  change({ next }: { next: Candidate }): void
+  remove: {
+    label: string
+    run(): void
+  }
 }) {
   const provider = providerFor({ harness: candidate.harness })
   const model = shortModel({ model: candidate.model })
-  const usable = accountLabels({
-    order,
+  const accounts = effective && runOrder({
     effective,
+    candidate,
   })
-  const [onlyAccount] = usable
-  const severalAccounts = usable.length > 1
-  const [nowOn] = startsOn ? accountLabels({
-    order: [startsOn],
-    effective,
-  }) : []
-  const listed = severalAccounts ? `${usable.length} accounts` : onlyAccount ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
-  const account = nowOn ?? listed
-  const single = onlyAccount ? `Runs on ${onlyAccount}` : `No ${PROVIDER_SHORT[candidate.harness]} account at this Titan`
-  const uses = severalAccounts ? `Each start takes the one with the most quota: ${usable.join(', ')}` : single
+  const shownAccount = startsOn ?? candidate.account
+  const account = shownAccount && accountLabel({
+    name: shownAccount,
+    account: effective?.accounts[shownAccount],
+  })
+  const missing = accounts?.length === 0 ? `no ${PROVIDER_SHORT[candidate.harness]} account` : undefined
+  const detail = account ?? missing
 
   return (
     <Chip
       className="model-chip"
-      look={startsNow ? 'selected' : 'plain'}
-      data-now={startsNow || undefined}
+      look={startsOn ? 'selected' : 'plain'}
+      data-now={startsOn ? true : undefined}
       data-model={candidate.model}
-      remove={{
-        label: `Remove ${model} on ${account}`,
-        run: actions.remove,
-      }}
+      remove={remove}
     >
-      {startsNow && <span className="inline-flex text-gold" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
+      {startsOn && <span className="inline-flex text-gold" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
       <Icon name={provider.icon} size={ICON_SIZE.badge} />
-      <Popover
-        label={`${model} on ${account}: account, levels and order. ${uses}`}
+      <ModelPicker
+        label={`Change ${model}`}
         as={ChipTrigger}
         className="flex self-stretch"
+        disabled={!effective}
         trigger={(
           <>
             <span className="truncate">{model}</span>
-            <span className="truncate text-muted">{account}</span>
+            {detail && <span className="truncate text-muted">{detail}</span>}
           </>
         )}
       >
-        {({ close }) => (
-          <ChipMenu
-            candidate={candidate}
+        {({ close }) => effective && (
+          <SelectionMenu
+            agent={candidate}
+            account={candidate.account}
             effective={effective}
-            inLevels={inLevels}
-            first={first}
-            last={last}
-            actions={actions}
+            command={command}
+            connected={connected}
+            quotaPicksAccount
+            firstStep="model"
+            change={change}
             close={close}
           />
         )}
-      </Popover>
+      </ModelPicker>
       {effort && (
         <Tooltip content={effort.note}>
           <span className="model-chip-effort text-muted" tabIndex={0}>{effort.runs}</span>
         </Tooltip>
       )}
     </Chip>
+  )
+}
+
+export function AddModelChip({
+  effective,
+  command,
+  connected,
+  label,
+  add,
+}: {
+  effective?: EffectiveDispatch
+  command: Command
+  connected: boolean
+  label: string
+  add({ candidate }: { candidate: Candidate }): void
+}) {
+  if (!effective) {
+    return null
+  }
+
+  return (
+    <ModelPicker as={AddChip} label={label} className="add-model-chip flex">
+      {({ close }) => (
+        <SelectionMenu
+          agent={{ harness: 'claude' }}
+          effective={effective}
+          command={command}
+          connected={connected}
+          quotaPicksAccount
+          change={({ next }) => add({ candidate: modelLine({ candidate: next }) })}
+          close={close}
+        />
+      )}
+    </ModelPicker>
   )
 }
