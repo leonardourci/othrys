@@ -1004,6 +1004,8 @@ export function createLiveSessions({
       let catchingUp = entry.held !== undefined
 
       for await (const received of entry.session.run({ input: input() })) {
+        entry.heardAt = Date.now()
+
         // KEEP: What the turn's end wrote is in the logs by the time the next event is read.
         if (endedTurn) {
           entry.session.saved?.({ turn: endedTurn })
@@ -1527,10 +1529,13 @@ export function createLiveSessions({
         if (typeof activity !== 'string' && activity.type === 'thinking') {
           const wasThinking = entry.thinking.size > 0
 
-          if (activity.running) {
-            entry.thinking.add(activity.id)
-          } else {
+          if (!activity.running) {
             entry.thinking.delete(activity.id)
+          } else if (!entry.thinking.has(activity.id)) {
+            entry.thinking.set(
+              activity.id,
+              Date.now(),
+            )
           }
 
           if (wasThinking !== (entry.thinking.size > 0)) {
@@ -1971,7 +1976,7 @@ export function createLiveSessions({
       task: card.id,
       generation: card.steeringGeneration,
       session,
-      thinking: new Set(),
+      thinking: new Map(),
       tools: new Map(),
       toolNames: new Map(),
     }

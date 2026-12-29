@@ -1,10 +1,11 @@
 // Runs for: apps/server/agents, apps/server/chat, apps/server/github, apps/server/hooks, apps/server/messages, apps/server/routine-helper, apps/server/setup/integrations-cli.ts, apps/server/tasks, apps/server/titan
 import { fakeGithubTools } from '../setup/github.ts'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { useFakeClock } from '../setup/clock.ts'
 import { stallClock } from '../setup/stall-clock.ts'
 import { workerLine, prepareWorkerLogFile } from '../setup/worker-log.ts'
 import { loadTitan } from '#store/store.ts'
@@ -24,7 +25,6 @@ import { titanFiles } from '#store/file-home.ts'
 
 const MINUTE = 60_000
 const FOUR_HOURS = 4 * 60 * MINUTE
-const STALL_MS = 1000
 
 let othrys: Othrys
 let stallClockOffsetMs = 0
@@ -56,7 +56,7 @@ beforeAll(async () => {
     fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
   othrys = await startOthrys({
-    stallDelay: STALL_MS,
+    stallCheckDelay: 250,
     stallNow,
   })
 })
@@ -130,7 +130,7 @@ test(
       titan,
       key:'silent',
     })()
-    stallClockOffsetMs = 2 * STALL_MS
+    stallClockOffsetMs = MINUTE
     await until({
       what:'both stopped items to get their one reminder',
       check:()=>[
@@ -401,7 +401,7 @@ test(
       changedAt,
       changedAt,
     )
-    stallClockOffsetMs = 2 * STALL_MS
+    stallClockOffsetMs = MINUTE
     await until({
       what: 'the original turn-end alarm despite later observations',
       check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
@@ -439,7 +439,7 @@ test(
         line: 'waiting: Background job until 180',
       })
       const before = stopped()
-      stallClockOffsetMs = 2 * STALL_MS
+      stallClockOffsetMs = MINUTE
       await observeStallChecks({ titan })
       expect(stopped()).toBe(before)
       await workerLine({
@@ -518,7 +518,7 @@ test(
       }),
     })
     const before = main.received.length
-    stallClockOffsetMs = 2 * STALL_MS
+    stallClockOffsetMs = MINUTE
     await observeStallChecks({ titan })
     expect(main.received.slice(before).some(text => text.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
     await titan.owner({
@@ -812,6 +812,7 @@ test(
         task.id,
       ],
     })
+    stallClockOffsetMs = MINUTE
     await until({
       what: 'the old wait to trigger a stopped alarm',
       check: () => main.received.some(text => text.includes(`(othrys-task:${task.id}) stopped:`)),
@@ -1009,6 +1010,7 @@ test(
       ],
     })
 
+    stallClockOffsetMs = MINUTE
     const granted = await until({
       what: 'the helper to take the stopped worker',
       check: () => Object.values(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {})
@@ -1116,7 +1118,7 @@ test(
       what: 'Titan to hear the done line',
       check: () => main.received.some(message => message.includes('done: Export written')),
     })
-    stallClockOffsetMs += 2 * STALL_MS
+    stallClockOffsetMs += MINUTE
     await observeStallChecks({ titan })
     expect(main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`))).toBe(false)
   },
@@ -1215,6 +1217,11 @@ test(
     })
     const worker = await titan.agent({ cwd: folder })
     const task = await titan.task({ key: 'codex-silent' })
+    await until({
+      what: 'the follow-up turn to end',
+      check: () => worker.answered === 2,
+    })
+    stallClockOffsetMs = MINUTE
     await until({
       what: 'Titan to hear that the reminded worker stopped',
       check: () => main.received.some(message => message.includes(`(othrys-task:${task.id}) stopped:`)),
@@ -1500,9 +1507,13 @@ const startHeld = async ({
   titan,
   key,
   tool,
+  thinks,
+  harness = 'claude',
 }: {
   titan: Titan
   key: string
+  thinks?(): boolean
+  harness?: 'claude' | 'codex' | 'pi'
   tool?: {
     id: string
     name: string
@@ -1513,16 +1524,19 @@ const startHeld = async ({
     titan,
     key,
   })
-  othrys.claude.plan({
+  othrys[harness].plan({
     match: ({ text }) => text.includes(`Brief for ${key}`),
     hold: true,
     tool,
+    thinks,
   })
   await titan.owner({
     args: [
       'task',
       'start',
       key,
+      '--harness',
+      harness,
     ],
   })
   const task = await titan.task({ key })
@@ -1532,10 +1546,16 @@ const startHeld = async ({
     check: () => worker.received.length > 0,
   })
 
+  const quiet = `(othrys-task:${task.id}) quiet: the worker has been working with no sign of life`
+
   return {
     folder,
     task: task.id,
-    quiet: `(othrys-task:${task.id}) quiet: the worker has been working with no sign of life`,
+    quiet,
+    // Titan may hear one open alarm twice; a second alarm would name a longer silence.
+    alarms: ({ main }: { main: { received: string[] } }) => new Set(main.received
+      .flatMap(message => message.split(quiet).slice(1))
+      .map(rest => /^ for \d+ s/.exec(rest)?.[0])).size,
   }
 }
 
@@ -1566,13 +1586,13 @@ test(
       results,
       '{}\n',
     )
-    const writtenAt = new Date(Date.now() + STALL_MS)
+    const writtenAt = new Date(statSync(results).mtimeMs + 1000)
     utimesSync(
       results,
       writtenAt,
       writtenAt,
     )
-    stallClockOffsetMs = 2 * STALL_MS
+    stallClockOffsetMs = 5 * MINUTE
 
     await until({
       what: 'the quiet alarm for the worker whose folder stays unchanged',
@@ -1597,6 +1617,185 @@ test(
     })
     const testingAlarm = escalated.split('\n').find(line => line.includes(testing.quiet))
     expect(testingAlarm).toContain('its folder was last written')
+  },
+)
+
+test(
+  'a silent worker without a busy signal gets 15 minutes, and then one alarm',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const { alarms } = await startHeld({
+      titan,
+      key: 'silent-codex',
+      harness: 'codex',
+    })
+    stallClockOffsetMs = 14 * MINUTE
+    await observeStallChecks({ titan })
+    expect(alarms({ main })).toBe(0)
+    stallClockOffsetMs = 16 * MINUTE
+    await until({
+      what: 'the alarm for the worker that stays silent',
+      check: () => alarms({ main }) > 0,
+    })
+    stallClockOffsetMs += 16 * MINUTE
+    await observeStallChecks({ titan })
+    expect(alarms({ main })).toBe(1)
+  },
+)
+
+test.each([
+  { harness: 'claude' as const },
+  { harness: 'pi' as const },
+])(
+  'a $harness worker that shows it is thinking raises nothing, and one whose thinking goes silent raises an alarm after four minutes',
+  async ({ harness }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const clock = useFakeClock({ dateOnly: true })
+    let thinks = true
+    const { alarms } = await startHeld({
+      titan,
+      key: `thinking-${harness}`,
+      harness,
+      thinks: () => thinks,
+    })
+
+    for (let minutes = 0; minutes < 30; minutes += 3) {
+      clock.advance({ ms: 3 * MINUTE })
+      await observeStallChecks({ titan })
+    }
+
+    expect(alarms({ main })).toBe(0)
+    thinks = false
+    clock.advance({ ms: 5 * MINUTE })
+    await until({
+      what: 'the alarm for the thinking that went silent',
+      check: () => alarms({ main }) === 1,
+    })
+  },
+)
+
+test(
+  'a worker in one thinking step for over an hour raises an alarm although it still shows it',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const clock = useFakeClock({ dateOnly: true })
+    // The folder's real file times must lie before the thinking step.
+    clock.advance({ ms: MINUTE })
+    const { task } = await startHeld({
+      titan,
+      key: 'endless-thinking',
+      thinks: () => true,
+    })
+    const alarm = `(othrys-task:${task}) quiet: the worker has been in one thinking step`
+    const alarms = () => mentions({
+      received: main.received,
+      text: alarm,
+    })
+
+    for (let minutes = 0; minutes < 57; minutes += 3) {
+      clock.advance({ ms: 3 * MINUTE })
+      await observeStallChecks({ titan })
+    }
+
+    expect(alarms()).toBe(0)
+
+    // The step may have started one round late.
+    for (let round = 0; round < 3; round++) {
+      clock.advance({ ms: 3 * MINUTE })
+      await observeStallChecks({ titan })
+    }
+
+    await until({
+      what: 'the alarm for the endless thinking step',
+      check: () => alarms() > 0,
+    })
+  },
+)
+
+test(
+  'a worker that stops without saying why reaches Titan after half a minute, also when its process died',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const clock = useFakeClock({ dateOnly: true })
+    const {
+      folder,
+      task,
+    } = await startHeld({
+      titan,
+      key: 'dead-process',
+    })
+    await titan.startTask({ key: 'just-stopped' })
+    const stopped = await stoppedLine({
+      titan,
+      key: 'just-stopped',
+    })()
+    const worker = await titan.agent({ cwd: folder })
+    await worker.die!({ code: 1 })
+    await until({
+      what: 'the card to stop showing a running worker',
+      check: async () => (await titan.task({ key: 'dead-process' })).status !== 'running',
+    })
+    const heard = ({ text }: { text: string }) => mentions({
+      received: main.received,
+      text,
+    }) > 0
+    const dead = `(othrys-task:${task}) stopped:`
+    clock.advance({ ms: 20_000 })
+    await observeStallChecks({ titan })
+    expect(heard({ text: stopped })).toBe(false)
+    expect(heard({ text: dead })).toBe(false)
+    clock.advance({ ms: 15_000 })
+    await until({
+      what: 'Titan to hear of both stopped workers',
+      check: () => heard({ text: stopped }) && heard({ text: dead }),
+    })
+  },
+)
+
+test(
+  'a worker the owner stopped is not reported within the first minutes',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    const { task } = await startHeld({
+      titan,
+      key: 'stopped-by-owner',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'stopped-by-owner',
+      ],
+    })
+    await until({
+      what: 'the card to stop showing a running worker',
+      check: async () => (await titan.task({ key: 'stopped-by-owner' })).status !== 'running',
+    })
+    const alarm = `(othrys-task:${task}) stopped:`
+    const heard = () => main.received.some(message => message.includes(alarm))
+    stallClockOffsetMs = 3 * MINUTE
+    await observeStallChecks({ titan })
+    expect(heard()).toBe(false)
+    stallClockOffsetMs = 5 * MINUTE
+    await until({
+      what: 'Titan to hear of the worker that stays stopped',
+      check: heard,
+    })
   },
 )
 
@@ -1690,7 +1889,7 @@ test(
       what: 'the worker to stop',
       check: () => worker.answered === 1,
     })
-    stallClockOffsetMs = 2 * STALL_MS
+    stallClockOffsetMs = MINUTE
     await until({
       what: 'the stopped worker to wake Titan',
       check: () => main.received.some(text => text.includes(`(othrys-task:${id}) stopped:`)),
@@ -1722,7 +1921,7 @@ test(
       titan,
       task,
     })
-    stallClockOffsetMs = 2 * STALL_MS
+    stallClockOffsetMs = 5 * MINUTE
     await until({
       what: 'the hung worker to wake Titan',
       check: () => main.received.some(text => text.includes(quiet)),

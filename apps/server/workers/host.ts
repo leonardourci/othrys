@@ -19,9 +19,6 @@ export const IDLE_MS = 10 * 60 * 1000
 // A wake waits this long so a worker's declaration and finished turn share one check turn.
 export const WAKE_MS = 5000
 
-// A request left pending or a working worker quiet this long wakes Titan again.
-export const STALL_MS = 240_000
-
 // A worker inside one tool call, such as a long test run, is busy rather than quiet for up to this long.
 export const BUSY_MS = 60 * 60 * 1000
 

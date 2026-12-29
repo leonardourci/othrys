@@ -95,6 +95,9 @@ export type HostedTool = {
   id: string
   running: boolean
 }
+// While thinking goes on, a provider that hears from its model repeats running: true about this often.
+export const THINKING_SIGNAL_MS = 30_000
+
 export type HostedThinking = {
   type: 'thinking'
   id: string
