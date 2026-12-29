@@ -175,10 +175,6 @@ export function watchFactChanges({
   })
   watchSchedules({
     changed: () => {
-      if (othrysHome() !== home.path) {
-        return
-      }
-
       titansChanged()
       changed({})
     },
@@ -2020,17 +2016,10 @@ export async function startServer({
   })
 
   const startOver = Promise.withResolvers<void>()
-  const taskDaysReady = fillRanDays({
+  void fillRanDays({
     startOver: startOver.promise,
     calmMs: options.calmAfterStartMs ?? CALM_AFTER_START_MS,
     stopped: () => closed,
-  })
-  background({
-    name: 'hypnos.steering',
-    run: async () => {
-      await taskDaysReady
-      hypnos.activityFilled()
-    },
   })
 
   background({
