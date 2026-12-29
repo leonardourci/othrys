@@ -415,12 +415,14 @@ export function ScheduleEditor({
     () => {
       const watch = () => {
         const now = Date.now()
-        const over = when.repeat === 'once' && wallPassed({
+        const placed = resolved?.when?.kind === 'once' ? Date.parse(resolved.when.at) : undefined
+        const past = placed === undefined ? wallPassed({
           date: when.date,
           time: when.time,
           now,
           timezone,
-        })
+        }) : placed <= now
+        const over = when.repeat === 'once' && past
 
         if (over && !original && !chosen) {
           setWhen(current => ({
@@ -447,6 +449,7 @@ export function ScheduleEditor({
     },
     [
       when,
+      resolved,
       timezone,
       original,
       chosen,
