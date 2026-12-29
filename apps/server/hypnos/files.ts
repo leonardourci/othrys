@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { appendJournal } from '#store/journal.ts'
 import { privateDir, replaceFile, writeDurably, syncDirectory } from '#store/storage.ts'
@@ -101,6 +101,10 @@ export function replaceDamagedMode({
     flag: 'w',
   })
   syncDirectory({ dir: dirname(modeFile()) })
+  renameSync(
+    modeFile(),
+    `${backup}.moved`,
+  )
   replaceFile({
     path: modeFile(),
     text: `${JSON.stringify(event)}\n`,

@@ -417,7 +417,6 @@ export async function createHypnos({
 
         return {
           ...service.read({ titanId }),
-          recoveredFile,
         }
       },
     }),
