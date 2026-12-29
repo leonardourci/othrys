@@ -2589,6 +2589,95 @@ test(
 )
 
 test(
+  'a restart saves an owner message once when an agent switch left a copy in both sessions',
+  async () => {
+    const titan = await othrys.titan()
+    const catchUp = await firstCatchUp({ titanId: titan.id })
+    const page = await titan.page()
+    const texts = [
+      'Remember the codename.',
+      'What was the codename?',
+    ]
+
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      text: texts[0],
+      reply: 'Noted: Bluebird.',
+    })
+    const codex = await titan.chat({ text: texts[0] })
+    await until({
+      what: 'Codex to answer',
+      check: () => codex.answered === 1
+        && othrys.home().scopes[titan.id]?.queue?.chat?.working === false,
+    })
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'claude' })],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: texts[1],
+      reply: 'Bluebird.',
+    })
+    const claude = await titan.chat({ text: texts[1] })
+    await until({
+      what: 'Claude to answer',
+      check: () => claude.answered === 1,
+    })
+    page.close()
+    await captureCurrentChat({
+      titanId: titan.id,
+      state: () => loadTitan({ titanId: titan.id }).state,
+    })
+
+    const ownerLines = () => readChat({
+      titanId: titan.id,
+      kinds: ['owner'],
+    }).lines
+    const before = ownerLines()
+    expect(before.map(line => line.text)).toEqual(texts)
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const folder = claude.env.CLAUDE_CONFIG_DIR
+        expect.assert(folder)
+        const path = transcriptPath({
+          cwd: claude.cwd,
+          session: claude.id,
+          folder,
+        })
+        const marked = readFileSync(
+          path,
+          'utf8',
+        )
+        const unmarked = marked.replaceAll(
+          '"othrysCarried":true,',
+          '',
+        )
+        expect(unmarked).toContain(texts[0])
+        expect(unmarked).not.toBe(marked)
+        // Releases up to 0.6.2 wrote the copied records without the mark.
+        writeFileSync(
+          path,
+          unmarked,
+        )
+        catchUp.forgetRecovery()
+      },
+    })
+    await until({
+      what: 'the catch-up after the switch to finish',
+      check: catchUp.finished,
+    })
+    expect(ownerLines()).toEqual(before)
+  },
+)
+
+test(
   'an owner message to Codex stands once while a card waits on the owner',
   async () => {
     const titan = await othrys.titan()
