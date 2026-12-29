@@ -174,7 +174,18 @@ export function useHypnosRules({
     }
   }
 
-  const verify = async ({ saving }: { saving?: Promise<EditOutcome> }) => {
+  const verify = async ({
+    reviewed,
+    finish,
+  }: {
+    reviewed: string
+    finish(): Promise<EditOutcome> | undefined
+  }) => {
+    if (resource.snapshot().view?.rules !== reviewed) {
+      return false
+    }
+
+    const saving = finish()
     const expected = resource.snapshot().view?.rules
 
     if (saving && await saving !== 'saved') {
@@ -198,11 +209,14 @@ export function useHypnosRules({
     return !savingRules(current) && current.confirmed?.rules === expected
   }
 
+  const text = snapshot.view?.rules ?? ''
+
   return {
     loaded: !!snapshot.view,
     saving: savingRules(snapshot),
     verify,
-    lines: preferenceLines({ text: snapshot.view?.rules ?? '' }),
+    text,
+    lines: preferenceLines({ text }),
     error: snapshot.error || snapshot.view?.rulesError,
     readOnly: !!snapshot.view?.rulesError || unconfirmed({ intents: snapshot.intents }),
     intents: snapshot.intents,

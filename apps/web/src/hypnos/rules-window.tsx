@@ -136,6 +136,20 @@ function RulesEditor({
     connected: connection.connected,
     revision: mode.view?.revision,
   })
+  const unfilteredRules = useRef(rules.text)
+  const filtered = !!search.query.trim()
+  useLayoutEffect(
+    () => {
+      if (!filtered) {
+        unfilteredRules.current = rules.text
+      }
+    },
+    [
+      filtered,
+      rules.text,
+    ],
+  )
+
   const finished = useRef<Draft>(undefined)
   const [
     checking,
@@ -199,7 +213,10 @@ function RulesEditor({
     setStartError('')
 
     try {
-      const verified = await rules.verify({ saving: finish() })
+      const verified = await rules.verify({
+        reviewed: unfilteredRules.current,
+        finish,
+      })
 
       if (!button.isConnected) {
         return
