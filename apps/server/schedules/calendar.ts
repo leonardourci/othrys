@@ -3,8 +3,11 @@ import { scheduleVisible, scheduleView } from './schedules.service.ts'
 import { dayAfter, scheduleTiming, wallTime } from './timing.ts'
 import type { ScheduleRunSummary } from './model.ts'
 
-// Above every hour of the longest span, so it only ends a loop that never would.
-const MOST_EXPECTED = 1100
+const HOURS_IN_DAY = 24
+
+export const MOST_DAYS = 42
+
+const ABOVE_HOURLY_RUNS_OF_LONGEST_SPAN = MOST_DAYS * HOURS_IN_DAY + 1
 
 export interface CalendarRun {
   at: string
@@ -68,7 +71,7 @@ function expectedRuns({
     start - 1,
   )
 
-  while (expected.length < MOST_EXPECTED) {
+  while (expected.length < ABOVE_HOURLY_RUNS_OF_LONGEST_SPAN) {
     const { next } = scheduleTiming({
       schedule,
       runs,
