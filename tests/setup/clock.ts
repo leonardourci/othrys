@@ -32,31 +32,16 @@ export async function freezePageDate({
   at: string
 }) {
   const freeze = ({ now }: { now: number }) => {
-    const Running = Date
-    globalThis.Date = new Proxy(
-      Running,
-      {
-        // eslint-disable-next-line othrys/object-params -- The platform owns the proxy's positional arguments.
-        construct: (
-          target,
-          args,
-          made,
-        ) => Reflect.construct(
-          target,
-          args.length ? args : [now],
-          made,
-        ),
-        apply: () => new Running(now).toString(),
-        // eslint-disable-next-line othrys/object-params -- The platform owns the proxy's positional arguments.
-        get: (
-          target,
-          name,
-        ) => name === 'now' ? () => now : Reflect.get(
-          target,
-          name,
-        ),
-      },
-    )
+    globalThis.Date = class extends Date {
+      // eslint-disable-next-line othrys/object-params -- The platform owns the Date constructor's positional arguments.
+      constructor(...args: unknown[]) {
+        super(...(args.length ? args : [now]) as [number])
+      }
+
+      static now() {
+        return now
+      }
+    } as DateConstructor
   }
 
   const moment = { now: Date.parse(at) }
