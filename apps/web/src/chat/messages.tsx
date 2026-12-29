@@ -3,8 +3,8 @@ import { NoteReferencesProvider } from './note-references.tsx'
 import { removableMessage } from './message-queue.ts'
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
-import { isPolisWarning } from '#titan/polis-warning-text.ts'
-import { ChatLine, POLIS_WARNING_ICON } from './chat-line.tsx'
+import { isAccountWarning } from '#titan/account-warning-text.ts'
+import { ChatLine, ACCOUNT_WARNING_ICON } from './chat-line.tsx'
 import type { TurnActions } from '#chat/conversation.ts'
 import type { Catalog } from '#chat/transcripts-catalog.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
@@ -243,7 +243,7 @@ const MessageRow = memo(function MessageRow({
   const removeMessage = canRemove && removableMessage({ entry })
   const sentAt = entry.sent ?? entry.at
   const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
-  const polisWarning = entry.role === 'Othrys' && isPolisWarning({ text: entry.text })
+  const accountWarning = entry.role === 'Othrys' && isAccountWarning({ text: entry.text })
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
   const sentComments = ownMessage({ entry }) ? commentReplySummary({ text: entry.text }) : undefined
 
@@ -294,8 +294,8 @@ const MessageRow = memo(function MessageRow({
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />
         )}
-        {polisWarning && (
-          <span className="float-left mt-0.5 mr-1.5"><Icon name={POLIS_WARNING_ICON} size={ICON_SIZE.inline} /></span>
+        {accountWarning && (
+          <span className="float-left mt-0.5 mr-1.5"><Icon name={ACCOUNT_WARNING_ICON} size={ICON_SIZE.inline} /></span>
         )}
         {inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
           <ChatMessageText

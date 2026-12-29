@@ -30,7 +30,7 @@ import { leaveWorkToAccount, markQuotaWaiting } from '#accounts/quota-observatio
 import { accountWait } from '#accounts/quota-state.ts'
 import { CONTINUE_STOPPED_WORK } from '#workers/worker-brief.ts'
 import { createWakeLine, WAKE_ORDER } from '#workers/wake-line.ts'
-import { taskPolis } from '#poleis/poleis.service.ts'
+import { taskLimit } from '#titan/limit.ts'
 import { background } from '#app/background.ts'
 import type { AgentRef } from '#workers/model.ts'
 
@@ -191,7 +191,7 @@ export function createPauseControl({
       return WAKE_ORDER.asked
     }
 
-    const { accounts = Object.keys(effectiveDispatch().accounts) } = taskPolis({
+    const { accounts = Object.keys(effectiveDispatch().accounts) } = taskLimit({
       titanId,
       state,
       card,

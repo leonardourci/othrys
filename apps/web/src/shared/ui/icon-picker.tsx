@@ -2,7 +2,7 @@ import { Button } from './controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from './popover.tsx'
 
-export function IconChoices({
+function IconChoices({
   value,
   choices,
   label,

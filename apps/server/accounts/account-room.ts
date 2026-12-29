@@ -1,6 +1,6 @@
 import { loadTitan } from '#store/store.ts'
 import { readableTitans } from '#store/home-migration.ts'
-import { onlyAccountOf, type PolisLimit } from '#poleis/poleis.service.ts'
+import { onlyAccountOf, type TitanLimit } from '#titan/limit.ts'
 import type { EffectiveQuota, QuotaWindow } from './usage.service.ts'
 import { windowWords } from './quota-state.ts'
 
@@ -123,7 +123,7 @@ export function accountStanding({
   windows?: QuotaWindow[]
   lastGoodReadAt?: string
   agents: number
-  limit?: PolisLimit
+  limit?: TitanLimit
 }): {
   room?: Room
   perAgent?: number
@@ -134,11 +134,11 @@ export function accountStanding({
     scopes,
     windows,
   })
-  const otherPolis = limit && onlyAccountOf({
+  const otherTitan = limit && onlyAccountOf({
     limit,
     account: name,
   })
-  const keepsRoom = otherPolis && `keeps room for polis ${otherPolis}`
+  const keepsRoom = otherTitan && `keeps room for Titan ${otherTitan}`
   const words = [
     leftWords({
       room,

@@ -30,15 +30,12 @@ export const editSettings = ({
 
 export const limitAccounts = ({ accounts }: { accounts?: string[] }) => editSettings({
   change: ({ document }) => {
-    if (accounts) {
-      document.poleis = {
-        shared: {
-          folders: [],
-          accounts,
-        },
+    for (const titan of Object.values(document.titans)) {
+      if (accounts) {
+        titan.accounts = accounts
+      } else {
+        delete titan.accounts
       }
-    } else {
-      delete document.poleis
     }
   },
 })

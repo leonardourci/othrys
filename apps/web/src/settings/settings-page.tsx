@@ -1,10 +1,9 @@
 import { NotificationSettings } from '#web-notifications/settings.tsx'
 import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
-import { poleisHaveName, PoleisSettings } from '#web-poleis/poleis-settings.tsx'
-import type { TitanWorkspace } from '#web-poleis/titan-dialog.tsx'
-import { AddChip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
-import { Popover } from '#web-shared/ui/popover.tsx'
+import { titansHaveName, TitansSettings } from '#web-titan/titans-settings.tsx'
+import type { TitanWorkspace } from '#web-titan/titan-dialog.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanState } from '#store/model.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
@@ -18,16 +17,16 @@ import type { TitanSummary } from '#connection/server-titans.ts'
 import { SettingsFrame, SettingsSection } from './settings-frame.tsx'
 import { SettingsJson } from './settings-json.tsx'
 import { SettingsLayout } from './settings-layout.tsx'
-import { lastSection, POLEIS_SECTION, rememberSection } from './section-route.ts'
+import { lastSection, TITANS_SECTION, rememberSection } from './section-route.ts'
 import { About } from '#web-app/about.tsx'
-import { NewPolisForm, type CreateTitan } from '#web-app/new-menu.tsx'
+import { NewTitanMenu, type CreateTitan } from '#web-titan/new-titan.tsx'
 import { Button, NumberField, Switch } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
-import { usePageProjects, usePoleis, useSharedSettings } from './shared-settings.ts'
+import { usePageProjects, usePageTitans, useSharedSettings } from './shared-settings.ts'
 import { helperForEveryTitan } from '#web-accounts/save-helper.ts'
 import { ModelsSettings } from '#web-accounts/models-settings.tsx'
 import { TitanPreview, CardTextPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
@@ -118,8 +117,8 @@ const BARE_ROWS = 'rounded-none border-0 bg-transparent'
 const MOVED_SECTIONS: Record<string, string> = {
   accounts: 'models',
   routine: 'models',
-  rechecks: POLEIS_SECTION,
-  titans: POLEIS_SECTION,
+  rechecks: TITANS_SECTION,
+  poleis: TITANS_SECTION,
 }
 
 interface Saving {
@@ -485,7 +484,7 @@ export function SettingControl({
   }
 }
 
-const POLEIS_MATCHES: SettingsMatch[] = SETTINGS_ENTRIES
+const TITAN_MATCHES: SettingsMatch[] = SETTINGS_ENTRIES
   .filter(({ id }) => id === 'titanList')
   .map(entry => ({
     entry,
@@ -587,7 +586,7 @@ export function SettingsPage({
     setLive,
   ] = useState<Record<string, unknown>>({})
   const settings = useSharedSettings({ titanId: state.config?.id }) ?? DEFAULT_SETTINGS
-  const poleis = usePoleis()
+  const limits = usePageTitans()
 
   const saveHelper = helperForEveryTitan({
     titanIds: titans.map(titan => titan.id),
@@ -615,16 +614,15 @@ export function SettingsPage({
   const searching = query.trim() !== ''
   const projects = usePageProjects()
   const found = searchSettings({ query })
-  const names = searching && poleisHaveName({
+  const names = searching && titansHaveName({
     titans,
-    poleis,
     projects,
     files: memory,
     query,
   }) ? query : ''
   const matches = names && found.every(({ entry }) => entry.id !== 'titanList')
     ? [
-      ...POLEIS_MATCHES,
+      ...TITAN_MATCHES,
       ...found,
     ]
     : found
@@ -666,7 +664,7 @@ export function SettingsPage({
     matches,
     ({ entry }) => entry.section,
   )
-  const listsPoleis = matches.some(({ entry }) => entry.id === 'titanList')
+  const listsTitans = matches.some(({ entry }) => entry.id === 'titanList')
   const sections = SETTINGS_SECTIONS
     .filter(item => (searching || item.id === current) && bySection.has(item.id))
 
@@ -753,32 +751,29 @@ export function SettingsPage({
           label={item.label}
           icon={item.icon}
           note={'note' in item ? item.note : undefined}
-          action={item.id === POLEIS_SECTION && (
-            <Popover
-              as={AddChip}
-              label="New polis"
-              below
-              disabled={!connected}
-              trigger={null}
-            >
-              {({ close }) => <NewPolisForm poleis={poleis} command={command} close={close} />}
-            </Popover>
+          action={item.id === TITANS_SECTION && (
+            <NewTitanMenu
+              titans={titans}
+              connected={connected}
+              command={command}
+              createTitan={createTitan}
+              notify={notify}
+            />
           )}
         >
-          <SettingsRows className={item.id === POLEIS_SECTION ? BARE_ROWS : undefined}>
+          <SettingsRows className={item.id === TITANS_SECTION ? BARE_ROWS : undefined}>
             {bySection.get(item.id)?.map(match => {
-              if (match.entry.id === 'reviewMinutes' && listsPoleis) {
+              if (match.entry.id === 'reviewMinutes' && listsTitans) {
                 return null
               }
 
               if (match.entry.id === 'titanList' || match.entry.id === 'reviewMinutes') {
                 return (
-                  <PoleisSettings
+                  <TitansSettings
                     key={match.entry.id}
                     query={names}
                     titans={titans}
-                    createTitan={createTitan}
-                    poleis={poleis}
+                    limits={limits}
                     workspaces={workspaces}
                     hidden={settings.hiddenTitans}
                     memory={memory}
@@ -890,7 +885,7 @@ function rememberedSection() {
 
   const id = MOVED_SECTIONS[saved] ?? saved
 
-  return SETTINGS_SECTIONS.find(item => item.id === id)?.id ?? POLEIS_SECTION
+  return SETTINGS_SECTIONS.find(item => item.id === id)?.id ?? TITANS_SECTION
 }
 
 function SidebarItem({

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import type { PlanWindow } from '#agents/provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from '#workers/model.ts'
-import { inPolis, outsidePolis, requireInPolis, type PolisLimit } from '#poleis/poleis.service.ts'
+import { allowsAccount, outsideTitan, requireAccountOfTitan, requireFolderOfTitan, type TitanLimit } from '#titan/limit.ts'
 import { accountOut } from './account-waits.ts'
 import { accountLabel, harnessAccounts } from './account-choice.ts'
 import { crowdedWords } from './agent-use.ts'
@@ -48,7 +48,6 @@ export interface DispatchChoice {
   candidate: Candidate
   override?: Override
   ownerOverride?: true
-  polis: string
   once?: true
   account: string
   provider: Harness
@@ -323,7 +322,7 @@ function harnessLogins({
 }: {
   config: EffectiveDispatch
   harness: Harness
-  limit: PolisLimit
+  limit: TitanLimit
   explicit: boolean
 }): {
   accounts: Record<string, Account>
@@ -334,7 +333,7 @@ function harnessLogins({
   const folder = defaultLogin({ provider: harness })
 
   const name = fallbackAccount({ provider: harness })
-  const ownLogin = !registered && explicit && existsSync(folder) && inPolis({
+  const ownLogin = !registered && explicit && existsSync(folder) && allowsAccount({
     limit,
     account: name,
   })
@@ -345,7 +344,7 @@ function harnessLogins({
       names: harnessAccounts({
         effective: {
           ...config,
-          polis: limit,
+          limit,
         },
         harness,
       }),
@@ -462,7 +461,7 @@ async function chooseCandidate({
   config,
   level,
   ask,
-  limit: polisLimit,
+  limit: ownLimit,
   once = false,
   harness,
   override,
@@ -473,7 +472,7 @@ async function chooseCandidate({
   config: EffectiveDispatch
   level?: string
   ask?: string
-  limit: PolisLimit
+  limit: TitanLimit
   once?: boolean
   harness?: string
   override?: Override
@@ -518,7 +517,10 @@ async function chooseCandidate({
 
   harness = harness ?? requested?.provider
   const label = level ?? 'default'
-  const limit: PolisLimit = once ? { polis: polisLimit.polis } : polisLimit
+  const limit: TitanLimit = once ? {
+    titan: ownLimit.titan,
+    name: ownLimit.name,
+  } : ownLimit
   const takesFirstUsable = level !== undefined && !ownerOverride
 
   if (once && !override?.account) {
@@ -529,8 +531,10 @@ async function chooseCandidate({
     })
   }
 
+  requireFolderOfTitan({ limit })
+
   if (override?.account) {
-    requireInPolis({
+    requireAccountOfTitan({
       limit,
       account: override.account,
     })
@@ -672,7 +676,7 @@ async function chooseCandidate({
     if (!order.length) {
       skip({
         who: candidate.harness,
-        reason: `no account in polis ${limit.polis}`,
+        reason: `no account of Titan ${limit.name}`,
       })
       outside.push(candidate.harness)
     }
@@ -680,7 +684,7 @@ async function chooseCandidate({
     const usable = order.filter(name => {
       const account = logins[name]
 
-      return account && inPolis({
+      return account && allowsAccount({
         limit,
         account: name,
       }) && (account.provider === 'agent' || existsSync(loginFolder({ account })))
@@ -708,13 +712,13 @@ async function chooseCandidate({
         })
       }
 
-      if (selectedAccount && !inPolis({
+      if (selectedAccount && !allowsAccount({
         limit,
         account: key,
       })) {
         skip({
           who: key,
-          reason: `not in polis ${limit.polis}`,
+          reason: `not one of Titan ${limit.name}’s accounts`,
         })
         outside.push(key)
         continue
@@ -759,7 +763,6 @@ async function chooseCandidate({
         candidate,
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
         ...(override && Object.keys(override).length ? { override } : {}),
-        polis: limit.polis,
         ...(once ? { once: true as const } : {}),
         account: key,
         provider: account.provider,
@@ -882,7 +885,7 @@ async function chooseCandidate({
   }
 
   if (!best && !fallback && outside.length === skipped.length) {
-    throw outsidePolis({
+    throw outsideTitan({
       limit,
       what: level === undefined ? `every ${outside.join(' and ')} account` : `every agent of level ${level} (${outside.join(', ')})`,
     })
@@ -929,16 +932,15 @@ async function chooseCandidate({
     ...chosen,
     skipped,
     lastGood,
-    ...(chosen.warnings?.length || note || fallback || limit.warning ? {
+    ...(chosen.warnings?.length || note || fallback ? {
       warnings: [
-        ...limit.warning ? [limit.warning] : [],
         ...chosen.warnings ?? [],
         ...note ? [note] : [],
         ...fallback ? [fallback.warning] : [],
       ],
     } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
-    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${why}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside polis ${limit.polis}` : ''}`,
+    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${why}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside Titan ${limit.name}’s folders and accounts` : ''}`,
   }
 }
 
@@ -954,7 +956,7 @@ export async function dispatchTask({
 }: {
   level?: string
   ask?: string
-  limit: PolisLimit
+  limit: TitanLimit
   once?: boolean
   harness?: string
   override?: Override
@@ -1015,7 +1017,7 @@ export async function levelsNow({
   offers,
 }: {
   config: EffectiveDispatch
-  limit: PolisLimit
+  limit: TitanLimit
   offers?: Partial<Record<Harness, string[]>>
 }): Promise<LevelNow[]> {
   return Promise.all(LEVELS.map(async level => {
@@ -1128,7 +1130,7 @@ export function validateChoice({
 }: {
   value: unknown
   config: EffectiveDispatch
-  limit: PolisLimit
+  limit: TitanLimit
 }): DispatchChoice {
   const sent = value as DispatchChoice | null
   const selectedAccount = sent?.override?.account ?? sent?.candidate?.account
@@ -1171,7 +1173,8 @@ export function validateChoice({
   }
 
   if (!choice.once) {
-    requireInPolis({
+    requireFolderOfTitan({ limit })
+    requireAccountOfTitan({
       limit,
       account: choice.account,
     })
@@ -1201,7 +1204,6 @@ export function dispatchRecord({ choice }: { choice: DispatchChoice }): Dispatch
   return {
     ...(choice.level === undefined ? {} : { level: choice.level }),
     account: choice.account,
-    polis: choice.polis,
     ...(choice.once ? { once: true } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),

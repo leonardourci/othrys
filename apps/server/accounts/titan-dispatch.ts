@@ -1,7 +1,8 @@
 import type { TitanState } from '#store/model.ts'
-import { inPolis, onlyAccountOf, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
+import { allowsAccount, onlyAccountOf, outsideTitan, titanLimit, type TitanLimit } from '#titan/limit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { AgentRef } from '#workers/model.ts'
+import { DEFAULT_TITAN } from '#store/home-migration.ts'
 import { harnessAccount } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
@@ -15,7 +16,7 @@ function byRoom({
 }: {
   names: string[]
   accounts: Record<string, Account>
-  limit: PolisLimit
+  limit: TitanLimit
 }): string[] {
   const rooms = new Map(names.map(name => {
     const account = accounts[name]!
@@ -47,11 +48,11 @@ function byRoom({
   ) => (rooms.get(right) ?? -Infinity) - (rooms.get(left) ?? -Infinity) || 0)
 }
 
-export function polisDispatch({
+export function limitedDispatch({
   limit,
   running,
 }: {
-  limit: PolisLimit
+  limit: TitanLimit
   running?: string
 }): EffectiveDispatch {
   const effective = effectiveDispatch()
@@ -88,7 +89,7 @@ export function polisDispatch({
 
   return {
     ...effective,
-    polis: {
+    limit: {
       ...limit,
       accounts: [
         ...ordered,
@@ -129,8 +130,8 @@ export function titanDispatch({
   state: Pick<TitanState, 'cards' | 'config'>
 }): EffectiveDispatch {
   const agent = state.cards[TITAN_CARD]?.agent
-  const effective = polisDispatch({
-    limit: polisFor({ titanId: state.config?.id }),
+  const effective = limitedDispatch({
+    limit: titanLimit({ titanId: state.config?.id ?? DEFAULT_TITAN }),
     running: agent?.account,
   })
 
@@ -157,8 +158,8 @@ export const runsOwnLogin = ({
   effective: EffectiveDispatch
   harness: Harness
 }): boolean => !Object.values(effective.accounts).some(account => account.provider === harness)
-  && inPolis({
-    limit: effective.polis,
+  && allowsAccount({
+    limit: effective.limit,
     account: fallbackAccount({ provider: harness }),
   })
 
@@ -179,15 +180,15 @@ export function requireAccount({
     harness,
     prefer,
   })
-  const { polis } = effective
+  const { limit } = effective
   const ownLogin = runsOwnLogin({
     effective,
     harness,
   })
 
-  if (name === undefined && polis && !ownLogin) {
-    throw outsidePolis({
-      limit: polis,
+  if (name === undefined && limit && !ownLogin) {
+    throw outsideTitan({
+      limit,
       what: `every ${harness} account`,
     })
   }

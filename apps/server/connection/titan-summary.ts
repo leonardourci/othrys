@@ -1,4 +1,3 @@
-import { ownerPolis } from '#memory/owner-polis.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { TitanSummary } from './server-titans.ts'
 import { titanIdentity } from '#app/server-state.ts'
@@ -118,7 +117,6 @@ export function summarize({
     return {
       needsYou: needsYou.length,
       id,
-      polis: ownerPolis({ state }),
       identity: titanIdentity({ titanId: id }),
       creationAttempt: creationAttempt({ event: first }),
       name: config.name,

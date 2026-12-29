@@ -409,7 +409,7 @@ test(
               dataset.giftLate = 'true'
             }
 
-            if (inBar({ selector: '[aria-label="New Titan or polis"]' }) && !inBar({ selector: '.polis-badge' })) {
+            if (inBar({ selector: '[aria-label="New Titan"]' }) && !inBar({ selector: '.titan-segment' })) {
               dataset.createEarly = 'true'
             }
           })
@@ -431,7 +431,7 @@ test(
 
     for (const name of [
       /^What's new/,
-      'New Titan or polis',
+      'New Titan',
     ]) {
       await bar.getByRole(
         'button',

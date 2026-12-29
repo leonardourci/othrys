@@ -35,9 +35,8 @@ import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
 import { AddProjectWindow } from '#web-projects/add-project-window.tsx'
-import { POLEIS_SECTION } from '#web-settings/section-route.ts'
 import type { useSettingsPage } from '#web-settings/app-settings.tsx'
-import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
+import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
@@ -64,14 +63,12 @@ import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,u
 import { useTitan } from '#web-connection/connection.ts'
 import { useTitanEdits } from '#web-titan/titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { PolisBar, titanWaiting } from '#web-poleis/polis-bar.tsx'
-import { polisAnchor } from '#web-poleis/polis-section.tsx'
+import { TitanBar, titanWaiting } from '#web-titan/titan-bar.tsx'
 import { OtherTitanMenu } from '#web-titan/titan-menu.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
-import { NewMenu } from './new-menu.tsx'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import { NewTitanMenu } from '#web-titan/new-titan.tsx'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
@@ -308,7 +305,6 @@ export function TitanView({
   })
   const shared = useSharedSettings()
   const touch = useTouch()
-  const poleis = usePoleis()
   const [
     startingView,
     setStartingView,
@@ -1227,7 +1223,7 @@ export function TitanView({
             </ProfileSurface>
           )}
           bar={({ navigation: navigationSheet }) => (
-            <PolisBar
+            <TitanBar
               surface={navigation.titanId}
               menu={({ titan: item }) => item.id === navigation.titanId ? titanMenu : (
                 <OtherTitanMenu
@@ -1247,7 +1243,6 @@ export function TitanView({
                 icon,
               })}
               titans={edits.titans}
-              poleis={poleis}
               selected={page === 'settings' ? undefined : navigation.titanId}
               navigation={navigationSheet}
               open={({ titan: id }) => {
@@ -1258,15 +1253,9 @@ export function TitanView({
                 <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
               )}
               stopped={phone && paused}
-              openSettings={({ polis }) => settings.openSection({
-                id: POLEIS_SECTION,
-                anchor: polisAnchor({ polis }),
-              })}
               create={(
-                <NewMenu
+                <NewTitanMenu
                   titans={edits.titans}
-                  poleis={poleis}
-                  polis={shownTitan?.polis ?? DEFAULT_POLIS}
                   connected={connected}
                   command={command}
                   createTitan={titan.createTitan}

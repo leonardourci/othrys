@@ -1,6 +1,5 @@
 {
   "lateAfterMs": 300000,
   "latePrefix": "Late, due ",
-  "heldLabel": "Waited for the morning",
   "markerTtlMs": 2592000000
 }

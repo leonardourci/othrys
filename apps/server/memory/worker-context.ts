@@ -13,9 +13,9 @@ import { matchesProject } from '#projects/identity.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { injectedDigest } from '#agents/transcript-content.ts'
 import { changedMemoryText, memoryContextParts, memorySourceHashes, WORKER_MEMORY_CONTEXT_TOKENS, MEMORY_SOURCE, MEMORY_CONTEXT_INSTRUCTIONS, MEMORY_CHANGE_INSTRUCTIONS } from './context.ts'
-import { polisFile, projectFile, readMemory } from './files.ts'
+import { projectFile, readMemory, titanFile } from './files.ts'
 import { WORKERS_FILE } from './names.ts'
-import { taskPolis } from '#poleis/poleis.service.ts'
+import { workerSection } from './worker-section.ts'
 
 const CHECKPOINT_LIMIT = 20
 const CONTEXT_ID = /<othrys-memory\b[^>]* id="([A-Za-z0-9_-]+)"/
@@ -72,12 +72,10 @@ export function workerMemoryContext({
   titanId,
   task,
   previousDigest,
-  folder,
 }: {
   titanId: string
   task: string
   previousDigest?: string
-  folder?: string
 }): string {
   const owner = nativeHome().files.locateTask({ task })?.titan ?? titanId
   const state = loadTitan({ titanId: owner }).state
@@ -92,22 +90,23 @@ export function workerMemoryContext({
       project,
       ref: card.project,
     }))
-  const { polis } = taskPolis({
-    titanId: owner,
-    state,
-    card,
-    folder: folder ?? card.agent?.cwd,
-  })
-  const files = [
-    ...project ? [projectFile({ project })] : [],
-    ...polis === 'shared' ? [] : [polisFile({ polis })],
-    WORKERS_FILE,
-  ]
-  const memory = files.map(file => ({
+  const fromTitan = titanFile({ titanId: owner })
+  const section = workerSection({ text: readMemory({ file: fromTitan }) })
+  const wholeFile = ({ file }: { file: string }) => ({
     file,
     text: readMemory({ file }),
-  }))
-  const night = nightContext({ polis })
+  })
+  const memory = [
+    ...project ? [wholeFile({ file: projectFile({ project }) })] : [],
+    ...section ? [
+      {
+        file: fromTitan,
+        text: section,
+      },
+    ] : [],
+    wholeFile({ file: WORKERS_FILE }),
+  ]
+  const night = nightContext({ titanId: owner })
 
   const parts = memoryContextParts({
     memory,
@@ -232,13 +231,11 @@ export const createWorkerMemoryContext = ({
   task,
   agent,
   prompt,
-  folder,
 }: {
   titanId: string
   task: string
   agent?: AgentRef
   prompt?: string
-  folder?: string
 }) => createDigestContext({
   agent: () => {
     const owner = nativeHome().files.locateTask({ task })?.titan ?? titanId
@@ -250,6 +247,5 @@ export const createWorkerMemoryContext = ({
     titanId,
     task,
     previousDigest,
-    folder: folder ?? agent?.cwd,
   }),
 })

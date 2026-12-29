@@ -55,21 +55,10 @@ export function Protection({
     unavailable: 'May fall asleep',
     failed: 'May fall asleep',
   }[page.keepAwake.state]
-  let held = 'Not held'
-
-  if (page.notificationHold.state === 'unavailable') {
-    held = 'Hold unavailable'
-  }
-
-  if (page.notificationHold.state === 'held') {
-    held = 'Held'
-  }
 
   return (
     <div className="divide-y divide-line border-y border-line">
       <DetailsRow icon="plug" label="Computer"><p>{keepAwake}</p>{batteryLabel && <p className="text-gold">{batteryLabel}</p>}</DetailsRow>
-      <DetailsRow icon="bell" label="Agent notifications"><p>{held}</p></DetailsRow>
-      <DetailsRow icon="reminder" label="Your reminders"><p>Still ring</p></DetailsRow>
     </div>
   )
 }

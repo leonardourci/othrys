@@ -1,4 +1,4 @@
-import { inPolis } from '#poleis/limit.ts'
+import { allowsAccount } from '#titan/allowed-account.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Account, EffectiveDispatch, Harness } from './dispatch-config.ts'
 import { fallbackAccount } from '#agents/providers.ts'
@@ -69,8 +69,8 @@ export function harnessAccount({
     return undefined
   }
 
-  const keepsPrefer = prefer !== undefined && inPolis({
-    limit: effective.polis,
+  const keepsPrefer = prefer !== undefined && allowsAccount({
+    limit: effective.limit,
     account: prefer,
   })
 
@@ -99,9 +99,9 @@ export function harnessAccounts({
   const {
     accounts,
     dispatch,
-    polis,
+    limit,
   } = effective
-  const listed = polis?.accounts ?? Object.keys(accounts)
+  const listed = limit?.accounts ?? Object.keys(accounts)
     .toSorted((
       left,
       right,

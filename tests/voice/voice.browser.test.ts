@@ -7,7 +7,7 @@ import type { Locator, Page, Route } from 'playwright-core'
 import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan, outdatePage } from '../setup/browser/page.ts'
-import { nameInPolis } from '../setup/browser/titans.ts'
+import { nameTitan } from '../setup/browser/titans.ts'
 
 type MicrophoneTestWindow = Window & {
   microphone?: MediaStream
@@ -457,10 +457,9 @@ test(
       composer,
       stop,
     } = await openChat({ draft: 'hello world' })
-    await nameInPolis({
+    await nameTitan({
       titan,
       name: 'Dictation start',
-      polis: 'dictation',
     })
     await composer.waitFor()
     await composer.evaluate(field => field.blur())
@@ -490,10 +489,9 @@ test(
       },
     )
     const other = await othrys.titan()
-    await nameInPolis({
+    await nameTitan({
       titan: other,
       name: 'Dictation destination',
-      polis: 'dictation',
     })
     await page.getByRole(
       'navigation',

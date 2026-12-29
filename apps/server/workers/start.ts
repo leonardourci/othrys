@@ -31,7 +31,7 @@ import { beginStart } from './running-starts.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from '#messages/reply.ts'
-import { taskPolis } from '#poleis/poleis.service.ts'
+import { taskLimit } from '#titan/limit.ts'
 import { flagGiven } from './cli.ts'
 
 const VIAS = [
@@ -614,20 +614,12 @@ export async function startTask({
         harnesses: named.map(c => c.harness),
       })
 
-      const limit = taskPolis({
+      const limit = taskLimit({
         titanId,
         state: loadTitan({ titanId }).state,
         card,
         folder: canonical({ path: given }),
       })
-
-      if (limit.warning && !once) {
-        inform({
-          task: card.id,
-          reason: limit.warning,
-          clear: `Add ${limit.polis} to the project's poleis in settings.json if it belongs there too.`,
-        })
-      }
 
       dispatch = await dispatchTask({
         limit,
@@ -710,7 +702,6 @@ export async function startTask({
           card,
           prompt,
           replacing: replacement,
-          folder: launchFolder,
         }),
         ...(launchFolder ? { folder: launchFolder } : {}),
         id: meta.id ?? randomUUID(),

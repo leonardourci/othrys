@@ -1,4 +1,4 @@
-import { inPolis } from '#poleis/poleis.service.ts'
+import { allowsAccount } from '#titan/limit.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanCandidate } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
@@ -86,8 +86,8 @@ function firstModel({
       return []
     }
 
-    const chosen = model.account !== undefined && inPolis({
-      limit: effective.polis,
+    const chosen = model.account !== undefined && allowsAccount({
+      limit: effective.limit,
       account: model.account,
     }) ? [model.account] : []
     const names = model.account === undefined ? harnessAccounts({

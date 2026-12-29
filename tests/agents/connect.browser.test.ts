@@ -438,7 +438,7 @@ test(
       { exact: true },
     ).count()).toBe(0)
     expect(await accounts.getByText(/Messages wait for the turn to finish/).count()).toBe(0)
-    expect(await accounts.getByText(/Protecting other poleis/).count()).toBe(0)
+    expect(await accounts.getByText(/Protecting other Titans/).count()).toBe(0)
     expect(await connected.getByText(
       'Ready',
       { exact: true },
@@ -482,7 +482,7 @@ test(
       { exact: true },
     )
       .count()).toBe(0)
-    expect(await page.locator('.account-model-menu').getByText('Protecting other poleis’ files relies on the agent following its instructions.')
+    expect(await page.locator('.account-model-menu').getByText('Protecting other Titans’ files relies on the agent following its instructions.')
       .count()).toBe(0)
     await models.getByRole(
       'option',
@@ -600,16 +600,13 @@ test(
 
     editSettings({
       change: ({ document }) => {
-        document.poleis = {
-          personal: {
-            folders: [],
+        Object.values(document.titans).forEach(titan => Object.assign(
+          titan,
+          {
+            folders: ['~/projects'],
             accounts: ['agent:opencode'],
           },
-          other: {
-            folders: [],
-            accounts: ['agent:opencode'],
-          },
-        }
+        ))
       },
     })
     await page.setViewportSize({
@@ -634,7 +631,7 @@ test(
     )
       .click()
     await page.locator('.account-model-menu').getByText(
-      'Protecting other poleis’ files relies on the agent following its instructions.',
+      'Protecting other Titans’ files relies on the agent following its instructions.',
       { exact: true },
     )
       .waitFor()

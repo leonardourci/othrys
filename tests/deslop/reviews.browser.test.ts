@@ -1,4 +1,4 @@
-// Runs for: apps/server/deslop, apps/web/src/deslop, apps/web/src/tasks, apps/web/src/poleis, apps/web/src/projects
+// Runs for: apps/server/deslop, apps/web/src/deslop, apps/web/src/tasks, apps/web/src/titan, apps/web/src/projects
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -262,8 +262,11 @@ test(
     await line.waitFor()
 
     const titanName = savedSettings().titans[titan.id]!.name!
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
-    await page.getByRole('listitem').getByRole(
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
+    await page.getByRole(
+      'region',
+      { name: titanName },
+    ).getByRole(
       'button',
       {
         name: titanName,
@@ -352,7 +355,7 @@ test(
       titanId: titan.id,
     })
     onTestFinished(() => page.close())
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
     await page.getByRole(
       'button',
       { name: 'Open bakery' },

@@ -182,7 +182,6 @@ export async function startCommand({
   const preparedPrompt = claimed.card ? await taskPrompt({
     titanId,
     card: claimed.card,
-    folder: claimed.cwd,
     prompt,
   }) : prompt ?? titanPrompt({ titanId })
   const current = loadTitan({ titanId }).state

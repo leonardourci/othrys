@@ -39,7 +39,6 @@ export async function sendWebPush({
         target: notice.target,
         dueAt: notice.source === 'reminder' ? notice.dueAt : undefined,
         sentAt: new Date(now).toISOString(),
-        heldUntil: notice.heldUntil,
       },
     },
   })

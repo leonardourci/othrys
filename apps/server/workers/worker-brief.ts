@@ -152,13 +152,11 @@ export async function taskPrompt({
   card,
   prompt,
   replacing,
-  folder,
 }: {
   titanId: string
   card: Card
   prompt?: string
   replacing?: string
-  folder?: string
 }): Promise<string> {
   return runForClient({
     identity: {
@@ -210,7 +208,6 @@ export async function taskPrompt({
         workerMemoryContext({
           titanId,
           task: card.id,
-          folder,
         }),
         taskInstructions({ card }),
         instructions,

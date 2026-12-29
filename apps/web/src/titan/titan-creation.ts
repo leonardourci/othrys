@@ -229,7 +229,6 @@ export function createTitanCreation({
           order: Date.now(),
           titan: 'Titan',
           projects: [],
-          polis: creation.polis,
           creationAttempt: creation.attempt,
         },
         delivery: 'idempotent',
@@ -283,12 +282,14 @@ export function createTitanCreation({
       creation.attempt,
     ]
 
-    if (creation.icon || creation.polis) {
-      args.push(creation.icon ?? '')
-    }
+    const limits = [
+      creation.icon ?? '',
+      (creation.folders ?? []).join(','),
+      (creation.accounts ?? []).join(','),
+    ]
 
-    if (creation.polis) {
-      args.push(creation.polis)
+    if (limits.some(Boolean)) {
+      args.push(...limits)
     }
 
     try {
@@ -334,18 +335,21 @@ export function createTitanCreation({
   const create = ({
     name,
     icon,
-    polis,
+    folders,
+    accounts,
   }: {
     name: string
     icon: string
-    polis?: string
+    folders?: string[]
+    accounts?: string[]
   }) => attemptCreation({
     creation: {
       attempt: crypto.randomUUID(),
       from: selection().id,
       name,
       icon,
-      polis,
+      folders,
+      accounts,
     },
     choose: true,
     push: true,

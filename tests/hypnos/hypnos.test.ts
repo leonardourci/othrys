@@ -1,4 +1,4 @@
-// Runs for: apps/server/hypnos, apps/server/tasks, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli
+// Runs for: apps/server/hypnos, apps/server/tasks, apps/server/memory, apps/server/titan, apps/server/workers, apps/server/app, apps/server/cli
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -6,11 +6,10 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
-import { notify, holdAgentNotifications } from '#notifications/notifications.service.ts'
+import { notify } from '#notifications/notifications.service.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
-import { memoryFiles } from '#memory/files.ts'
-import { nightWorkspace } from '#hypnos/workspace.ts'
+import { memoryFiles, memoryPath, nightRulesFile } from '#memory/files.ts'
 import { hypnos as nightService } from '#hypnos/hypnos.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
@@ -38,30 +37,6 @@ beforeAll(async () => {
   }
   app = await startOthrys(runtime)
 })
-
-async function workspace({ name }: { name: string }) {
-  const titan = await app.titan()
-  await titan.owner({
-    args: [
-      'polis',
-      '--new',
-      '--name',
-      name,
-      '--accounts',
-      'claude:test,codex:test',
-    ],
-  })
-  await titan.owner({
-    args: [
-      'titan',
-      'set',
-      '--polis',
-      name,
-    ],
-  })
-
-  return titan
-}
 
 const hypnos = async ({
   titan,
@@ -105,7 +80,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-rules' })
+    const titan = await app.titan()
     const before = settingsText()
     const saved = await hypnos({
       titan,
@@ -131,7 +106,8 @@ test(
       saved.rulesFile,
       'utf8',
     )).toBe(RULES)
-    expect(memoryFiles().map(file => file.file)).not.toContain('poleis/night-rules.hypnos.md')
+    expect(memoryFiles().map(file => file.file))
+      .not.toContain(nightRulesFile({ titanId: titan.id }))
     expect((await hypnos({ titan })).night).toBeNull()
     const started = await hypnos({
       titan,
@@ -165,23 +141,15 @@ test(
 )
 
 test(
-  'starts and ends race once per workspace and do not affect another workspace',
+  'starts and ends race once per Titan and do not affect another Titan',
   async () => {
     useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const first = await workspace({ name: 'night-race' })
-    const second = await app.titan()
-    await second.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-race',
-      ],
-    })
-    const other = await workspace({ name: 'night-other' })
+    const first = await app.titan()
+    const second = first
+    const other = await app.titan()
     await hypnos({
       titan: first,
       args: [
@@ -260,7 +228,7 @@ test(
         WAKE,
       ],
     })
-    expect(separate.night.workspaceId).not.toBe(a.night.workspaceId)
+    expect(separate.night.id).not.toBe(a.night.id)
     await Promise.all([
       hypnos({
         titan: first,
@@ -294,66 +262,13 @@ test(
 )
 
 test(
-  'renaming a workspace moves its rules, keeps its identity and never moves night folders',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'before-night-rename' })
-    const saved = await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const started = await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const folders = nightFolders()
-    expect(started.night.folder).toMatch(/^2030-12-27-2200--[0-9a-f-]+$/)
-    await titan.owner({
-      args: [
-        'polis',
-        '--name',
-        'before-night-rename',
-        '--rename',
-        'after-night-rename',
-      ],
-    })
-    const renamed = await hypnos({ titan })
-    expect(renamed.polis).toBe('after-night-rename')
-    expect(renamed.night.id).toBe(started.night.id)
-    expect(renamed.night.workspaceId).toBe(started.night.workspaceId)
-    expect(readFileSync(
-      renamed.rulesFile,
-      'utf8',
-    )).toBe(RULES)
-    expect(renamed.rulesFile).not.toBe(saved.rulesFile)
-    expect(nightFolders()).toEqual(folders)
-    await app.restart({ restored: titan })
-    expect((await hypnos({ titan })).night.id).toBe(started.night.id)
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-  },
-)
-
-test(
   'restart reconstructs an overdue night without a projection and offers its last wake time',
   async () => {
     const clock = useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-recovery' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -420,7 +335,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-backwards' })
+    const titan = await app.titan()
     await titan.owner({ args: ['pause'] })
     await hypnos({
       titan,
@@ -479,7 +394,7 @@ test(
         id: randomUUID(),
       },
     }
-    expect(await notify(notification)).toMatchObject({ status: 'held' })
+    expect(await notify(notification)).toMatchObject({ status: 'queued' })
     const log = join(
       othrysHome(),
       'hypnos',
@@ -511,7 +426,6 @@ test(
     const recovered = await hypnos({ titan })
     expect(recovered.night).toBeNull()
     expect(recovered.lastNight.id).toBe(started.night.id)
-    expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
     expect(readNotifications()?.notices[notification.id]?.id).toBe(notification.id)
     expect((await titan.task({ key: 'baseline-night' })).title).toBe('Created by the baseline server')
     const caught = await hypnos({
@@ -537,7 +451,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-retries' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -627,7 +541,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-context' })
+    const titan = await app.titan()
     const saved = await hypnos({
       titan,
       args: [
@@ -635,7 +549,7 @@ test(
         RULES,
       ],
     })
-    const session = await titan.chat({ text: 'Read the ordinary workspace context.' })
+    const session = await titan.chat({ text: 'Read the ordinary context.' })
     expect(session.received.join('\n')).not.toContain(RULES)
     await hypnos({
       titan,
@@ -696,31 +610,23 @@ test(
     })
     await until({
       what: 'the worker to leave its night instructions',
-      check: () => worker.received.some(text => text.includes('Hypnos is not active for this workspace')),
+      check: () => worker.received.some(text => text.includes('Hypnos is not active for this Titan')),
     })
     const fresh = await app.titan()
-    await fresh.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-context',
-      ],
-    })
     const ordinary = await fresh.chat({ text: 'Read the ordinary context after waking.' })
     expect(ordinary.received.join('\n')).not.toContain('Use the updated night rule for the current work.')
   },
 )
 
 test(
-  'one unreadable night does not erase another workspace’s active night',
+  'one unreadable night does not erase another Titan’s active night',
   async () => {
     useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const healthy = await workspace({ name: 'night-readable' })
-    const broken = await workspace({ name: 'night-unreadable' })
+    const healthy = await app.titan()
+    const broken = await app.titan()
     await hypnos({
       titan: healthy,
       args: [
@@ -809,8 +715,8 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-notice' })
-    const other = await workspace({ name: 'night-notice-other' })
+    const titan = await app.titan()
+    const other = await app.titan()
     await titan.owner({ args: ['pause'] })
     await hypnos({
       titan,
@@ -894,12 +800,8 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-refusals' })
+    const titan = await app.titan()
     const folders = nightFolders()
-    const identity = (await hypnos({ titan })).rulesFile.replace(
-      '.hypnos.md',
-      '.hypnos-id.md',
-    )
     await titan.ownerRefused({
       args: [
         'hypnos',
@@ -908,7 +810,6 @@ test(
         WAKE,
       ],
     })
-    expect(existsSync(identity)).toBe(false)
     await hypnos({
       titan,
       args: [
@@ -945,9 +846,8 @@ test(
       ],
     })
     expect((await hypnos({ titan })).lastNight).toBeNull()
-    expect(existsSync(identity)).toBe(false)
     expect(nightFolders()).toEqual(folders)
-    const accepted = await hypnos({
+    await hypnos({
       titan,
       args: [
         '--start',
@@ -955,10 +855,6 @@ test(
         WAKE,
       ],
     })
-    expect(readFileSync(
-      identity,
-      'utf8',
-    ).trim()).toBe(accepted.night.workspaceId)
     const noted = await hypnos({
       titan,
       args: [
@@ -990,284 +886,13 @@ test(
 )
 
 test(
-  'moving a live Titan to another workspace clears the old night context',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-moving' })
-    const other = await workspace({ name: 'night-moving-other' })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const session = await titan.chat({ text: 'Continue in the night workspace.' })
-    expect(session.received.join('\n')).toContain(RULES)
-    const beforeMove = session.received.length
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-moving-other',
-      ],
-    })
-    await titan.chat({ text: 'Continue in the other workspace.' })
-    expect(session.received.slice(beforeMove).some(text => text.includes('Hypnos is not active for this workspace'))).toBe(true)
-    expect(session.received.at(-1)).not.toContain(RULES)
-    await other.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-moving',
-      ],
-    })
-    await hypnos({
-      titan: other,
-      args: ['--end'],
-    })
-  },
-)
-
-test(
-  'a broken other-workspace identity cannot stop healthy night recovery',
-  async () => {
-    const clock = useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const healthy = await workspace({ name: 'night-good-identity' })
-    const broken = await workspace({ name: 'night-bad-identity' })
-    await hypnos({
-      titan: healthy,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const rules = await hypnos({
-      titan: broken,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    await hypnos({
-      titan: broken,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    await hypnos({
-      titan: broken,
-      args: ['--end'],
-    })
-    const started = await hypnos({
-      titan: healthy,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const path = rules.rulesFile.replace(
-      '.hypnos.md',
-      '.hypnos-id.md',
-    )
-    const identity = readFileSync(
-      path,
-      'utf8',
-    )
-    await app.restart({
-      restored: healthy,
-      whileStopped: () => {
-        writeFileSync(
-          path,
-          'invalid identity',
-        )
-        clock.set({ at: '2030-12-28T08:00:00.000Z' })
-      },
-    })
-    const recovered = await hypnos({ titan: healthy })
-    expect(recovered.night).toBeNull()
-    expect(recovered.lastNight).toMatchObject({
-      id: started.night.id,
-      endReason: 'wake time',
-    })
-    await hypnos({
-      titan: healthy,
-      args: [
-        '--start',
-        '--wake-at',
-        '2030-12-29T07:30:00.000Z',
-      ],
-    })
-    await hypnos({
-      titan: healthy,
-      args: ['--end'],
-    })
-    await broken.ownerRefused({ args: ['hypnos'] })
-    await app.restart({
-      restored: healthy,
-      whileStopped: () => writeFileSync(
-        path,
-        identity,
-      ),
-    })
-  },
-)
-
-test(
-  'an invalid own-workspace identity gives inputs an unreadable notice and refuses commands',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-own-bad-identity' })
-    const saved = await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const { worker } = await titan.startTask({ key: 'night-bad-identity-worker' })
-    writeFileSync(
-      saved.rulesFile.replace(
-        '.hypnos.md',
-        '.hypnos-id.md',
-      ),
-      'invalid identity',
-    )
-    const session = await titan.chat({ text: 'Continue with a damaged workspace identity.' })
-    expect(session.received.join('\n')).toContain('saved Hypnos state for this workspace is unreadable')
-    await titan.owner({
-      args: [
-        'send',
-        '--task',
-        'night-bad-identity-worker',
-        '--text',
-        'Continue with a damaged workspace identity.',
-      ],
-    })
-    await until({
-      what: 'the worker to receive the unreadable Hypnos notice',
-      check: () => worker.received.some(text => text.includes('saved Hypnos state for this workspace is unreadable')),
-    })
-    await titan.ownerRefused({ args: ['hypnos'] })
-    await titan.ownerRefused({
-      args: [
-        'hypnos',
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-  },
-)
-
-test(
-  'a night notice already queued before a workspace move carries no old instructions',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-queued-moving' })
-    const other = await workspace({ name: 'night-queued-moving-other' })
-    await titan.owner({ args: ['pause'] })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const started = await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const log = join(
-      othrysHome(),
-      'hypnos',
-      started.night.folder,
-      'night.log',
-    )
-    await until({
-      what: 'the old workspace notice to be saved before moving',
-      check: () =>
-        readFileSync(
-          log,
-          'utf8',
-        ).split('\n')
-          .filter(Boolean)
-          .some(line => JSON.parse(line).type === 'notice-queued'),
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-queued-moving-other',
-      ],
-    })
-    await titan.owner({ args: ['resume'] })
-    const session = await titan.agent({
-      titan: true,
-      received: true,
-    })
-    await until({
-      what: 'the moved Titan to receive its saved historical night notice',
-      check: () => session.received.some(text => text.includes(started.night.id)),
-    })
-    const text = session.received.join('\n')
-    expect(text).toContain(started.night.id)
-    expect(text).not.toContain('Hypnos is not active for this workspace')
-    expect(text).not.toContain('<othrys-hypnos')
-    expect(text).not.toContain(RULES)
-    await other.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-queued-moving',
-      ],
-    })
-    await hypnos({
-      titan: other,
-      args: ['--end'],
-    })
-  },
-)
-
-test(
   'a live wake edit versions the night, reaches agents, survives restart and replaces the old timer',
   async () => {
     const clock = useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-wake-edit' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -1343,7 +968,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-silent-context' })
+    const titan = await app.titan()
     const session = await titan.chat({ text: 'Ordinary work before any night.' })
     expect(session.received.join('\n')).not.toContain('<othrys-hypnos')
     await hypnos({
@@ -1374,14 +999,6 @@ test(
       check: () => session.received.some(text => text.includes('Hypnos is not active')),
     })
     const fresh = await app.titan()
-    await fresh.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-silent-context',
-      ],
-    })
     const ordinary = await fresh.chat({ text: 'Ordinary work after someone else’s night.' })
     expect(ordinary.received.join('\n')).not.toContain('<othrys-hypnos')
   },
@@ -1394,7 +1011,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-projection' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -1547,7 +1164,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-reset-start' })
+    const titan = await app.titan()
     const broken = await unreadableNight({ titan })
     await app.restart({ restored: titan })
     await titan.ownerRefused({ args: ['hypnos'] })
@@ -1600,7 +1217,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-reset-end' })
+    const titan = await app.titan()
     const broken = await unreadableNight({
       titan,
       unknown: true,
@@ -1652,13 +1269,13 @@ test(
 )
 
 test(
-  'obsolete damage is reported once and does not block the latest night or an ordinary workspace',
+  'obsolete damage is reported once and does not block the latest night or an ordinary Titan',
   async () => {
     const clock = useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-old-damage' })
+    const titan = await app.titan()
     const old = await unreadableNight({
       titan,
       folderAt: '2030-12-27-2100',
@@ -1680,7 +1297,7 @@ test(
     })
     await app.restart({ restored: titan })
     expect((await hypnos({ titan })).night.id).toBe(started.night.id)
-    const ordinary = await workspace({ name: 'night-old-damage-ordinary' })
+    const ordinary = await app.titan()
     expect((await hypnos({ titan: ordinary })).night).toBeNull()
     await app.restart({ restored: titan })
     await flushLogs()
@@ -1739,7 +1356,7 @@ test(
     ]
 
     for (const scenario of cases) {
-      const titan = await workspace({ name: `night-damage-${scenario.name}` })
+      const titan = await app.titan()
       const broken = await unreadableNight({
         titan,
         folderAt: scenario.folderAt,
@@ -1773,7 +1390,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-cache-path' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -1848,7 +1465,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-empty-recovery' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -1937,8 +1554,8 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const first = await workspace({ name: 'night-power-first' })
-    const second = await workspace({ name: 'night-power-second' })
+    const first = await app.titan()
+    const second = await app.titan()
     await hypnos({
       titan: first,
       args: [
@@ -2083,87 +1700,13 @@ setInterval(() => {}, 1000);
 )
 
 test(
-  'night holds cover its workspace, follow wake edits, let reminders pass and release at end',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-notification-hold' })
-    const other = await workspace({ name: 'night-notification-other' })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const request = {
-      titanId: titan.id,
-      id: randomUUID(),
-      title: 'Synthetic notice',
-      body: 'A made-up night result.',
-      target: {
-        kind: 'schedule' as const,
-        id: randomUUID(),
-      },
-    }
-    expect(await notify({
-      ...request,
-      source: 'agent',
-    })).toMatchObject({ status: 'held' })
-    expect(await notify({
-      ...request,
-      id: randomUUID(),
-      source: 'reminder',
-    })).toMatchObject({ status: 'queued' })
-    expect(await notify({
-      ...request,
-      titanId: other.id,
-      id: randomUUID(),
-      source: 'agent',
-    })).toMatchObject({ status: 'queued' })
-    const later = '2030-12-28T09:30:00.000Z'
-    await hypnos({
-      titan,
-      args: [
-        '--wake-at',
-        later,
-      ],
-    })
-    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-notification-hold' }).id!]).toBe(later)
-    expect(readNotifications()?.notices[request.id]?.heldUntil).toBe(later)
-    await app.restart({ restored: titan })
-    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-notification-hold' }).id!]).toBe(later)
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-notification-hold' }).id!]).toBeUndefined()
-    expect(await notify({
-      ...request,
-      id: randomUUID(),
-      source: 'agent',
-    })).toMatchObject({ status: 'queued' })
-  },
-)
-
-test(
   'unavailable or failed sleep protection never ends the saved night',
   async () => {
     useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-power-unavailable' })
+    const titan = await app.titan()
     keepAwakeHost.platform = 'linux'
     onTestFinished(async () => {
       keepAwakeHost.platform = 'darwin'
@@ -2211,7 +1754,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-observations' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -2277,65 +1820,13 @@ test(
 )
 
 test(
-  'an overdue restart releases the same workspace hold and starts no inhibitor',
-  async () => {
-    const clock = useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-hold-overdue' })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const request = {
-      titanId: titan.id,
-      id: randomUUID(),
-      title: 'Synthetic held result',
-      body: 'A made-up result.',
-      source: 'agent' as const,
-      target: {
-        kind: 'schedule' as const,
-        id: randomUUID(),
-      },
-    }
-    expect(await notify(request)).toMatchObject({ status: 'held' })
-    const before = inhibitor.records().length
-    await app.restart({
-      restored: titan,
-      whileStopped: () => {
-        clock.set({ at: '2030-12-28T08:00:00.000Z' })
-      },
-    })
-    const ended = await hypnos({ titan })
-    expect(ended.night).toBeNull()
-    expect(ended.keepAwake.state).toBe('inactive')
-    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-hold-overdue' }).id!]).toBeUndefined()
-    expect(inhibitor.records().slice(before)
-      .filter(record => record.event === 'started')).toHaveLength(0)
-    expect(readNotifications()?.notices[request.id]?.id).toBe(request.id)
-  },
-)
-
-test(
   'unexpected inhibitor exit is reported without ending the night',
   async () => {
     useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-inhibitor-exit' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -2372,251 +1863,6 @@ test(
 )
 
 test(
-  'a durable recovery end releases a leftover hold after restart without ending a later night',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-recovery-release' })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    holdAgentNotifications({
-      titanId: titan.id,
-      until: WAKE,
-    })
-    const folder = `2030-12-27-2200--${randomUUID()}`
-    const dir = join(
-      othrysHome(),
-      'hypnos',
-      folder,
-    )
-    mkdirSync(
-      dir,
-      { recursive: true },
-    )
-    const broken = {
-      path: join(
-        dir,
-        'night.log',
-      ),
-    }
-    writeFileSync(
-      broken.path,
-      '{unidentified current night}\n',
-    )
-    await app.restart({ restored: titan })
-    const ended = await hypnos({
-      titan,
-      args: [
-        '--end',
-        '--event-id',
-        'recover-notification-end',
-      ],
-    })
-    const workspaceId = nightWorkspace({ polis: 'night-recovery-release' }).id!
-    expect(ended.night).toBeNull()
-    const notificationFile = join(
-      othrysHome(),
-      'notifications',
-      'state.json',
-    )
-    await app.restart({
-      restored: titan,
-      whileStopped: () => {
-        const state = JSON.parse(readFileSync(
-          notificationFile,
-          'utf8',
-        ))
-        state.holds[workspaceId] = WAKE
-        writeFileSync(
-          notificationFile,
-          `${JSON.stringify(state)}\n`,
-        )
-      },
-    })
-    expect(readNotifications()?.holds[workspaceId]).toBeUndefined()
-    expect(existsSync(broken.path)).toBe(false)
-    const next = await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    await app.restart({
-      restored: titan,
-      whileStopped: () => {
-        const ambiguous = join(
-          othrysHome(),
-          'hypnos',
-          `2030-12-27-2200--${randomUUID()}`,
-        )
-        mkdirSync(
-          ambiguous,
-          { recursive: true },
-        )
-        writeFileSync(
-          join(
-            ambiguous,
-            'night.log',
-          ),
-          '{unidentified newer night}\n',
-        )
-      },
-    })
-    expect(readNotifications()?.holds[workspaceId]).toBe(WAKE)
-    await titan.ownerRefused({ args: ['hypnos'] })
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    const later = await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    expect(later.night.id).not.toBe(next.night.id)
-    await app.restart({ restored: titan })
-    await hypnos({
-      titan,
-      args: [
-        '--end',
-        '--event-id',
-        'recover-notification-end',
-      ],
-    })
-    expect((await hypnos({ titan })).night.id).toBe(later.night.id)
-    expect(readNotifications()?.holds[workspaceId]).toBe(WAKE)
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-  },
-)
-
-test(
-  'expiry releases a workspace hold even after its last Titan moved away',
-  async () => {
-    const clock = useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-orphan-hold' })
-    const other = await workspace({ name: 'night-orphan-destination' })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const started = await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const request = {
-      titanId: titan.id,
-      id: randomUUID(),
-      title: 'Synthetic orphan result',
-      body: 'A made-up result.',
-      source: 'agent' as const,
-      target: {
-        kind: 'schedule' as const,
-        id: randomUUID(),
-      },
-    }
-    expect(await notify(request)).toMatchObject({ status: 'held' })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'night-orphan-destination',
-      ],
-    })
-    clock.set({ at: '2030-12-28T08:00:00.000Z' })
-    await hypnos({ titan: other })
-    expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
-    expect(await notify(request)).toMatchObject({ status: 'queued' })
-  },
-)
-
-test(
-  'a saved end reports a failed hold release until storage is repaired and reconciliation succeeds',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-release-storage' })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const started = await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    const path = join(
-      othrysHome(),
-      'notifications',
-      'state.json',
-    )
-    const original = readFileSync(
-      path,
-      'utf8',
-    )
-    let restore = original
-    onTestFinished(() => writeFileSync(
-      path,
-      restore,
-    ))
-    writeFileSync(
-      path,
-      '{unreadable notification state',
-    )
-    const ended = await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    expect(ended.night).toBeNull()
-    expect(ended.notificationHold.state).toBe('unavailable')
-    writeFileSync(
-      path,
-      original,
-    )
-    const repaired = await hypnos({ titan })
-    expect(repaired.notificationHold.state).toBe('inactive')
-    expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
-    restore = readFileSync(
-      path,
-      'utf8',
-    )
-  },
-)
-
-test(
   'a later tick retries a dead inhibitor at most once a minute while nights remain active',
   async () => {
     useFakeClock({
@@ -2624,7 +1870,7 @@ test(
       dateOnly: true,
     })
     protectionNow = 0
-    const titan = await workspace({ name: 'night-inhibitor-retry' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -2704,7 +1950,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-records' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -2854,7 +2100,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-record-gaps' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -3079,14 +2325,14 @@ test(
 )
 
 test(
-  'an explicit night accepts a late report after a task moves and the default follows its current workspace',
+  'an explicit night accepts a late report after a task moves and the default follows its current Titan',
   async () => {
     useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const original = await workspace({ name: 'night-record-source' })
-    const destination = await workspace({ name: 'night-record-destination' })
+    const original = await app.titan()
+    const destination = await app.titan()
     await hypnos({
       titan: original,
       args: [
@@ -3231,8 +2477,8 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-catch-up-work' })
-    const other = await workspace({ name: 'night-catch-up-outside' })
+    const titan = await app.titan()
+    const other = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -3410,7 +2656,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-record-corruption' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -3637,97 +2883,13 @@ test(
 )
 
 test(
-  'worker reports default to their folder workspace and keep explicit night targets',
-  async () => {
-    useFakeClock({
-      now: NOW,
-      dateOnly: true,
-    })
-    const titan = await workspace({ name: 'night-container' })
-    const actual = await workspace({ name: 'night-folder' })
-    const folder = actual.folder({ name: 'workspace-owned-folder' })
-    await actual.owner({
-      args: [
-        'polis',
-        '--name',
-        'night-folder',
-        '--folders',
-        folder,
-      ],
-    })
-    await hypnos({
-      titan: actual,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    const started = await hypnos({
-      titan: actual,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    onTestFinished(async () => {
-      await hypnos({
-        titan: actual,
-        args: ['--end'],
-      })
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'folder-report',
-        '--title',
-        'Synthetic folder task',
-        '--folder',
-        folder,
-      ],
-    })
-    const task = await titan.task({ key: 'folder-report' })
-    const report = await titan.owner({
-      args: [
-        'hypnos',
-        '--actor',
-        `worker:${task.id}`,
-        '--result',
-        'Draft in its workspace',
-        '--proof',
-        'Synthetic local draft',
-        '--event-id',
-        'folder-workspace-result',
-      ],
-    })
-    expect(report.night).toBe(started.night.id)
-    expect(report.record).toMatchObject({
-      taskId: task.id,
-      titanId: titan.id,
-    })
-    const caught = await hypnos({
-      titan: actual,
-      args: [
-        '--catch-up',
-        '--night',
-        started.night.id,
-      ],
-    })
-    expect(caught.tasks.some((item: { taskId: string }) => item.taskId === task.id)).toBe(true)
-  },
-)
-
-test(
   'default reports refuse an uncertain current night while explicit readable history remains available',
   async () => {
     useFakeClock({
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-report-uncertain' })
+    const titan = await app.titan()
     const broken = await unreadableNight({ titan })
     await app.restart({ restored: titan })
     const records = join(
@@ -3779,7 +2941,7 @@ test(
       now: NOW,
       dateOnly: true,
     })
-    const titan = await workspace({ name: 'night-quiet-read' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -3822,30 +2984,15 @@ test(
     expect(woke.lastNight.endedAt).toBeTruthy()
     expect(woke.revision).toBeGreaterThan(noted.revision)
     expect((await hypnos({ titan })).revision).toBe(woke.revision)
-    const beforeFile = nightService().page({ polis: 'night-quiet-read' })
+    const page = () => nightService().page({ titanId: titan.id })
+    const beforeFile = page()
     writeFileSync(
-      nightWorkspace({ polis: 'night-quiet-read' }).rulesFile,
+      memoryPath({ file: nightRulesFile({ titanId: titan.id }) }),
       'Keep the current night concise.',
     )
-    const afterFile = nightService().page({ polis: 'night-quiet-read' })
+    const afterFile = page()
     expect(afterFile.rules).toBe('Keep the current night concise.')
     expect(afterFile.revision).toBeGreaterThan(beforeFile.revision)
-    expect(nightService().page({ polis: 'night-quiet-read' }).revision).toBe(afterFile.revision)
-    await workspace({ name: 'night-first-identity-read' })
-    const provisional = nightService().page({ polis: 'night-first-identity-read' })
-    expect(provisional.workspaceId).toBeUndefined()
-    const identified = nightWorkspace({
-      polis: 'night-first-identity-read',
-      create: true,
-    })
-    writeFileSync(
-      identified.rulesFile,
-      'Keep the first night concise.',
-    )
-    const identifiedPage = nightService().page({ polis: 'night-first-identity-read' })
-    expect(identifiedPage.workspaceId).toBe(identified.id)
-    expect(identifiedPage.rules).toBe('Keep the first night concise.')
-    expect(identifiedPage.revision).toBeGreaterThan(provisional.revision)
-    expect(nightService().page({ polis: 'night-first-identity-read' }).revision).toBe(identifiedPage.revision)
+    expect(page().revision).toBe(afterFile.revision)
   },
 )

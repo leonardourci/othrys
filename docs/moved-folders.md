@@ -32,7 +32,7 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 | `apps/server/integrations/` | `github/` to `apps/server/github/`, `hooks/` to `apps/server/hooks/`, `command/run.ts` to `apps/server/agents/run-command.ts`, `cli.ts` to `apps/server/setup/integrations-cli.ts` |
 | `apps/web/src/models/`, `apps/web/src/usage/` | `apps/web/src/accounts/` |
 | `apps/web/src/workers/` | the account and model pickers, dispatch and usage to `apps/web/src/accounts/`; what shows an agent and its settings to `apps/web/src/agents/` |
-| `apps/web/src/app/` | the `connection*` files and `pending-state.ts` to `apps/web/src/connection/`, the `polis-*` files to `apps/web/src/poleis/`, the `titan-*` files to `apps/web/src/titan/`; the rest stays |
+| `apps/web/src/app/` | the `connection*` files and `pending-state.ts` to `apps/web/src/connection/`, the `polis-*` and `titan-*` files to `apps/web/src/titan/`; the rest stays |
 | `apps/web/src/core/`, `apps/web/src/whats-new/` | `platform.ts` to `apps/web/src/shared/`, `whats-new.tsx` to `apps/web/src/changelog/` |
 | `apps/server/titan/` | what reads a conversation (history, transcripts, threads, drafts, mentions, images) to `apps/server/chat/`; `chat-queue.ts`, `processed-cli.ts`, `received.ts`, `send-cli.ts`, `task-messages.ts` and `update-queue.ts` to `apps/server/messages/`; the `inscribe-*` files to `apps/server/memory/`; the rest stays |
 | `apps/server/chat/` | stays; `capture.ts`, `cli.ts`, `read.ts` and `rows.ts`, which save the chat, now start with `log-`: `rows.ts` is `log-rows.ts`; `backfill.ts` is gone |
@@ -46,3 +46,5 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 ## Open branches
 
 An open branch takes a move in with `git -c merge.directoryRenames=true merge origin/main`, which also moves the files the branch added.
+| `apps/server/poleis/` | the rule, its checks, its changes and the file guard to `limit.ts`, `limit-check.ts`, `limit-edit.ts` and `file-guard.ts` in `apps/server/titan/`; the one-time move to `apps/server/settings/poleis-move.ts` |
+| `apps/web/src/poleis/` | the bar, the Titan window and the Settings page to `apps/web/src/titan/`; `add-menu.tsx` and the chips to `apps/web/src/shared/ui/`; `memory-tiles.tsx` to `apps/web/src/memory/` |

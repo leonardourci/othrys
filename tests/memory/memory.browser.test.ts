@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/app, apps/server/memory, apps/web/src/memory, apps/web/src/poleis
+// Runs for: apps/web/src/app, apps/server/memory, apps/web/src/memory, apps/web/src/titan
 // Holds: on a phone, memory files open from Settings; a file follows edits on disk until the owner types, then saves by itself, also when its window closes; a refused save keeps the text in the window; a file that changed under the owner's text keeps both until the owner chooses, also after the window closes; Settings closing under the window, by its shortcut or by Back, loses no text.
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -36,7 +36,7 @@ async function openMemories({ page }: { page: Page }) {
     .getByRole(
       'button',
       {
-        name: 'Poleis and projects',
+        name: 'Titans and projects',
         exact: true,
       },
     )

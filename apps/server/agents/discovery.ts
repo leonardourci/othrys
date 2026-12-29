@@ -100,6 +100,9 @@ async function discover({
     })
   }
 
+  const titans = Object.values(readSettingsFile().document.titans)
+  const othersHaveFolders = titans.length > 1 && titans.some(({ folders }) => folders?.length)
+
   return {
     id: definition.id,
     label: definition.label,
@@ -117,10 +120,10 @@ async function discover({
         feature: 'acp',
         text: 'Messages wait for the turn to finish; resume and usage depend on the agent.',
       },
-      ...Object.keys(readSettingsFile().document.poleis ?? {}).length > 1 ? [
+      ...othersHaveFolders ? [
         {
-          feature: 'polis',
-          text: 'Protecting other poleis’ files relies on the agent following its instructions.',
+          feature: 'titans',
+          text: 'Protecting other Titans’ files relies on the agent following its instructions.',
         },
       ] : [],
     ] : [],

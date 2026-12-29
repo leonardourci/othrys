@@ -43,7 +43,10 @@ export function agentNotices<T extends Record<string, Command>>({
         options: {
           ...WRITE,
           ...commandOptions,
-          polis: { type: 'string' },
+          folders: { type: 'string' },
+          accounts: { type: 'string' },
+          add: { type: 'string' },
+          drop: { type: 'string' },
           command: { type: 'string' },
           session: { type: 'string' },
           'command-name': { type: 'string' },

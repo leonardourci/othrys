@@ -5,12 +5,13 @@ import { join, resolve } from 'node:path'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { expandHome } from '#store/paths.ts'
-import type { PolisLimit } from '#poleis/poleis.service.ts'
+import type { TitanLimit } from '#titan/limit.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { HelperModels } from '#settings/model.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
+import { withoutAccounts } from '#settings/poleis-move.ts'
 import { hasNativeAccounts } from './account-choice.ts'
 import { AGENT_PROGRAMS, installedAgents, usableAgents } from './agents-here.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
@@ -49,7 +50,7 @@ export interface Account {
 export interface EffectiveDispatch {
   dispatch: TitanDispatch
   accounts: Record<string, Account>
-  polis?: PolisLimit
+  limit?: TitanLimit
   // Set when the accounts are the harnesses' default logins, whose folders follow each process's environment.
   fallback?: true
 }
@@ -160,12 +161,11 @@ export function saveDispatch({
         ...dispatch
       } = structuredClone(document)
 
-      for (const polis of Object.values(settings.poleis ?? {})) {
-        polis.accounts = polis.accounts.filter(name => !settings.accounts?.[name] || accounts[name])
-      }
-
       return {
-        ...settings,
+        ...withoutAccounts({
+          document: settings,
+          gone: ({ account }) => Boolean(settings.accounts?.[account]) && !accounts[account],
+        }),
         dispatch,
         accounts: Object.fromEntries(Object.entries(accounts).filter(([name]) => !Object.hasOwn(
           agentAccounts({ document: settings }),

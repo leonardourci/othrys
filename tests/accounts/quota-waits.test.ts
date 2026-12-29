@@ -11,7 +11,7 @@ import { legacyQuotaMarks } from '../setup/legacy.ts'
 import { appendOldMessages, markEveryOldMessage } from '../setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { forgetQuota, refuseTries, TRY_MESSAGE_MARK } from '../setup/quota.ts'
-import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
@@ -1587,30 +1587,14 @@ test(
     const busy = await app.titan()
     editSettings({
       change: ({ document }) => {
-        document.poleis = {
-          personal: {
-            folders: [],
-            accounts: [
-              'codex:test',
-              'claude:test',
-            ],
-          },
-          work: {
-            folders: [],
-            accounts: ['claude:test'],
-          },
-        }
-        document.titans[quiet.id]!.polis = 'personal'
-        document.titans[busy.id]!.polis = 'work'
+        document.titans[quiet.id]!.accounts = [
+          'codex:test',
+          'claude:test',
+        ]
+        document.titans[busy.id]!.accounts = ['claude:test']
       },
     })
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.poleis
-        delete document.titans[quiet.id]!.polis
-        delete document.titans[busy.id]!.polis
-      },
-    }))
+    onTestFinished(() => limitAccounts({}))
     const page = await quiet.page()
     await page.send({
       name: 'titan-agent',
@@ -3654,50 +3638,54 @@ test(
 )
 
 test(
-  'after a limit the message somebody waits for goes first, then the task whose polis has no other account, then the rest',
+  'after a limit the message somebody waits for goes first, then the task whose Titan has no other account, then the rest',
   async () => {
     const clock = useFakeClock({
       now: '2026-12-24T01:00:00Z',
       dateOnly: true,
     })
     const titan = await app.titan()
+    const single = await app.titan()
+    limitAccounts({
+      accounts: [
+        'claude:test',
+        'codex:test',
+      ],
+    })
+    onTestFinished(() => limitAccounts({}))
     editSettings({
       change: ({ document }) => {
-        document.poleis = {
-          roomy: {
-            folders: [],
-            accounts: [
-              'claude:test',
-              'codex:test',
-            ],
-          },
-          single: {
-            folders: [titan.folder({ name: 'only-account' })],
-            accounts: ['claude:test'],
-          },
-        }
-        document.titans[titan.id]!.polis = 'roomy'
+        document.titans[single.id]!.accounts = ['claude:test']
       },
     })
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.poleis
-        delete document.titans[titan.id]!.polis
-      },
-    }))
     await runTitanOnCodex({ titan })
     const folders = new Map<string, string>()
 
-    for (const key of [
-      'rest-one',
-      'rest-two',
-      'only-account',
-      'written-to',
-    ]) {
+    for (const [
+      key,
+      owner,
+    ] of [
+        [
+          'rest-one',
+          titan,
+        ],
+        [
+          'rest-two',
+          titan,
+        ],
+        [
+          'only-account',
+          single,
+        ],
+        [
+          'written-to',
+          titan,
+        ],
+      ] as const) {
       folders.set(
         key,
         (await stoppedByLimit({
-          titan,
+          titan: owner,
           key,
         })).folder,
       )
@@ -3721,10 +3709,13 @@ test(
           key,
           folder,
         ] of folders) {
-          const awake = taken({
-            titan: titan.id,
+          const awake = [
+            titan,
+            single,
+          ].some(({ id }) => taken({
+            titan: id,
             folder,
-          }).length > 0
+          }).length > 0)
 
           if (awake && !order.includes(key)) {
             order.push(key)

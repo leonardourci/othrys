@@ -15,7 +15,8 @@ export interface Creation {
   from: string
   name: string
   icon?: string
-  polis?: string
+  folders?: string[]
+  accounts?: string[]
   refusal?: {
     message: string
     code: string

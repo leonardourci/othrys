@@ -1,12 +1,10 @@
-import { memoryDir, readMemory, titanMemoryFiles } from '#memory/files.ts'
+import { memoryDir, readMemory, titanFile, titanMemoryFiles } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import { matchesProject } from '#projects/identity.ts'
 import { projectsFor } from '#projects/read.ts'
 import type { TitanState } from '#store/model.ts'
 import { MEMORY_CONTEXT_INSTRUCTIONS, type MemoryText } from '#memory/context.ts'
-
-const ownerMemoryFile = ({ file }: { file: string }) => file === OWNER_FILE || file.startsWith('poleis/')
 
 export const titanMemory = ({
   titanId,
@@ -34,7 +32,7 @@ export const titanMemory = ({
       ...state,
       projects,
     },
-  }).filter(file => !onlyOwner || ownerMemoryFile({ file }))
+  }).filter(file => !onlyOwner || file === OWNER_FILE || file === titanFile({ titanId }))
     .map(file => ({
       file,
       text: readMemory({ file }),
@@ -45,7 +43,7 @@ export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, s
   const parts = new Map([
     [
       'memory',
-      `${MEMORY_CONTEXT_INSTRUCTIONS} This applies whatever memory your harness keeps. The owner, polis, worker and archive files are under ${memoryDir()}. Each project and Titan keeps memory.md in its own folder.`,
+      `${MEMORY_CONTEXT_INSTRUCTIONS} This applies whatever memory your harness keeps. The owner, worker and archive files are under ${memoryDir()}. Each project and Titan keeps memory.md in its own folder.`,
     ],
   ])
 
