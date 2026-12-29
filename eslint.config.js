@@ -250,6 +250,7 @@ const SHORTCUTS = 'apps/web/src/shared/shortcuts.ts'
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
 const SLEEP_MESSAGE = 'Wait for the condition itself (until with a check, expect.poll or a promise the code settles), not for time: a fixed delay passes or fails with machine load.'
 const FAKE_TIMERS_MESSAGE = 'Fake time only through useFakeClock from tests/setup/clock.ts, extended there when a test needs more: a fake clock set up in one test misses the real timers the code still runs.'
+const FROZEN_PAGE_MESSAGE = "Freeze a page's date with freezePageDate from tests/setup/clock.ts: beside useFakeClock, Playwright's own fixed time can stop every timer of the page, depending on today's date."
 const OWN_MOCK_MESSAGE = 'Run Othrys modules for real and fake only what Othrys does not own (agent CLIs, the network, the platform) at its boundary, so the test checks the app instead of the mock.'
 const TIMEOUT_MESSAGE = 'Keep the default time limit: a longer one hides a slow or missed condition. Wait on what the test needs, or make the code faster.'
 
@@ -273,6 +274,10 @@ const TEST_RESTRICTIONS = [
   {
     selector: 'CallExpression[callee.object.name="vi"][callee.property.name=/^(?:useFakeTimers|setSystemTime|advanceTimers[A-Za-z]*|runAllTimers[A-Za-z]*|runAllTicks|runOnlyPendingTimers[A-Za-z]*|runToLastTimer[A-Za-z]*)$/]',
     message: FAKE_TIMERS_MESSAGE,
+  },
+  {
+    selector: 'CallExpression[callee.property.name="setFixedTime"]',
+    message: FROZEN_PAGE_MESSAGE,
   },
   {
     selector: 'CallExpression[callee.object.name="vi"][callee.property.name=/^(?:mock|doMock)$/]:matches([arguments.0.value=/^[.#]/], [arguments.0.source.value=/^[.#]/])',
