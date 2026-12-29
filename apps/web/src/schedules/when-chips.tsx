@@ -1,4 +1,5 @@
 import type { Schedule } from '#schedules/model.ts'
+import { MOST_HOURS } from '#schedules/names.ts'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { AddChip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
@@ -142,6 +143,9 @@ export function previewOf({ draft }: { draft: WhenDraft }) {
   }
 }
 
+const atMost = ({ hours }: { hours: string }) =>
+  Number(hours) > MOST_HOURS ? String(MOST_HOURS) : hours
+
 function RepeatChip({
   draft,
   change,
@@ -170,7 +174,7 @@ function RepeatChip({
               },
               {
                 value: 'days',
-                label: 'Every day',
+                label: 'Every chosen day',
               },
             ]}
             choose={({ value }) => {
@@ -189,7 +193,7 @@ function RepeatChip({
               onChange={event => change({
                 patch: {
                   repeat: 'interval',
-                  hours: event.target.value,
+                  hours: atMost({ hours: event.target.value }),
                 },
               })}
               onKeyDown={event => {

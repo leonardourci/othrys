@@ -1,4 +1,5 @@
 export const SCHEDULE_NAME = 'schedule'
+export const MOST_HOURS = 72
 export const SCHEDULES_LABEL = 'Schedules'
 export const TITAN_REMOVED = 'Titan was removed'
 

@@ -10,6 +10,7 @@ import { ComposerBar, ComposerFrame } from '#web-chat/composer-ui.tsx'
 import { useFieldVoice } from '#web-chat/composer-voice.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { Choices } from '#web-shared/ui/add-menu.tsx'
 import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
@@ -45,17 +46,24 @@ interface Work extends AgentChoice {
 
 function workOf({
   schedule,
+  titan,
   titanId,
 }: {
   schedule?: Schedule
+  titan?: ScheduleTitan
   titanId: string
 }): Work {
+  const [
+    first,
+    ...others
+  ] = titan?.projects ?? []
+  const only = others.length ? undefined : first
   const fresh: Work = {
-    kind: 'worker',
+    kind: first ? 'worker' : 'reminder',
     titanId,
     title: '',
     text: '',
-    project: NO_PROJECT,
+    project: only?.path ?? only?.name ?? NO_PROJECT,
     level: 'medium',
   }
 
@@ -132,6 +140,10 @@ function WorkChips({
 }) {
   const { effective } = useTitanDispatch({ command })
   const titan = titans.find(titan => titan.id === work.titanId)
+  const [
+    query,
+    setQuery,
+  ] = useState('')
   const message = work.kind === 'reminder'
   const projects = titan?.projects ?? []
   const known = projects.find(({
@@ -179,29 +191,30 @@ function WorkChips({
         )}
       </ChipPicker>
       {!message && (
-        <ChipPicker label="Project" icon="project" text={known?.name ?? (work.project || 'No project')}>
+        <ChipPicker
+          label="Project"
+          icon="project"
+          text={known?.name ?? (work.project || 'Choose a project')}
+          look={work.project ? 'plain' : 'empty'}
+        >
           {({ close }) => (
-            <ChipOptions
-              label="Project"
-              chosen={[known ? known.path ?? known.name : work.project]}
-              options={[
-                {
-                  value: NO_PROJECT,
-                  label: 'No project',
-                },
-                ...projects.map(({
-                  name,
-                  path,
-                }) => ({
-                  value: path ?? name,
-                  label: name,
-                  icon: 'project',
-                })),
-              ]}
-              choose={({ value }) => {
-                change({ patch: { project: value } })
-                close()
-              }}
+            <Choices
+              field="Search projects"
+              items={projects.map(({
+                name,
+                path,
+              }) => ({
+                key: path ?? name,
+                title: name,
+                detail: '',
+                icons: ['project'],
+              }))}
+              query={query}
+              filter={query}
+              empty="No project matches."
+              change={({ query }) => setQuery(query)}
+              add={({ key }) => change({ patch: { project: key } })}
+              close={close}
             />
           )}
         </ChipPicker>
@@ -310,6 +323,7 @@ export function ScheduleEditor({
     setWork,
   ] = useState(() => workOf({
     schedule: original,
+    titan: titans.find(titan => titan.id === titanId),
     titanId,
   }))
   const [
@@ -351,7 +365,8 @@ export function ScheduleEditor({
   const resolved = preview?.draft === draft ? preview : undefined
   const timing = retimed ? resolved?.when : original?.when
   const problem = passed ? PASSED_TIME : retimed && resolved?.error
-  const filled = !!work.text.trim()
+  const placed = !!original || work.kind === 'reminder' || !!work.project
+  const filled = !!work.text.trim() && placed
 
   useEffect(
     () => {
@@ -531,7 +546,7 @@ export function ScheduleEditor({
             className="ml-auto border-gold-fill bg-gold-fill px-3.5 font-medium text-gold-ink enabled:hover:brightness-108"
             disabled={!timing || !filled || passed}
             onClick={() => void persist()}
-          >Add
+          >Create
           </ChipButton>
         )}
       </ChipList>
