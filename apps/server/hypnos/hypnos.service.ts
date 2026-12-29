@@ -248,21 +248,11 @@ export async function createHypnos({
         return serialize({
           run: async () => {
             scheduled.delete(key)
-
-            if (!available()) {
-              failed.set(
-                key,
-                request,
-              )
-
-              return
-            }
-
             failed.delete(key)
 
-            if (period.endedAt
+            if (!available() || (period.endedAt
               ? !periods().has(period.id)
-              : !mode.active || mode.period.id !== period.id) {
+              : !mode.active || mode.period.id !== period.id)) {
               return
             }
 
