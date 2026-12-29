@@ -404,8 +404,14 @@ function ownedLegacyCliLinks({
   }).filter(link => link.owned)
 }
 
-function linkShippedSkillsMissingFromInstalledFolders(location: SkillLocation) {
-  const links = skillLinks(location)
+function linkShippedSkillsMissingFromInstalledFolders({
+  userHome,
+  claudeConfigDir,
+}: SkillLocation) {
+  const links = skillLinks({
+    userHome,
+    claudeConfigDir,
+  })
   const folders = links.filter(link => link.name === CLI_SKILL && link.status === 'ready')
     .map(link => dirname(link.path))
 
