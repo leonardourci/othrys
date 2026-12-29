@@ -156,7 +156,6 @@ export function AccountRow({
   displayFolder,
   writes,
   status,
-  nameChip,
   notify,
   children,
   detail,
@@ -167,7 +166,6 @@ export function AccountRow({
   displayFolder?: string
   writes: AccountWrites
   status?: ReactNode
-  nameChip?({ chip }: { chip: ReactNode }): ReactNode
   notify({ text }: { text: string }): void
   children?: ReactNode
   detail?: string
@@ -180,8 +178,7 @@ export function AccountRow({
   const configured = fields.provider === 'agent'
   const editable = writes.ready && !configured
   const provider = providerFor({ harness: fields.provider })
-  const nameLabel = <Chip>{fields.label}</Chip>
-  const chip = nameChip ? nameChip({ chip: nameLabel }) : nameLabel
+  const chip = <Chip>{fields.label}</Chip>
   const main = configured ? (
     <span className="account-main flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-1">
       {chip}

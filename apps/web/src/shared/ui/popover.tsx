@@ -7,6 +7,7 @@ import { Button } from './controls.tsx'
 
 export function Popover({
   label,
+  tooltip = true,
   as: Trigger = Button,
   trigger,
   chevronSize,
@@ -14,6 +15,7 @@ export function Popover({
   className = '',
   triggerRef,
   below = false,
+  align,
   inline = false,
   disabled = false,
   invalid = false,
@@ -21,6 +23,7 @@ export function Popover({
   defaultOpen = false,
 }: {
   label: string
+  tooltip?: boolean
   as?: ComponentType<ComponentProps<typeof Button>>
   trigger?: ReactNode
   chevronSize?: number
@@ -29,6 +32,7 @@ export function Popover({
   triggerRef?: RefObject<HTMLButtonElement | null>
   // Opens under the trigger, for a trigger near the top of the page.
   below?: boolean
+  align?: 'start' | 'end'
   inline?: boolean
   disabled?: boolean
   invalid?: boolean
@@ -52,6 +56,7 @@ export function Popover({
     panel,
     open,
     below,
+    align,
   })
 
   useLayoutEffect(
@@ -151,7 +156,7 @@ export function Popover({
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         disabled={disabled}
-        title={label}
+        title={tooltip ? label : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}

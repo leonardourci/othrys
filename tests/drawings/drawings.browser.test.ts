@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment brings that place back, and a choice in a page is a comment on its question that a newer pick replaces and only the owner sends.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,7 @@ import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
-import { openShadows, openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -800,16 +800,26 @@ test.for([
       await switchTo({ mode: 'Play' })
     }
 
-    const pressComment = async ({ number }: { number: number }) => {
+    const pressTopLine = async ({
+      number,
+      place,
+      press,
+    }: {
+      number: number
+      place: string
+      press: 'number' | 'words' | 'keyboard'
+    }) => {
       await openChat()
-      const written = card.locator(`[data-comment-number="${number}"]`)
-      await written.locator('.composer-text').click()
-
-      if (touch) {
-        await written.getByRole(
+      const topLine = card.locator(`[data-comment-number="${number}"]`)
+        .getByRole(
           'button',
-          { name: 'Show in the drawing' },
-        ).click()
+          { name: /^Show .+ in the drawing$/ },
+        )
+
+      if (press === 'keyboard') {
+        await topLine.press('Enter')
+      } else {
+        await topLine.getByText(press === 'number' ? String(number) : place).click()
       }
     }
 
@@ -834,12 +844,32 @@ test.for([
     await press({ name: 'Cancel' })
     await expect.poll(marks).toEqual([])
 
-    await pressComment({ number: 1 })
+    await pressTopLine({
+      number: 1,
+      place: 'Runs at noon',
+      press: 'number',
+    })
     await inside.getByText('Runs at noon').waitFor()
     await expect.poll(marks).toEqual(['1'])
-    await pressComment({ number: 2 })
+    await pressTopLine({
+      number: 2,
+      place: 'Every day',
+      press: 'words',
+    })
     await inside.getByText('Every day').waitFor()
     await expect.poll(marks).toEqual(['2'])
+    await pressTopLine({
+      number: 1,
+      place: 'Runs at noon',
+      press: 'keyboard',
+    })
+    await inside.getByText('Runs at noon').waitFor()
+    await pressTopLine({
+      number: 2,
+      place: 'Every day',
+      press: 'words',
+    })
+    await inside.getByText('Every day').waitFor()
     await expect.poll(() => inside.getByLabel('Name').inputValue()).toBe('Daily')
 
     await openChat()
@@ -863,6 +893,110 @@ test.for([
       { name: 'Show Every day in the drawing' },
     ).click()
     await inside.getByText('Every day').waitFor()
+  },
+)
+
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  '$name: only the top line of a comment goes to its place, not its microphone or its cross',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<p>Runs at noon</p>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    await view.getByRole(
+      'radio',
+      { name: 'Comment' },
+    ).click()
+    await pageIsIn({
+      inside,
+      mode: 'Comment',
+    })
+    await inside.getByText('Runs at noon').click()
+    const comment = page.locator(`[data-floating-card="${id}"] .comment-card`)
+    await comment.locator('.composer-text').fill('Later')
+
+    await inside.locator('html').evaluate(() => {
+      const heard = window as unknown as { timesSentToPlace: number }
+      heard.timesSentToPlace = 0
+      addEventListener(
+        'message',
+        ({ data }) => {
+          if (data?.othrys?.reveal) {
+            heard.timesSentToPlace++
+          }
+        },
+      )
+    })
+
+    const timesSentToPlace = async () => {
+      await nextFrames({
+        page,
+        count: 2,
+      })
+
+      return inside.locator('html').evaluate(() => (window as unknown as { timesSentToPlace: number }).timesSentToPlace)
+    }
+
+    const microphone = comment.getByRole(
+      'button',
+      { name: 'Dictate comment' },
+    )
+
+    const startDictation = () => (touch ? microphone.click() : microphone.press('Enter'))
+    await startDictation()
+
+    expect(await timesSentToPlace()).toBe(0)
+
+    await comment.getByRole(
+      'button',
+      { name: 'Show Runs at noon in the drawing' },
+    ).click()
+    await expect.poll(timesSentToPlace).toBe(1)
+
+    if (touch) {
+      await view.getByRole(
+        'button',
+        {
+          name: 'Chat',
+          exact: true,
+        },
+      ).click()
+    }
+
+    await comment.getByRole(
+      'button',
+      { name: 'Remove comment' },
+    ).click()
+    await comment.waitFor({ state: 'detached' })
+    expect(await timesSentToPlace()).toBe(1)
   },
 )
 
@@ -1225,6 +1359,105 @@ test.for([
         && !text.includes('forged')),
     })
     await expect.poll(() => comments.count()).toBe(0)
+  },
+)
+
+test(
+  'the composer shortcut in an open drawing goes to the composer of its task, and a page cannot take the focus by itself',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<label>Name <input></label>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    const composer = card.getByRole(
+      'textbox',
+      { name: 'Message worker' },
+    )
+    const field = inside.getByRole('textbox')
+    const width = ({ name }: { name: string }) => view.getByRole(
+      'radio',
+      { name },
+    )
+
+    const composerHasFocus = () => composer.evaluate(element => element === document.activeElement)
+
+    const shortcutFocusesComposer = async () => {
+      await page.keyboard.press('ControlOrMeta+l')
+      await expect.poll(composerHasFocus).toBe(true)
+    }
+
+    await composer.fill('Half a')
+    await field.click()
+    await page.keyboard.type('Leo')
+    await shortcutFocusesComposer()
+    await page.keyboard.type(' thought')
+    expect(await composer.innerText()).toBe('Half a thought')
+    expect(await field.inputValue()).toBe('Leo')
+
+    await field.click()
+    await page.keyboard.press('Alt+KeyC')
+    await pageIsIn({
+      inside,
+      mode: 'Comment',
+    })
+    await shortcutFocusesComposer()
+
+    await width({ name: 'Phone' }).click()
+    await shortcutFocusesComposer()
+    await page.keyboard.press('Alt+KeyC')
+    await pageIsIn({
+      inside,
+      mode: 'Play',
+    })
+    await field.click()
+    await shortcutFocusesComposer()
+
+    await width({ name: 'Computer' }).focus()
+    await inside.locator('html').evaluate(() => {
+      parent.postMessage(
+        { othrysComposer: true },
+        '*',
+      )
+      const { othrys } = window as unknown as {
+        othrys: {
+          queueChoice({
+            key,
+            text,
+          }: Record<'key' | 'text', string>): void
+        }
+      }
+      othrys.queueChoice({
+        key: 'paint',
+        text: 'Blue',
+      })
+    })
+    await card.locator('.comment-card').filter({ hasText: 'Blue' })
+      .waitFor()
+    expect(await composerHasFocus()).toBe(false)
+
+    await page.setViewportSize(PHONE)
+    await card.getByRole(
+      'button',
+      { name: 'Close chat' },
+    ).click()
+    await composer.waitFor({ state: 'hidden' })
+    await field.click()
+    await shortcutFocusesComposer()
+    expect(await composer.isVisible()).toBe(true)
   },
 )
 

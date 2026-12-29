@@ -1,5 +1,5 @@
 // Runs for: apps/web/src/chat
-// Holds: in Chromium and WebKit, the selection bar handles touch and the pill handles mouse input at desktop and phone widths. The touch bar keeps the passage when the selection drops until a tap lands elsewhere. Opening a comment focuses its editor and places the caret inside. Chromium also checks that adding and removing comments leaves the stylesheets unchanged, and removing one clears its highlight while preserving the remaining quote.
+// Holds: in Chromium and WebKit, the selection bar handles touch and the pill handles mouse input at desktop and phone widths. The touch bar keeps the passage when the selection drops until a tap lands elsewhere. Opening a comment focuses its editor and places the caret inside, and its top line in the list of comments leads to its passage. Chromium also checks that adding and removing comments leaves the stylesheets unchanged, and removing one clears its highlight while preserving the remaining quote.
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
@@ -267,7 +267,7 @@ for (const engine of [
 
   for (const layout of LAYOUTS) {
     test(
-      `${engine} ${layout.name}: selection actions create comments and quotes, and comment quotes unfold without popups`,
+      `${engine} ${layout.name}: selection actions create comments and quotes, a comment quote unfolds without popups, and in the list of comments its top line leads to the passage`,
       async () => {
         const titan = await othrys.titan()
         othrys.claude.plan({
@@ -372,7 +372,8 @@ for (const engine of [
           'button',
           { name: 'the one-time cleanup runs' },
         )
-        const cut = () => commentQuote.evaluate(line => line.scrollWidth > line.clientWidth)
+        const cut = () => commentQuote.locator('.comment-quote')
+          .evaluate(words => words.scrollWidth > words.clientWidth)
 
         if (!layout.touch) {
           expect(await popupsOnHover({
@@ -503,26 +504,16 @@ for (const engine of [
           'dialog',
           { name: 'Comments · 1' },
         )
-        const dialogQuote = dialog.getByRole(
+        const topLine = dialog.getByRole(
           'button',
-          { name: LONG_PASSAGE },
+          { name: `Show ${LONG_PASSAGE} in the chat` },
         )
-        const dialogQuoteCut = () => dialogQuote.evaluate(
-          line => line.scrollWidth > line.clientWidth,
-        )
-        expect(await dialogQuote.getAttribute('aria-expanded')).toBe('false')
-        expect(await dialogQuoteCut()).toBe(true)
-        await press({ target: dialogQuote })
-        await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('true')
-        expect(await dialogQuoteCut()).toBe(false)
-        expect(await page.locator('[role=tooltip]').count()).toBe(0)
-        await dialogQuote.press('Space')
-        await expect.poll(() => dialogQuote.getAttribute('aria-expanded')).toBe('false')
-        expect(await dialogQuoteCut()).toBe(true)
-        expect(await dialog.getByRole(
-          'button',
-          { name: 'Show in chat' },
-        ).isVisible()).toBe(true)
+        const flash = workspace.locator('.comment-jump').first()
+        await Promise.all([
+          flash.waitFor(),
+          press({ target: topLine }),
+        ])
+        await dialog.waitFor({ state: 'detached' })
       },
     )
   }

@@ -249,7 +249,7 @@ export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
           number={number}
           remove={() => remove({ id: comment.id })}
           show={showPlace ? () => show({ id: comment.id }) : undefined}
-          showLabel="Show in the drawing"
+          showIn="the drawing"
         />
       ))}
     </div>

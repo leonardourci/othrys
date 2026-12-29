@@ -90,6 +90,7 @@ function saidByPage({ data }: { data: unknown }): {
   choice?: Choice
   escape?: boolean
   toggle?: boolean
+  composer?: boolean
   placed?: boolean
   revealed?: Revealed
 } {
@@ -103,6 +104,7 @@ function saidByPage({ data }: { data: unknown }): {
     othrysChoice: choice,
     othrysEscape: escape,
     othrysToggle: toggle,
+    othrysComposer: composer,
     othrysPlaced: placed,
     othrysRevealed: revealed,
   } = data as {
@@ -111,6 +113,7 @@ function saidByPage({ data }: { data: unknown }): {
     othrysChoice?: Partial<Record<keyof Choice, unknown>>
     othrysEscape?: unknown
     othrysToggle?: unknown
+    othrysComposer?: unknown
     othrysPlaced?: unknown
     othrysRevealed?: unknown
   }
@@ -136,6 +139,7 @@ function saidByPage({ data }: { data: unknown }): {
     } : undefined,
     escape: escape === true,
     toggle: toggle === true,
+    composer: composer === true,
     placed: placed === true,
     revealed: revealedFrom({ value: revealed }),
   }
@@ -156,6 +160,7 @@ export function DrawingPage({
   onLost,
   onEscape,
   onToggle,
+  onComposer,
 }: {
   title: string
   address: string
@@ -171,6 +176,7 @@ export function DrawingPage({
   onLost?(): void
   onEscape?(): void
   onToggle?(): void
+  onComposer?(): void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const ownScroll = useRef<Scroll>({
@@ -196,6 +202,7 @@ export function DrawingPage({
       {
         othrys: {
           ...base,
+          hasComposer: !!onComposer,
           scrollTo,
           keepAboveChat,
           reveal,
@@ -237,6 +244,12 @@ export function DrawingPage({
 
     if (said.toggle) {
       onToggle?.()
+    }
+
+    const ownerIsInPage = document.activeElement === frame.current
+
+    if (said.composer && ownerIsInPage) {
+      onComposer?.()
     }
 
     if (said.placed) {

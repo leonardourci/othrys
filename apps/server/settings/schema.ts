@@ -510,7 +510,7 @@ const HELPER_AGENT: SettingSchema = {
 
 const HELPER_MODELS_LIST: SettingSchema = {
   type: 'object',
-  description: 'Helper models in order, shaped as a level: the first that can start runs',
+  description: 'Helper models, shaped as a level: the one whose account has the most quota left runs',
   additionalProperties: false,
   required: [
     'effort',
@@ -524,7 +524,7 @@ const HELPER_MODELS_LIST: SettingSchema = {
     models: {
       type: 'array',
       minItems: 1,
-      description: 'Models in order, each with its harness, model and an optional account',
+      description: 'The models, each with its harness and model. Their order means nothing.',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -535,7 +535,7 @@ const HELPER_MODELS_LIST: SettingSchema = {
             values: HARNESSES,
           }),
           account: text({
-            description: 'A registered account of that harness, under accounts',
+            description: 'Ignored; kept so older files stay valid. Quota picks among the Titan’s accounts.',
             pattern: NAME,
           }),
           model: text({
@@ -592,7 +592,7 @@ const RAW_TITAN_SCHEMA = {
     requires: ['command'],
   },
   helper: {
-    description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models in order runs the first model that can start. It cannot be turned off: off, kept from older files, reads as auto.',
+    description: 'A lower-cost agent that handles this Titan’s routine worker updates and passes decisions to it: auto picks a lighter model on Titan’s harness; one agent runs that agent; an effort with models runs the one whose account has the most quota left. It cannot be turned off: off, kept from older files, reads as auto.',
     default: DEFAULT_SETTINGS.helper,
     oneOf: [
       {
@@ -605,7 +605,7 @@ const RAW_TITAN_SCHEMA = {
       HELPER_AGENT,
       HELPER_MODELS_LIST,
     ],
-    requires: ['accounts.<account> registered for its harness, when a model names one'],
+    requires: ['accounts.<account> registered for its harness, when one agent names one'],
   },
   helperTurnMinutes: whole({
     description: 'Maximum duration of each routine helper turn for this Titan, in minutes. Read at the start of each turn; a turn that reaches the limit stops and hands its batch back to Titan.',
@@ -756,7 +756,7 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
           description: 'Which agent and login each worker and Titan gets. Titan can update these settings and records each change in chat. Workers start by level; run `othrys dispatch` to list each level and which agent it starts now. rules and default are optional.',
           properties: {
             helper: {
-              description: 'The routine helper of every Titan: auto, or an effort with models in order like a level, the first that can start running. While unset, each Titan’s own helper setting applies.',
+              description: 'The routine helper of every Titan: auto, or an effort with models like a level, of which the one with the most quota left runs. While unset, each Titan’s own helper setting applies.',
               oneOf: [
                 {
                   type: 'string',
@@ -791,7 +791,7 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
                   models: {
                     type: 'array',
                     minItems: 1,
-                    description: 'Models in order, each with its harness and an optional account; an effort set on one of them is ignored.',
+                    description: 'The models, each with its harness and model. Their order means nothing: a start takes the one whose account has the most quota left, among the accounts of the Titan. An account or effort set on one of them is ignored; only a model with harness agent names its account, which says which configured command it is.',
                     items: {
                       type: 'object',
                       required: ['harness'],

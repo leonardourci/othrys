@@ -94,6 +94,73 @@ export function requireLevel({ name }: { name: string }): LevelName {
   return name as LevelName
 }
 
+function withoutAccountUnlessCommand({ model }: { model: Candidate }): Candidate {
+  if (model.harness === 'agent') {
+    return model
+  }
+
+  const shared = { ...model }
+  delete shared.account
+
+  return shared
+}
+
+const modelKey = ({
+  harness,
+  model,
+  account,
+}: Candidate) => JSON.stringify([
+  harness,
+  model,
+  account,
+])
+
+export const sameModel = ({
+  a,
+  b,
+}: {
+  a: Candidate
+  b: Candidate
+}): boolean => {
+  const [
+    first,
+    second,
+  ] = [
+    a,
+    b,
+  ].map(model => modelKey(withoutAccountUnlessCommand({ model })))
+
+  return first === second
+}
+
+export function listedModels({ models }: { models: Candidate[] }): Candidate[] {
+  const distinct = new Map<string, Candidate>()
+
+  for (const listed of models) {
+    const model = withoutAccountUnlessCommand({ model: listed })
+    const key = modelKey(model)
+
+    if (!distinct.has(key)) {
+      distinct.set(
+        key,
+        model,
+      )
+    }
+  }
+
+  return [...distinct.values()]
+}
+
+// KEEP: a name left in would make the version before refuse settings.json once its account is removed.
+export const withListedModels = <List extends { models: Candidate[] }>({
+  list,
+}: {
+  list: List
+}): List => ({
+  ...list,
+  models: listedModels({ models: list.models }),
+})
+
 export function levelSetting({
   dispatch,
   level,
@@ -110,11 +177,4 @@ export function levelSetting({
     ...LEVEL_DEFAULTS[level],
     defaults: true,
   }
-}
-
-export function orderedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
-  return list?.models.map(model => ({
-    ...model,
-    effort: list.effort,
-  })) ?? []
 }

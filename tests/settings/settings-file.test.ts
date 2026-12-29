@@ -1058,6 +1058,132 @@ test(
 )
 
 test(
+  'an older file that names accounts on the models of a level or the helper still loads, and the next change saves each model once without them',
+  async () => {
+    const titan = await othrys.titan()
+    const saved = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = saved.accounts
+        document.dispatch = saved.dispatch
+        document.global = saved.global
+      },
+    }))
+    const opus = {
+      harness: 'claude' as const,
+      model: 'claude-opus-5-5',
+    }
+    const sol = {
+      harness: 'codex' as const,
+      model: 'gpt-6.1-sol',
+    }
+    const luna = {
+      harness: 'codex' as const,
+      model: 'gpt-6-luna',
+    }
+    const echo = {
+      harness: 'agent' as const,
+      account: 'agent:echo',
+      model: 'tiny',
+    }
+    const removed = 'claude:removed'
+    editSettings({
+      change: ({ document }) => {
+        document.global.agents = {
+          echo: {
+            label: 'Echo',
+            command: ['echo'],
+            models: ['tiny'],
+          },
+        }
+        document.accounts[removed] = {
+          provider: 'claude',
+          folder: '~/.claude-removed',
+        }
+        document.dispatch.levels = {
+          hard: {
+            effort: 'high',
+            models: [
+              {
+                ...opus,
+                account: removed,
+              },
+              {
+                ...opus,
+                account: 'claude:test',
+              },
+              {
+                ...sol,
+                account: 'codex:test',
+              },
+              echo,
+            ],
+          },
+        }
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              ...luna,
+              account: 'codex:test',
+            },
+          ],
+        }
+      },
+    })
+    const issue = async () => (await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })).issue
+    expect(await issue()).toBeUndefined()
+
+    editSettings({
+      change: ({ document }) => {
+        delete document.accounts[removed]
+      },
+    })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":45}',
+      ],
+    })
+    expect(savedSettings().dispatch.levels?.hard?.models).toEqual([
+      opus,
+      sol,
+      echo,
+    ])
+    expect(savedSettings().dispatch.helper).toEqual({
+      effort: 'low',
+      models: [luna],
+    })
+
+    await titan.owner({
+      args: await applyLevels({
+        titan,
+        levels: {
+          hard: {
+            models: [
+              sol,
+              luna,
+            ],
+          },
+        },
+      }),
+    })
+    expect(savedSettings().dispatch.levels?.hard?.models).toEqual([
+      sol,
+      luna,
+    ])
+    expect(await issue()).toBeUndefined()
+  },
+)
+
+test(
   'a Titan takes registered accounts, and a wrong entry says what to use instead',
   async () => {
     const titan = await othrys.titan()

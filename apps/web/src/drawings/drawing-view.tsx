@@ -1,6 +1,7 @@
 import type { SavedNote } from '#chat/note-reference.ts'
 import { FollowingNotes } from './following-notes.tsx'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import type { Drawing } from '#drawings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -11,6 +12,7 @@ import { focusElement } from '#web-shared/ui/focus.ts'
 import { plainEscape } from '#web-tasks/floating-cards.tsx'
 import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
+import { focusChatComposer } from '#web-chat/composer-shortcut.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, shownScheme, type Base } from './drawing-bar.tsx'
 import { drawingMark, markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
@@ -176,6 +178,18 @@ export function DrawingView({
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const section = useRef<HTMLElement>(null)
   const covered = useCovered()
+
+  const focusComposer = () => {
+    flushSync(showChat)
+    focusChatComposer({ from: document.querySelector(`[data-floating-card="${CSS.escape(task)}"] .chat-frame`) })
+  }
+
+  const inAnotherCard = () => {
+    const card = document.activeElement?.closest('[data-floating-card]')
+
+    return !!card && !card.contains(section.current)
+  }
+
   const press = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
     if (!section.current?.checkVisibility()) {
       return
@@ -197,6 +211,16 @@ export function DrawingView({
       if (!event.repeat) {
         toggleComment()
       }
+    }
+
+    const focusesComposer = !covered && !event.isComposing && matchesShortcut({
+      id: 'focus-composer',
+      event,
+    })
+
+    if (focusesComposer && !inAnotherCard()) {
+      event.preventDefault()
+      focusComposer()
     }
   })
   useEffect(
@@ -349,6 +373,7 @@ export function DrawingView({
             onLost={lost}
             onEscape={close}
             onToggle={toggleComment}
+            onComposer={focusComposer}
           />
         )}
       </div>

@@ -1,8 +1,11 @@
 import type { Schedule } from '#schedules/model.ts'
+import { useState } from 'react'
 import { MOST_HOURS } from '#schedules/names.ts'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { AddChip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Calendar, TimeList } from '#web-shared/ui/date-time.tsx'
 import { dayName, formatClockTime, localFields, nextDay, wallPassed, WEEKDAYS } from '#web-shared/time.ts'
 import { daysText, intervalText } from './format.ts'
@@ -12,11 +15,17 @@ const EVERY_DAY = WEEKDAYS.map((
   day,
 ) => day)
 const ADDED_TIME = '11:00'
+const USUAL_HOURS = '6'
+const CHOSEN_DAYS = 'Every chosen day'
+const LONGER = `For more than ${MOST_HOURS} hours, use “${CHOSEN_DAYS}”. With all days chosen, it runs once a day.`
 
 interface Slot {
   days: number[]
   time: string
 }
+
+const everyDay = ({ slots }: { slots: Slot[] }) =>
+  slots.length === 1 && slots[0]!.days.length === WEEKDAYS.length
 
 export interface WhenDraft {
   repeat: 'once' | 'days' | 'interval'
@@ -56,7 +65,7 @@ export function draftOf({
     repeat: 'once',
     date,
     time,
-    hours: '1',
+    hours: USUAL_HOURS,
     slots: [
       {
         days: EVERY_DAY,
@@ -103,7 +112,6 @@ export function draftOf({
   }
 }
 
-// The time stays; the day starts over, because only "Once" shows it.
 function repeating({
   draft,
   repeat,
@@ -117,11 +125,7 @@ function repeating({
     return {}
   }
 
-  const [
-    first,
-    ...others
-  ] = draft.slots
-  const time = draft.repeat === 'days' ? first!.time : draft.time
+  const time = draft.repeat === 'days' ? draft.slots[0]!.time : draft.time
   const now = Date.now()
   const { date: today } = localFields({
     at: new Date(now).toISOString(),
@@ -140,10 +144,9 @@ function repeating({
     date: repeat === 'once' && passed ? nextDay({ date: today }) : today,
     slots: [
       {
-        ...first!,
+        days: EVERY_DAY,
         time,
       },
-      ...others,
     ],
   }
 }
@@ -178,9 +181,8 @@ export function previewOf({ draft }: { draft: WhenDraft }) {
     first,
     ...also
   ] = slots
-  const everyDay = !also.length && first!.days.length === WEEKDAYS.length
 
-  if (everyDay) {
+  if (everyDay({ slots })) {
     return {
       kind: 'daily',
       date,
@@ -196,15 +198,28 @@ export function previewOf({ draft }: { draft: WhenDraft }) {
   }
 }
 
-const atMost = ({ hours }: { hours: string }) =>
-  Number(hours) > MOST_HOURS ? String(MOST_HOURS) : hours
+function typedHours({ text }: { text: string }): string {
+  const digits = text.replace(
+    /\D/g,
+    '',
+  )
+
+  return digits && String(Math.min(
+    MOST_HOURS,
+    Math.max(
+      1,
+      Number(digits),
+    ),
+  ))
+}
 
 function RepeatChip({
   draft,
   timezone,
   change,
   commit,
-}: WhenChipsProps) {
+  openDays,
+}: WhenChipsProps & { openDays(): void }) {
   const hours = Number(draft.hours)
   const repeated = ({ repeat }: { repeat: WhenDraft['repeat'] }) => repeating({
     draft,
@@ -213,7 +228,7 @@ function RepeatChip({
   })
   const texts = {
     once: 'Once',
-    days: 'Every',
+    days: everyDay({ slots: draft.slots }) ? daysText({ days: EVERY_DAY }) : CHOSEN_DAYS,
     interval: intervalText({ hours }),
   }
 
@@ -236,38 +251,47 @@ function RepeatChip({
               },
               {
                 value: 'days',
-                label: 'Every chosen day',
+                label: CHOSEN_DAYS,
               },
             ]}
             choose={({ value }) => {
               change({ patch: repeated({ repeat: value as WhenDraft['repeat'] }) })
               close()
+
+              if (value === 'days') {
+                openDays()
+              }
             }}
           />
-          <label className={`flex items-center gap-2 rounded-md px-1.75 py-0.5 ${draft.repeat === 'interval' ? 'bg-gold-wash' : ''}`}>
-            Every
-            <Input
-              aria-label="Hours between runs"
-              className="w-12 text-center"
-              inputMode="numeric"
-              value={draft.hours}
-              onFocus={event => event.target.select()}
-              onChange={event => change({
-                patch: {
-                  ...repeated({ repeat: 'interval' }),
-                  hours: atMost({ hours: event.target.value }),
-                },
-              })}
-              onKeyDown={event => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  change({ patch: repeated({ repeat: 'interval' }) })
-                  close()
-                }
-              }}
-            />
-            {hours === 1 ? 'hour' : 'hours'}
-          </label>
+          <div className={`flex min-h-9 items-center gap-2 rounded-md px-1.75 ${draft.repeat === 'interval' ? 'bg-gold-wash' : ''}`}>
+            <label className="flex flex-1 items-center gap-2" onClick={() => change({ patch: repeated({ repeat: 'interval' }) })}>
+              Every
+              <Input
+                aria-label={`Hours between runs, ${MOST_HOURS} at most`}
+                className="w-11 px-0! py-0.75! text-center"
+                inputMode="numeric"
+                value={draft.hours}
+                onFocus={event => event.target.select()}
+                onChange={event => change({
+                  patch: {
+                    ...repeated({ repeat: 'interval' }),
+                    hours: typedHours({ text: event.target.value }),
+                  },
+                })}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    change({ patch: repeated({ repeat: 'interval' }) })
+                    close()
+                  }
+                }}
+              />
+              {hours === 1 ? 'hour' : 'hours'}
+            </label>
+            <Tooltip asChild pressable content={LONGER}>
+              <IconButton size="small" icon="about" label={`More than ${MOST_HOURS} hours`} />
+            </Tooltip>
+          </div>
         </>
       )}
     </ChipPicker>
@@ -276,13 +300,17 @@ function RepeatChip({
 
 function SlotChip({
   slot,
+  text,
   timezone,
+  defaultOpen,
   change,
   commit,
   remove,
 }: {
   slot: Slot
+  text: string
   timezone: string
+  defaultOpen: boolean
   change({ slot }: { slot: Slot }): void
   commit(): void
   remove?(): void
@@ -300,13 +328,15 @@ function SlotChip({
     <ChipPicker
       label="Days and time"
       icon="calendar"
-      text={`${daysText({ days: slot.days })} ${formatClockTime({ time: slot.time })}`}
+      text={text}
       remove={remove}
       closed={commit}
+      defaultOpen={defaultOpen}
     >
       {({ close }) => (
         <div className="flex gap-1.25">
           <ChipOptions
+            several
             label="Days"
             chosen={slot.days.map(String)}
             options={WEEKDAYS.map((
@@ -403,6 +433,14 @@ export function WhenChips({
   commit,
 }: WhenChipsProps) {
   const { slots } = draft
+  const [
+    daysAsked,
+    setDaysAsked,
+  ] = useState(0)
+  const [
+    opensDays,
+    setOpensDays,
+  ] = useState(false)
   const time = {
     draft,
     timezone,
@@ -412,15 +450,23 @@ export function WhenChips({
 
   return (
     <>
-      <RepeatChip {...time} />
+      <RepeatChip
+        {...time}
+        openDays={() => {
+          setDaysAsked(asked => asked + 1)
+          setOpensDays(true)
+        }}
+      />
       {draft.repeat !== 'days' && <StartChip {...time} />}
       {draft.repeat === 'days' && slots.map((
         slot,
         index,
       ) => (
         <SlotChip
-          key={index}
+          key={index ? index : `first:${daysAsked}`}
+          defaultOpen={!index && opensDays}
           slot={slot}
+          text={everyDay({ slots }) ? formatClockTime(slot) : `${daysText(slot)} ${formatClockTime(slot)}`}
           timezone={timezone}
           change={({ slot }) => change({
             patch: {
@@ -430,7 +476,10 @@ export function WhenChips({
               ) => at === index ? slot : saved),
             },
           })}
-          commit={commit}
+          commit={() => {
+            setOpensDays(false)
+            commit()
+          }}
           remove={slots.length > 1 ? () => {
             change({
               patch: {

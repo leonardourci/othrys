@@ -16,15 +16,25 @@ import { VoiceControl } from '#web-voice/voice-control.tsx'
 
 const FOLDED_CONTEXT_LENGTH = 40
 
-function isQuoteTarget({ target }: { target: EventTarget }) {
-  return target instanceof Element && target.closest('.comment-quote') !== null
-}
+const pressedIn = ({
+  target,
+  part,
+}: {
+  target: EventTarget
+  part: string
+}) => target instanceof Element && target.closest(part) !== null
 
-function isHeadingButton({ target }: { target: EventTarget }) {
-  return target instanceof Element && target.closest('.comment-heading button') !== null
-}
-
-function CommentQuote({ comment }: { comment: ChatComment }) {
+function CommentTopLine({
+  comment,
+  number,
+  show,
+  showIn,
+}: {
+  comment: ChatComment
+  number: number
+  show?(): void
+  showIn: string
+}) {
   const [
     open,
     setOpen,
@@ -43,13 +53,18 @@ function CommentQuote({ comment }: { comment: ChatComment }) {
 
   return (
     <InlineButton
-      className="comment-quote block cursor-pointer overflow-hidden text-meta leading-detail text-ellipsis whitespace-nowrap text-muted aria-expanded:wrap-anywhere aria-expanded:whitespace-normal [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-ink"
-      aria-expanded={open}
-      onClick={() => setOpen(expanded => !expanded)}
+      className="comment-top-line group/line flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 aria-expanded:items-start touch:-my-0.75 touch:min-h-11"
+      aria-expanded={show ? undefined : open}
+      aria-label={show && `Show ${comment.quote} in ${showIn}`}
+      data-shows-place={show ? true : undefined}
+      onClick={show ?? (() => setOpen(expanded => !expanded))}
     >
-      {lead}
-      <mark>{match}</mark>
-      {after}
+      <CommentNumber number={number} />
+      <span className="comment-quote min-w-0 flex-1 truncate text-meta leading-detail text-muted group-hover/line:text-ink group-aria-expanded/line:wrap-anywhere group-aria-expanded/line:whitespace-normal [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-ink group-data-shows-place/line:[&_mark]:underline group-data-shows-place/line:[&_mark]:underline-offset-3">
+        {lead}
+        <mark>{match}</mark>
+        {after}
+      </span>
     </InlineButton>
   )
 }
@@ -64,7 +79,7 @@ export function MessageComment({
   release,
   finish = () => focusChatComposer({ from: document.activeElement }),
   show,
-  showLabel = 'Show in chat',
+  showIn = 'the chat',
 }: {
   drafts: ChatDrafts
   comment: ChatComment
@@ -75,7 +90,7 @@ export function MessageComment({
   release?(): void
   finish?(): void
   show?(): void
-  showLabel?: string
+  showIn?: string
 }) {
   const field = useRef<ComposerFieldHandle>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -131,12 +146,18 @@ export function MessageComment({
       data-comment-ref={comment.id}
       onFocus={focus}
       onMouseDown={event => {
-        if (isHeadingButton({ target: event.target })) {
+        if (pressedIn({
+          target: event.target,
+          part: '.comment-heading button',
+        })) {
           event.preventDefault()
         }
       }}
       onClick={({ target }) => {
-        if (isQuoteTarget({ target })) {
+        if (pressedIn({
+          target,
+          part: '.comment-heading',
+        })) {
           return
         }
 
@@ -155,25 +176,19 @@ export function MessageComment({
       role="group"
       aria-label={`Comment ${number}`}
     >
-      <div className="comment-heading flex min-w-0 items-start gap-1.5 [&_.comment-quote]:min-w-0 [&_.comment-quote]:flex-1">
-        <CommentNumber number={number} />
-        <CommentQuote comment={comment} />
+      <div className="comment-heading flex min-w-0 items-center gap-1.5 has-aria-expanded:items-start">
+        <CommentTopLine
+          comment={comment}
+          number={number}
+          show={show}
+          showIn={showIn}
+        />
         <VoiceControl
           voice={voice}
           label="Dictate comment"
           className="shrink-0"
           small
         />
-        {show && (
-          <IconButton
-            size="small"
-            icon="external"
-            iconSize={ICON_SIZE.inline}
-            label={showLabel}
-            title={showLabel}
-            onClick={show}
-          />
-        )}
         <IconButton
           size="small"
           icon="close"
