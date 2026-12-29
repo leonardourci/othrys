@@ -1323,7 +1323,7 @@ test(
 )
 
 test(
-  'a span of days names what ran, also of a deleted schedule, and what is expected, and nothing outside it',
+  'a span of days names what ran, also of a deleted schedule, and what can still run, and nothing outside it',
   async () => {
     vi.stubEnv(
       'TZ',
@@ -1334,6 +1334,7 @@ test(
     const daily = randomUUID()
     const gone = randomUUID()
     const off = randomUUID()
+    const lost = randomUUID()
 
     for (const id of [
       daily,
@@ -1363,6 +1364,27 @@ test(
     advance({ at: '2027-01-04T14:00:00.000Z' })
     await latest({ id: daily })
     await latest({ id: gone })
+    await save({
+      titan,
+      id: lost,
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-05',
+        time: '09:00',
+      },
+    })
+    recordSchedule({
+      saved: saved({ id: lost }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved({ id: lost }).schedule!,
+          titanId: 'removed-titan',
+        },
+      },
+    })
     await titan.owner({
       args: [
         'schedule',
@@ -1380,17 +1402,24 @@ test(
         '3',
       ],
     })
-    const shown = calendar.map((item: ScheduleCalendar[number]) => ({
-      id: item.entry.id,
-      deleted: item.deleted,
-      runs: item.runs.map(({
-        at,
-        run,
-      }) => [
-        at,
-        run?.status ?? 'expected',
-      ]),
-    }))
+    const own = [
+      daily,
+      gone,
+      off,
+      lost,
+    ]
+    const shown = calendar.filter((item: ScheduleCalendar[number]) => own.includes(item.entry.id))
+      .map((item: ScheduleCalendar[number]) => ({
+        id: item.entry.id,
+        deleted: item.deleted,
+        runs: item.runs.map(({
+          at,
+          run,
+        }) => [
+          at,
+          run?.status ?? 'expected',
+        ]),
+      }))
     expect(shown).toHaveLength(2)
     expect(shown).toEqual(expect.arrayContaining([
       {
