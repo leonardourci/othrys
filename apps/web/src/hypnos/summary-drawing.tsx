@@ -7,6 +7,7 @@ import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page
 import { drawingMark, drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
 import { useDrawingPages } from '#web-drawings/use-addresses.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
+import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
@@ -105,6 +106,7 @@ function DrawingFrame({
   }
 
   const commenting = base.mode === 'comment'
+  const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const computer = phone ? 'w-drawing-computer' : 'w-full'
   const width = base.width === 'phone' ? 'w-drawing-phone max-w-full' : computer
 
@@ -116,7 +118,23 @@ function DrawingFrame({
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div
+        className="flex flex-wrap gap-2"
+        onKeyDown={event => {
+          if (!matchesShortcut({
+            id: 'drawing-comment',
+            event: event.nativeEvent,
+          })) {
+            return
+          }
+
+          event.preventDefault()
+
+          if (!event.repeat) {
+            toggleComment()
+          }
+        }}
+      >
         <DrawingBar base={base} change={change} />
       </div>
       <div className="flex overflow-x-auto rounded-lg border border-line bg-raised">
@@ -132,7 +150,7 @@ function DrawingFrame({
           onPlace={comment}
           onChoice={choose}
           onEscape={() => change({ base: { mode: 'play' } })}
-          onToggle={() => change({ base: { mode: commenting ? 'play' : 'comment' } })}
+          onToggle={toggleComment}
         />
       </div>
     </>
