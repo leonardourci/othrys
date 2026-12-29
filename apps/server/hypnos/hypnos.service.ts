@@ -243,7 +243,10 @@ export async function createHypnos({
       return
     }
 
-    syncMode()
+    if (saved.length) {
+      syncMode()
+    }
+
     events = saved
     mode = savedMode
     unreadable = false

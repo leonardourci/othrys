@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { syncBuiltinESMExports } from 'node:module'
 import { runningSkyTasks } from '#web-hypnos/sky-tasks.ts'
-import fs, { rmSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import fs, { rmSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, test, onTestFinished, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
@@ -691,6 +691,49 @@ test(
       ended.recoveredFile,
       'utf8',
     )).toBe(damaged)
+  },
+)
+
+test(
+  'a first start that could not create its folder succeeds when retried, without a restart',
+  async () => {
+    const titan = await app.titan()
+    const folder = join(
+      othrysHome(),
+      'hypnos',
+    )
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        rmSync(
+          folder,
+          { recursive: true },
+        )
+        symlinkSync(
+          join(
+            othrysHome(),
+            'missing-hypnos-target',
+          ),
+          folder,
+        )
+      },
+    })
+    const args = [
+      'hypnos',
+      '--start',
+      '--event-id',
+      'start-without-folder',
+    ]
+    await titan.ownerRefused({ args })
+    unlinkSync(folder)
+    expect((await titan.owner({ args })).active).toBe(true)
+    expect(events().map(event => event.id)).toEqual(['start-without-folder'])
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
   },
 )
 
