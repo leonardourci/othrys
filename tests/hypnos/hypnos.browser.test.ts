@@ -3792,21 +3792,10 @@ test(
 test(
   'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone when the header overflows',
   async () => {
-    const overflow = await Promise.all(Array.from(
+    await Promise.all(Array.from(
       { length: OVERFLOW_TITANS },
       () => app.titan(),
     ))
-    onTestFinished(async () => {
-      for (const titan of overflow) {
-        await titan.owner({
-          args: [
-            'titan',
-            'remove',
-            titan.id,
-          ],
-        })
-      }
-    })
     const searches: string[] = []
     const key = 'discussed-proposal'
     const { titan } = await saveProposal({ key })
