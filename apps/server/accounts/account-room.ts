@@ -73,7 +73,6 @@ export const usedUp = ({
   scopes: EffectiveQuota[]
 }): boolean => room ? room.left <= 0 : scopes.some(effective => exhausted({ effective }))
 
-// Every scope that applies bounds the candidate: the whole account, and its model's own window.
 export function quotaScopes({
   candidate,
   reading,

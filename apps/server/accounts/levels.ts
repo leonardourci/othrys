@@ -94,8 +94,7 @@ export function requireLevel({ name }: { name: string }): LevelName {
   return name as LevelName
 }
 
-// A configured command is known only by its account; quota picks the account of every other model.
-function withoutOwnAccount({ model }: { model: Candidate }): Candidate {
+function withoutAccountUnlessCommand({ model }: { model: Candidate }): Candidate {
   if (model.harness === 'agent') {
     return model
   }
@@ -129,7 +128,7 @@ export const sameModel = ({
   ] = [
     a,
     b,
-  ].map(model => modelKey(withoutOwnAccount({ model })))
+  ].map(model => modelKey(withoutAccountUnlessCommand({ model })))
 
   return first === second
 }
@@ -138,7 +137,7 @@ export function listedModels({ models }: { models: Candidate[] }): Candidate[] {
   const distinct = new Map<string, Candidate>()
 
   for (const listed of models) {
-    const model = withoutOwnAccount({ model: listed })
+    const model = withoutAccountUnlessCommand({ model: listed })
     const key = modelKey(model)
 
     if (!distinct.has(key)) {

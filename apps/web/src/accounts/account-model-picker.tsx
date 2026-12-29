@@ -83,7 +83,6 @@ export interface Selection {
   effective: EffectiveDispatch
   command: Command
   connected: boolean
-  // For a list whose models run on the account quota picks: the account step is left out.
   quotaPicksAccount?: boolean
   firstStep?: 'provider' | 'model'
   change({ next }: { next: AgentConfig }): void

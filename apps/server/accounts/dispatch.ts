@@ -442,7 +442,6 @@ const readQuotaWithFallback: ReadQuota = async ({
   } : live
 }
 
-// Two models of a level can share an account and still differ in what is left for them.
 const evidenceKey = ({
   account,
   candidate,

@@ -40,7 +40,6 @@ export function ModelChip({
   effective?: EffectiveDispatch
   command: Command
   connected: boolean
-  // The account it starts on now, for the one model of its list that quota picks.
   startsOn?: string
   effort?: {
     runs: string

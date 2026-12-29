@@ -145,8 +145,7 @@ function modelWithMostRoom({
       ]
     })
   })
-  // A running conversation stays where it is: another account would have to read everything again.
-  const kept = running && ready.find(({
+  const runningStays = running && ready.find(({
     model,
     isFree,
   }) => isFree && model.account === running.account && sameModel({
@@ -160,7 +159,7 @@ function modelWithMostRoom({
     || Number(right.canAnswer) - Number(left.canAnswer)
     || right.perAgent - left.perAgent || 0)
 
-  return (kept ?? best)?.model
+  return (runningStays ?? best)?.model
 }
 
 export function helperAgent({
