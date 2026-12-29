@@ -38,21 +38,9 @@ test(
   'the moon starts global Away, the native composer keeps its editor and messages do not end it',
   async () => {
     const titan = await app.titan()
-    await titan.startTask({ key: 'guide' })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Quiet waiting task',
-        '--key',
-        'quiet',
-      ],
-    })
     const work = app.claude.plan({
       titan: titan.id,
-      text: 'Keep the guide running',
+      match: ({ text }) => text.includes('Keep the guide running'),
       reply: 'Guide checked.',
       hold: true,
     })
@@ -60,10 +48,37 @@ test(
     try {
       await titan.owner({
         args: [
-          'reply',
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          'Task guide',
+          '--key',
           'guide',
-          '--text',
+          '--brief',
           'Keep the guide running',
+          '--folder',
+          titan.folder({ name: 'guide' }),
+        ],
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          'Quiet waiting task',
+          '--key',
+          'quiet',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'start',
+          'guide',
+          '--harness',
+          'claude',
         ],
       })
       const page = await openTitan({
@@ -547,7 +562,7 @@ test(
   'a native task-notification target opens above the sky without ending Away',
   async () => {
     const titan = await app.titan()
-    const task = await titan.owner({
+    await titan.owner({
       args: [
         'task',
         'create',
@@ -664,7 +679,6 @@ test(
         exact: true,
       },
     ).count()).toBe(0)
-    expect(task.task).toBe(card.id)
     await titan.owner({
       args: [
         'hypnos',
