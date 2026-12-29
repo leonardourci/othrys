@@ -287,3 +287,21 @@ export const pressableAround = ({
   },
   id,
 )
+
+export const focusFromPill = async ({
+  page,
+  card,
+}: {
+  page: Page
+  card: Locator
+}) => {
+  await card.hover()
+  await page.locator('.card-menu:popover-open').getByRole(
+    'button',
+    {
+      name: 'Focus',
+      exact: true,
+    },
+  )
+    .click()
+}

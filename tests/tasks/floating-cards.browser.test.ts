@@ -7,7 +7,7 @@ import type { Locator, Page } from 'playwright-core'
 import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
-import { nextFrames, openTitan, pressableAround } from '../setup/browser/page.ts'
+import { focusFromPill, nextFrames, openTitan, pressableAround } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -470,24 +470,6 @@ test(
     })
   },
 )
-
-const focusFromPill = async ({
-  page,
-  card,
-}: {
-  page: Page
-  card: Locator
-}) => {
-  await card.hover()
-  await page.locator('.card-menu:popover-open').getByRole(
-    'button',
-    {
-      name: 'Focus',
-      exact: true,
-    },
-  )
-    .click()
-}
 
 test(
   'Focus on the pill opens a card as a window in the middle, which alone takes presses until it goes back to its place',

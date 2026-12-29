@@ -448,7 +448,7 @@ test(
 )
 
 test(
-  'a task opened from the chat of a drawing closes the drawing and takes a press',
+  'a task opened from the chat of a drawing closes the drawing and is the one Escape closes',
   async () => {
     const {
       titan,
@@ -495,20 +495,22 @@ test(
     )
       .click()
     const { view } = await openDrawing({ page })
+    await expect.poll(() => page.evaluate(() =>
+      document.activeElement?.matches('[data-floating-card]')))
+      .toBe(true)
     await floatingCard({
       page,
       id,
     }).locator(`.task-chat [data-task-ref="${lamp}"]`)
       .click()
-    await floatingCard({
+    const opened = floatingCard({
       page,
       id: lamp,
-    }).getByRole(
-      'textbox',
-      { name: 'Message worker' },
-    )
-      .click()
+    })
+    await expect.poll(() => opened.evaluate(card => card.contains(document.activeElement))).toBe(true)
     expect(await view.count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await opened.waitFor({ state: 'detached' })
 
     await floatingCard({
       page,
@@ -680,7 +682,7 @@ test(
 )
 
 test(
-  'Escape in Settings leaves the drawing behind it open',
+  'Escape in Settings leaves the drawing behind it open, and the window opened over that drawing is on top again',
   async () => {
     const {
       titan,
@@ -694,8 +696,32 @@ test(
       page,
       id,
     })
-    const { inside } = await openDrawing({ page })
-    await inside.getByText('Still here').waitFor()
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    await view.getByRole(
+      'radio',
+      { name: 'Comment' },
+    ).click()
+    await inside.getByText('Still here').click()
+    const card = floatingCard({
+      page,
+      id,
+    })
+    await card.locator('.comment-card .composer-text').fill('Keep this')
+    await card.getByRole(
+      'button',
+      {
+        name: 'Comments · 1',
+        exact: true,
+      },
+    ).click()
+    const comments = page.getByRole(
+      'dialog',
+      { name: 'Comments · 1' },
+    )
+    await comments.waitFor()
     await page.keyboard.press('ControlOrMeta+,')
     const back = page.getByRole(
       'button',
@@ -704,6 +730,17 @@ test(
     await back.waitFor()
     await page.keyboard.press('Escape')
     await back.click()
+    await comments.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    ).fill('Keep this one')
+    await comments.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
     await inside.getByText('Still here').waitFor()
   },
 )

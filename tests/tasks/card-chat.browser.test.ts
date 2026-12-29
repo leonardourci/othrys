@@ -2,7 +2,7 @@
 // Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took. A tool call opened in a running turn stays open as its next steps arrive.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Page } from 'playwright-core'
-import { openTitan } from '../setup/browser/page.ts'
+import { focusFromPill, openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 
@@ -95,6 +95,13 @@ test(
     await field.waitFor()
     dropConnection()
     await page.getByText('Connection lost. Reconnecting automatically.').waitFor()
+    await focusFromPill({
+      page,
+      card,
+    })
+    await page.locator('[data-floating-card]:modal').getByText('Connection lost. Reconnecting automatically.')
+      .waitFor()
+    await page.keyboard.press('Escape')
 
     await field.fill('Leave the nest alone')
     await page.keyboard.press('Enter')
