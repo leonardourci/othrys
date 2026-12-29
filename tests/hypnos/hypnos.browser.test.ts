@@ -1,5 +1,8 @@
 // Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection
+import { TITAN_CARD } from '#titan/identity.ts'
 import { beforeAll, expect, test } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan, placeWindow } from '../setup/browser/page.ts'
@@ -129,6 +132,14 @@ test(
       expect(await page.locator('html').getAttribute('data-hypnos-sky')).toBe(null)
     } finally {
       work.release()
+      await until({
+        what: 'the held guide turn to finish',
+        check: async () => {
+          const card = await titan.task({ key: 'guide' })
+
+          return (card.sessionActivity ?? card.activity) !== 'working'
+        },
+      })
       await titan.owner({
         args: [
           'hypnos',
@@ -142,6 +153,16 @@ test(
 test(
   'the sky fits phone and desktop, follows local solar time and stops its minute clock while hidden',
   async () => {
+    const noon = new Date(
+      2030,
+      5,
+      21,
+      12,
+    ).toISOString()
+    const serverClock = useFakeClock({
+      now: noon,
+      dateOnly: true,
+    })
     const titan = await app.titan()
     await titan.owner({
       args: [
@@ -158,7 +179,7 @@ test(
       },
       touch: true,
       beforeLoad: async ({ page }) => {
-        await page.clock.install({ time: new Date('2030-06-21T12:00:00Z') })
+        await page.clock.install({ time: new Date(Date.parse(noon) - 12 * 60 * 60_000) })
       },
     })
     const sky = page.getByRole(
@@ -195,12 +216,14 @@ test(
     }
 
     const body = sky.locator('.hypnos-celestial')
+    expect(await sky.getAttribute('data-sky')).toBe('day')
     const first = await body.getAttribute('style')
     await placeWindow({
       page,
       visible: false,
       front: false,
     })
+    serverClock.set({ at: new Date(Date.parse(noon) + 120_000).toISOString() })
     await page.clock.runFor(120_000)
     expect(await body.getAttribute('style')).toBe(first)
     await placeWindow({
@@ -217,6 +240,205 @@ test(
     await page.clock.runFor(120_000)
     expect(await body.getAttribute('style')).toBe(still)
     expect(await sky.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length)).toBe(0)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'an end delayed before delivery cannot turn off the next period',
+  async () => {
+    const titan = await app.titan()
+    const first = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    let held: {
+      args: string[]
+      release(): void
+    } | undefined
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(String(message)) as {
+                name?: string
+                args?: string[]
+              }
+
+              if (!held && request.name === 'hypnos' && request.args?.includes('--end')) {
+                held = {
+                  args: request.args,
+                  release: () => server.send(message),
+                }
+              } else {
+                server.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'I’m back',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the delayed mode action',
+      check: () => held,
+    })
+    expect(held!.args).toContain(first.period.id)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    const next = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    held!.release()
+    await page.getByText(
+      'Hypnos changed before this action arrived',
+      { exact: true },
+    ).first()
+      .waitFor()
+    const saved = await titan.owner({ args: ['hypnos'] })
+    expect(saved.active).toBe(true)
+    expect(saved.period.id).toBe(next.period.id)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'a native task-notification target opens above the sky without ending Away',
+  async () => {
+    const titan = await app.titan()
+    const task = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Notification target',
+        '--key',
+        'target',
+      ],
+    })
+    const card = await titan.task({ key: 'target' })
+    const id = randomUUID()
+    await titan.owner({
+      args: [
+        'notify',
+        '--id',
+        id,
+        '--title',
+        'Synthetic task update',
+        '--body',
+        'Open the task',
+        '--task',
+        card.id,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).waitFor()
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?notification=${id}`)
+    await page.getByRole(
+      'dialog',
+      {
+        name: 'Notification target',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+    const titanNotice = randomUUID()
+    await titan.owner({
+      args: [
+        'notify',
+        '--id',
+        titanNotice,
+        '--title',
+        'Synthetic Titan update',
+        '--body',
+        'Open Titan chat',
+        '--task',
+        TITAN_CARD,
+      ],
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Open Hypnos',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).waitFor()
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?notification=${titanNotice}`)
+    await page.getByRole(
+      'region',
+      {
+        name: 'Titan conversation',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(task.task).toBe(card.id)
     await titan.owner({
       args: [
         'hypnos',

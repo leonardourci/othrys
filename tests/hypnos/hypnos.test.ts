@@ -1,13 +1,21 @@
 // Runs for: apps/server/hypnos, apps/server/app, apps/server/cli, apps/server/memory, apps/server/titan, apps/server/workers
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { syncBuiltinESMExports } from 'node:module'
+import { runningSkyTasks } from '#web-hypnos/sky-tasks.ts'
+import fs, { rmSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test, onTestFinished, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+
+const INHIBITOR_PROCESS_TIMEOUT_MS = 30_000
 
 let app: Othrys
 const inhibitor = fakeInhibitor()
@@ -539,5 +547,400 @@ test(
     })
     expect(received().slice(before)
       .join('\n')).not.toContain('<othrys-hypnos')
+  },
+)
+
+test(
+  'a delayed first end cannot end a replacement period, but accepted retries and concurrent starts coalesce',
+  async () => {
+    const titan = await app.titan()
+    const first = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'guarded-end-p',
+        '--expected-period',
+        first.period.id,
+      ],
+    })
+    const next = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    expect(next.period.id).not.toBe(first.period.id)
+    const retried = await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'guarded-end-p',
+        '--expected-period',
+        first.period.id,
+      ],
+    })
+    expect(retried.active).toBe(true)
+    expect(retried.period.id).toBe(next.period.id)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'delayed-first-end',
+        '--expected-period',
+        first.period.id,
+      ],
+    })
+    const coalesced = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+        '--event-id',
+        'concurrent-guarded-start',
+        '--expected-period',
+        first.period.id,
+      ],
+    })
+    expect(coalesced.period.id).toBe(next.period.id)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'failed damaged-journal replacement preserves the authority and unknown state through restart',
+  async () => {
+    const titan = await app.titan()
+    const damaged = '{"torn mode":'
+    await app.restart({
+      restored: titan,
+      whileStopped: () => writeFileSync(
+        logPath(),
+        damaged,
+      ),
+    })
+    const original = fs.openSync
+    const failure = vi.spyOn(
+      fs,
+      'openSync',
+    // eslint-disable-next-line othrys/object-params -- Node owns openSync’s positional arguments.
+    ).mockImplementation((...args) => {
+      const target = String(args[0])
+      const stage = target.startsWith(`${logPath()}.`) && target.endsWith('.next')
+      const replacing = target === logPath() || stage
+
+      if (replacing && args[1] !== 'r') {
+        throw Object.assign(
+          new Error('Synthetic replacement write failure'),
+          { code: 'EIO' },
+        )
+      }
+
+      return original(...args)
+    })
+    syncBuiltinESMExports()
+
+    const restore = () => {
+      failure.mockRestore(); syncBuiltinESMExports()
+    }
+
+    onTestFinished(restore)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--event-id',
+        'failed-recovery',
+      ],
+    })
+    expect(readFileSync(
+      logPath(),
+      'utf8',
+    )).toBe(damaged)
+    expect((await titan.owner({ args: ['hypnos'] })).available).toBe(false)
+    restore()
+    await app.restart({ restored: titan })
+    expect((await titan.owner({ args: ['hypnos'] })).available).toBe(false)
+    const ended = await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'successful-recovery',
+      ],
+    })
+    expect(ended.active).toBe(false)
+    expect(readFileSync(
+      ended.recoveredFile,
+      'utf8',
+    )).toBe(damaged)
+  },
+)
+
+test(
+  'unreadable preferences never misreport a durable switch or remove fixed rules from input',
+  async () => {
+    const titan = await app.titan()
+    const saved = await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Merge when checks pass',
+      ],
+    })
+    rmSync(saved.rulesFile)
+    mkdirSync(saved.rulesFile)
+    const started = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+        '--event-id',
+        'rules-io-start',
+      ],
+    })
+    expect(started.active).toBe(true)
+    expect(started.rulesError).toContain('Preferences could not be read')
+    const context = hypnos().context({ titanId: titan.id })
+    expect(context).toContain('Never spend real money')
+    expect(context).toContain('Never delete real data')
+    expect(context).toContain('Do not assume any missing preferences')
+    const ended = await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'rules-io-end',
+      ],
+    })
+    expect(ended.active).toBe(false)
+    expect(ended.rulesError).toContain('Preferences could not be read')
+    expect((await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'rules-io-end',
+      ],
+    })).active).toBe(false)
+    await flushLogs()
+    const failures = logFiles().flatMap(file => readFileSync(
+      file.path,
+      'utf8',
+    )
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line)))
+      .filter(line => line.operation === 'hypnos.preferences' && line.titanId === titan.id)
+    expect(failures).toHaveLength(1)
+    expect(failures[0].level).toBe('warn')
+    rmSync(
+      saved.rulesFile,
+      { recursive: true },
+    )
+  },
+)
+
+test(
+  'the clock is an on-demand computer reading and never dirties the mode page',
+  async () => {
+    const titan = await app.titan()
+    const clock = useFakeClock({
+      now: '2030-12-28T12:00:00Z',
+      dateOnly: true,
+    })
+    const before = hypnos().pages()
+    const first = await titan.owner({
+      args: [
+        'hypnos',
+        '--clock',
+      ],
+    })
+    expect(first.now).toBe(Date.parse('2030-12-28T12:00:00Z'))
+    clock.set({ at: '2030-12-28T12:02:00Z' })
+    const second = await titan.owner({
+      args: [
+        'hypnos',
+        '--clock',
+      ],
+    })
+    expect(second.now - first.now).toBe(120_000)
+    expect(hypnos().pages()).toEqual(before)
+    expect(hypnos().pages()).not.toHaveProperty('now')
+  },
+)
+
+test(
+  'a task whose child is working remains a running mark after its own turn finishes',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'child-work' })
+    const card = await titan.task({ key: 'child-work' })
+    const state = loadTitan({ titanId: titan.id }).state
+    const parent = {
+      ...state.cards[card.id]!,
+      sessionActivity: 'finished' as const,
+      facts: {
+        unmetPrerequisites: [],
+        childWorking: true,
+      },
+    }
+    const shown = {
+      ...state,
+      cards: {
+        ...state.cards,
+        [card.id]: parent,
+      },
+    }
+    const navigation = {
+      titanId: titan.id,
+      page: 'titan',
+      search: '',
+      section: '',
+      titans: [],
+    }
+    const tasks = runningSkyTasks({
+      workspaces: [
+        {
+          state: shown,
+          actions: {},
+          navigation,
+        },
+      ],
+      titans: [],
+    })
+    expect(tasks.map(task => task.id)).toContain(card.id)
+    const finished = {
+      ...shown,
+      cards: {
+        ...shown.cards,
+        [card.id]: {
+          ...parent,
+          facts: {
+            ...parent.facts,
+            childWorking: false,
+          },
+        },
+      },
+    }
+    expect(runningSkyTasks({
+      workspaces: [
+        {
+          state: finished,
+          actions: {},
+          navigation,
+        },
+      ],
+      titans: [],
+    }).map(task => task.id)).not.toContain(card.id)
+  },
+)
+
+test(
+  'a busy existing Titan takes current rules through its ordinary wake without interruption',
+  async () => {
+    const titan = await app.titan()
+    const starter = await app.titan()
+    const ordinary = await titan.chat({ text: 'An ordinary first message' })
+    expect(ordinary.received.join('\n')).not.toContain('<othrys-hypnos')
+    const busy = app.claude.plan({
+      titan: titan.id,
+      text: 'Keep this turn running',
+      hold: true,
+      reply: 'The turn is complete.',
+    })
+
+    try {
+      const session = await titan.chat({ text: 'Keep this turn running' })
+      const before = session.received.length
+      const interrupts = session.interrupts ?? 0
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--rules',
+          'Ask before a release',
+        ],
+      })
+      await starter.owner({
+        args: [
+          'hypnos',
+          '--start',
+        ],
+      })
+      expect(session.interrupts ?? 0).toBe(interrupts)
+      busy.release()
+      const inputs = () => app.claude.sessions
+        .filter(item => item.env.OTHRYS_TITAN === titan.id && item.env.OTHRYS_ACTOR === 'titan')
+        .flatMap(item => item.received)
+      await until({
+        what: 'the ordinary Titan wake to carry active rules',
+        check: () => inputs().slice(before)
+          .some(text => text.includes('<othrys-hypnos period=')),
+      })
+      expect(inputs().slice(before)
+        .join('\n')).toContain('Ask before a release')
+      expect(inputs().slice(before)
+        .join('\n')).toContain('Never delete real data')
+      await starter.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+      await until({
+        what: 'the ordinary end wake to clear active context',
+        check: () => inputs().some(text => text.includes('Hypnos is off. Ordinary instructions apply.')),
+      })
+    } finally {
+      busy.release()
+      await starter.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+    }
+  },
+)
+
+test(
+  'the inhibitor watches only its owner and exits when that owner dies',
+  async () => {
+    const adapter = new URL(
+      '../../apps/server/hypnos/keep-awake-mac.ts',
+      import.meta.url,
+    ).href
+    const code = `const {startMacInhibitor}=await import(${JSON.stringify(adapter)}); const child=await startMacInhibitor({command:${JSON.stringify(inhibitor.options.command)},exited:()=>{}}); process.stdout.write(JSON.stringify({child:child.pid,owner:process.pid}),()=>process.exit(0));`
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--conditions=source',
+        '--input-type=module',
+        '-e',
+        code,
+      ],
+      { timeout: INHIBITOR_PROCESS_TIMEOUT_MS },
+    )
+    const owned = JSON.parse(stdout)
+    await until({
+      what: 'the fake inhibitor to observe its owner exit',
+      check: () => inhibitor.records().some(record => record.pid === owned.child && record.event === 'stopped' && record.cause === 'watched process exited'),
+    })
+    const started = inhibitor.records().find(record => record.pid === owned.child && record.event === 'started')!
+    expect(started.watched).toBe(owned.owner)
+    expect(started.watched).not.toBe(process.pid)
   },
 )
