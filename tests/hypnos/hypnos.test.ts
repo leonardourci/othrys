@@ -10,13 +10,22 @@ import fs, { chmodSync, rmSync, existsSync, mkdirSync, readFileSync, readdirSync
 import { dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, test, onTestFinished, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
+import { randomUUID } from 'node:crypto'
+import { nativeHome } from '#store/native-home.ts'
+import { daysFilled } from '#tasks/times.ts'
+import { saveSchedule, scheduleById, recordSchedule } from '#schedules/files.ts'
+import { queueScheduleNotices } from '#schedules/notices.ts'
+import { schedulesChanged } from '#schedules/changes.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
-import { hypnos } from '#hypnos/hypnos.service.ts'
+import { createHypnos, hypnos } from '#hypnos/hypnos.service.ts'
+import { fakeGithubTools } from '../setup/github.ts'
+import { writeRecord } from '../setup/fixtures/write-record.ts'
+import { removeScratch } from '../setup/scratch.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { useFakeClock } from '../setup/clock.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const INHIBITOR_PROCESS_TIMEOUT_MS = 30_000
 
@@ -2030,7 +2039,8 @@ test(
       const interrupts = turn.interrupts ?? 0
       const before = inputs().length
       const summaryWakes = () => inputs().slice(before)
-        .filter(text => text.includes('Update the summary') && text.includes(period.id))
+        .flatMap(text => text.split('Update the summary').slice(1))
+        .filter(text => text.includes(period.id))
       const source = (await read()).source
       await titan.owner({
         args: [
@@ -2075,6 +2085,7 @@ test(
       await hypnos().checkDue()
       await backgroundStarted()
       expect(summaryWakes()).toHaveLength(1)
+      expect(inputs().slice(before)).toHaveLength(1)
       await app.restart({ restored: titan })
       expect((await read()).behind).toBe(false)
       await hypnos().checkDue()
@@ -2101,9 +2112,13 @@ test(
   },
 )
 
-test(
-  'an unreported running task keeps a stable source until Stop closes its native span and invalidates the saved wording',
-  async () => {
+test.each([
+  { timing: 'active' },
+  { timing: 'before end' },
+  { timing: 'after end' },
+])(
+  'an unreported task keeps a stable source until its native span closes (Stop $timing)',
+  async ({ timing }) => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'held-hypnos' })
     const { period } = await titan.owner({
@@ -2119,7 +2134,7 @@ test(
       hold: true,
     })
     onTestFinished(() => held.release())
-    const { task } = await titan.owner({
+    const { card: { id: task } } = await titan.owner({
       args: [
         'task',
         'create',
@@ -2167,7 +2182,42 @@ test(
         body: 'Still exporting',
       }),
     })
-    const before = hypnos().pages().revision
+
+    if (timing === 'after end') {
+      await switchAway({
+        titan,
+        active: false,
+      })
+    }
+
+    const baseline = await read()
+    const { files } = nativeHome()
+    const change = files.change
+    const gate = Promise.withResolvers<void>()
+    let stopAt: string | undefined
+    const heldChange = vi.spyOn(
+      files,
+      'change',
+    ).mockImplementation(async ({ decide }) => {
+      const batch = decide({ read: files.read })
+      const row = batch.find(item => item.task === task)
+      const line = row?.facts.find(fact => fact.t === 'state' && fact.from === 'running')
+
+      if (line) {
+        stopAt = line.at
+
+        if (timing === 'before end') {
+          await gate.promise
+        }
+      }
+
+      return change({ decide: () => batch })
+    })
+    onTestFinished(() => {
+      gate.resolve()
+      heldChange.mockRestore()
+    })
+    let before = hypnos().pages().revision
     await titan.owner({
       args: [
         'task',
@@ -2175,6 +2225,39 @@ test(
         task,
       ],
     })
+    await until({
+      what: 'the native running state to end',
+      check: () => stopAt,
+    })
+
+    if (timing === 'after end') {
+      await until({
+        what: 'the stop saved in native task state',
+        check: () => nativeHome().files.saved({
+          titan: titan.id,
+          task,
+        })?.value?.status?.at === stopAt,
+      })
+      await backgroundStarted()
+      expect((await read()).source).toBe(baseline.source)
+
+      return
+    }
+
+    if (timing === 'before end') {
+      await switchAway({
+        titan,
+        active: false,
+      })
+      const clipped = await read()
+      expect(clipped.facts).toContainEqual(expect.objectContaining({
+        taskId: task,
+        to: clipped.period.endedAt,
+      }))
+      before = hypnos().pages().revision
+      gate.resolve()
+    }
+
     const stopped = await until({
       what: 'the closed native turn and an invalidation after Stop',
       check: async () => {
@@ -2183,7 +2266,7 @@ test(
         return hypnos().pages().revision > before && receipt.facts.some((fact: {
           taskId: string
           to?: string
-        }) => fact.taskId === task && fact.to) && receipt
+        }) => fact.taskId === task && fact.to === stopAt) && receipt
       },
     })
     expect(stopped.behind).toBe(true)
@@ -2201,6 +2284,779 @@ test(
         'hypnos',
         '--end',
       ],
+    })
+  },
+)
+
+const switchAway = ({
+  titan,
+  active,
+}: {
+  titan: Titan
+  active: boolean
+}) => titan.owner({
+  args: [
+    'hypnos',
+    active ? '--start' : '--end',
+  ],
+})
+const readAway = ({
+  titan,
+  period,
+}: {
+  titan: Titan
+  period?: string
+}) => titan.owner({
+  args: [
+    'hypnos',
+    '--summary',
+    ...(period ? [
+      '--period',
+      period,
+    ] : []),
+  ],
+})
+const pendingSummaries = ({
+  titan,
+  period,
+}: {
+  titan: Titan
+  period: string
+}) =>
+  (loadTitan({ titanId: titan.id }).state.contextNotes ?? []).filter(note =>
+    !note.handled && note.text.includes(period) && /Update the summary|final summary/.test(note.text))
+
+const askOwner = ({
+  titan,
+  task,
+  text,
+}: {
+  titan: Titan
+  task: string
+  text: string
+}) => titan.owner({
+  args: [
+    'send',
+    '--task',
+    task,
+    '--to-owner',
+    '--actor',
+    'titan',
+    '--text',
+    text,
+  ],
+})
+
+test(
+  'a repeated source after two saved titles gets one fresh update, retained while paused through restart',
+  async () => {
+    const titan = await app.titan()
+    await titan.chat({ text: 'Keep checking the export.' })
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Export A',
+      ],
+    })
+    const { period } = await switchAway({
+      titan,
+      active: true,
+    })
+    const inputs = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+    const delivered = () => inputs().flatMap(input => input.split('Update the summary').slice(1))
+      .filter(line => line.includes(period.id))
+
+    const save = async ({ count }: { count: number }) => {
+      await until({
+        what: 'one delivery for each outdated revision',
+        check: () => delivered().length >= count,
+      })
+      expect(delivered()).toHaveLength(count)
+      const read = await readAway({ titan })
+      const args = summaryArgs({
+        id: randomUUID(),
+        periodId: period.id,
+        source: read.source,
+        revision: count - 1,
+        body: read.facts.find((fact: { taskId: string }) => fact.taskId === task).title,
+      })
+      await titan.owner({ args })
+      await titan.owner({ args })
+
+      return read.source
+    }
+
+    const rename = ({ title }: { title: string }) => titan.owner({
+      args: [
+        'task',
+        'rename',
+        task,
+        '--title',
+        title,
+      ],
+    })
+    await askOwner({
+      titan,
+      task,
+      text: 'Is this export ready?',
+    })
+    const original = await save({ count: 1 })
+    await rename({ title: 'Export B' })
+    expect(await save({ count: 2 })).not.toBe(original)
+    await titan.owner({ args: ['pause'] })
+    await rename({ title: 'Export A' })
+    const restored = await readAway({ titan })
+    expect(restored.source).toBe(original)
+    expect(restored.behind).toBe(true)
+    const pending = () => pendingSummaries({
+      titan,
+      period: period.id,
+    })
+    await until({
+      what: 'an outstanding summary for the restored title',
+      check: () => pending().length === 1,
+    })
+    const before = inputs().length
+    await app.restart({ restored: titan })
+    await hypnos().checkDue()
+    expect(pending()).toHaveLength(1)
+    await titan.owner({ args: ['resume'] })
+    expect(await save({ count: 3 })).toBe(original)
+    expect((await readAway({ titan })).behind).toBe(false)
+    await app.restart({ restored: titan })
+    await hypnos().checkDue()
+    await backgroundStarted()
+    expect(pending()).toEqual([])
+    expect(inputs().slice(before)).toHaveLength(1)
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'restart recovers an older final notice and late and active reports after ordinary queue writes fail',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    const earlier = (await switchAway({
+      titan,
+      active: true,
+    })).period.id
+    const ids = () => loadTitan({ titanId: titan.id }).state.eventIds
+    await until({
+      what: 'the earlier start',
+      check: () => Object.hasOwn(
+        ids(),
+        `hypnos:${earlier}:on:${titan.id}`,
+      ),
+    })
+    await switchAway({
+      titan,
+      active: false,
+    })
+    await until({
+      what: 'the earlier end',
+      check: () => Object.hasOwn(
+        ids(),
+        `hypnos:${earlier}:off:${titan.id}`,
+      ),
+    })
+    const lost = (await switchAway({
+      titan,
+      active: true,
+    })).period.id
+    await until({
+      what: 'the start that needs its final notice',
+      check: () => Object.hasOwn(
+        ids(),
+        `hypnos:${lost}:on:${titan.id}`,
+      ),
+    })
+    let current = ''
+    const { files } = nativeHome()
+    const change = files.change
+    const rejected = new Set<string>()
+    const failure = vi.spyOn(
+      files,
+      'change',
+    ).mockImplementation(async ({ decide }) => {
+      const batch = decide({ read: files.read })
+
+      for (const row of batch) {
+        if (row.titan !== titan.id) {
+          continue
+        }
+
+        for (const period of [
+          earlier,
+          current,
+          lost,
+        ]) {
+          const expected = period === lost ? `hypnos:${lost}:off:` : `hypnos:${period}:summary:`
+
+          if (row.facts.some(fact => fact.id.startsWith(expected))) {
+            rejected.add(period)
+            throw Object.assign(
+              new Error('Synthetic queue write failure'),
+              { code: 'EIO' },
+            )
+          }
+        }
+      }
+
+      return change({ decide: () => batch })
+    })
+    onTestFinished(() => {
+      failure.mockRestore()
+    })
+    await switchAway({
+      titan,
+      active: false,
+    })
+    await until({
+      what: 'the final queue write to fail',
+      check: () => rejected.has(lost),
+    })
+    current = (await switchAway({
+      titan,
+      active: true,
+    })).period.id
+    await until({
+      what: 'the next start',
+      check: () => Object.hasOwn(
+        ids(),
+        `hypnos:${current}:on:${titan.id}`,
+      ),
+    })
+
+    for (const period of [
+      earlier,
+      current,
+    ]) {
+      expect((await titan.owner({
+        args: [
+          'hypnos',
+          '--result',
+          'Still open',
+          '--period',
+          period,
+        ],
+      })).saved).toBe(true)
+    }
+
+    await until({
+      what: 'both ordinary queue submissions to fail after the record was saved',
+      check: () => rejected.size === 3,
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        failure.mockRestore()
+      },
+    })
+
+    await until({
+      what: 'the missed final notice for an older period',
+      check: () => pendingSummaries({
+        titan,
+        period: lost,
+      }).length === 1,
+    })
+
+    for (const period of [
+      earlier,
+      current,
+    ]) {
+      const read = await readAway({
+        titan,
+        period,
+      })
+      expect(read.reports).toHaveLength(1)
+      const fresh = () => pendingSummaries({
+        titan,
+        period,
+      }).filter(note => note.episode?.includes(read.source))
+      await until({
+        what: 'the missing update to reach the normal durable queue',
+        check: () => fresh().length === 1,
+      })
+      expect(pendingSummaries({
+        titan,
+        period,
+      })).toHaveLength(1)
+    }
+
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'only owner replies and withdrawals resolving a recorded question change the bounded wait history',
+  async () => {
+    const titan = await app.titan()
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Pending export',
+      ],
+    })
+    await switchAway({
+      titan,
+      active: true,
+    })
+    const ask = ({ text }: { text: string }) => askOwner({
+      titan,
+      task,
+      text,
+    })
+    const cancel = ({ message }: { message: string }) => titan.owner({
+      args: [
+        'titan',
+        'cancel',
+        message,
+        '--actor',
+        'titan',
+      ],
+    })
+    const reply = () => titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--task',
+        task,
+        '--text',
+        'Continue',
+      ],
+    })
+    const first = await ask({ text: 'Proceed?' })
+    const waiting = await readAway({ titan })
+    await cancel({ message: first.message })
+    const withdrawn = await readAway({ titan })
+    expect(withdrawn.source).not.toBe(waiting.source)
+    expect(withdrawn.facts.at(-1)).toMatchObject({
+      kind: 'wait',
+      taskId: task,
+      text: expect.stringMatching(/withdrawn/i),
+    })
+    await ask({ text: 'Send now?' })
+    await reply()
+    const answered = await readAway({ titan })
+    expect(answered.facts.at(-1)).toMatchObject({
+      kind: 'wait',
+      taskId: task,
+      text: expect.stringMatching(/answered/i),
+    })
+    await reply()
+    expect((await readAway({ titan })).source).toBe(answered.source)
+    const last = await ask({ text: 'Ready?' })
+    await switchAway({
+      titan,
+      active: false,
+    })
+    const ended = await readAway({ titan })
+    await cancel({ message: last.message })
+    expect((await readAway({ titan })).source).toBe(ended.source)
+  },
+)
+
+test(
+  'editing the title of an already merged pull request does not record another merge',
+  async () => {
+    const titan = await app.titan()
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Review',
+      ],
+    })
+    const url = 'https://github.com/o/native/pull/83'
+    const link = ({ title }: { title: string }) => titan.owner({
+      args: [
+        'link',
+        task,
+        '--url',
+        url,
+        '--state',
+        'merged',
+        '--title',
+        title,
+      ],
+    })
+    await link({ title: 'Already merged' })
+    await switchAway({
+      titan,
+      active: true,
+    })
+    await link({ title: 'Revised description' })
+    const { facts } = await readAway({ titan })
+    expect(facts).toContainEqual(expect.objectContaining({
+      kind: 'link',
+      url,
+      text: 'Revised description',
+    }))
+    expect(facts).not.toContainEqual(expect.objectContaining({
+      kind: 'merge',
+      url,
+    }))
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'a pull request confirmed during Away with earlier provider merge proof is a link confirmation',
+  async () => {
+    const titan = await app.titan()
+    const github = titan.folder({ name: 'prior-merge' })
+    const repo = join(
+      github,
+      'o',
+      'prior',
+    )
+    mkdirSync(
+      repo,
+      { recursive: true },
+    )
+    const url = 'https://github.com/o/prior/pull/84'
+    const mergedAt = '2000-01-01T00:00:00Z'
+    writeRecord({
+      file: join(
+        repo,
+        '84.json',
+      ),
+      content: JSON.stringify({
+        state: 'merged',
+        mergedAt,
+        head: 'e'.repeat(40),
+        title: 'Previous export',
+      }),
+    })
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+
+    for (const [
+      name,
+      value,
+    ] of Object.entries({
+        ...fakeGithubTools({ answers: 'gh-answers.mjs' }),
+        OTHRYS_FAKE_GITHUB: github,
+      })) {
+      vi.stubEnv(
+        name,
+        value,
+      )
+    }
+
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Check historical merge',
+      ],
+    })
+    const { period } = await switchAway({
+      titan,
+      active: true,
+    })
+    await titan.owner({
+      args: [
+        'link',
+        task,
+        '--url',
+        url,
+      ],
+    })
+    const proof = await until({
+      what: 'the native pull request follower to persist the provider merge proof',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.links
+        .find(link => link.url === url)?.mergeProof,
+    })
+    expect(proof.mergedAt).toBe(mergedAt)
+    expect(Date.parse(proof.confirmedAt)).toBeGreaterThanOrEqual(Date.parse(period.startedAt))
+    await switchAway({
+      titan,
+      active: false,
+    })
+    const { facts } = await readAway({ titan })
+    expect(facts).toContainEqual(expect.objectContaining({
+      kind: 'link',
+      taskId: task,
+      url,
+      text: expect.stringContaining(mergedAt),
+    }))
+    expect(facts).not.toContainEqual(expect.objectContaining({
+      kind: 'merge',
+      url,
+    }))
+  },
+)
+
+test(
+  'queuing a failure notice does not import a prior schedule run or duplicate a new one',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    const id = randomUUID()
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--save',
+        JSON.stringify({
+          enabled: true,
+          title: 'Reminder for export',
+          when: {
+            kind: 'once',
+            at: '2099-01-01T00:00:00.000Z',
+          },
+          action: {
+            kind: 'reminder',
+            text: 'Read export',
+          },
+        }),
+      ],
+    })
+    const { period } = await switchAway({
+      titan,
+      active: true,
+    })
+    const empty = await readAway({ titan })
+
+    const fail = async ({ at }: { at: string }) => {
+      const run = {
+        id: randomUUID(),
+        scheduleId: id,
+        dueAt: at,
+        recordedAt: at,
+        late: false,
+        status: 'failed' as const,
+        detail: 'Missing dispatch',
+      }
+
+      for (const status of [
+        'pending',
+        'failed',
+      ] as const) {
+        recordSchedule({
+          saved: scheduleById({ id }),
+          actor: 'othrys',
+          now: Date.parse(at),
+          change: {
+            t: 'schedule.run',
+            run: {
+              ...run,
+              status,
+            },
+          },
+        })
+      }
+
+      await queueScheduleNotices({
+        titanId: titan.id,
+        closed: () => false,
+      })
+      expect(scheduleById({ id }).runs.find(item => item.id === run.id)?.noticeQueued).toBe(true)
+    }
+
+    await fail({ at: new Date(Date.parse(period.startedAt) - 1000).toISOString() })
+    expect((await readAway({ titan })).source).toBe(empty.source)
+    await backgroundStarted()
+    expect(pendingSummaries({
+      titan,
+      period: period.id,
+    })).toHaveLength(0)
+    await fail({ at: period.startedAt })
+    const { facts } = await readAway({ titan })
+    expect(facts.filter((fact: { kind: string }) => fact.kind === 'schedule')).toMatchObject([
+      { text: expect.stringContaining('pending') },
+      { text: expect.stringContaining('failed') },
+    ])
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'rebuilding missing task days after restart refreshes the source with no later worker activity',
+  async () => {
+    const titan = await app.titan()
+    await switchAway({
+      titan,
+      active: true,
+    })
+    await titan.startTask({ key: 'recovered-run' })
+    const { id } = await titan.task({ key: 'recovered-run' })
+    const spans = async () => (await readAway({ titan })).facts.filter((fact: {
+      taskId: string
+      to?: string
+    }) => fact.taskId === id && fact.to)
+    const original = await until({
+      what: 'the saved run',
+      check: async () => {
+        const saved = await spans()
+
+        return saved.length > 0 && saved
+      },
+    })
+    await app.restart({
+      restored: titan,
+      calmAfterStartMs: 1000,
+      whileStopped: () => removeScratch({
+        path: join(
+          othrysHome(),
+          'ran',
+        ),
+      }),
+    })
+    const before = hypnos().pages().revision
+    const first = await readAway({ titan })
+    await daysFilled()
+    await until({
+      what: 'the change in activity to invalidate the initial read',
+      check: async () =>
+        first.source === (await readAway({ titan })).source || hypnos().pages().revision > before,
+    })
+    expect(await spans()).toEqual(original)
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'deferred summary checks and schedule notifications cannot cross scratch homes sharing a Titan ID',
+  async () => {
+    const titan = await app.titan()
+    const original = othrysHome()
+    const other = join(
+      original,
+      'isolated-second-home',
+    )
+    const service = hypnos()
+    fs.cpSync(
+      join(
+        original,
+        'titans',
+        titan.id,
+      ),
+      join(
+        other,
+        'titans',
+        titan.id,
+      ),
+      { recursive: true },
+    )
+    fs.copyFileSync(
+      join(
+        original,
+        'settings.json',
+      ),
+      join(
+        other,
+        'settings.json',
+      ),
+    )
+    const { period } = await switchAway({
+      titan,
+      active: true,
+    })
+    await until({
+      what: 'the local start notice',
+      check: () => Object.hasOwn(
+        loadTitan({ titanId: titan.id }).state.eventIds,
+        `hypnos:${period.id}:on:${titan.id}`,
+      ),
+    })
+    let second: Awaited<ReturnType<typeof createHypnos>> | undefined
+
+    try {
+      service.factsChanged({ titanId: titan.id })
+      process.env.OTHRYS_HOME = other
+      second = await createHypnos({ keepAwake: runtime.hypnosKeepAwake })
+      const foreign = await second.change({
+        titanId: titan.id,
+        enabled: true,
+        meta: {
+          actor: 'cli',
+          at: period.startedAt,
+        },
+      })
+      expect(foreign.available).toBe(true)
+      await second.report({
+        titanId: titan.id,
+        meta: {
+          actor: 'cli',
+          at: period.startedAt,
+        },
+        report: {
+          kind: 'result',
+          summary: 'Other home',
+        },
+      })
+      saveSchedule({
+        actor: 'cli',
+        now: Date.parse(period.startedAt),
+        input: {
+          id: randomUUID(),
+          titanId: titan.id,
+          title: 'Only in this scratch home',
+          enabled: true,
+          when: {
+            kind: 'once',
+            at: '2099-01-01T00:00:00.000Z',
+          },
+          action: {
+            kind: 'reminder',
+            text: 'Check export',
+          },
+        },
+      })
+      schedulesChanged()
+      await backgroundStarted()
+      await withWriter({
+        titanId: titan.id,
+        fn: () => true,
+      })
+      const ids = Object.keys(loadTitan({ titanId: titan.id }).state.eventIds)
+      expect(ids.some(id => id.includes(period.id))).toBe(false)
+      await second.close()
+      const revision = second.pages().revision
+      schedulesChanged()
+      await backgroundStarted()
+      expect(second.pages().revision).toBe(revision)
+    } finally {
+      await second?.close()
+      process.env.OTHRYS_HOME = original
+    }
+
+    expect((await readAway({ titan })).reports).toEqual([])
+    await switchAway({
+      titan,
+      active: false,
     })
   },
 )
