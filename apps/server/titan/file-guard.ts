@@ -2,7 +2,7 @@ import type { ToolHook } from '#agents/provider.ts'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readSettingsFile } from '#settings/file.ts'
-import { BEFORE_TITANS_FILE } from '#memory/names.ts'
+import { BEFORE_TITANS_FILE, NIGHT_RULES } from '#memory/names.ts'
 import { hookProgramPath } from '#setup/hook-program.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { configuredHome, expandHome, othrysHome } from '#store/paths.ts'
@@ -20,6 +20,11 @@ const MEMORY_FILES = [
   'projects/*/memory.md',
   BEFORE_TITANS_FILE,
 ]
+const MEMORY_NAMES = [
+  'memory',
+  NIGHT_RULES,
+  basename(BEFORE_TITANS_FILE),
+]
 const TIMEOUT_SECONDS = 3
 
 const fileRules = ({ files }: { files: string }) => FILE_TOOLS.map(tool => `${tool}(/${files})`)
@@ -36,7 +41,7 @@ function rulesForAllMemoryFiles(): string[] {
 
   return [
     ...files.flatMap(file => fileRules({ files: file })),
-    'Bash(*memory*)',
+    ...MEMORY_NAMES.map(name => `Bash(*${name}*)`),
   ]
 }
 
