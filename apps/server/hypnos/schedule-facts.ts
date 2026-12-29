@@ -1,6 +1,7 @@
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { readSchedules, type SavedSchedule } from '#schedules/read.ts'
-import { scheduleChange, type Schedule } from '#schedules/model.ts'
+import { scheduleChange, type Schedule, type ScheduleRun } from '#schedules/model.ts'
 import { readLog } from '#store/log.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { HypnosFact } from './page.ts'
@@ -16,6 +17,7 @@ function changesOf({ saved }: { saved: SavedSchedule }) {
   }
 
   let definition: Schedule | undefined
+  const runs = new Map<string, ScheduleRun>()
   const changes: HypnosFact[] = []
   readLog({
     path: join(
@@ -53,7 +55,22 @@ function changesOf({ saved }: { saved: SavedSchedule }) {
         const description = action.kind === 'reminder' ? action.text : action.instructions
         fact.text = `${definition.enabled ? 'Scheduled' : 'Disabled'} · ${description}`
       } else if (change.t === 'schedule.run') {
-        const { run } = change
+        const {
+          noticeQueued,
+          ...run
+        } = change.run
+
+        if (noticeQueued && isDeepStrictEqual(
+          runs.get(run.id),
+          run,
+        )) {
+          return
+        }
+
+        runs.set(
+          run.id,
+          run,
+        )
         fact.taskId = run.taskId ?? TITAN_CARD
         fact.text = [
           run.status,

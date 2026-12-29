@@ -3,6 +3,7 @@ import type { TitanEvent } from '#store/model.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { activityFacts } from './activity.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { ownerActor } from '#titan/actors.ts'
 import type { HypnosDrawing, HypnosFact } from './page.ts'
 import type { PeriodLocation } from './paths.ts'
 import { scheduleFacts } from './schedule-facts.ts'
@@ -14,6 +15,7 @@ const eventTypes = [
   'card.outcome',
   'card.linked',
   'titan.message',
+  'titan.input-stopped',
   'task.drawing',
   'task.reminder',
   'task.reminder-due',
@@ -21,7 +23,13 @@ const eventTypes = [
 
 type Description = Pick<HypnosFact, 'kind' | 'text' | 'url'>
 
-function description({ event }: { event: TitanEvent }): Description | undefined {
+function description({
+  event,
+  startedAt,
+}: {
+  event: TitanEvent
+  startedAt?: string
+}): Description | undefined {
   switch (event.type) {
     case 'task.session':
       if (event.data.started) {
@@ -88,13 +96,24 @@ function description({ event }: { event: TitanEvent }): Description | undefined 
         return
       }
 
-      if (after?.state === 'merged') {
+      if (after?.state === 'merged' && before?.state !== 'merged') {
+        const mergedAt = after.mergeProof?.mergedAt
+
+        if (mergedAt && startedAt && Date.parse(mergedAt) < Date.parse(startedAt)) {
+          return {
+            kind: 'link',
+            url,
+            text: `Confirmed an earlier merge from ${mergedAt} · ${after.title ?? url}`,
+          }
+        }
+
         return {
           kind: 'merge',
           url,
           text: [
             'Merged',
             after.title,
+            mergedAt,
             after.mergeProof?.commit,
           ].filter(Boolean).join(' · '),
         }
@@ -130,11 +149,15 @@ function description({ event }: { event: TitanEvent }): Description | undefined 
 }
 
 function subject({ event }: { event: TitanEvent }) {
-  return event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
+  return event.type === 'titan.message' ? event.data.task ?? TITAN_CARD : event.cardId
 }
 
 export function changesSummary({ events }: { events: readonly TitanEvent[] }) {
   return events.some(event => {
+    if (event.type === 'titan.input-stopped' || event.type === 'titan.message' && ownerActor({ actor: event.actor })) {
+      return true
+    }
+
     const taskId = subject({ event })
 
     if (taskId.startsWith('$') && event.type !== 'titan.message') {
@@ -255,6 +278,7 @@ export function nativeFacts({
   })
   facts.push(...spans)
   const covered = new Set(spans.map(span => span.taskId))
+  const questions = new Map<string, string>()
   const events = scanEventFacts({
     titanId,
     types: eventTypes,
@@ -264,6 +288,27 @@ export function nativeFacts({
 
   for (const event of events) {
     if (event.titanId !== undefined && event.titanId !== titanId) {
+      continue
+    }
+
+    if (event.type === 'titan.input-stopped') {
+      for (const [
+        taskId,
+        message,
+      ] of questions) {
+        if (event.data.messages.includes(message)) {
+          questions.delete(taskId)
+          facts.push({
+            titanId,
+            taskId,
+            title: titles.get(taskId) ?? taskId,
+            at: event.at,
+            kind: 'wait',
+            text: 'Question withdrawn',
+          })
+        }
+      }
+
       continue
     }
 
@@ -278,7 +323,24 @@ export function nativeFacts({
       continue
     }
 
-    const detail = description({ event })
+    let detail = description({
+      event,
+      startedAt: period.startedAt,
+    })
+
+    if (event.type === 'titan.message') {
+      if (event.data.toOwner) {
+        questions.set(
+          taskId,
+          event.id,
+        )
+      } else if (ownerActor({ actor: event.actor }) && questions.delete(taskId)) {
+        detail = {
+          kind: 'wait',
+          text: 'Owner answered',
+        }
+      }
+    }
 
     if (!detail) {
       continue
