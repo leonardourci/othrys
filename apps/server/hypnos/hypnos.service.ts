@@ -314,12 +314,6 @@ export async function createHypnos({
       enabled,
       rules,
       expectedPeriod,
-    }: {
-      titanId: string
-      meta: Meta
-      enabled?: boolean
-      rules?: string
-      expectedPeriod?: string
     }) => serialize({
       run: async () => {
         if (rules !== undefined) {
