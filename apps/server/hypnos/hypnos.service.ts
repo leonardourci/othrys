@@ -127,12 +127,12 @@ export async function createHypnos({
     const activeId = !unreadable && mode.active ? mode.period.id : undefined
 
     if (leased && leased !== activeId) {
-      await protection.release({ nightId: leased })
+      await protection.release({ periodId: leased })
       leased = undefined
     }
 
     if (activeId && leased !== activeId) {
-      await protection.acquire({ nightId: activeId })
+      await protection.acquire({ periodId: activeId })
       leased = activeId
     }
   }
