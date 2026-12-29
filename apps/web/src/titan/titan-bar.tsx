@@ -17,6 +17,7 @@ const FEWEST_HIDDEN = 2
 const SEGMENT_BUTTON = 'touch-none gap-1.5 font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:min-w-24 [&_.input]:py-0! [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
+const CORNER = 'absolute -top-2 -right-2.5'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
 
 export interface NavigationSheet {
@@ -366,7 +367,7 @@ function MoreTitans({
         navigation.open()
       }}
     >+{titans.length}
-      <WaitingCount count={waiting} />
+      <span className={CORNER}><WaitingCount count={waiting} /></span>
     </ChipButton>
   )
 }
