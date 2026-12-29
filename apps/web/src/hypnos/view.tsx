@@ -1,5 +1,5 @@
 import { summaryPath } from './summary-reference.ts'
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { useTitan } from '#web-connection/connection.ts'
 import { useKept, useStableActions } from '#web-shared/stable.ts'
 import { openWorkspaceTarget } from '#web-app/workspace-target.ts'
@@ -64,18 +64,9 @@ export function useHypnosPresentation({
 
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
-  const summary = onTitanPage ? new URLSearchParams(connection.navigation.search).get('hypnos') : null
-  const pendingReturn = useRef<symbol>(undefined)
-  useLayoutEffect(
-    () => () => {
-      pendingReturn.current = undefined
-    },
-    [
-      titanId,
-      connection.navigation.page,
-      connection.navigation.search,
-    ],
-  )
+  const requested = onTitanPage ? new URLSearchParams(connection.navigation.search).get('hypnos') : null
+  const activePeriod = view?.available && view.active ? view.period?.id : undefined
+  const summary = requested === 'latest' || requested === activePeriod ? requested : null
 
   const openSummary = ({
     titanId,
@@ -123,7 +114,6 @@ export function useHypnosPresentation({
       open,
       openSummary,
       close: () => {
-        pendingReturn.current = undefined
         setShown(false)
         closeSummary()
       },
@@ -135,10 +125,6 @@ export function useHypnosPresentation({
       closeRules: () => setRulesTitan(undefined),
       dismissError: () => setDismissedError(message),
       switchMode: ({ enabled }: { enabled: boolean }) => {
-        const intent = Symbol()
-        pendingReturn.current = intent
-        const origin = location.href
-
         if (enabled) {
           open()
         }
@@ -147,7 +133,7 @@ export function useHypnosPresentation({
           command: connection.command,
           enabled,
         }).then(period => {
-          if (period && pendingReturn.current === intent && origin === location.href) {
+          if (period) {
             openSummary({
               titanId,
               period: period.id,

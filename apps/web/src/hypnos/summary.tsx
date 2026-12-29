@@ -230,7 +230,7 @@ function PeriodConversation({
       <TaskReferencesProvider references={references} openTask={openTask}>
         {drawings.map(pin => (
           <SummaryDrawing
-            key={`${pin.taskId}:${pin.name}`}
+            key={`${pin.taskId}:${pin.name}:${pin.number}`}
             pin={pin}
             owner={owners.get(pin.taskId)}
             drafts={messages.drafts}

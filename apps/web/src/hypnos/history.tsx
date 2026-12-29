@@ -67,7 +67,6 @@ export function SummaryHistory({
         id: period.id,
       },
       fallback: [
-        period.id,
         period.startedAt,
         period.endedAt,
         status,

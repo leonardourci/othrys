@@ -139,9 +139,5 @@ export async function changeHypnos({
     return
   }
 
-  const current = resource.snapshot().view
-  const stillOff = current?.available && !current.active
-  const samePeriod = stillOff && current.period?.id === mode.period.id
-
-  return samePeriod ? mode.period : undefined
+  return mode.period
 }
