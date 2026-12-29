@@ -2350,7 +2350,7 @@ test(
     expect(received).toContain('Comments on your drawing "Proposal", version 1')
     expect(received).toContain('> First proposal')
     expect(received).toContain(`/titan/${titan.id}/?hypnos=${period.id}`)
-    expect(received).toContain(`othrys hypnos --summary --period ${period.id}`)
+    expect(received).toContain(`othrys hypnos --summary --period ${period.id} --titan '${titan.id}'`)
     expect(received).toContain(task)
     expect(app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === other.id)
       .flatMap(session => session.received)
@@ -2482,10 +2482,12 @@ test(
     const marks = () => inside.locator('[popover=manual] b').allTextContents()
 
     const switchTo = async ({ mode }: { mode: 'Play' | 'Comment' }) => {
-      await drawing.getByRole(
+      const control = drawing.getByRole(
         'radio',
         { name: mode },
-      ).click()
+      )
+      await control.press('Alt+KeyC')
+      await expect.poll(() => control.getAttribute('aria-checked')).toBe('true')
       await expect.poll(() => inside.locator('html').evaluate(root => root.style.cursor))
         .toBe(mode === 'Comment' ? 'crosshair' : '')
     }
