@@ -2491,6 +2491,87 @@ test(
 )
 
 test(
+  'server startup gives a newly shipped skill to a folder that has the Othrys skills, and to no other',
+  async () => {
+    const source = join(
+      import.meta.dirname,
+      '..',
+      '..',
+      'skills',
+    )
+    const agents = join(
+      process.env.HOME!,
+      '.agents',
+      'skills',
+    )
+    const claude = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      'skills',
+    )
+    const linkIn = ({
+      folder,
+      name,
+    }: {
+      folder: string
+      name: string
+    }) => join(
+      folder,
+      name,
+    )
+
+    for (const folder of [
+      agents,
+      claude,
+    ]) {
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+
+      for (const name of [
+        'othrys-use-cli',
+        'othrys-schedule',
+      ]) {
+        rmSync(
+          linkIn({
+            folder,
+            name,
+          }),
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+    }
+
+    symlinkSync(
+      join(
+        source,
+        'othrys-use-cli',
+      ),
+      linkIn({
+        folder: agents,
+        name: 'othrys-use-cli',
+      }),
+    )
+    await othrys.restart()
+    expect(readFileSync(
+      join(
+        agents,
+        'othrys-schedule',
+        'SKILL.md',
+      ),
+      'utf8',
+    )).toContain('name: othrys-schedule')
+    expect(existsSync(linkIn({
+      folder: claude,
+      name: 'othrys-schedule',
+    }))).toBe(false)
+  },
+)
+
+test(
   'server startup keeps serving when the global skills path cannot hold links',
   async () => {
     const skills = join(

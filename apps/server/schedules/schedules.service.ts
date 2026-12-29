@@ -4,6 +4,7 @@ import { TitanError } from '#store/errors.ts'
 import { readSchedules, type SavedSchedule } from './read.ts'
 import { computerTimezone, scheduleTiming } from './timing.ts'
 import { TITAN_REMOVED } from './names.ts'
+import { listedWords } from './words.ts'
 import { summarizeScheduleRun, type Schedule } from './model.ts'
 
 const PAGE_RECENT_RUNS = 5
@@ -110,6 +111,26 @@ export function deletedSchedules({
       saved,
       now,
     }))
+}
+
+export function scheduleList({
+  titanId,
+  now,
+}: {
+  titanId: string
+  now: number
+}) {
+  const list = visibleSchedules({ titanId }).map(saved => listedWords({
+    entry: scheduleView({
+      saved,
+      now,
+    }),
+  }))
+
+  return {
+    timezone: computerTimezone(),
+    list: list.length ? list : 'none: no schedules',
+  }
 }
 
 export function schedulePage({

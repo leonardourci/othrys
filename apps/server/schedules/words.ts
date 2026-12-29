@@ -1,4 +1,5 @@
 import type { Schedule } from './model.ts'
+import type { ScheduleView } from './schedules.service.ts'
 import { localDate } from './timing.ts'
 
 const DAYS = [
@@ -18,6 +19,42 @@ function localClock({ at }: { at: number }): string {
       0,
       CLOCK_LENGTH,
     )
+}
+
+const momentWords = ({ at }: { at: string }) => {
+  const moment = Date.parse(at)
+
+  return `${localDate({ at: moment })} ${localClock({ at: moment })}`
+}
+
+export function listedWords({
+  entry,
+}: {
+  entry: Pick<ScheduleView, 'id' | 'schedule' | 'issue' | 'nextRun'>
+}) {
+  const {
+    id,
+    schedule,
+    issue,
+    nextRun,
+  } = entry
+
+  if (!schedule) {
+    return {
+      title: 'Unreadable schedule',
+      next: issue,
+      id,
+    }
+  }
+
+  const resting = schedule.enabled ? 'none left' : 'off'
+
+  return {
+    title: schedule.title,
+    when: whenWords(schedule),
+    next: issue ?? (nextRun ? momentWords({ at: nextRun }) : resting),
+    id,
+  }
 }
 
 export function whenWords({ when }: Pick<Schedule, 'when'>): string {
