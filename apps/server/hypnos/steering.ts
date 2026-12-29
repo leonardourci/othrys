@@ -1,34 +1,29 @@
 import { titanExists } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { appendNight } from './files.ts'
-import type { Night, SavedNight } from './model.ts'
+import type { HypnosPeriod } from './model.ts'
 
-function nightNotice({ night }: { night: Night }): string {
-  const change = night.endedAt
-    ? `ended at ${night.endedAt}: ${night.endReason}`
-    : `recorded instructions version ${night.instructionVersion}, with wake ${night.wakeAt}`
-
-  return `Hypnos night ${night.id} ${change}. This is a recorded event. Follow only the current <othrys-hypnos> context, not a previous night's instructions. Keep ongoing work going.`
-}
-
-export async function queueNightNotice({
-  saved,
-  transition,
+export async function queueModeNotice({
+  period,
+  active,
   titanId,
   current,
 }: {
-  saved: SavedNight
-  transition: string
+  period: HypnosPeriod
+  active: boolean
   titanId: string
   current(): boolean
-}): Promise<void> {
+}): Promise<boolean> {
   if (!titanExists({ titanId })) {
-    return
+    return false
   }
 
-  const id = `hypnos:${saved.night.id}:${transition}:${titanId}`
-  const queued = await withWriter({
+  const state = active ? 'on' : 'off'
+  const id = `hypnos:${period.id}:${state}:${titanId}`
+  const at = active ? period.startedAt : period.endedAt!
+  const detail = `Hypnos was turned ${state} for all Titans at ${at}. Period ${period.id}. Follow the current <othrys-hypnos> context and keep ongoing work going.`
+
+  return withWriter({
     titanId,
     fn: ({ writer }) => {
       if (!current()) {
@@ -59,7 +54,7 @@ export async function queueNightNotice({
                 episode: id,
                 reason: {
                   kind: 'instruction unread',
-                  detail: nightNotice({ night: saved.night }),
+                  detail,
                 },
                 checkOnce: true,
                 mainOnly: true,
@@ -70,23 +65,6 @@ export async function queueNightNotice({
       })
 
       return true
-    },
-  })
-
-  if (!queued) {
-    return
-  }
-
-  appendNight({
-    saved,
-    event: {
-      v: 1,
-      id: `notice-queued:${transition}:${titanId}`,
-      type: 'notice-queued',
-      at: new Date().toISOString(),
-      recipients: [],
-      transition,
-      titanId,
     },
   })
 }

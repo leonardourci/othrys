@@ -22,7 +22,7 @@ export interface TitanPage extends TitanDispatchPage {
 }
 
 export interface HomePage {
-  hypnos?: Record<string, HypnosPageState>
+  hypnos?: HypnosPageState
   notifications?: NotificationPage
   titans: TitanSummary[]
   settings: {

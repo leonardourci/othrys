@@ -1,4 +1,4 @@
-import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
+import { hypnosContext, HYPNOS_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
 import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
@@ -281,7 +281,7 @@ export function createTitanTurns({
     const parts = memoryParts({ memory })
     parts.set(
       'hypnos',
-      nightContext({ titanId }),
+      hypnosContext({ titanId }),
     )
 
     if (onlyTasks) {
@@ -293,7 +293,7 @@ export function createTitanTurns({
         removedParts: new Map([
           [
             'hypnos',
-            NIGHT_CONTEXT_ENDED,
+            HYPNOS_CONTEXT_ENDED,
           ],
         ]),
         onlyTasks,
@@ -317,7 +317,7 @@ export function createTitanTurns({
       removedParts: new Map([
         [
           'hypnos',
-          NIGHT_CONTEXT_ENDED,
+          HYPNOS_CONTEXT_ENDED,
         ],
       ]),
       setup: setupDigest({ items }),

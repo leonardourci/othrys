@@ -1,8 +1,12 @@
-import type { Night, NightEvent } from './model.ts'
+import type { HypnosMode, HypnosPeriod, ModeEvent } from './model.ts'
 
-export function foldNight({ events }: { events: NightEvent[] }): Night | undefined {
-  let night: Night | undefined
+export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMode {
+  const periods = new Map<string, HypnosPeriod>()
   const seen = new Set<string>()
+  let mode: HypnosMode = {
+    active: false,
+    period: null,
+  }
 
   for (const event of events) {
     if (seen.has(event.id)) {
@@ -11,31 +15,54 @@ export function foldNight({ events }: { events: NightEvent[] }): Night | undefin
 
     seen.add(event.id)
 
-    if (event.type === 'started') {
-      night ??= { ...event.night }
-    } else if (night && !night.endedAt) {
-      if (event.type === 'ended') {
-        night = {
-          ...night,
-          endedAt: event.at,
-          endReason: event.reason,
+    if (event.on) {
+      if (event.periodId === null) {
+        throw new Error('An active Hypnos period needs an ID')
+      }
+
+      if (mode.active) {
+        if (event.periodId !== mode.period?.id) {
+          throw new Error('Hypnos already has an active period')
         }
-      } else if (event.type === 'wake-changed') {
-        night = {
-          ...night,
-          wakeAt: event.wakeAt,
-          instructionVersion: night.instructionVersion + 1,
-        }
-      } else if (event.type === 'instructions') {
-        night = {
-          ...night,
-          rules: event.rules,
-          note: event.note,
-          instructionVersion: night.instructionVersion + 1,
-        }
+
+        continue
+      }
+
+      if (periods.has(event.periodId)) {
+        throw new Error('An ended Hypnos period cannot be reopened')
+      }
+
+      const period = {
+        id: event.periodId,
+        startedAt: event.at,
+      }
+      periods.set(
+        event.periodId,
+        period,
+      )
+      mode = {
+        active: true,
+        period,
+      }
+    } else if (mode.active) {
+      if (event.periodId !== mode.period?.id) {
+        throw new Error('The ending Hypnos period differs')
+      }
+
+      const period = {
+        ...mode.period,
+        endedAt: event.at,
+      }
+      periods.set(
+        period.id,
+        period,
+      )
+      mode = {
+        active: false,
+        period,
       }
     }
   }
 
-  return night
+  return mode
 }

@@ -80,7 +80,6 @@ import { titanExists, loadTitan } from '#store/store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
 import { splitArchive } from '#memory/archive.ts'
-import { isNightRules } from '#memory/files.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
@@ -388,7 +387,6 @@ export async function startServer({
   const memory = watchMemory({ interval: CREATION_POLL_MS })
   const hypnos = await createHypnos({
     keepAwake: options.hypnosKeepAwake,
-    observationIntervalMs: RETRY_MS,
   })
   let home: HomePage = {
     hypnos: hypnos.pages(),
@@ -1627,6 +1625,7 @@ export async function startServer({
     if (revision !== appliedRevision) {
       appliedRevision = revision
       openedNativeHome()?.applySettings()
+      hypnos.invalidate()
       allowedHosts = settings.allowedHosts
       serverLogs.apply({ settings })
       served.forEach(m => m.settings())
@@ -1684,11 +1683,7 @@ export async function startServer({
     }),
   })
   const stopMemory = onMemoryChange({
-    changed: ({ files }) => {
-      if (files.some(file => isNightRules({ file }))) {
-        hypnos.invalidate()
-      }
-
+    changed: () => {
       if (!closed) {
         publishHome()
       }
