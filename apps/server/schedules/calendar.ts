@@ -118,17 +118,24 @@ export function scheduleCalendar({
       titanId,
     }))
     .map(saved => ({
+      saved,
       entry: scheduleView({
         saved,
         now,
       }),
+    }))
+    .map(({
+      saved,
+      entry,
+    }) => ({
+      entry,
       deleted: saved.deleted,
       runs: [
         ...recordedRuns({
           saved,
           ...span,
         }),
-        ...expectedRuns({
+        ...entry.issue ? [] : expectedRuns({
           saved,
           now,
           ...span,
