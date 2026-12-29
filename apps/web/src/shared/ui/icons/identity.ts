@@ -40,7 +40,6 @@ const NAMED_ICONS: IdentityIcon[] = [
     kind: 'control',
     box: OWN_BOX,
   },
-
   {
     id: 'cronus',
     label: 'Cronus',
