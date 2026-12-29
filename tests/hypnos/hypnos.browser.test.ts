@@ -1,4 +1,4 @@
-// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection
+// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences
 import { saveNotificationDevice, removeNotificationDevice, testNotification } from '#notifications/notifications.service.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createECDH, randomUUID } from 'node:crypto'
@@ -207,6 +207,18 @@ test(
       },
       touch: true,
       beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          Object.defineProperty(
+            navigator,
+            'windowControlsOverlay',
+            {
+              value: Object.assign(
+                new EventTarget(),
+                { visible: true },
+              ),
+            },
+          )
+        })
         await page.clock.install({ time: new Date(Date.parse(noon) - 12 * 60 * 60_000) })
         await page.routeWebSocket(
           /\/ws(\?|$)/,
@@ -236,6 +248,20 @@ test(
       },
     )
     await sky.waitFor()
+    const windowColor = () => page.evaluate(() => ({
+      chrome: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content,
+      page: getComputedStyle(document.documentElement).getPropertyValue('--color-background')
+        .trim(),
+    }))
+
+    const expectWindowColor = async () => {
+      const color = await windowColor()
+      expect(color.chrome).toBe(color.page)
+
+      return color.page
+    }
+
+    const daylightColor = await expectWindowColor()
 
     for (const width of [
       390,
@@ -297,6 +323,8 @@ test(
       what: 'the reduced-motion picture to use the real current night',
       check: async () => await sky.getAttribute('data-sky') === 'night',
     })
+    const nightColor = await expectWindowColor()
+    expect(nightColor).not.toBe(daylightColor)
     const still = await body.getAttribute('style')
     serverClock.set({ at: new Date(Date.parse(noon) + 18 * 60 * 60_000).toISOString() })
     await page.clock.fastForward(120_000)
@@ -308,6 +336,8 @@ test(
         '--end',
       ],
     })
+    await sky.waitFor({ state: 'hidden' })
+    expect(await expectWindowColor()).not.toBe(nightColor)
   },
 )
 

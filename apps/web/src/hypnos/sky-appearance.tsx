@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react'
+import { publishWindowControlsColor } from '#web-preferences/view-theme.ts'
 import type { SkyTime } from '#hypnos/sky-time.ts'
 
 export function useSkyAppearance({
@@ -19,7 +20,12 @@ export function useSkyAppearance({
         document.documentElement.removeAttribute('data-hypnos-sky')
       }
 
-      return () => document.documentElement.removeAttribute('data-hypnos-sky')
+      publishWindowControlsColor()
+
+      return () => {
+        document.documentElement.removeAttribute('data-hypnos-sky')
+        publishWindowControlsColor()
+      }
     },
     [
       active,
