@@ -354,7 +354,7 @@ export function ScheduleCalendar({
   })
   const touch = useTouch()
   const nearby = useRef<HTMLDivElement>(null)
-  const menuBefore = useRef<string>(undefined)
+  const menuOpenAtPressStart = useRef<string>(undefined)
   const [
     menu,
     setMenu,
@@ -549,7 +549,7 @@ export function ScheduleCalendar({
             time,
           },
         })
-      } else if (menuBefore.current !== key) {
+      } else if (menuOpenAtPressStart.current !== key) {
         setMenu({
           key,
           at: menuPoint({
@@ -568,9 +568,8 @@ export function ScheduleCalendar({
     return {
       name: time && `New schedule, ${longDay({ date })} at ${formatClockTime({ time })}`,
       look: menu?.key === key ? 'bg-gold-wash inset-ring inset-ring-gold-line' : 'hover:bg-hover',
-      // The menu closes at the start of a press, so a second press on its spot only closes it.
       onPointerDownCapture: () => {
-        menuBefore.current = menu?.key
+        menuOpenAtPressStart.current = menu?.key
       },
       onClick: press,
     }
@@ -711,10 +710,10 @@ export function ScheduleCalendar({
               date: day,
               time: firstTime({ date: day }),
             })
-            let place = span === 'week' ? 'self-stretch' : 'absolute top-1.25 right-1.25 bg-surface'
+            let buttonPlace = span === 'week' ? 'self-stretch' : 'absolute top-1.25 right-1.25 bg-surface'
 
             if (touch) {
-              place = 'sr-only'
+              buttonPlace = 'sr-only'
             }
 
             return (
@@ -761,7 +760,7 @@ export function ScheduleCalendar({
                   ).map(item => <span key={`${item.entry.id}:${item.at}`} className="size-1.25 rounded-full bg-gold" />)}
                   </span>
                 )}
-                {name && !(touch && span === 'week') && <SpotButton label={name} className={place} />}
+                {name && !(touch && span === 'week') && <SpotButton label={name} className={buttonPlace} />}
               </div>
             )
           })}

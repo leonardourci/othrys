@@ -3,7 +3,6 @@ import { Button } from '#web-shared/ui/controls.tsx'
 
 const UNDER_THE_MOUSE = 'opacity-0 focus-visible:opacity-100 group-[:hover:not(:has(button:not([data-new]):hover))]/spot:opacity-100'
 
-// Names a spot of the calendar and makes it reachable by keyboard; the spot itself takes the press.
 export function SpotButton({
   label,
   className,
