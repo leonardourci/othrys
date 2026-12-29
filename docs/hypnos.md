@@ -27,4 +27,14 @@ A failed write or sync makes the mode uncertain until the saved journal is read 
 
 On a Mac, an active period owns one `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, allows the display to sleep and exits with its server. Ending the mode or closing the server releases only that child. Failed protection is retried by a later regular tick, at most once a minute. Unsupported systems report that protection is unavailable and keep the mode running. Battery exhaustion, a closed lid or forced sleep can still interrupt work.
 
-Decision records and continuously written per-Titan summaries follow in a separate change.
+
+## Reporting decisions and results
+
+```sh
+othrys hypnos --decision 'Keep the old export' --why 'The importer relies on it' --effect 'Existing uploads still work' --basis 'Owner message 42' --alternatives 'A new format would need a migration' --event-id export-choice
+othrys hypnos --result 'Import checked' --state done --proof 'CI run 82 passed' --task task-id --event-id import-check
+```
+
+A report belongs to the addressed Titan. It names the worker’s task by default, otherwise the Titan itself. Use `--task` with a local key or an existing task ID, even after a move. The default period is the active one or the latest ended one. Pass `--period <id>` for a late report or a retry against an older period. Each Titan’s `hypnos/<titan>/<YYYY-MM-DD>-<HHMM>--<period-id>/records.log` appears on its first report. It contains only decisions and results. State whether a decision follows the owner’s instruction with its reference or was the agent’s own choice. A result is `done` or `open`.
+
+Omitted details are saved and listed as gaps. Preferences capture the file at reporting time, without claiming the author read it. A missing file means no preferences and an unreadable one leaves the capture unknown. Reuse the report ID within its Titan and period for an exact retry. A changed report under that ID is refused. A damaged line stays in place and produces a warning. New reports get their own lines even after a torn tail.
