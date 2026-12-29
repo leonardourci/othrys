@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import type { SpawnPi } from '#agents/pi.ts'
 import restoreContext, { PI_CONTEXT_EXTENSION, type PiContextHandlers } from '#agents/pi-context.ts'
-import { plans, type AgentSession } from './agents.ts'
+import { plans, THOUGHT_MS, type AgentSession } from './agents.ts'
 
 type Record_ = Record<string, unknown>
 
@@ -423,10 +423,34 @@ export function fakePi() {
           interrupted.resolve()
         }
 
+        const thought = ({ type }: { type: string }) => send({
+          record: {
+            type: 'message_update',
+            assistantMessageEvent: {
+              type,
+              contentIndex: 0,
+              delta: 'step ',
+            },
+          },
+        })
+        const thinking = plan.thinks && setInterval(
+          () => {
+            if (plan.thinks?.()) {
+              thought({ type: 'thinking_delta' })
+            }
+          },
+          THOUGHT_MS,
+        )
+
+        if (thinking) {
+          thought({ type: 'thinking_start' })
+        }
+
         await Promise.race([
           plan.wait,
           interrupted.promise,
         ])
+        clearInterval(thinking)
         held = undefined
       }
 

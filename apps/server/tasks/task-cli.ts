@@ -47,6 +47,7 @@ import { readEvents, scanEventFacts } from '#store/event-log.ts'
 import { taskReadiness } from './dependencies.ts'
 import { readThread } from '#chat/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { ownerActor } from '#titan/actors.ts'
 import { moveTask } from './move.ts'
 import { requireStopAuthority } from '#workers/stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
@@ -219,7 +220,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     validateCardInput({
       text: createText,
       agent: creatingWorker,
-      actor: m.actor,
     })
   }
 
@@ -254,7 +254,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         titanId,
         task: card.id,
         text: createText,
-        agent: creatingWorker,
+        pick: creatingWorker,
         meta: {
           ...m,
           id: `${m.id ?? card.id}:worker`,
@@ -415,6 +415,14 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       })
     }
 
+    if (!ownerActor({ actor: m.actor })) {
+      inform({
+        audience: 'agent',
+        reason: 'Message sent from a card by an agent',
+        clear: 'othrys send --task <task> --text "<message>"',
+      })
+    }
+
     return await queueCardInput({
       titanId,
       task: required({
@@ -425,10 +433,11 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         value: values.text as string | undefined,
         what: '--text',
       }),
-      agent: {
+      pick: {
         harness,
         ...startOverride({ values }),
       },
+      once: values.once === true,
       meta: m,
       afterTurn: values.queue === true,
     })

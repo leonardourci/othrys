@@ -16,8 +16,7 @@ import { wasInterrupted } from '#workers/activity.ts'
 import { othrysRunsTitan } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { ContextNote } from './context-notes.ts'
-import { titanCandidate, withAccount } from './agent-choice.ts'
-import { effectiveDispatch } from '#accounts/dispatch-config.ts'
+import { titanAgent } from './agent-choice.ts'
 import { accountOut, quietlyTryAccount } from '#accounts/account-waits.ts'
 import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { currentWakeText, type QueuedUpdate, type TitanQueue } from './wakes.ts'
@@ -131,13 +130,6 @@ export function createWakeQueue({
       kind:note.wake?.kind ?? 'report',
     })
 
-  const candidate = ({ state }: { state: TitanState }) => withAccount({
-    state,
-    agent: titanCandidate({
-      state,
-      dispatch: effectiveDispatch().dispatch,
-    }),
-  })
   const noticeClock = createNoticeClock({
     clock,
     changed: () => armWake(),
@@ -160,7 +152,7 @@ export function createWakeQueue({
       && !card?.attention.some(item => item.key === INTERRUPTED)
       && state.titanStatus?.state !== 'down' && !titanWaitsForAccount({ state })
       && !activeCompaction({ card }) && !card?.compaction?.inputs.length
-    const selected = free && active ? candidate({ state }) : undefined
+    const selected = free && active ? titanAgent({ state }) : undefined
     const hasRoom = !selected?.account || !accountOut({
       account: selected.account,
       model: selected.model,
@@ -308,7 +300,7 @@ export function createWakeQueue({
     }
 
     const id = `open-items:${state.seq}`
-    const agent = candidate({ state })
+    const agent = titanAgent({ state })
     const refused = agent.account !== undefined && accountOut({
       account:agent.account,
       model:agent.model,

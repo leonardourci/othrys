@@ -33,10 +33,12 @@ export function settledCheckItem({
 }
 
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
-  const scheduled = note.wake?.kind === 'schedule' || note.wake?.kind === 'reminder due' && note.episode
+  const scheduled = note.wake?.kind === 'schedule' || note.wake?.kind === 'reminder due' && !!note.episode
 
   if (scheduled) {
-    return (note.episode ?? note.id).split(UPDATE_VERSION_MARK)[0]!
+    const [name = ''] = (note.episode ?? note.id).split(UPDATE_VERSION_MARK)
+
+    return name
   }
 
   if (note.topic) {

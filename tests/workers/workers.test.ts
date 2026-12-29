@@ -1440,6 +1440,22 @@ else {
       what: 'the resumed outside session to receive its message',
       check: () => resumed.received.some(text => text.includes('Resume the saved outside work')),
     })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'present-outside',
+        '--harness',
+        'claude',
+        '--text',
+        'And this from its card',
+      ],
+    })
+    await until({
+      what: 'the same session to take the message from its card',
+      check: () => othrys.claude.sessions.some(session => session.id === resumed.id
+        && session.received.some(text => text.includes('And this from its card'))),
+    })
   },
 )
 

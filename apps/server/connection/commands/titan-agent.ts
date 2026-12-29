@@ -23,7 +23,7 @@ export async function titanAgentCommand({
 
   const { stateSeq } = await chooseTitanAgent({
     titanId,
-    chosen: candidates({ value: [JSON.parse(args[0]!)] })[0]!,
+    pick: candidates({ value: [JSON.parse(args[0]!)] })[0]!,
     meta: {
       id,
       at: new Date().toISOString(),

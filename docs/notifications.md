@@ -36,7 +36,7 @@ A worker's own task is the default. Use `--schedule <id>` to target a schedule. 
 
 `id` is a stable UUID. `dueAt` is an optional ISO timestamp for the moment a notice was due. Targets are typed task or schedule IDs, never arbitrary URLs. Task targets must belong to the sending Titan. The target and notification ID travel in the encrypted payload. The browser/native integration uses the notification ID to acknowledge reading and open the saved target after authentication. Receipt status never claims an OS displayed or a person read a notice.
 
-The sender preserves reminder due times without adding display labels. Agent payloads have no due time. The receiving service worker, native Android receiver or Mac display uses `notificationTiming` in `apps/server/notifications/display.ts` with its own clock: below five minutes after due time it adds nothing; from five minutes it adds “Late, due 09:00”, including the due date when it was another day on that device. This covers push-provider or offline-phone delays as well as server downtime. A schedule’s own “started late” record is separate.
+Scheduled reminders no longer send device notifications; they go to the Titan that holds the schedule. A notice that still carries a due time is sent without display labels, and agent payloads have none. The receiving service worker, native Android receiver or Mac display uses `notificationTiming` in `apps/server/notifications/display.ts` with its own clock: below five minutes after due time it adds nothing; from five minutes it adds “Late, due 09:00”, including the due date when it was another day on that device. This covers push-provider or offline-phone delays as well as server downtime. A schedule’s own “started late” record is separate.
 
 ## Delivery and storage
 

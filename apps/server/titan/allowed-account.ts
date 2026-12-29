@@ -2,6 +2,7 @@ export interface TitanLimit {
   titan: string
   name: string
   accounts?: string[]
+  settingsUnreadSinceStart?: true
   foreign?: {
     folder: string
     titans: string[]

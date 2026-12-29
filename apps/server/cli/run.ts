@@ -43,7 +43,9 @@ othrys task times --from <time> [--to <time>]
   Shows how long a task ran, waited and needed you, why each change came, and its longest
   commands. Without a task it lists what ran in that span on every Titan.
 othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
-othrys send --task <task> --account <account> [--harness <harness>] [--model <model>] [--effort <effort>] --text <message>
+othrys send --task <task> [--account <account> [--once]] [--harness <harness>] [--model <model>] [--effort <effort>] --text <message>
+  Moves the worker to what you name and keeps the rest: with --account alone it stays on its
+  model and effort. --once allows an account that is not one of the Titan's.
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
@@ -68,8 +70,8 @@ othrys titan agent
 othrys titan agent [--harness <harness>] [--account <name>] [--model <model>] [--effort <effort>]
   [--until <ISO time|minutes>] --ask <owner words> --message <owner message>
 othrys titan agent --back
-  Shows the agent Titan runs on, or changes it from its next turn on. An agent needs the owner's
-  exact words and the message that holds them, an older one too. At --until Titan goes back to
+  Shows the agent Titan runs on, or changes it from its next turn on; --titan names another Titan.
+  An agent needs the owner's exact words and the message that holds them, from any Titan's chat. At --until Titan goes back to
   its earlier agent by itself, and with --back at once.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
@@ -315,6 +317,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         account: { type: 'string' },
         model: { type: 'string' },
         effort: { type: 'string' },
+        once: { type: 'boolean' },
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
@@ -391,7 +394,6 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
             task,
             text,
             values,
-            replaceWaitingAgent: choosesAgent,
           }) : sendReply({
             titanId,
             request: {

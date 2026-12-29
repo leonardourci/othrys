@@ -58,7 +58,7 @@ esac
     { mode: 0o755 },
   )
   process.env.PATH = `${scratch}:${process.env.PATH}`
-  othrys = await startOthrys({ stallDelay: 1000 })
+  othrys = await startOthrys({ stallCheckDelay: 250 })
 })
 
 beforeEach(() => writeFileSync(

@@ -1,6 +1,6 @@
 import type { Harness } from '#agents/providers.ts'
 import type { Card } from '#tasks/model.ts'
-import type { AgentConfig, AgentSettings, AgentRef } from '#workers/model.ts'
+import type { AgentSettings, AgentRef } from '#workers/model.ts'
 import type { AgentUsage, UsageReading, ModelOption, HostedSession } from '#agents/provider.ts'
 import type { DispatchChoice } from '#accounts/dispatch.ts'
 import type { TitanState } from '#store/model.ts'
@@ -75,7 +75,6 @@ export interface Host {
     actor: string
     id: string
     release?: boolean
-    selected?: AgentConfig
     // The owner's messages the text lists, which Titan takes with this input.
     carried?: string[]
     resumeSummary?: string
@@ -257,6 +256,7 @@ export interface Live {
   replaced?: boolean
   // When its latest message went in, so a turn that has not written yet is not read as quiet.
   sentAt?: number
+  heardAt?: number
   // A setting this process could not take: it is replaced once its turn is over.
   stale?: boolean
   refused?: boolean
@@ -266,7 +266,7 @@ export interface Live {
   stopping?: boolean
   turnHasOwnerInput?: boolean
   idle?: ReturnType<typeof setTimeout>
-  thinking: Set<string>
+  thinking: Map<string, number>
   // The tool calls running now, by id, with when each started.
   tools: Map<string, number>
   toolNames: Map<string, string>
