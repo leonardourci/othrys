@@ -30,19 +30,45 @@ export function localClock({ at }: { at: number }): string {
     )
 }
 
-// Schedules saved with 24 hours between two runs, which can no longer be chosen, run every day at that time.
-export function everyDayInstead({ when }: { when: Schedule['when'] }): Schedule['when'] {
+// 24 hours between two runs can no longer be chosen: such a schedule runs every day at the time it last ran.
+export function everyDayInstead({
+  schedule,
+  runs,
+}: {
+  schedule: Schedule
+  runs: ScheduleRun[]
+}): Schedule {
+  const {
+    when,
+    activeFrom,
+    generation,
+  } = schedule
+
   if (when.kind !== 'interval' || when.hours !== DAY_HOURS) {
-    return when
+    return schedule
   }
 
   const first = Date.parse(when.firstAt)
-
-  return {
-    kind: 'daily',
-    firstDate: localDate({ at: first }),
-    time: localClock({ at: first }),
+  const last = runs.filter(run => run.generation === generation).at(-1)
+  const daily: Schedule = {
+    ...schedule,
+    when: {
+      kind: 'daily',
+      firstDate: localDate({ at: first }),
+      time: last?.localTime ?? localClock({ at: last ? Date.parse(last.dueAt) : first }),
+    },
   }
+  const startsAtFirst = activeFrom && Date.parse(activeFrom) <= first
+
+  // A daily time has no seconds, and the first run must not fall before the start.
+  if (startsAtFirst) {
+    daily.activeFrom = new Date(Math.min(
+      Date.parse(activeFrom),
+      first - first % MINUTE_MS,
+    )).toISOString()
+  }
+
+  return daily
 }
 
 export function dayAfter({

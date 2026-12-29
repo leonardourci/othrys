@@ -289,10 +289,10 @@ export function readScheduleFolder({
 
     const saved = {
       ...state,
-      schedule: {
-        ...state.schedule,
-        when: everyDayInstead(state.schedule),
-      },
+      schedule: everyDayInstead({
+        schedule: state.schedule,
+        runs: state.runs,
+      }),
       id,
       folder,
       position,

@@ -1362,40 +1362,60 @@ test(
   },
 )
 
+const saveWith24Hours = async ({
+  titan,
+  id,
+  firstAt,
+  activeFrom,
+}: {
+  titan: Titan
+  id: string
+  firstAt: string
+  activeFrom: string
+}) => {
+  await save({
+    titan,
+    id,
+    when: {
+      kind: 'interval',
+      firstAt,
+      hours: 23,
+    },
+  })
+  recordSchedule({
+    saved: saved({ id }),
+    actor: 'cli',
+    now,
+    change: {
+      t: 'schedule.saved',
+      schedule: {
+        ...saved({ id }).schedule!,
+        activeFrom,
+        when: {
+          kind: 'interval',
+          firstAt,
+          hours: 24,
+        },
+      },
+    },
+  })
+}
+
 test(
-  'an entry saved with 24 hours runs every day at that time, once for the day it already ran, and stays so when renamed',
+  'an entry saved with 24 hours runs every day at the time it last ran, neither twice nor a day less, and stays so when renamed',
   async () => {
     vi.stubEnv(
       'TZ',
       'America/New_York',
     )
+    advance({ at: '2027-01-02T04:00:00.000Z' })
     const titan = await app.titan()
     const id = randomUUID()
-    const firstAt = '2027-01-01T14:30:00.000Z'
-    await save({
+    await saveWith24Hours({
       titan,
       id,
-      when: {
-        kind: 'interval',
-        firstAt,
-        hours: 23,
-      },
-    })
-    recordSchedule({
-      saved: saved({ id }),
-      actor: 'cli',
-      now,
-      change: {
-        t: 'schedule.saved',
-        schedule: {
-          ...saved({ id }).schedule!,
-          when: {
-            kind: 'interval',
-            firstAt,
-            hours: 24,
-          },
-        },
-      },
+      firstAt: '2026-07-01T04:30:00.000Z',
+      activeFrom: '2026-07-01T04:00:00.000Z',
     })
     recordSchedule({
       saved: saved({ id }),
@@ -1407,19 +1427,13 @@ test(
           id: randomUUID(),
           scheduleId: id,
           generation: saved({ id }).schedule!.generation,
-          dueAt: firstAt,
-          recordedAt: firstAt,
+          dueAt: '2027-01-02T04:30:00.000Z',
+          recordedAt: '2027-01-02T04:30:00.000Z',
           late: false,
           status: 'due',
         },
       },
     })
-    const everyDay = {
-      kind: 'daily',
-      firstDate: '2027-01-01',
-      time: '09:30',
-    }
-    expect(saved({ id }).schedule?.when).toEqual(everyDay)
     await titan.owner({
       args: [
         'schedule',
@@ -1431,16 +1445,39 @@ test(
     })
     expect(saved({ id }).schedule).toMatchObject({
       title: 'Renamed',
-      when: everyDay,
+      when: {
+        kind: 'daily',
+        time: '23:30',
+      },
     })
-    advance({ at: '2027-01-01T15:00:00.000Z' })
-    advance({ at: '2027-01-02T14:30:00.000Z' })
+    advance({ at: '2027-01-02T05:30:00.000Z' })
+    advance({ at: '2027-01-03T04:30:00.000Z' })
     expect(await latest({
       id,
       count: 2,
     })).toMatchObject({
-      dueAt: '2027-01-02T14:30:00.000Z',
+      dueAt: '2027-01-03T04:30:00.000Z',
       status: 'due',
+    })
+  },
+)
+
+test(
+  'an entry saved with 24 hours that came due within a minute of its start while Othrys was stopped still runs once',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const firstAt = '2027-01-01T01:23:45.000Z'
+    await saveWith24Hours({
+      titan,
+      id,
+      firstAt,
+      activeFrom: firstAt,
+    })
+    advance({ at: '2027-01-01T05:00:00.000Z' })
+    expect(await latest({ id })).toMatchObject({
+      status: 'due',
+      late: true,
     })
   },
 )
