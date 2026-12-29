@@ -24,7 +24,7 @@ export function startMacInhibitor({
       [
         '-i',
         '-w',
-        String(process.pid),
+        String(2_147_483_647),
       ],
       { stdio: 'ignore' },
     )
