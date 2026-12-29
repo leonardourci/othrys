@@ -130,7 +130,6 @@ export function Tooltip({
   label?: string
   disabled?: boolean
   asChild?: boolean
-  // With asChild, a press shows the words too, and they stay until a press elsewhere: for words a touch screen needs.
   pressable?: boolean
   under?: string
 }) {
@@ -402,10 +401,9 @@ export function Tooltip({
             child.props.onFocus?.(event)
             const focusedByKeyboard = event.currentTarget === event.target
               && event.currentTarget.matches(':focus-visible')
-            // Focus that comes back from a closed panel would leave the words standing where nothing hovers.
-            const staysOpen = isTouch() && !pressable
+            const returnedFocusOnTouch = isTouch() && !pressable
 
-            if (focusedByKeyboard && !staysOpen) {
+            if (focusedByKeyboard && !returnedFocusOnTouch) {
               show(event)
             }
           },

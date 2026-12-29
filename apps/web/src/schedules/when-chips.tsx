@@ -112,7 +112,6 @@ export function draftOf({
   }
 }
 
-// The time stays; the date starts over, because only "Once" shows it, and every day is chosen.
 function repeating({
   draft,
   repeat,
@@ -464,7 +463,6 @@ export function WhenChips({
         index,
       ) => (
         <SlotChip
-          // Choosing the days again opens them again.
           key={index ? index : `first:${daysAsked}`}
           defaultOpen={!index && opensDays}
           slot={slot}

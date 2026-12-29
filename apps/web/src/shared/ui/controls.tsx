@@ -319,7 +319,6 @@ export function Switch({
   // Short visible text beside the track, such as On, when the row around it already names the setting.
   caption?: string
   disabled?: boolean
-  // Why it cannot be switched, shown on hover, focus and press.
   blocked?: string
 }) {
   const [

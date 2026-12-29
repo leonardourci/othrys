@@ -57,9 +57,7 @@ export function SearchedList({
   hits?: number
   pending?: boolean
   inline?: boolean
-  // Puts the cursor in the field as it appears, unless the screen is touch.
   focused?: boolean
-  // A control that shares the field's line.
   beside?: ReactNode
   open?({ index }: { index: number }): void
   children: ReactNode

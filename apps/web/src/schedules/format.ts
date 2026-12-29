@@ -52,7 +52,6 @@ export function repeatText({ when }: { when: Schedule['when'] }) {
   }
 }
 
-// A one-time schedule whose time came: it ran, was skipped or failed, and stands in History.
 export function hasRun({ entry }: { entry: ScheduleView }): boolean {
   const { schedule } = entry
   const [last] = entry.runs
@@ -61,7 +60,6 @@ export function hasRun({ entry }: { entry: ScheduleView }): boolean {
     && Date.parse(last.dueAt) >= Date.parse(schedule.when.at)
 }
 
-// The time said once: a repeating schedule by its rhythm, a single one by its moment.
 export function whenText({
   entry,
   when,
@@ -84,10 +82,9 @@ export function whenText({
       return `Ran ${moment}`
     }
 
-    // Its time passed while it was off, and switching it on does not bring that back.
-    const missed = !nextRun && Date.parse(when.at) <= Date.now()
+    const timePassedWhileOff = !nextRun && Date.parse(when.at) <= Date.now()
 
-    return missed ? `Missed ${moment}` : moment
+    return timePassedWhileOff ? `Missed ${moment}` : moment
   }
 
   const rhythm = repeatText({ when })

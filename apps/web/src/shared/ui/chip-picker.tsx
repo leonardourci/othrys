@@ -28,7 +28,6 @@ export function ChipOptions({
   options: ChipOption[]
   chosen: string[]
   several?: boolean
-  // What the search above the options gives each row, see useListSearch.
   row?: ReturnType<typeof useListSearch>['row']
   choose({ value }: { value: string }): void
 }) {

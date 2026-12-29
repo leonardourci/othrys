@@ -30,7 +30,6 @@ export function localClock({ at }: { at: number }): string {
     )
 }
 
-// 24 hours between two runs can no longer be chosen: such a schedule runs every day at the time it last ran.
 export function everyDayInstead({
   schedule,
   runs,
@@ -59,12 +58,12 @@ export function everyDayInstead({
     },
   }
   const startsAtFirst = activeFrom && Date.parse(activeFrom) <= first
+  const firstWholeMinute = first - first % MINUTE_MS
 
-  // A daily time has no seconds, and the first run must not fall before the start.
   if (startsAtFirst) {
     daily.activeFrom = new Date(Math.min(
       Date.parse(activeFrom),
-      first - first % MINUTE_MS,
+      firstWholeMinute,
     )).toISOString()
   }
 

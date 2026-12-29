@@ -155,7 +155,6 @@ function ScheduleBlock({
   ...row
 }: ListedSchedule & {
   titans: ScheduleTitan[]
-  // Blocks slide to their new places when it changes, and only then.
   order: string
   select(): void
   toggle(): void
@@ -434,7 +433,6 @@ export function Schedules({
     setError('')
   }
 
-  // A schedule may have moved between the list and History while it was open.
   const back = () => {
     if (entry && view !== CALENDAR) {
       look({ at: hasRun({ entry }) ? HISTORY : LIST })

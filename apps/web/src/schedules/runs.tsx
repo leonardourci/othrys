@@ -20,13 +20,15 @@ const LATEST_RUNS = 5
 const RUN_BLOCK = 'w-full rounded-card border border-line bg-raised px-3.5 py-2.25 text-left'
 type RunOutcome = Pick<ScheduleRunSummary, 'status' | 'late' | 'detail' | 'notification'>
 export type TaskWorkspaces = Pick<ReturnType<typeof useTitan>['workspaces'][number], 'state' | 'navigation' | 'actions'>[]
-type OpenTask = ({
+export type OpenTask = ({
   id,
   titan,
 }: {
   id: string
   titan: string
 }) => void
+
+const notifiedPerson = ({ run }: { run: RunOutcome }) => run.notification !== undefined
 
 const wentNowhere = ({ run }: { run: RunOutcome }) => run.status === 'failed' || run.status === 'skipped'
 
@@ -42,8 +44,7 @@ function outcomeName({
     case 'skipped': return 'Skipped'
     case 'pending': return 'Waiting to start'
     case 'started': return 'Started'
-    // A run with a notification is from when a reminder went to a person's devices.
-    case 'due': return run.notification === undefined ? `${titanName} got the message` : 'Notified'
+    case 'due': return notifiedPerson({ run }) ? 'Notified' : `${titanName} got the message`
   }
 }
 
@@ -126,7 +127,6 @@ function RunFrame({
     : <div {...props} className={RUN_BLOCK}>{children}</div>
 }
 
-// What came of a run is the state and the last report of its task; a run that started none says why.
 function RunBlock({
   run,
   timezone,
@@ -146,7 +146,7 @@ function RunBlock({
     id: run.taskId,
     workspaces,
   })
-  const told = run.status === 'due' && run.notification === undefined
+  const told = run.status === 'due' && !notifiedPerson({ run })
   const name = outcomeName({
     run,
     titanName: titan.name,

@@ -23,7 +23,6 @@ export function Popover({
   defaultOpen = false,
 }: {
   label: string
-  // Off when the trigger already shows its whole name.
   tooltip?: boolean
   as?: ComponentType<ComponentProps<typeof Button>>
   trigger?: ReactNode

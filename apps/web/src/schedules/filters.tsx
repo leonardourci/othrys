@@ -247,8 +247,7 @@ function FilterPanel({
     }),
   })
 
-  // The pressed control goes away with its filter, and Escape has to keep closing this panel.
-  const holdFocus = () => panel.current?.focus()
+  const keepFocusInPanel = () => panel.current?.focus()
 
   return (
     <div ref={panel} tabIndex={-1} className="flex flex-col gap-3.5 outline-0">
@@ -257,7 +256,7 @@ function FilterPanel({
         <ClearAll
           disabled={!filters.length}
           onClick={() => {
-            holdFocus()
+            keepFocusInPanel()
             change({ filters: [] })
           }}
         />
@@ -271,7 +270,7 @@ function FilterPanel({
           setOpen={({ open }) => setOpen(open ? kind.name : undefined)}
           toggle={toggle}
           remove={({ value }) => {
-            holdFocus()
+            keepFocusInPanel()
             toggle({ value })
           }}
         />
@@ -296,7 +295,6 @@ export function FilterPicker({
   button,
   ...props
 }: FilterProps & {
-  // Small among the calendar's chips, as tall as the search field beside it.
   chip?: boolean
   button: RefObject<HTMLButtonElement | null>
 }) {
@@ -324,7 +322,6 @@ export function FilterPicker({
   )
 }
 
-// Chips that do not fit wrap onto a second row, which is cut off and inert.
 export function ActiveFilters({
   kinds,
   filters,

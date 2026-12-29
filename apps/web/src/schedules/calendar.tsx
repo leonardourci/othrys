@@ -13,7 +13,7 @@ import { clock, dayName, formatClockTime, localFields, WEEKDAYS } from '#web-sha
 import type { ScheduleTitan } from './editor.tsx'
 import { DELETED, passes } from './filters.tsx'
 import { repeatText } from './format.ts'
-import { runLabel, runTone } from './runs.tsx'
+import { runLabel, runTone, type OpenTask } from './runs.tsx'
 
 type CalendarSpan = 'day' | 'week' | 'month'
 
@@ -45,14 +45,6 @@ const DAY_MS = 24 * 60 * 60_000
 const HOURS = 24
 const SHOWN_IN_MONTH = 3
 const DOTS = 4
-
-type OpenTask = ({
-  id,
-  titan,
-}: {
-  id: string
-  titan: string
-}) => void
 
 interface Item extends CalendarRun {
   entry: ScheduleView
