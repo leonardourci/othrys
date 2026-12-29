@@ -1154,11 +1154,11 @@ test(
   async () => {
     const titan = await app.titan()
     const other = await app.titan()
-    const project = titan.folder({ name: 'Atlas' })
+    const project = titan.folder({ name: 'Carpo' })
 
     for (const folder of [
       project,
-      titan.folder({ name: 'Borea' }),
+      titan.folder({ name: 'Delos' }),
     ]) {
       await titan.owner({
         args: [
@@ -1238,7 +1238,7 @@ test(
     }).click()
     await option({
       within: open,
-      name: 'Atlas',
+      name: 'Carpo',
     }).click()
     await until({
       what: 'the worker with its project',
