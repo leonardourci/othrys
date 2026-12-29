@@ -14,6 +14,7 @@ import { watchSchedules } from '#schedules/changes.ts'
 import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
+import { readEvents } from '#store/event-log.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -607,8 +608,18 @@ test(
   },
 )
 
+const messages = ({
+  titan,
+  schedule,
+}: {
+  titan: Titan
+  schedule: string
+}) => readEvents({ titanId: titan.id }).flatMap(event => event.type === 'titan.wakes-observed'
+  ? event.data.items.filter(item => item.reason.kind === 'reminder due'
+    && item.reason.detail?.includes(schedule)) : [])
+
 test(
-  'reminders catch up once, keep their notification ID across restart, ring through pauses and retain failures',
+  'a message reaches its Titan once, also after a restart in the middle and while Titan is paused',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -628,26 +639,24 @@ test(
       dueAt: '2027-01-01T04:00:00.000Z',
       late: true,
       status: 'due',
-      notification: 'queued',
     })
-    const notifications = () => readNotifications()!.notices
-    expect(notifications()[first.id]).toMatchObject({
-      source: 'reminder',
-      target: {
-        kind: 'schedule',
-        id,
-      },
-      dueAt: first.dueAt,
-    })
+    expect(messages({
+      titan,
+      schedule: id,
+    })).toEqual([
+      expect.objectContaining({
+        mainOnly: true,
+        reason: {
+          kind: 'reminder due',
+          detail: expect.stringMatching(/^Read the guide\n.*late, due 2027-01-01T04:00:00/),
+        },
+      }),
+    ])
+    expect(readNotifications()?.notices[first.id]).toBeUndefined()
     await app.restart({
       restored: titan,
       whileStopped: async () => {
         const item = saved({ id })
-        const {
-          notification,
-          ...pending
-        } = first
-        expect(notification).toBe('queued')
         appendLog({
           path: join(
             item.folder,
@@ -658,7 +667,7 @@ test(
             {
               t: 'schedule.run',
               run: {
-                ...pending,
+                ...first,
                 status: 'pending',
               },
               by: 'daemon',
@@ -670,26 +679,10 @@ test(
       },
     })
     expect((await latest({ id })).id).toBe(first.id)
-    const matching = Object.values(notifications()).filter(notice => notice.target.id === id)
-    expect(matching).toHaveLength(1)
-    const failed = randomUUID()
-    await save({
+    expect(messages({
       titan,
-      id: failed,
-      when: {
-        kind: 'once',
-        at: '2027-01-01T04:31:00.000Z',
-      },
-      action: {
-        kind: 'reminder',
-        text: 'x'.repeat(1001),
-      },
-    })
-    advance({ at: '2027-01-01T04:31:00.000Z' })
-    expect(await latest({ id: failed })).toMatchObject({
-      status: 'failed',
-      detail: expect.any(String),
-    })
+      schedule: id,
+    })).toHaveLength(1)
     await titan.owner({ args: ['pause'] })
     advance({ at: '2027-01-01T10:30:00.000Z' })
     expect(await latest({
@@ -700,8 +693,11 @@ test(
       late: true,
       dueAt: '2027-01-01T10:00:00.000Z',
     })
+    expect(messages({
+      titan,
+      schedule: id,
+    })).toHaveLength(2)
     await titan.owner({ args: ['resume'] })
-    expect(saved({ id: failed }).runs).toHaveLength(1)
     await titan.owner({
       args: [
         'schedule',
@@ -1794,7 +1790,7 @@ test(
 )
 
 test(
-  'reminders ring during Titan and project pauses while scheduled workers wait',
+  'messages to a Titan are queued during Titan and project pauses while scheduled workers wait',
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'clock-project-pause' })
@@ -1836,10 +1832,11 @@ test(
       },
     })
     advance({ at: '2027-01-01T00:05:00.000Z' })
-    expect(await latest({ id: reminder })).toMatchObject({
-      status: 'due',
-      notification: 'queued',
-    })
+    expect(await latest({ id: reminder })).toMatchObject({ status: 'due' })
+    expect(messages({
+      titan,
+      schedule: reminder,
+    })).toHaveLength(1)
     expect(saved({ id: worker }).runs).toHaveLength(0)
     await titan.owner({ args: ['resume'] })
     expect(saved({ id: worker }).runs).toHaveLength(0)
