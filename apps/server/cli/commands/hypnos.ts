@@ -27,6 +27,10 @@ export const hypnosCommand = defineCommand({
       type: 'string',
       description: 'Replace this Titan’s preferences in rules.md, one line per preference. Fixed rules always apply while on.',
     },
+    'expected-rules': {
+      type: 'string',
+      description: 'Only replace preferences if rules.md still contains this text. Repeating the same saved text is safe.',
+    },
     actor: {
       type: 'string',
       description: 'The caller’s identity.',
@@ -56,6 +60,13 @@ export const hypnosCommand = defineCommand({
       })
     }
 
+    if (input['expected-rules'] !== undefined && input.rules === undefined) {
+      throw new UsageError({
+        message: '--expected-rules needs a preference edit',
+        fix: 'use it with --rules',
+      })
+    }
+
     if ((input.rules !== undefined || input.clock) && input['event-id'] !== undefined) {
       throw new UsageError({
         message: 'Reads and plain file edits take no event ID',
@@ -74,6 +85,7 @@ export const hypnosCommand = defineCommand({
       end: input.end,
     }),
     rules: input.rules,
+    expectedRules: input['expected-rules'],
     expectedPeriod: input['expected-period'],
   }),
 })
