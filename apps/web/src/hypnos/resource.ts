@@ -134,10 +134,14 @@ export async function changeHypnos({
     serial: 'hypnos',
   })
   const mode = receipt as unknown as HypnosPageState
-  const current = resource.snapshot().view
 
-  if (!enabled && mode.available && !mode.active && mode.period
-    && current?.available && !current.active && current.period?.id === mode.period.id) {
-    return mode.period
+  if (enabled || !mode.available || mode.active || !mode.period) {
+    return
   }
+
+  const current = resource.snapshot().view
+  const stillOff = current?.available && !current.active
+  const samePeriod = stillOff && current.period?.id === mode.period.id
+
+  return samePeriod ? mode.period : undefined
 }
