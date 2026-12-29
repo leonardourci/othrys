@@ -4,9 +4,11 @@ import { memoryFilePath } from '../setup/memory-path.ts'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { onMemoryChange } from '#memory/watch.ts'
+import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { quietNativeWatch } from '../setup/watch.ts'
 
 let othrys: Othrys
 
@@ -205,6 +207,34 @@ test(
       page.close()
     } finally {
       stop()
+    }
+  },
+)
+
+test(
+  'an edit on disk reaches an open page when the system never reports it, as macOS does while other folders open',
+  async () => {
+    write({
+      file: 'projects/quiet.md',
+      text: 'before',
+    })
+    onTestFinished(() => othrys.restart())
+    quietNativeWatch({ root: othrysHome() })
+    await othrys.restart()
+
+    // The start itself looks at every folder once, so only the second edit depends on the later looks.
+    for (const text of [
+      'first edit',
+      'second edit',
+    ]) {
+      write({
+        file: 'projects/quiet.md',
+        text,
+      })
+      await until({
+        what: `the ${text} to reach the page`,
+        check: () => listed({ file: 'projects/quiet.md' })?.bytes === text.length,
+      })
     }
   },
 )
