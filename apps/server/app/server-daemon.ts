@@ -30,7 +30,7 @@ import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion, readBuildVersion, runningVersion } from '#cli/version.ts'
 import { recordStart } from '#changelog/last-start.ts'
 import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
-import { openNativeHome, openedNativeHome } from '#store/native-home.ts'
+import { nativeHome, openNativeHome, openedNativeHome } from '#store/native-home.ts'
 import { trackChildren } from '#agents/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from '#cli/confirmations.ts'
@@ -1701,12 +1701,18 @@ export async function startServer({
     },
   })
   const factChanges = new AbortController()
+  const servedHome = nativeHome()
   watchTaskRuns({
+    home: servedHome,
     changed: hypnos.factsChanged,
     closing: factChanges.signal,
   })
   watchSchedules({
     changed: () => {
+      if (othrysHome() !== servedHome.path) {
+        return
+      }
+
       titansChanged()
       hypnos.factsChanged({})
     },

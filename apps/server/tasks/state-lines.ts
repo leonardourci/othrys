@@ -8,20 +8,33 @@ import { NOT_STARTED, RUNNING, stateChanges, type SavedStatus, type StateChange 
 import { saveEndedTurn } from './ran-days.ts'
 import { appendTimes, changeOf } from './times-file.ts'
 
-type RunListener = ({ titanId }: { titanId: string }) => void
-const runListeners = new Set<RunListener>()
+type RunListener = ({
+  titanId,
+  at,
+}: {
+  titanId: string
+  at: string
+}) => void
+const runListeners = new WeakMap<NativeHome, Set<RunListener>>()
 
 export function watchTaskRuns({
+  home,
   changed,
   closing,
 }: {
+  home: NativeHome
   changed: RunListener
   closing: AbortSignal
 }) {
-  runListeners.add(changed)
+  const listeners = runListeners.get(home) ?? new Set<RunListener>()
+  listeners.add(changed)
+  runListeners.set(
+    home,
+    listeners,
+  )
   closing.addEventListener(
     'abort',
-    () => runListeners.delete(changed),
+    () => listeners.delete(changed),
     { once: true },
   )
 }
@@ -99,8 +112,11 @@ async function saveStateLine({
   }
 
   if (task && (fact.to === RUNNING || fact.from === RUNNING)) {
-    for (const changed of runListeners) {
-      changed({ titanId: titan })
+    for (const changed of runListeners.get(home) ?? []) {
+      changed({
+        titanId: titan,
+        at: fact.at,
+      })
     }
   }
 }
