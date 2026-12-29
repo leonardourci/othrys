@@ -1058,59 +1058,128 @@ test(
 )
 
 test(
-  'a level a newer Othrys saved with two models of one agent and no accounts is read, while saving one is still refused',
+  'an older file that names accounts on the models of a level or the helper still loads, and the next change saves each model once without them',
   async () => {
     const titan = await othrys.titan()
-    const original = savedSettings().dispatch
+    const saved = savedSettings()
     onTestFinished(() => editSettings({
       change: ({ document }) => {
-        document.dispatch = original
+        document.accounts = saved.accounts
+        document.dispatch = saved.dispatch
+        document.global = saved.global
       },
     }))
-    const twoOfOneAgent = {
-      effort: 'high',
-      models: [
-        {
-          harness: 'claude' as const,
-          model: 'claude-opus-5-5',
-        },
-        {
-          harness: 'claude' as const,
-          model: 'claude-sonnet-5-5',
-        },
-      ],
+    const opus = {
+      harness: 'claude' as const,
+      model: 'claude-opus-5-5',
     }
+    const sol = {
+      harness: 'codex' as const,
+      model: 'gpt-6.1-sol',
+    }
+    const luna = {
+      harness: 'codex' as const,
+      model: 'gpt-6-luna',
+    }
+    const echo = {
+      harness: 'agent' as const,
+      account: 'agent:echo',
+      model: 'tiny',
+    }
+    const removed = 'claude:removed'
     editSettings({
       change: ({ document }) => {
+        document.global.agents = {
+          echo: {
+            label: 'Echo',
+            command: ['echo'],
+            models: ['tiny'],
+          },
+        }
+        document.accounts[removed] = {
+          provider: 'claude',
+          folder: '~/.claude-removed',
+        }
         document.dispatch.levels = {
-          ...document.dispatch.levels,
-          hard: twoOfOneAgent,
+          hard: {
+            effort: 'high',
+            models: [
+              {
+                ...opus,
+                account: removed,
+              },
+              {
+                ...opus,
+                account: 'claude:test',
+              },
+              {
+                ...sol,
+                account: 'codex:test',
+              },
+              echo,
+            ],
+          },
+        }
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              ...luna,
+              account: 'codex:test',
+            },
+          ],
         }
       },
     })
-    const { issue } = await titan.owner({
+    const issue = async () => (await titan.owner({
       args: [
         'settings',
         'show',
       ],
+    })).issue
+    expect(await issue()).toBeUndefined()
+
+    editSettings({
+      change: ({ document }) => {
+        delete document.accounts[removed]
+      },
     })
-    expect(issue).toBeUndefined()
-    const { pick } = await titan.owner({
+    await titan.owner({
       args: [
-        'dispatch',
-        '--level',
-        'hard',
+        'settings',
+        'set',
+        '--json',
+        '{"reviewMinutes":45}',
       ],
     })
-    expect(pick).toContain('claude-opus-5-5')
+    expect(savedSettings().dispatch.levels?.hard?.models).toEqual([
+      opus,
+      sol,
+      echo,
+    ])
+    expect(savedSettings().dispatch.helper).toEqual({
+      effort: 'low',
+      models: [luna],
+    })
 
-    const refused = await titan.ownerRefused({
+    await titan.owner({
       args: await applyLevels({
         titan,
-        levels: { medium: twoOfOneAgent },
+        levels: {
+          hard: {
+            models: [
+              sol,
+              luna,
+            ],
+          },
+        },
       }),
     })
-    expect(JSON.stringify(refused)).toContain('is already used in this level')
+    expect(savedSettings().dispatch.levels?.hard?.models).toEqual([
+      sol,
+      luna,
+    ])
+    expect(await issue()).toBeUndefined()
   },
 )
 

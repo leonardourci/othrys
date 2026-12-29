@@ -5495,7 +5495,7 @@ test(
 )
 
 test(
-  'a level runs its first usable model even when a later one ranks higher, and moves to the next model when the first has no quota',
+  'a level starts a model with quota left, and the card names the account that had none',
   async () => {
     const titan = await othrys.titan()
     const levels = savedSettings().dispatch.levels
@@ -5555,39 +5555,26 @@ test(
     })
     answerQuota({
       login: claude,
-      answer: 'even',
+      answer: 'spent',
     })
     answerQuota({
       login: codex,
       answer: 'codex-week',
     })
 
-    const levelStart = async ({ key }: { key: string }) => {
-      const made = await createdTask({
-        titan,
-        key,
-      })
-      await titan.owner({
-        args: [
-          'task',
-          'start',
-          key,
-          '--level',
-          'hard',
-        ],
-      })
-
-      return made
-    }
-
-    const first = await levelStart({ key: 'first-model' })
-    expect((await titan.agent({ cwd: first.folder })).provider).toBe('claude')
-
-    answerQuota({
-      login: claude,
-      answer: 'spent',
+    const next = await createdTask({
+      titan,
+      key: 'next-model',
     })
-    const next = await levelStart({ key: 'next-model' })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'next-model',
+        '--level',
+        'hard',
+      ],
+    })
     expect((await titan.agent({ cwd: next.folder })).provider).toBe('codex')
     await until({
       what: 'the card to name the account that had no quota',

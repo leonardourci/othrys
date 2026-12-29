@@ -1,12 +1,13 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/titan, apps/server/workers
-// Holds: which account a start takes among those its Titan allows, on answers of the real quota-axi in `setup/fixtures/quota-axi/`: the short window and the week, starts at the same moment, the only account of another Titan, and an old or missing reading. `answerQuota` in `setup/quota.ts` gives a login one of those answers, moved to the present of the test's clock.
-import { mkdirSync, writeFileSync } from 'node:fs'
+// Holds: which account a start takes among those its Titan allows, on answers of the real quota-axi in `setup/fixtures/quota-axi/`: the short window and the week, starts at the same moment, the only account of another Titan, and an old or missing reading; and which model of a level starts. `answerQuota` in `setup/quota.ts` gives a login one of those answers, moved to the present of the test's clock.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { tightestRoom } from '#accounts/account-room.ts'
+import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota, type QuotaAnswer } from '../setup/quota.ts'
-import { editSettings } from '../setup/settings-file.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { taskStateText } from '../setup/task-folder.ts'
 
 let othrys: Othrys
@@ -413,5 +414,273 @@ test(
       ],
     })
     expect((await titan.agent({ cwd: folder })).env.CLAUDE_CONFIG_DIR).toBe(free.folder)
+  },
+)
+
+test(
+  'a level has no order: each start takes its model whose account has the most left for one more agent, also when an older file names another account',
+  async () => {
+    const claude = login({ answer: 'even' })
+    const spent = login({ answer: 'spent' })
+    const codexFolder = join(
+      process.env.TMPDIR!,
+      'othrys-run',
+      'codex-room',
+    )
+    mkdirSync(
+      codexFolder,
+      { recursive: true },
+    )
+    answerQuota({
+      login: codexFolder,
+      answer: 'codex-week',
+    })
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    const opus = {
+      harness: 'claude' as const,
+      model: 'opus',
+      account: spent.name,
+    }
+    const sol = {
+      harness: 'codex' as const,
+      model: 'gpt-6.1-sol',
+    }
+    const setMedium = ({ models }: { models: (typeof opus | typeof sol)[] }) => editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels!.medium = {
+          effort: 'medium',
+          models,
+        }
+      },
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['codex:room'] = {
+          provider: 'codex',
+          folder: codexFolder,
+        }
+        document.titans[titan.id]!.accounts = [
+          claude.name,
+          spent.name,
+          'codex:room',
+        ]
+      },
+    })
+    const pick = async () => (await titan.owner({
+      args: [
+        'dispatch',
+        '--level',
+        'medium',
+      ],
+    })).pick
+
+    for (const models of [
+      [
+        opus,
+        sol,
+      ],
+      [
+        sol,
+        opus,
+      ],
+    ]) {
+      setMedium({ models })
+      expect(await pick()).toBe('codex:room gpt-6.1-sol effort medium')
+    }
+
+    const turn = othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for level-codex'),
+      hold: true,
+    })
+    onTestFinished(turn.release)
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Level codex',
+        '--key',
+        'level-codex',
+        '--brief',
+        'Brief for level-codex',
+        '--folder',
+        titan.folder({ name: 'level-codex' }),
+        '--level',
+        'medium',
+      ],
+    })
+    await until({
+      what: 'the first start to run on Codex',
+      check: () => taskStateText({ task: card.id as string }).includes('account codex:room'),
+    })
+    expect(await pick()).toBe(`${claude.name} opus effort medium`)
+  },
+)
+
+test(
+  'of two models of one agent the one whose own week is used up waits, for a level and for a start that also names the agent',
+  async () => {
+    const only = login({ answer: 'week-only' })
+    shareAccounts({ personal: [only] })
+    const answer = JSON.parse(readFileSync(
+      join(
+        only.folder,
+        'answer.json',
+      ),
+      'utf8',
+    ))
+    const fableWeek = answer.providers[0].windows.find(({ id }: { id: string }) => id === 'model:fable')
+    fableWeek.percentUsed = 100
+    fableWeek.percentRemaining = 0
+    writeFileSync(
+      join(
+        only.folder,
+        'answer.json',
+      ),
+      JSON.stringify(answer),
+    )
+    writeFileSync(
+      join(
+        only.folder,
+        'models.json',
+      ),
+      JSON.stringify({
+        models: [
+          {
+            provider: 'claude',
+            id: 'claude-fable-5-1',
+            effective: {
+              scope: 'model:fable',
+              status: 'known',
+              effectivePercentRemaining: 0,
+              boundedBy: [
+                'seven_day',
+                'model:fable',
+              ],
+            },
+            state: {
+              status: 'fresh',
+              stale: false,
+            },
+          },
+        ],
+      }),
+    )
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels!.hard = {
+          effort: 'medium',
+          models: [
+            {
+              harness: 'claude',
+              model: 'fable',
+            },
+            {
+              harness: 'claude',
+              model: 'opus',
+            },
+          ],
+        }
+      },
+    })
+
+    for (const named of [
+      [],
+      [
+        '--prefer',
+        '{"harness":"claude"}',
+      ],
+      [
+        '--prefer',
+        JSON.stringify({
+          harness: 'claude',
+          account: only.name,
+        }),
+      ],
+    ]) {
+      const { pick } = await titan.owner({
+        args: [
+          'dispatch',
+          '--level',
+          'hard',
+          ...named,
+        ],
+      })
+      expect(pick).toBe(`${only.name} opus effort medium`)
+    }
+  },
+)
+
+test(
+  'a level never starts a model on an account whose own list lacks it, however much is left there',
+  async () => {
+    const most = login({ answer: 'week-only' })
+    const less = login({ answer: 'even' })
+    shareAccounts({
+      personal: [
+        most,
+        less,
+      ],
+    })
+    const catalogs = join(
+      othrysHome(),
+      'harness-models.json',
+    )
+    const saved = existsSync(catalogs) ? JSON.parse(readFileSync(
+      catalogs,
+      'utf8',
+    )) : {}
+    writeFileSync(
+      catalogs,
+      JSON.stringify({
+        ...saved,
+        [`claude:${most.folder}`]: [
+          {
+            value: 'haiku',
+            label: 'Haiku',
+          },
+        ],
+      }),
+    )
+    const { dispatch } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = dispatch
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels!.hard = {
+          effort: 'medium',
+          models: [
+            {
+              harness: 'claude',
+              model: 'opus',
+            },
+          ],
+        }
+      },
+    })
+    const shown = await titan.owner({
+      args: [
+        'dispatch',
+        '--level',
+        'hard',
+      ],
+    })
+    expect(shown.pick).toBe(`${less.name} opus effort medium`)
+    expect(shown.skipped).toContain(`${most.name}/opus: not offered`)
   },
 )

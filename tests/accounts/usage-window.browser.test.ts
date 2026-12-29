@@ -550,11 +550,8 @@ test(
       levels: {
         hard: {
           models: [
-            {
-              harness: 'claude',
-              account: 'claude:test',
-            },
             { harness: 'claude' },
+            { harness: 'codex' },
           ],
         },
         simple: { models: [{ harness: 'codex' }] },
@@ -615,7 +612,7 @@ test(
     ))
     await hard.getByRole(
       'button',
-      { name: 'Remove default model on claude:test' },
+      { name: 'Remove default model from hard' },
     ).nth(1)
       .click()
     await until({
@@ -639,25 +636,11 @@ test(
       { name: /effort/i },
     ).count()).toBe(0)
 
-    await hard.getByRole(
-      'button',
-      { name: /^default model on claude:test: account, levels and order/ },
-    ).first()
-      .click()
-    await page.getByRole(
-      'button',
-      { name: /^Level simple/ },
-    ).click()
-    await until({
-      what: 'the model added to simple from its menu',
-      check: async () => (await levelsDocument({ titan })).document.levels.simple?.models.some(model => model.account === 'claude:test') === true,
-    })
-
     const medium = usage.locator('[data-level="medium"]')
     await medium.getByText('Othrys defaults').waitFor()
     await medium.getByRole(
       'button',
-      { name: /^Remove opus on claude:test/ },
+      { name: 'Remove opus from medium' },
     ).click()
     await until({
       what: 'medium written into settings without the removed default',
@@ -671,7 +654,7 @@ test(
 )
 
 test(
-  'a model of a level keeps its mode, effort and fast mode when its account changes and when another level gets it',
+  'a model of a level keeps its mode, effort and fast mode when another model of its agent takes its place',
   async () => {
     const titan = await app.titan()
     const model = {
@@ -684,15 +667,7 @@ test(
     await applyLevels({
       titan,
       levels: {
-        hard: {
-          models: [
-            {
-              ...model,
-              account: 'claude:test',
-            },
-          ],
-        },
-        simple: { models: [{ harness: 'codex' }] },
+        hard: { models: [model] },
       },
     })
     const page = await openTitan({
@@ -705,38 +680,32 @@ test(
       'button',
       { name: 'Usage' },
     ).click()
-    const chip = page.getByRole(
+    await page.getByRole(
       'dialog',
       { name: 'Usage' },
     ).locator('[data-level="hard"]')
       .getByRole(
         'button',
-        { name: /^opus on claude:test: account, levels and order/ },
+        { name: 'Change opus' },
       )
-    const models = async ({ level }: { level: 'hard' | 'simple' }) =>
-      (await levelsDocument({ titan })).document.levels[level]!.models
-
-    await chip.click()
+      .click()
     await page.getByRole(
-      'button',
-      { name: 'First free of this Titan' },
-    ).click()
+      'option',
+      { name: /Haiku/ },
+    ).first()
+      .getByRole('button')
+      .click()
+    const models = async () => (await levelsDocument({ titan })).document.levels.hard!.models
     await until({
-      what: 'the model without a fixed account',
-      check: async () => (await models({ level: 'hard' })).every(entry => entry.account === undefined),
+      what: 'the other model in its place',
+      check: async () => JSON.stringify(await models()).includes('haiku'),
     })
-    expect(await models({ level: 'hard' })).toEqual([model])
-
-    await chip.click()
-    await page.getByRole(
-      'button',
-      { name: /^Level simple/ },
-    ).click()
-    await until({
-      what: 'the model in the other level',
-      check: async () => (await models({ level: 'simple' })).length === 2,
-    })
-    expect((await models({ level: 'simple' }))[1]).toEqual(model)
+    expect(await models()).toEqual([
+      {
+        ...model,
+        model: 'haiku',
+      },
+    ])
   },
 )
 
@@ -1377,7 +1346,7 @@ test(
 )
 
 test(
-  'a model chip with no fixed account names the account its level starts on now, and every account it may take',
+  'the model a level starts now names the account quota picked for it',
   async () => {
     const titan = await app.titan()
     const previous = savedSettings()
@@ -1474,16 +1443,16 @@ test(
       'button',
       { name: 'Read accounts again' },
     ).click()
-    await usage.locator('[data-level="hard"]').getByRole(
-      'button',
-      { name: /^default model on claude:work: .* Each start takes the one with the most quota: claude:\w+, claude:\w+$/ },
+    await usage.locator('[data-level="hard"] [data-now]').getByText(
+      'claude:work',
+      { exact: true },
     )
       .waitFor()
   },
 )
 
 test(
-  'in the usage window a model drags inside its level and to another one, an account drags to a level scrolled into view, and no drag closes the window',
+  'in the usage window a model drags to another level, also to one scrolled into view, and no drag closes the window',
   async () => {
     const titan = await app.titan()
     const previous = savedSettings()
@@ -1492,10 +1461,7 @@ test(
         document.dispatch = previous.dispatch
       },
     }))
-    const claude = {
-      harness: 'claude' as const,
-      account: 'claude:test',
-    }
+    const claude = { harness: 'claude' as const }
     editSettings({
       change: ({ document }) => {
         document.dispatch.levels = {
@@ -1585,22 +1551,6 @@ test(
       .waitFor()
 
     await showHard()
-    await lift({ chip: chips({ name: 'hard' }).nth(1) })
-    await hover({ target: chips({ name: 'hard' }).first() })
-    await usage.locator('[data-drop-before]').waitFor()
-    await page.mouse.up()
-    await until({
-      what: 'codex saved first in hard',
-      check: () => harnesses({ level: 'hard' })?.join() === 'codex,claude',
-    })
-    await chips({ name: 'hard' }).first()
-      .getByRole(
-        'button',
-        { name: /^Remove .*codex/ },
-      )
-      .waitFor()
-
-    await showHard()
     await lift({ chip: chips({ name: 'hard' }).first() })
     await page.keyboard.press('Escape')
     await page.locator('[data-drop]').waitFor({ state: 'detached' })
@@ -1618,22 +1568,24 @@ test(
     await page.mouse.up()
     expect(await usage.isVisible()).toBe(true)
     expect(harnesses({ level: 'hard' })).toEqual([
-      'codex',
       'claude',
+      'codex',
     ])
 
     await level({ name: 'premium' }).evaluate(element => element.scrollIntoView({ block: 'start' }))
-    await lift({ chip: chips({ name: 'hard' }).first() })
+    await lift({ chip: chips({ name: 'hard' }).nth(1) })
     await hover({ target: chips({ name: 'premium' }).first() })
-    await usage.locator('[data-drop-before]').waitFor()
+    await usage.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="premium"]') })
+      .waitFor()
     await page.mouse.up()
     await until({
-      what: 'codex moved from hard to the start of premium',
-      check: () => harnesses({ level: 'premium' })?.join() === 'codex,claude' && harnesses({ level: 'hard' })?.join() === 'claude',
+      what: 'codex moved from hard to premium',
+      check: () => harnesses({ level: 'premium' })?.join() === 'claude,codex' && harnesses({ level: 'hard' })?.join() === 'claude',
     })
 
-    await body.evaluate(element => element.scrollTo({ top: 0 }))
-    await lift({ chip: usage.locator('[data-account="codex:test"] [data-drag-chip]') })
+    await chips({ name: 'premium' }).nth(1)
+      .waitFor()
+    await lift({ chip: chips({ name: 'premium' }).nth(1) })
     const view = await boxOf({ target: body })
     await page.mouse.move(
       view.x + view.width / 2,
@@ -1651,37 +1603,9 @@ test(
     await usage.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="simple"]') })
       .waitFor()
     await page.mouse.up()
-    const choices = usage.getByRole(
-      'group',
-      { name: 'Which model on codex:test?' },
-    )
     await until({
-      what: 'the page to take clicks again after the drop',
-      check: () => choices.evaluate(menu => {
-        let arrived = false
-        menu.addEventListener(
-          'click',
-          () => {
-            arrived = true
-          },
-          { once: true },
-        )
-        menu.dispatchEvent(new MouseEvent(
-          'click',
-          { bubbles: true },
-        ))
-
-        return arrived
-      }),
-    })
-    await choices.getByRole(
-      'button',
-      { name: /gpt/ },
-    ).first()
-      .click()
-    await until({
-      what: 'the codex account saved at the end of simple',
-      check: () => savedSettings().dispatch.levels?.simple?.models.at(-1)?.account === 'codex:test',
+      what: 'codex moved to simple',
+      check: () => harnesses({ level: 'simple' })?.join() === 'claude,codex' && harnesses({ level: 'premium' })?.join() === 'claude',
     })
     expect(await usage.isVisible()).toBe(true)
   },
