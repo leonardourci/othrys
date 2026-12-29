@@ -20,6 +20,10 @@ function isQuoteTarget({ target }: { target: EventTarget }) {
   return target instanceof Element && target.closest('.comment-quote') !== null
 }
 
+function isHeadingButton({ target }: { target: EventTarget }) {
+  return target instanceof Element && target.closest('.comment-heading button') !== null
+}
+
 function CommentQuote({ comment }: { comment: ChatComment }) {
   const [
     open,
@@ -127,7 +131,7 @@ export function MessageComment({
       data-comment-ref={comment.id}
       onFocus={focus}
       onMouseDown={event => {
-        if (isQuoteTarget({ target: event.target })) {
+        if (isHeadingButton({ target: event.target })) {
           event.preventDefault()
         }
       }}
