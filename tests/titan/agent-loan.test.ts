@@ -315,6 +315,10 @@ test(
       what: 'the lent agent in use',
       check: async () => (await agentNow({ titan })).until === LENT_UNTIL,
     })
+    await until({
+      what: 'a wake-up set for the end of the loan',
+      check: () => [...timers].some(({ at }) => at === Date.parse(LENT_UNTIL)),
+    })
     now = Date.parse(LENT_UNTIL)
     clock.set({ at: LENT_UNTIL })
 
