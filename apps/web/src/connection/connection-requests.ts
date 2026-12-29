@@ -2,7 +2,6 @@ import { receiptFailure } from './receipt.ts'
 import { settleSavedCommand } from '#web-chat/outbox.ts'
 import type { ServerMessage } from '#connection/server-transport.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
-import { reminderTime } from '#tasks/time.ts'
 import { saveEventId, savedReply } from '#connection/save-receipts.ts'
 import { commandTimeout, retryable } from './connection-protocol.ts'
 import { argument, currentRevision, optimisticState } from '#web-tasks/optimistic.ts'
@@ -228,14 +227,6 @@ export function createConnectionRequests({
         }))
 
         return
-      }
-
-      if (name === 'task' && args[0] === 'remind' && args[2] !== 'clear') {
-        args = [...args]
-        args[2] = reminderTime({
-          when: args[2] ?? '',
-          now: new Date().toISOString(),
-        })
       }
 
       // The page keeps no event ids, so a Titan message or agent change confirms only from its receipt.

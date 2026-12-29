@@ -826,5 +826,3 @@ function NumberSlider({
     </div>
   )
 }
-
-export const DATE_EDITOR = 'reminder-editor mt-2.5 flex flex-col gap-2 rounded-lg border border-line bg-surface p-2.5 [&_[role=alert]]:text-red'

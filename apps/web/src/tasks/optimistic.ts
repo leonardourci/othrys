@@ -1,8 +1,7 @@
 import { newTaskRank, taskRank, firstArrangement, joinsHandOrder } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
-import type { Card, TaskReminder } from '#tasks/model.ts'
-import { reminderRepeat } from '#tasks/reminders.ts'
+import type { Card } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { knownHarness } from '#agents/providers.ts'
 import { titanConfig } from '#titan/config.ts'
@@ -336,30 +335,6 @@ export function optimisticState({
 
     if (action === 'brief') {
       return update({ patch: { brief: option({ flag: '--brief' }) ?? '' } })
-    }
-
-    if (action === 'remind') {
-      let reminder: TaskReminder | undefined
-
-      if (args[2] !== 'clear') {
-        const when = args[2] ?? ''
-        reminder = {
-          id: option({ flag: '--event-id' }) ?? 'pending',
-          // The request boundary normalizes time once; pending edits may outlive it.
-          at: when,
-        }
-        const repeat = reminderRepeat({
-          when,
-          every: option({ flag: '--every' }),
-          until: option({ flag: '--until' }),
-        })
-
-        if (repeat) {
-          reminder.repeat = repeat
-        }
-      }
-
-      return update({ patch: { reminder } })
     }
   }
 

@@ -169,7 +169,6 @@ export function TaskCreate({
   useTaskEditorFocus({
     titanId,
     id: `new:${attempt}`,
-    kind: 'edit',
     version,
     field: titleField,
   })
