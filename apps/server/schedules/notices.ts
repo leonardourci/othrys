@@ -31,18 +31,19 @@ export async function queueScheduleNotices({
         continue
       }
 
-      const request = runRequest({
-        folder: saved.folder,
-        run,
-      })
-      const target = request?.titanId ?? titanId
-      const id = `schedule:${run.id}:notice`
-      const title = request?.title ?? schedule.title
-      const link = `[${title}](/titan/${encodeURIComponent(titanId)}/?schedule=${schedule.id})`
-      const detail = `${link} · run ${run.id}: ${run.status === 'failed' ? 'Failed to start. ' : ''}${run.detail ?? 'The scheduled run failed'}`
+      let target = titanId
       const started = performance.now()
 
       try {
+        const request = runRequest({
+          folder: saved.folder,
+          run,
+        })
+        target = request?.titanId ?? titanId
+        const id = `schedule:${run.id}:notice`
+        const title = request?.title ?? schedule.title
+        const link = `[${title}](/titan/${encodeURIComponent(titanId)}/?schedule=${schedule.id})`
+        const detail = `${link} · run ${run.id}: ${run.status === 'failed' ? 'Failed to start. ' : ''}${run.detail ?? 'The scheduled run failed'}`
         await withWriter({
           titanId: target,
           fn: ({ writer }) => applyDecision({
