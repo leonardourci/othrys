@@ -537,7 +537,7 @@ export function TitanView({
         title: card.title,
       })}: `.trimStart(),
     })
-    requestAnimationFrame(() => layer?.querySelector<HTMLElement>('.titan-chat .composer .composer-text')?.focus())
+    requestAnimationFrame(() => layer?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus())
   }
 
   // Stable callbacks let unchanged cards retain their memoized render.
