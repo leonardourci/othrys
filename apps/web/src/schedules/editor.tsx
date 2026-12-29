@@ -272,7 +272,14 @@ function WorkText({
   const label = work.kind === 'worker' ? 'What should the worker do?' : `Message ${titan?.name ?? 'Titan'}…`
 
   return (
-    <ComposerFrame ref={frame}>
+    <ComposerFrame
+      ref={frame}
+      // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
+      onSubmit={event => {
+        event.preventDefault()
+        field.current?.input?.focus()
+      }}
+    >
       <Input
         aria-label="Title"
         placeholder="Title"
@@ -280,12 +287,6 @@ function WorkText({
         value={work.title}
         onChange={event => change({ patch: { title: event.target.value } })}
         onBlur={commit}
-        onKeyDown={event => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            field.current?.input?.focus()
-          }
-        }}
       />
       <ComposerField
         ref={field}
