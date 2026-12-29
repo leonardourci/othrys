@@ -2,7 +2,7 @@
 
 Hypnos is Away mode for the whole app, at any time of day. The moon starts it immediately. It stays on until I’m back or an explicit command turns it off. Messages to a Titan and running tasks continue as usual; neither ends Away mode. When asked in chat, Titan confirms once unless the message already confirms the intent.
 
-The sky follows the computer’s clock. Its sun or moon changes position at most once a minute while the page is visible; hidden pages stop that clock. Sunrise and sunset use the representative coordinates from the computer’s time zone in the system’s `zone.tab`, with fixed local 06:00 and 18:00 when unavailable. This uses no personal location. Reduced motion keeps the picture still. Only currently running tasks have named marks. Press one to open its ordinary task view; the moon returns to the sky. Titan navigation and the shared composer use the normal chat and message delivery.
+The sky follows the computer’s clock. Its sun or moon changes position at most once a minute while the page is visible; hidden pages stop that clock. A small read receipt supplies the computer time, with monotonic elapsed time during a connection gap; the phone’s wall clock is never used. Sunrise and sunset use the representative coordinates from the computer’s time zone in the system’s `zone.tab`, with fixed local 06:00 and 18:00 when unavailable. This uses no personal location. Reduced motion keeps the picture still. Only currently running tasks have named marks. Press one to open its ordinary task view; the moon returns to the sky. Titan navigation and the shared composer use the normal chat and message delivery.
 
 ## Commands and preferences
 
@@ -13,7 +13,7 @@ othrys hypnos --rules 'Merge when checks pass'
 othrys hypnos --json
 ```
 
-There is no wake time, countdown or expiry. The first concurrent start keeps its period ID and start time. Switch commands acknowledge a durable append to `hypnos/mode.log`. Reuse an action ID when retrying; different on/off content under that ID is refused. An earlier start retry never reopens an ended period.
+There is no wake time, countdown or expiry. The first concurrent start keeps its period ID and start time. Switch commands acknowledge a durable append to `hypnos/mode.log`. Reuse an action ID when retrying; different on/off content under that ID is refused. An earlier start retry never reopens an ended period. The page sends `--expected-period <id|none>` so a delayed first end cannot stop a replacement period; accepted retries are recognized before that guard. Concurrent starts still coalesce. `--clock` reads the computer’s current clock and timezone without publishing a home change.
 
 Each Titan’s plain preference list lives in `hypnos/<titan>/rules.md`, one rule per line. Edit it directly or with `--rules`; a plain file edit takes no event ID. Every active Titan or worker input reads the entire list for that Titan, separately from ordinary memory. The fixed rules **Never spend real money** and **Never delete real data** come from code and cannot be removed or overridden by the file. Fresh conversations receive no inactive context; one that received active rules gets an explicit removal on its next input after the mode ends.
 
@@ -21,7 +21,7 @@ Each Titan’s plain preference list lives in `hypnos/<titan>/rules.md`, one rul
 
 `hypnos/mode.log` is the only authority for global on/off, each period’s ID, and its start/end times. There are no per-Titan lifecycle copies or snapshots. Start/end notices enter the existing Titan wake queue with deterministic IDs; restarting can safely queue them again. A busy or paused Titan receives the notice when its normal queue allows it. Saving a notice does not prove the agent received it.
 
-A damaged mode journal makes the mode uncertain. An explicit start or end sets the damaged file aside unchanged before saving the chosen state. Old unreleased timed-night files are ignored and left untouched. Hypnos adds no settings fields or standing agent instructions.
+A damaged mode journal makes the mode uncertain. An explicit start or end durably preserves a byte-for-byte copy before atomically replacing the damaged journal with the chosen state. A failed replacement leaves the old authority and uncertain state intact. Old unreleased timed-night files are ignored and left untouched. Hypnos adds no settings fields or standing agent instructions.
 
 On a Mac, an active period owns one `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, allows the display to sleep and exits with its server. Ending the mode or closing the server releases only that child. Failed protection is retried by a later regular tick, at most once a minute. Unsupported systems report that protection is unavailable and keep the mode running. Battery exhaustion, a closed lid or forced sleep can still interrupt work.
 
