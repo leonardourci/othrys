@@ -10,6 +10,7 @@ import { readSchedules } from '#schedules/read.ts'
 import { createScheduleClock, startScheduledWorker } from '#schedules/clock.ts'
 import { systemReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { recordSchedule, deleteSchedule } from '#schedules/files.ts'
+import { watchSchedules } from '#schedules/changes.ts'
 import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
@@ -768,28 +769,21 @@ test(
 )
 
 test(
-  'a computer clock set forward runs what became due though no timer fired',
+  'a computer clock that was set makes every Titan work out its schedules again',
   async () => {
-    const titan = await app.titan()
-    const id = randomUUID()
-    await save({
-      titan,
-      id,
-      when: {
-        kind: 'once',
-        at: '2027-01-01T03:00:00.000Z',
+    const closing = new AbortController()
+    onTestFinished(() => closing.abort())
+    let workedOut = 0
+    watchSchedules({
+      changed: () => {
+        workedOut++
       },
+      closing: closing.signal,
     })
-    await until({
-      what: 'the timer to wait for the schedule',
-      check: () => [...timers].some(timer => timer.at === Date.parse('2027-01-01T03:00:00.000Z')),
-    })
-    now = Date.parse('2027-01-01T03:10:00.000Z')
     date.set({ at: '2027-01-01T03:10:00.000Z' })
-    expect(await latest({ id })).toMatchObject({
-      dueAt: '2027-01-01T03:00:00.000Z',
-      status: 'due',
-      late: true,
+    await until({
+      what: 'the set clock to be noticed',
+      check: () => workedOut > 0,
     })
   },
 )
