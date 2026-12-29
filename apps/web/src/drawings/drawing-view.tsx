@@ -13,7 +13,7 @@ import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, shownScheme, type Base } from './drawing-bar.tsx'
-import { markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
+import { drawingMark, markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
 import { DrawingPage, type Choice, type Mark, type Place, type ShownPlace } from './drawing-page.tsx'
 
 const NO_DRAFTS = () => () => {}
@@ -106,14 +106,7 @@ function useMarks({
     .filter(({ comment }) => comment.drawing?.name === drawing)
   const marksOn = ({ version }: { version: number }): Mark[] => places
     .filter(({ comment }) => comment.drawing?.version === version)
-    .map(({
-      comment,
-      number,
-    }) => ({
-      selector: comment.drawing!.selector,
-      words: comment.quote,
-      number,
-    }))
+    .map(drawingMark)
 
   return {
     drafts,

@@ -3,7 +3,7 @@ import { COMMENT_FOCUS } from '#web-chat/comment-motion.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { commentUpdates, orderedComments, sendableComment, type ChatComment } from '#web-chat/chat.ts'
 import { MessageComment } from '#web-chat/message-comment.tsx'
-import type { Choice, Place } from './drawing-page.tsx'
+import type { Choice, Mark, Place } from './drawing-page.tsx'
 import { ShowPlaceContext } from './show-place.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
@@ -22,6 +22,20 @@ export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
     comment,
     number: index + 1,
   }))
+}
+
+export function drawingMark({
+  comment,
+  number,
+}: {
+  comment: ChatComment
+  number: number
+}): Mark {
+  return {
+    selector: comment.drawing!.selector,
+    words: comment.quote,
+    number,
+  }
 }
 
 interface ShownDrawing {
