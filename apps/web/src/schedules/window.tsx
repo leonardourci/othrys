@@ -406,6 +406,7 @@ export function Schedules({
       />
       <span className="ml-auto">
         <Segmented
+          chips
           label="View"
           value={view}
           options={VIEWS}

@@ -434,6 +434,7 @@ export function ScheduleCalendar({
         <span className="ml-auto flex items-center gap-2 max-phone:ml-0 max-phone:w-full max-phone:justify-between">
           <ChipButton onClick={() => setDate(today)}>Today</ChipButton>
           <Segmented
+            chips
             label="Days shown"
             value={span}
             options={SPANS}
