@@ -93,12 +93,20 @@ export function useChatScroll() {
       return
     }
 
+    const atEnd = remainingBelow({ element }) <= END_ROUNDING_TOLERANCE_PX
+    const wentDown = element.scrollTop - follow.lastTop() > END_ROUNDING_TOLERANCE_PX
+
+    // The reader has just gone to the end, and the browser reports that scroll only with the next frame.
+    if (atEnd && wentDown) {
+      return
+    }
+
     const rowTop = rowTopInContent({
       element,
       row,
     })
     const moved = rowTop - held.topInContent
-    const top = moved < 0 && remainingBelow({ element }) <= END_ROUNDING_TOLERANCE_PX
+    const top = moved < 0 && atEnd
       ? follow.lastTop() : element.scrollTop
 
     if (Math.abs(moved) >= 1) {

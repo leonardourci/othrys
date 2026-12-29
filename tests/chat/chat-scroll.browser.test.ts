@@ -1146,6 +1146,42 @@ test.each([
   },
 )
 
+test(
+  'a reader who goes to the end stays there when something above shrinks before the browser reports the scroll',
+  async () => {
+    const { page } = await openWorkday({
+      turns: LIVE_CHAT_HISTORY_TURNS,
+      device: DESKTOP,
+    })
+    const chat = conversation({ page })
+    await chat.hover()
+    await page.mouse.wheel(
+      0,
+      -SCROLL_STEP_PX,
+    )
+    await jumpButton({ page }).waitFor()
+    const taller = chat.locator('[data-entry-id]').first()
+    await taller.evaluate(row => row.style.setProperty(
+      'margin-bottom',
+      '40px',
+    ))
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    await taller.evaluate(row => {
+      const chat = row.closest('.chat-messages')!
+      chat.scrollTop = chat.scrollHeight
+      row.style.removeProperty('margin-bottom')
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    await jumpButton({ page }).waitFor({ state: 'detached' })
+    const fromEnd = await chat.evaluate(element =>
+      element.scrollHeight - element.clientHeight - element.scrollTop)
+    expect(fromEnd).toBeLessThanOrEqual(END_TOLERANCE_PX)
+  },
+)
+
 const answersShown = async ({ chat }: { chat: Locator }) => {
   const texts = await chat.locator('[data-entry-id]').allInnerTexts()
 
