@@ -82,6 +82,12 @@ export function useHypnosPresentation({
     showTitanPage({ id: titanId })
   }
 
+  const returning = intents.some(intent => ![
+    'accepted',
+    'confirmed',
+    'refused',
+  ].includes(intent.stage))
+
   const actions = useStableActions({
     actions: {
       open,
@@ -91,14 +97,22 @@ export function useHypnosPresentation({
       },
       closeRules: () => setRulesTitan(undefined),
       dismissError: () => setDismissedError(message),
-      switchMode: ({ enabled }: { enabled: boolean }) => {
-        if (enabled) {
+      switchMode: ({ enabled: next }: { enabled: boolean }) => {
+        const reviewing = connection.connected && onTitanPage && rulesTitan === titanId
+
+        if (returning || next === enabled || (next && !reviewing)) {
+          return
+        }
+
+        setRulesTitan(undefined)
+
+        if (next) {
           open()
         }
 
         void changeHypnos({
           command: connection.command,
-          enabled,
+          enabled: next,
         }).catch((error: Error) => notify({ text: error.message }))
       },
       openTask: ({ task }: { task: SkyTask }) => {
@@ -117,11 +131,6 @@ export function useHypnosPresentation({
   const since = view?.available ? view.period?.startedAt ?? '' : ''
   const error = message === dismissedError ? '' : message
   const supported = view !== null
-  const returning = intents.some(intent => ![
-    'accepted',
-    'confirmed',
-    'refused',
-  ].includes(intent.stage))
 
   return useMemo(
     () => ({

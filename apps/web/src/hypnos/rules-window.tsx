@@ -118,6 +118,7 @@ function RulesEditor({
   restoreDraft({ draft }: { draft: Draft }): void
   close(): void
 }) {
+  const view = useHypnosView()
   const mode = useHypnos()
   const rules = useHypnosRules({
     titanId,
@@ -127,7 +128,15 @@ function RulesEditor({
   })
   const finished = useRef<Draft>(undefined)
   const search = useListSearch()
-  const editable = rules.loaded && connection.connected && !rules.readOnly
+  const [
+    checking,
+    setChecking,
+  ] = useState(false)
+  const [
+    startError,
+    setStartError,
+  ] = useState('')
+  const editable = rules.loaded && connection.connected && !rules.readOnly && !checking
   const choices = [
     ...rules.lines.filter(rule => !SUGGESTIONS.includes(rule)),
     ...SUGGESTIONS,
@@ -143,6 +152,8 @@ function RulesEditor({
     if (outcome === 'refused') {
       restoreDraft({ draft })
     }
+
+    return outcome
   }
 
   const imageLoading = !!draft && hasPendingImage({ text: draft.text })
@@ -163,7 +174,7 @@ function RulesEditor({
       return
     }
 
-    void save({
+    return save({
       draft: {
         ...draft,
         text,
@@ -180,6 +191,35 @@ function RulesEditor({
     changeDraft({ draft })
   }
 
+  const start = async ({ button }: { button: HTMLButtonElement }) => {
+    setChecking(true)
+    setStartError('')
+
+    try {
+      const verified = await rules.verify({ saving: finish() })
+
+      if (!verified) {
+        setStartError('Review the latest preferences before starting Hypnos.')
+
+        return
+      }
+
+      if (button.isConnected) {
+        view.switchMode({ enabled: true })
+      }
+    } catch (error) {
+      setStartError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const error = rules.error || startError
+  const action = view.enabled ? 'I’m back' : 'Start Hypnos'
+  const scope = checking ? 'Checking preferences…' : 'Away for all Titans'
+  const canStart = editable && !imageLoading && !rules.saving
+  const disabled = view.returning || !connection.connected || (!view.enabled && !canStart)
+
   return (
     <Dialog
       title={title}
@@ -190,11 +230,11 @@ function RulesEditor({
       }}
       className="h-usage-window-height w-dialog-wide overflow-hidden"
     >
-      <PendingStatus intents={rules.intents} />
+      <PendingStatus intents={view.returning ? mode.intents : rules.intents} />
       <div role="group" aria-label="Fixed rules" className="space-y-2 px-4 pt-4 text-ui text-red">
         {HYPNOS_FIXED_RULES.map(rule => <p key={rule} className="flex items-center gap-2"><Icon name="warning" size={ICON_SIZE.inline} />{rule}</p>)}
       </div>
-      {rules.error && <div className="px-4 pt-3"><ErrorBanner role="alert">{rules.error}</ErrorBanner></div>}
+      {error && <div className="px-4 pt-3"><ErrorBanner role="alert">{error}</ErrorBanner></div>}
       <SearchedList label="Search preferences" search={search} hits={matches.length}>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {!rules.loaded && <p role="status" className="text-ui text-muted">Reading preferences…</p>}
@@ -254,6 +294,25 @@ function RulesEditor({
           )}
         </div>
       </SearchedList>
+      <footer className="dialog-foot flex items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+        <span className="text-ui text-muted" aria-live="polite">{scope}</span>
+        <Button
+          key={action}
+          variant="primary"
+          className="shrink-0 max-phone:min-h-11"
+          disabled={disabled}
+          onMouseDown={event => event.preventDefault()}
+          onClick={({ currentTarget }) => {
+            if (view.enabled) {
+              finish()
+              view.switchMode({ enabled: false })
+            } else {
+              void start({ button: currentTarget })
+            }
+          }}
+        >{action}
+        </Button>
+      </footer>
     </Dialog>
   )
 }
