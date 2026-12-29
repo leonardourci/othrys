@@ -37,6 +37,19 @@ afterAll(async () => {
   await Promise.all([...browsers.values()].map(async browser => (await browser).close()))
 })
 
+export async function openShadows({ page }: { page: Page }) {
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow
+
+    Element.prototype.attachShadow = function () {
+      return attach.call(
+        this,
+        { mode: 'open' },
+      )
+    }
+  })
+}
+
 export async function openTitan({
   port,
   titanId,
