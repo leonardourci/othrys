@@ -227,7 +227,10 @@ function PeriodConversation({
   )
 }
 
-export function HypnosSummary({ ...props }: SummaryProps) {
+export function HypnosSummary({
+  showChat,
+  ...props
+}: SummaryProps & { showChat(): void }) {
   const view = useHypnosView()
   const { confirmed } = useHypnos()
   const [
@@ -242,7 +245,7 @@ export function HypnosSummary({ ...props }: SummaryProps) {
   return (
     <>
       <div className="mx-(--chat-inset) flex flex-wrap items-center justify-between pt-3">
-        <Button className="-ml-2" onClick={view.close}><Icon name="chevron_left" size={ICON_SIZE.inline} />Titan chat</Button>
+        <Button className="-ml-2" onClick={showChat}><Icon name="chevron_left" size={ICON_SIZE.inline} />Titan chat</Button>
         <Button className="-mr-2" onClick={() => setHistory(true)}><Icon name="reminder" size={ICON_SIZE.inline} />Earlier</Button>
       </div>
       {period ? <PeriodConversation key={period} {...props} period={period} /> : (

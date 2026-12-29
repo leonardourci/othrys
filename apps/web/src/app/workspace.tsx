@@ -500,7 +500,7 @@ export function TitanView({
     ],
   )
 
-  const requestProject = () => {
+  const unfoldChat = () => {
     if (view.workspace.collapsed || view.workspace.chatCollapsed) {
       save({
         patch: {
@@ -511,7 +511,10 @@ export function TitanView({
         },
       })
     }
+  }
 
+  const requestProject = () => {
+    unfoldChat()
     setPage({ page: 'titan' })
     setProjectRequest(true)
   }
@@ -792,16 +795,23 @@ export function TitanView({
     0,
   )
 
+  const selectTitan = ({ titan: id }: { titan: string }) => {
+    if (hypnosView.summary && id !== navigation.titanId) {
+      hypnosView.openSummary({
+        titanId: id,
+        period: hypnosView.summary,
+      })
+    } else {
+      void openChat({ id })
+    }
+  }
+
   const showChat = () => {
+    if (!phone) {
+      unfoldChat()
+    }
+
     setPage({ page: 'titan' })
-    save({
-      patch: {
-        workspace: {
-          collapsed: false,
-          chatCollapsed: false,
-        },
-      },
-    })
     requestAnimationFrame(() => layer?.querySelector('.workspace-chat')?.scrollIntoView({
       inline: 'start',
       block: 'nearest',
@@ -937,8 +947,7 @@ export function TitanView({
               className="min-h-11 min-w-11 flex-none gap-1.75 rounded-full border-line px-2 py-1 text-inherit-size whitespace-nowrap aria-[current=page]:border-gold-line aria-[current=page]:bg-gold-wash"
               aria-current={page !== 'settings' && item.id === navigation.titanId ? 'page' : undefined}
               onClick={() => choose({
-                action: () => navigate({ url: `/titan/${encodeURIComponent(item.id)}/` })
-                  .catch((error: Error) => notify({ text: error.message })),
+                action: () => selectTitan({ titan: item.id }),
               })}
             >
               <TitanLabel name={item.name} icon={item.icon} size={ICON_SIZE.control} />
@@ -1117,6 +1126,7 @@ export function TitanView({
   })
   const chatActions = useStableActions({
     actions: {
+      showChat,
       editTitan: ({
         name,
         icon,
@@ -1257,16 +1267,7 @@ export function TitanView({
               titans={edits.titans}
               selected={page === 'settings' ? undefined : navigation.titanId}
               navigation={navigationSheet}
-              open={({ titan: id }) => {
-                if (hypnosView.summary && id !== navigation.titanId) {
-                  hypnosView.openSummary({ titanId: id })
-
-                  return
-                }
-
-                navigate({ url: `/titan/${encodeURIComponent(id)}/` })
-                  .catch((error: Error) => notify({ text: error.message }))
-              }}
+              open={selectTitan}
               stop={!phone && canStop && (
                 <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
               )}
@@ -1381,6 +1382,7 @@ export function TitanView({
                         command={command}
                         connected={connected}
                         openTask={chatActions.openTask}
+                        showChat={chatActions.showChat}
                         notify={notify}
                         view={view}
                         save={save}

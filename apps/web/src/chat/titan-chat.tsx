@@ -85,6 +85,7 @@ export const TitanChat = memo(function TitanChat({
   projectRequested,
   hasProject,
   openTask,
+  showChat,
   action,
   taskActions,
   pendingTurn,
@@ -113,6 +114,7 @@ export const TitanChat = memo(function TitanChat({
   command: Command
   connected: boolean
   openTask({ id }: { id: string }): void
+  showChat(): void
   notify({ text }: { text: string }): void
   view: ViewPreferences
   save({ patch }: { patch: unknown }): Promise<boolean>
@@ -331,7 +333,7 @@ export const TitanChat = memo(function TitanChat({
     }
 
     if (summaryShown) {
-      hypnos.close()
+      showChat()
     }
 
     const id = args[2] ?? crypto.randomUUID()
@@ -476,6 +478,7 @@ export const TitanChat = memo(function TitanChat({
           readTraces={readTraces}
           focusComment={focusComment}
           clearFocus={() => setFocusComment(undefined)}
+          showChat={showChat}
           messages={{
             ...sharedMessages,
             assistantLabel: identity?.name || config.name || 'Titan',
@@ -571,7 +574,7 @@ export const TitanChat = memo(function TitanChat({
               }
 
               if (summaryShown) {
-                hypnos.close()
+                showChat()
               }
 
               await thread.loadComment({ comment })
