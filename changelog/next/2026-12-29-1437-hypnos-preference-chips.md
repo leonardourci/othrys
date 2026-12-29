@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- Use `hypnos --rules '<text>' --expected-rules '<previous text>'` to refuse a replacement after another edit; an identical saved replacement can be retried.
+- Use `othrys hypnos --rules '<text>' --expected-rules '<previous text>'` to refuse a replacement after another edit; an identical saved replacement can be retried.
 
 ## Internal
 
