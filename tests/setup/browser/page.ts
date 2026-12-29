@@ -1,5 +1,5 @@
-import { chromium, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core'
-import { afterAll, afterEach } from 'vitest'
+import { chromium, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from 'playwright-core'
+import { afterAll, afterEach, expect } from 'vitest'
 
 const NO_KEYCHAIN_PROMPT = [
   '--use-mock-keychain',
@@ -209,6 +209,27 @@ export const nextFrames = ({
   },
   count,
 )
+
+// For a moment after a frame loads or moves, a scroll included, Chrome still gives a press on it to the page outside.
+export const takesPresses = ({
+  target,
+  position,
+}: {
+  target: Locator
+  position?: {
+    x: number
+    y: number
+  }
+}) => expect.poll(async () => {
+  await target.hover({ position })
+
+  return target.evaluate(element => element.matches(':hover'))
+}).toBe(true)
+
+export async function pressInFrame({ target }: { target: Locator }) {
+  await takesPresses({ target })
+  await target.click()
+}
 
 export async function holdSends({ page }: { page: Page }): Promise<() => Promise<void>> {
   await page.evaluate(() => {
