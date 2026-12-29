@@ -3,8 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
+import { conversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
 
-type Message = Record<string, unknown> & { role: 'user' | 'assistant' }
+type Message = Record<string, unknown> & { role: 'user' | 'assistant' | 'toolResult' }
 
 const ENTRY_ID_BYTES = 4
 
@@ -16,78 +17,139 @@ const sessionFolder = ({ cwd }: { cwd: string }) => `--${cwd.replace(
   '-',
 )}--`
 
-function blockText({ block }: { block: ConversationBlock }): string | undefined {
-  switch (block.type) {
-    case 'text':
-      return block.text
-    case 'tool_call':
-      return `[tool call ${block.tool}: ${JSON.stringify(block.input ?? {})}]`
-    case 'tool_result':
-      return `[tool result: ${block.output.map(part => part.type === 'text' ? part.text : `[${part.type}]`).join('\n')}]`
-    default:
-      return undefined
-  }
+const TOOL_NAME_LENGTH = 64
+
+// Every model provider behind Pi takes these characters in a tool's name.
+const toolName = ({ tool }: { tool: string }) => tool.replace(
+  /[^\w-]/g,
+  '_',
+).slice(
+  0,
+  TOOL_NAME_LENGTH,
+)
+
+const NO_USAGE = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    total: 0,
+  },
 }
 
-function messages({ entry }: { entry: ConversationEntry }): Message[] {
-  if (entry.kind === 'unsupported') {
-    return []
-  }
-
-  if (entry.kind === 'compaction') {
-    return entry.summary ? [
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: entry.summary,
-          },
-        ],
-      },
-    ] : []
-  }
-
-  const text = entry.blocks.map(block => blockText({ block })).filter(part => part !== undefined)
-    .join('\n\n')
-
-  if (!text.trim()) {
-    return []
-  }
-
-  const role = entry.role === 'assistant' ? 'assistant' : 'user'
-
-  return [
-    {
-      role,
-      content: [
+function contentOf({
+  blocks,
+  skipped,
+}: {
+  blocks: ConversationBlock[]
+  skipped: Set<string>
+}): Record<string, unknown>[] {
+  return blocks.flatMap((block): Record<string, unknown>[] => {
+    if (block.type === 'text') {
+      return block.text.trim() ? [
         {
           type: 'text',
-          text,
+          text: block.text,
         },
-      ],
-      ...(role === 'assistant' ? {
-        api: 'imported',
-        provider: 'imported',
-        model: 'imported',
-        stopReason: 'stop',
-        usage: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 0,
-          cost: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            total: 0,
-          },
-        },
-      } : {}),
+      ] : []
+    }
+
+    if (block.type !== 'image') {
+      return []
+    }
+
+    // Pi keeps an image's bytes, never its address.
+    if (!block.data) {
+      skipped.add('linked images')
+
+      return []
+    }
+
+    return [
+      {
+        type: 'image',
+        data: block.data,
+        mimeType: block.mediaType,
+      },
+    ]
+  })
+}
+
+function assistantMessage({
+  blocks,
+  skipped,
+}: {
+  blocks: ConversationBlock[]
+  skipped: Set<string>
+}): Message[] {
+  const calls = blocks.flatMap(block => block.type === 'tool_call' ? [
+    {
+      type: 'toolCall',
+      id: block.id,
+      name: toolName({ tool: block.tool }),
+      arguments: toolArguments({ input: block.input }),
     },
+  ] : [])
+  const content = [
+    ...contentOf({
+      blocks: blocks.filter(block => block.type === 'text'),
+      skipped,
+    }),
+    ...calls,
   ]
+
+  return content.length ? [
+    {
+      role: 'assistant',
+      content,
+      api: 'imported',
+      provider: 'imported',
+      model: 'imported',
+      stopReason: calls.length ? 'toolUse' : 'stop',
+      usage: NO_USAGE,
+    },
+  ] : []
+}
+
+function userMessages({
+  blocks,
+  tools,
+  skipped,
+}: {
+  blocks: ConversationBlock[]
+  tools: Map<string, string>
+  skipped: Set<string>
+}): Message[] {
+  const results = blocks.flatMap((block): Message[] => block.type === 'tool_result' ? [
+    {
+      role: 'toolResult',
+      toolCallId: block.id,
+      toolName: tools.get(block.id),
+      content: contentOf({
+        blocks: block.output,
+        skipped,
+      }),
+      isError: block.error === true,
+    },
+  ] : [])
+  const content = contentOf({
+    blocks,
+    skipped,
+  })
+
+  return content.length ? [
+    ...results,
+    {
+      role: 'user',
+      content,
+    },
+  ] : results
 }
 
 export function writePiSession({
@@ -107,16 +169,52 @@ export function writePiSession({
     entries: carried,
     skipped,
   } = filterSupportedEntries({ context })
-  const carriedMessages = fitConversation({
-    context: carried,
-    budget,
-  }).flatMap(entry => messages({ entry }))
+  const {
+    turns,
+    dropped,
+  } = conversationTurns({
+    entries: fitConversation({
+      context: carried,
+      budget,
+    }),
+  })
+
+  if (dropped) {
+    skipped.add(SKIPPED_TOOLS)
+  }
+
+  const tools = new Map(turns.flatMap(turn => turn.blocks)
+    .flatMap(block => block.type === 'tool_call' ? [
+      [
+        block.id,
+        toolName({ tool: block.tool }),
+      ] as const,
+    ] : []))
+  const stamp = new Date().toISOString()
+  const carriedMessages = turns.flatMap(({
+    role,
+    blocks,
+    at = stamp,
+  }) => {
+    const messages = role === 'assistant' ? assistantMessage({
+      blocks,
+      skipped,
+    }) : userMessages({
+      blocks,
+      tools,
+      skipped,
+    })
+
+    return messages.map(message => ({
+      message,
+      at,
+    }))
+  })
 
   if (carriedMessages.length === 0) {
     return undefined
   }
 
-  const stamp = new Date().toISOString()
   const path = join(
     folder,
     'sessions',
@@ -127,16 +225,19 @@ export function writePiSession({
     )}_${session}.jsonl`,
   )
   let parentId: string | null = null
-  const entries = carriedMessages.map(message => {
+  const entries = carriedMessages.map(({
+    message,
+    at,
+  }) => {
     const id = randomBytes(ENTRY_ID_BYTES).toString('hex')
     const entry = {
       type: 'message',
       id,
       parentId,
-      timestamp: stamp,
+      timestamp: at,
       message: {
         ...message,
-        timestamp: Date.parse(stamp),
+        timestamp: Date.parse(at),
       },
     }
     parentId = id
