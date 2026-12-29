@@ -149,10 +149,15 @@ export function compareQuota({
   left: QuotaRank
   right: QuotaRank
 }): number {
-  const known = Number(right.priority !== undefined) - Number(left.priority !== undefined)
+  const { priority: leftPriority } = left
+  const { priority: rightPriority } = right
 
-  return known || Number(left.projectedExhaustion) - Number(right.projectedExhaustion)
-    || (right.priority ?? -Infinity) - (left.priority ?? -Infinity)
+  if (leftPriority === undefined || rightPriority === undefined) {
+    return Number(rightPriority !== undefined) - Number(leftPriority !== undefined)
+  }
+
+  return Number(left.projectedExhaustion) - Number(right.projectedExhaustion)
+    || rightPriority - leftPriority
     || left.agents - right.agents
 }
 
