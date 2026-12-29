@@ -119,7 +119,7 @@ function TimeField({
 
   return (
     <Input
-      className="h-9.5 w-28 tabular-nums"
+      className="h-9.5 w-full tabular-nums"
       aria-label={`Time in ${timezone}`}
       value={draft}
       onChange={event => {

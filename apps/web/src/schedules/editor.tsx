@@ -253,7 +253,7 @@ function WorkText({
       <Input
         aria-label="Title"
         placeholder="Title"
-        className="border-0! bg-transparent! p-0! text-chat font-bold outline-0!"
+        className="border-0! bg-transparent! px-2! py-0! text-chat font-bold outline-0!"
         value={work.title}
         onChange={event => change({ patch: { title: event.target.value } })}
         onBlur={commit}

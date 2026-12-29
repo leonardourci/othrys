@@ -250,17 +250,27 @@ export const WEEKDAYS = [
   'Saturday',
 ]
 
-export function calendarDay({
+export const calendarDay = ({
   at,
   timezone,
 }: {
   at: string
   timezone: string
-}): string {
-  const date = localFields({
+}): string => dayName({
+  date: localFields({
     at,
     timezone,
-  }).date
+  }).date,
+  timezone,
+})
+
+export function dayName({
+  date,
+  timezone,
+}: {
+  date: string
+  timezone: string
+}): string {
   const current = localFields({
     at: new Date().toISOString(),
     timezone,

@@ -51,7 +51,7 @@ function NextRun({
 
   return (
     <div className="flex flex-none flex-col items-end max-phone:col-start-1 max-phone:row-start-2 max-phone:flex-row max-phone:gap-2">
-      <span>{next}</span>
+      <p className="first-letter:uppercase">{next}</p>
       {entry.issue && <span className="text-meta text-red">{entry.issue}</span>}
       {!entry.issue && notable && <span className={`text-meta ${runTone({ run: last })}`}>{runLabel({ run: last })}</span>}
     </div>
@@ -85,13 +85,13 @@ function ScheduleRow({
 
   return (
     <article
-      className="grid cursor-pointer grid-cols-schedule-row items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover max-phone:grid-cols-schedule-row-phone max-phone:gap-y-1"
+      className="grid cursor-pointer grid-cols-schedule-row items-center gap-3 px-4 py-3 hover:bg-hover max-phone:grid-cols-schedule-row-phone max-phone:gap-y-1"
       data-schedule-id={entry.id}
       onClick={select}
     >
       <div className={`min-w-0 ${quiet ? 'opacity-55' : ''}`}>
         <Button className="min-h-0 max-w-full justify-start p-0 text-left font-medium enabled:hover:bg-transparent" onClick={select}><span className="truncate">{title}</span></Button>
-        <p className="truncate text-meta text-muted">{text}</p>
+        {text !== title && <p className="truncate text-meta text-muted">{text}</p>}
         {schedule && (
           <ChipList className="mt-1.5">
             <Chip icon="repeat">{repeatText({ when: schedule.when })}</Chip>
@@ -462,7 +462,7 @@ export function Schedules({
             },
             index,
           ) => (
-            <div key={entry.id} {...search.row({ index })}>
+            <div key={entry.id} className="border-b border-line last:border-0" {...search.row({ index })}>
               <ScheduleRow
                 entry={entry}
                 titans={titans}

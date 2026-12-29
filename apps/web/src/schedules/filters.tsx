@@ -30,7 +30,7 @@ export function filterOptions({ titans }: { titans: ScheduleTitan[] }): ChipOpti
     {
       value: PAST,
       label: 'Finished and deleted',
-      icon: 'history',
+      icon: 'log-days',
       group: 'Show',
     },
   ]

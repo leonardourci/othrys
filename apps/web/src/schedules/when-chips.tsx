@@ -3,7 +3,7 @@ import { Input } from '#web-shared/ui/controls.tsx'
 import { AddChip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
 import { Calendar, TimeList } from '#web-shared/ui/date-time.tsx'
-import { calendarDay, formatClockTime, localFields, WEEKDAYS } from '#web-shared/time.ts'
+import { dayName, formatClockTime, localFields, WEEKDAYS } from '#web-shared/time.ts'
 import { daysText, intervalText } from './format.ts'
 
 const EVERY_DAY = WEEKDAYS.map((
@@ -11,7 +11,6 @@ const EVERY_DAY = WEEKDAYS.map((
   day,
 ) => day)
 const ADDED_TIME = '11:00'
-const NOON = 'T12:00:00Z'
 
 export interface Slot {
   days: number[]
@@ -290,9 +289,9 @@ function StartChip({
   change({ patch }: { patch: Partial<WhenDraft> }): void
 }) {
   const time = formatClockTime({ time: draft.time })
-  const day = calendarDay({
-    at: `${draft.date}${NOON}`,
-    timezone: 'UTC',
+  const day = dayName({
+    date: draft.date,
+    timezone,
   })
   const once = draft.repeat === 'once'
 

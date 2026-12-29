@@ -59,7 +59,7 @@ function RunRow({
 
   return (
     <div className="flex items-start gap-3 border-b border-line py-2.5 last:border-0" data-run-id={run.id}>
-      <time className="shrink-0 text-meta text-muted" dateTime={run.dueAt}>{scheduleMoment({
+      <time className="inline-block shrink-0 text-meta text-muted first-letter:uppercase" dateTime={run.dueAt}>{scheduleMoment({
         at: run.dueAt,
         timezone,
       })}
@@ -236,7 +236,7 @@ export function RunHistory({
     <section aria-label="Runs" className="border-t border-line">
       {entry.nextRun && (
         <div className="flex items-start gap-3 border-b border-line py-2.5">
-          <time className="shrink-0 text-meta text-muted" dateTime={entry.nextRun}>{scheduleMoment({
+          <time className="inline-block shrink-0 text-meta text-muted first-letter:uppercase" dateTime={entry.nextRun}>{scheduleMoment({
             at: entry.nextRun,
             timezone: entry.timezone,
           })}
