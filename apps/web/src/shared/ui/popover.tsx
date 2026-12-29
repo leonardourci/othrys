@@ -14,6 +14,7 @@ export function Popover({
   className = '',
   triggerRef,
   below = false,
+  align,
   inline = false,
   disabled = false,
   invalid = false,
@@ -29,6 +30,7 @@ export function Popover({
   triggerRef?: RefObject<HTMLButtonElement | null>
   // Opens under the trigger, for a trigger near the top of the page.
   below?: boolean
+  align?: 'start' | 'end'
   inline?: boolean
   disabled?: boolean
   invalid?: boolean
@@ -52,6 +54,7 @@ export function Popover({
     panel,
     open,
     below,
+    align,
   })
 
   useLayoutEffect(

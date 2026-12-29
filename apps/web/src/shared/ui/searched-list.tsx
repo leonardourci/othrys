@@ -47,6 +47,8 @@ export function SearchedList({
   hits,
   pending = false,
   inline = false,
+  focused = !inline,
+  beside,
   open,
   children,
 }: {
@@ -55,6 +57,10 @@ export function SearchedList({
   hits?: number
   pending?: boolean
   inline?: boolean
+  // Puts the cursor in the field as it appears, unless the screen is touch.
+  focused?: boolean
+  // A control that shares the field's line.
+  beside?: ReactNode
   open?({ index }: { index: number }): void
   children: ReactNode
 }) {
@@ -66,7 +72,7 @@ export function SearchedList({
 
   useEffect(
     () => {
-      if (!touch && !inline) {
+      if (!touch && focused) {
         field.current?.focus()
       }
     },
@@ -138,23 +144,26 @@ export function SearchedList({
 
   return (
     <div className={fill} onKeyDown={event => empty({ event })}>
-      <div className={inline ? 'relative z-1 pb-2' : 'flex-none px-4 pt-2.5 pb-1.5'}>
-        <SearchBar
-          label={label}
-          placeholder={label}
-          query={query}
-          setQuery={({ query }) => {
-            entered.current = false
-            type({ query })
-          }}
-          inputRef={field}
-          combobox={{
-            expanded: true,
-            controls: id,
-            activeDescendant: markedId,
-          }}
-          onKeyDown={keys}
-        />
+      <div className={`flex gap-2 ${inline ? 'relative z-1 pb-2' : 'flex-none px-4 pt-2.5 pb-1.5'}`}>
+        <div className="min-w-0 flex-1">
+          <SearchBar
+            label={label}
+            placeholder={label}
+            query={query}
+            setQuery={({ query }) => {
+              entered.current = false
+              type({ query })
+            }}
+            inputRef={field}
+            combobox={{
+              expanded: true,
+              controls: id,
+              activeDescendant: markedId,
+            }}
+            onKeyDown={keys}
+          />
+        </div>
+        {beside}
       </div>
       <div id={id} data-pending={pending || undefined} className={`transition-opacity data-pending:opacity-40 ${fill}`}>
         {nothing ? <p role="status" className={`text-ui text-muted ${inline ? 'py-1' : 'px-4 py-2'}`}>Nothing found.</p> : children}
