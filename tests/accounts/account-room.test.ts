@@ -206,7 +206,7 @@ test(
   'starts at the same moment count already chosen agents when applying quota-axi scores',
   async () => {
     const most = login({ answer: 'week-only' })
-    const less = login({ answer: 'even' })
+    const less = login({ answer: 'one-hour-in' })
     shareAccounts({
       personal: [
         less,
@@ -214,6 +214,7 @@ test(
       ],
     })
 
+    // 1.8074 and 1.1834 divided by agents + 1 split five starts three to two.
     const started = await Promise.all([
       'one',
       'two',
@@ -222,8 +223,8 @@ test(
       'five',
     ].map(key => startAtWork({ key })))
     const used = started.map(({ account }) => account)
-    expect(used.filter(account => account === most.folder)).toHaveLength(5)
-    expect(used.filter(account => account === less.folder)).toHaveLength(0)
+    expect(used.filter(account => account === most.folder)).toHaveLength(3)
+    expect(used.filter(account => account === less.folder)).toHaveLength(2)
   },
 )
 
@@ -330,6 +331,33 @@ test(
     expect(listed.limit.accounts).toEqual([
       most.name,
       less.name,
+    ])
+  },
+)
+
+test(
+  'a Titan lists the only account of another Titan last, though its quota-axi score is higher',
+  async () => {
+    const reserved = login({ answer: 'week-only' })
+    const other = login({ answer: 'even' })
+    shareAccounts({
+      personal: [
+        reserved,
+        other,
+      ],
+      work: reserved,
+    })
+    await startAtWork({ key: 'reads-reserved' })
+
+    const listed = await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    })
+    expect(listed.limit.accounts).toEqual([
+      other.name,
+      reserved.name,
     ])
   },
 )
