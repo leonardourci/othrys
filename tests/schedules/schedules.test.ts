@@ -2412,7 +2412,7 @@ test(
     expect(await other.ownerRefused({
       args: change({ fields: { title: 'Too late' } }),
     })).toMatchObject({ code: 'NOT_FOUND' })
-    expect(saved({ id }).deleted).toBe(true)
+    expect(saved({ id })).toBeUndefined()
   },
 )
 
