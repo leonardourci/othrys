@@ -1046,7 +1046,6 @@ export interface LevelNow {
   level: LevelName
   models: Candidate[]
   candidate?: number
-  account?: string
   reason: string
   efforts: (string | null)[]
   notes: string[]
@@ -1094,7 +1093,6 @@ export async function levelsNow({
           model,
           choice.candidate,
         )),
-        account: choice.account,
         reason: choice.reason,
         ...fitted,
       }

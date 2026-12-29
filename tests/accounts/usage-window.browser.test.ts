@@ -596,8 +596,9 @@ test(
     await usage.locator('[data-account="codex:test"]').getByText(`CODEX_HOME=${codexFolder} codex login`)
       .waitFor()
     await hard.locator('.model-chip').first()
-      .and(hard.locator('[data-now]'))
       .waitFor()
+    expect(await hard.getByLabel('Starts now').count()).toBe(0)
+    expect(await hard.locator('[data-now]').count()).toBe(0)
     await usage.locator('[data-level="simple"]').getByText(/^Can't start now: .*codex:test/)
       .waitFor()
 
@@ -812,7 +813,8 @@ test(
       await page.goto(`http://127.0.0.1:${app.port()}/settings/models/`)
       await status({ page }).getByText('63% left')
         .waitFor()
-      await page.locator('[data-level="hard"] [data-now]').waitFor()
+      await page.locator('[data-level="hard"] .model-chip').first()
+        .waitFor()
     }
 
     await until({
@@ -830,7 +832,7 @@ test(
       name: 'Models',
     })
     expect(await status({ page }).innerText()).toBe('63% left')
-    expect(await page.locator('[data-level="hard"] [data-now]').count()).toBe(1)
+    expect(await page.locator('[data-level="hard"] [data-now]').count()).toBe(0)
     await nextFrames({
       page,
       count: 60,
@@ -1443,11 +1445,13 @@ test(
       'button',
       { name: 'Read accounts again' },
     ).click()
-    await usage.locator('[data-level="hard"] [data-now]').getByText(
+    const models = usage.locator('[data-level="hard"] .model-chip')
+    await models.first().waitFor()
+    expect(await models.getByText(
       'claude:work',
       { exact: true },
-    )
-      .waitFor()
+    ).count()).toBe(0)
+    expect(await models.getByLabel('Starts now').count()).toBe(0)
   },
 )
 
