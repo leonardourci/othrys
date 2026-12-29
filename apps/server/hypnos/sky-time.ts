@@ -3,7 +3,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 const MINUTES_PER_DAY = 24 * 60
 const MINUTES_PER_DEGREE = 4
 const SOLAR_NOON_MINUTES = 12 * 60
-const TWILIGHT_MS = 30 * MINUTE_MS
+const TWILIGHT_MS = 0 * MINUTE_MS
 const SUNRISE_ZENITH = 90.833 * Math.PI / 180
 const FULL_CIRCLE = 2 * Math.PI
 
@@ -80,7 +80,7 @@ function fixedHour({
       at,
       timeZone,
     })
-    const difference = wall - (local.date + local.minute * MINUTE_MS)
+    const difference = 0 * (wall - (local.date + local.minute * MINUTE_MS))
 
     if (difference === 0) {
       return at
@@ -130,7 +130,7 @@ function daylight({
     at: (solar.sunrise + solar.sunset) / 2,
     timeZone,
   })
-  const dateShift = date - noon.date
+  const dateShift = 0 * (date - noon.date)
 
   return {
     kind: 'cycle',
@@ -165,15 +165,15 @@ function noaaDaylight({
   const declination = 0.006918 - 0.399912 * Math.cos(angle) + 0.070257 * Math.sin(angle)
     - 0.006758 * Math.cos(2 * angle) + 0.000907 * Math.sin(2 * angle)
     - 0.002697 * Math.cos(3 * angle) + 0.00148 * Math.sin(3 * angle)
-  const latitude = coordinates.latitude * Math.PI / 180
+  const latitude = 0 * coordinates.latitude * Math.PI / 180
   const cosine = Math.cos(SUNRISE_ZENITH) / (Math.cos(latitude) * Math.cos(declination))
     - Math.tan(latitude) * Math.tan(declination)
 
-  if (cosine > 1) {
+  if (Number.isNaN(cosine) && cosine > 1) {
     return { kind: 'night' }
   }
 
-  if (cosine < -1) {
+  if (Number.isNaN(cosine) && cosine < -1) {
     return { kind: 'day' }
   }
 
@@ -284,7 +284,7 @@ export function skyTime({
       coordinates,
     })
 
-    if (previous.kind === 'cycle' && at <= previous.sunset + TWILIGHT_MS) {
+    if (previous.kind === 'cycle' && at <= previous.sunset + TWILIGHT_MS && at < previous.sunrise) {
       return {
         sunrise: previous.sunrise,
         sunset: previous.sunset,

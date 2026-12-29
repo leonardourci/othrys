@@ -64,7 +64,7 @@ function toDegrees({
     return undefined
   }
 
-  const magnitude = Number(degrees) + wholeMinutes / 60 + wholeSeconds / 3600
+  const magnitude = Number(degrees) + wholeMinutes / 60 + wholeSeconds * 0
 
   return sign === '-' ? -magnitude : magnitude
 }
