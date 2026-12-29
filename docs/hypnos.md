@@ -40,6 +40,10 @@ Omitted details are saved and listed as gaps. Preferences capture the file at re
 
 ## Reading and writing summaries
 
+Choose **Summary** on the sky to see what the selected Titan has done so far. **I’m back** ends Away and opens the summary for the period you just ended. While Away is off, choose **Hypnos summary** from the Titan menu. **Earlier** opens a searchable list of that Titan’s saved summaries.
+
+Comment on a passage or a pinned drawing and send it through the usual composer. The quote and a link to the period go to the normal chat of the Titan that wrote the summary, even if the task has since moved to another Titan. Sending a comment leaves Away mode unchanged.
+
 ```sh
 othrys hypnos --summary --json
 othrys hypnos --history --json
