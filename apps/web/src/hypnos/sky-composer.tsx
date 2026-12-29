@@ -4,6 +4,22 @@ import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { focusAtEnd } from '#web-chat/composer-editable.ts'
 import { composing } from '#web-shared/ime.ts'
 
+export function revealSkyComposer({ composer }: { composer: HTMLElement }): boolean {
+  const trigger = composer.closest('[data-hypnos-composer]')?.querySelector<HTMLElement>('.hypnos-composer-trigger')
+
+  trigger?.focus({ preventScroll: true })
+
+  const reachable = trigger && document.activeElement === trigger
+
+  if (!reachable) {
+    return false
+  }
+
+  trigger.click()
+
+  return true
+}
+
 export function SkyComposer({
   titan,
   active,

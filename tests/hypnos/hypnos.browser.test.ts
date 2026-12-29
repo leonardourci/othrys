@@ -115,13 +115,20 @@ test(
       const field = page.locator('[data-hypnos-composer] .composer-text')
       await field.fill('A thought while away')
       const original = await field.elementHandle()
-      await page.getByRole(
+      const closeComposer = page.getByRole(
         'button',
         {
           name: 'Close composer',
           exact: true,
         },
-      ).click()
+      )
+      await closeComposer.click()
+      await field.waitFor({ state: 'hidden' })
+      await page.keyboard.press('ControlOrMeta+l')
+      await field.waitFor()
+      expect(await original!.evaluate(element => document.activeElement === element)).toBe(true)
+      expect(await field.innerText()).toBe('A thought while away')
+      await closeComposer.click()
       await sky.getByRole(
         'button',
         { name: /Open task Task guide/ },

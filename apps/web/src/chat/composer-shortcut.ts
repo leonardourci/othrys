@@ -20,7 +20,13 @@ export function focusChatComposer({ from }: { from: Element | null }) {
   }
 }
 
-export function useComposerShortcut({ titanId }: { titanId: string }) {
+export function useComposerShortcut({
+  titanId,
+  reveal,
+}: {
+  titanId: string
+  reveal?({ composer }: { composer: HTMLElement }): boolean
+}) {
   useEffect(
     () => {
       const focusComposer = (event: KeyboardEvent) => {
@@ -36,7 +42,15 @@ export function useComposerShortcut({ titanId }: { titanId: string }) {
         const focusedChatComposer = chatComposer({ from: document.activeElement })
         const composer = focusedChatComposer ?? shownTitanComposer({ titanId })
 
-        if (!composer?.checkVisibility()) {
+        if (!composer) {
+          return
+        }
+
+        if (!composer.checkVisibility()) {
+          if (reveal?.({ composer })) {
+            event.preventDefault()
+          }
+
           return
         }
 
@@ -58,6 +72,9 @@ export function useComposerShortcut({ titanId }: { titanId: string }) {
         focusComposer,
       )
     },
-    [titanId],
+    [
+      titanId,
+      reveal,
+    ],
   )
 }

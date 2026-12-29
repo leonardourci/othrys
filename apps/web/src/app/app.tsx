@@ -1,5 +1,6 @@
 import { HypnosViewContext, useHypnosPresentation } from '#web-hypnos/view.tsx'
 import { useSkyAppearance } from '#web-hypnos/sky-appearance.tsx'
+import { revealSkyComposer } from '#web-hypnos/sky-composer.tsx'
 import { useNotifications } from '#web-notifications/use-notifications.ts'
 import { DocumentWindow } from '#web-memory/document-window.tsx'
 import { UsageWindow } from '#web-accounts/usage-window.tsx'
@@ -82,7 +83,10 @@ export function App() {
 
   const current = titan.navigation.titanId
   const covered = titan.navigation.page !== 'titan'
-  useComposerShortcut({ titanId: current })
+  useComposerShortcut({
+    titanId: current,
+    reveal: revealSkyComposer,
+  })
   useUpgradeCheckOnReturn({ command: editActions.command })
   const axis = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
