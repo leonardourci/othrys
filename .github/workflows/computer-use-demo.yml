@@ -1,0 +1,68 @@
+name: Computer use demo
+
+# Records a demo on a throwaway Mac. It lives only on this branch.
+on:
+  push:
+    branches: [poseidon/computer-use-demo]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CUA_TELEMETRY: "0"
+  CUA_DRIVER_RS_TELEMETRY_ENABLED: "false"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      OUT: /tmp/out
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Install as a person would
+        run: |
+          mkdir -p "$OUT"
+          curl -fsSL https://cua.ai/driver/install.sh -o /tmp/install.sh
+          CUA_DRIVER_RS_VERSION=0.87.0 bash /tmp/install.sh 2>&1 | tee "$OUT/install.txt"
+          { ls -la ~/.local/bin ~/.cua-driver ~/Library/LaunchAgents; tail -5 ~/.zshrc ~/.bash_profile; } > "$OUT/installed-files.txt" 2>&1 || true
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Answer the Mac's questions
+        run: bash try/mac-permissions.sh > /dev/null
+      - name: Demo
+        run: python3 -u try/demo.py
+      - name: Skill, stop and uninstall as a person would
+        if: always()
+        run: |
+          say() { echo; echo "\$ $*"; "$@" 2>&1 | head -40; }
+          {
+            say cua-driver --version
+            say cua-driver skills --help
+            say cua-driver skills install
+            ls -la ~/.claude/skills ~/.agents/skills ~/.codex/skills 2>&1
+            say cua-driver telemetry status
+            say cua-driver status
+            say cua-driver stop
+            sleep 2
+            say cua-driver status
+            echo "--- a call after stop"; say cua-driver call list_apps
+            say cua-driver status
+            echo "--- uninstall"
+            curl -fsSL https://cua.ai/driver/uninstall.sh -o /tmp/uninstall.sh
+            bash /tmp/uninstall.sh --purge --reset-permissions 2>&1
+            ls -d /Applications/CuaDriver.app ~/.local/bin/cua-driver ~/.cua-driver ~/.claude/skills/cua-driver ~/.agents/skills/cua-driver 2>&1
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select service, client from access where client like '%cua%'"
+          } > "$OUT/steps.txt" 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.runner }}", path: /tmp/out, retention-days: 5 }

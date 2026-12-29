@@ -13,7 +13,7 @@ DRIVER=/Applications/CuaDriver.app/Contents/MacOS/cua-driver
   echo "--- the helper's own word, before:"
   "$DRIVER" permissions status --json 2>&1 | head -40
   echo "--- agent-desktop, before:"
-  agent-desktop status 2>&1 | head -c 1500
+  true
 } | tee "$OUT/permissions.txt"
 REQ=$(codesign -d -r- /Applications/CuaDriver.app 2>/dev/null | sed -n 's/^.*designated => //p')
 echo "$REQ" > /tmp/req.txt && csreq -r /tmp/req.txt -b /tmp/req.bin

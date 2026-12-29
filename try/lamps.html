@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>Lamps</title>
+<style>body{font:17px system-ui;margin:16px;background:#22262e;color:#fff}h1{font-size:22px;margin:0 0 12px}div{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}button{font:inherit;height:86px;border:0;border-radius:14px;background:#454b58;color:#cfd3dc}button.on{background:var(--c);color:#111;font-weight:700}</style>
+<h1>Lamps</h1><div><button style="--c:#ff8a7a">Kitchen</button><button style="--c:#ffd75e">Hall</button><button style="--c:#8fe08a">Garden</button><button style="--c:#8fc4ff">Desk</button></div>
+<script>for(const b of document.querySelectorAll('button'))b.onclick=()=>{b.classList.toggle('on');fetch('/lamp',{method:'POST',body:JSON.stringify(b.textContent)})}</script>

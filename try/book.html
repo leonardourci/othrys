@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>Book a table</title>
+<style>body{font:17px system-ui;margin:22px;background:#fbf7ee}h1{font-size:26px;margin:0 0 14px}label{display:grid;grid-template-columns:90px 1fr;margin:11px 0;align-items:center;max-width:380px}input{font:inherit;padding:7px;border:1px solid #bba;border-radius:6px}button{font:inherit;padding:9px 18px;border:0;border-radius:7px;background:#2f6b4f;color:#fff}#said{font-weight:700;color:#1c7a45}</style>
+<h1>Taverna Example</h1><form id=f><label>Name <input name=name></label><label>Guests <input name=guests></label><label>Day <input name=day></label><button>Book a table</button></form><p id=said></p>
+<script>f.onsubmit=e=>{e.preventDefault();fetch('/book',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(f)))});said.textContent='Booked'}</script>
