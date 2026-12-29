@@ -66,6 +66,7 @@ process.exit(1)
   }
 }
 
+// The agent's long name folds the pickers into one button a moment after the chat shows.
 async function openModelPicker({
   page,
   workspace,
@@ -73,19 +74,15 @@ async function openModelPicker({
   page: Page
   workspace: Locator
 }) {
-  const model = workspace.getByRole(
+  await workspace.getByRole(
     'button',
-    { name: /^(Model|Titan agent settings):/ },
-  )
-  await model.click()
-
-  if ((await model.getAttribute('aria-label'))?.startsWith('Titan agent settings:')) {
-    await page.getByRole(
-      'option',
-      { name: /^Model:/ },
-    ).getByRole('button')
-      .click()
-  }
+    { name: /^Titan agent settings:.*DeepSeek V4.1 Flash 1214 Free/ },
+  ).click()
+  await page.getByRole(
+    'option',
+    { name: /^Model:/ },
+  ).getByRole('button')
+    .click()
 }
 
 beforeAll(async () => {
