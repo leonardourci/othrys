@@ -29,8 +29,6 @@ interface Draft {
   before?: string
 }
 
-const holdsNewText = ({ draft }: { draft: Draft }) => draft.text.trim() !== (draft.before ?? '')
-
 function PreferenceField({
   draft,
   change,
@@ -273,7 +271,7 @@ export function HypnosRulesWindow({
       draft={draft}
       changeDraft={({ draft }) => setDraft(draft)}
       restoreDraft={({ draft: refused }) => setDraft(current =>
-        current && holdsNewText({ draft: current }) ? current : refused)}
+        current ?? refused)}
       close={view.closeRules}
     />
   )

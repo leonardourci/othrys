@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'
-import { CommandFailure, type PendingIntent } from '#web-shared/pending-intents.ts'
+import { CommandFailure } from '#web-shared/pending-intents.ts'
 
 interface RulesState {
   rules: string
@@ -16,13 +16,7 @@ const resources = new Map<string, ReturnType<typeof createRules>>()
 function createRules({ scope }: { scope: string }) {
   return createSettingsResource<RulesState, { rules: string }>({
     scope,
-    project: ({
-      state,
-      patch,
-    }) => state ? {
-      ...state,
-      rules: patch.rules,
-    } : state,
+    project: ({ state }) => state,
     represented: ({
       state,
       patch,
@@ -55,9 +49,6 @@ function preferenceLines({ text }: { text: string }): string[] {
       .filter(Boolean)),
   ]
 }
-
-const unconfirmed = ({ intents }: { intents: PendingIntent<unknown>[] }) =>
-  intents.some(intent => intent.stage === 'unknown')
 
 export function useHypnosRules({
   titanId,
@@ -126,13 +117,6 @@ export function useHypnosRules({
     const rules = unique.length ? `${unique.join('\n')}\n` : ''
 
     const guarded: Command = ({ ...request }) => {
-      if (unconfirmed({ intents: resource.snapshot().intents })) {
-        return Promise.reject(new CommandFailure({
-          code: 'UNCONFIRMED',
-          message: 'Wait for the previous preference edit to be confirmed.',
-        }))
-      }
-
       return command(request)
     }
 
@@ -169,7 +153,7 @@ export function useHypnosRules({
     loaded: !!snapshot.view,
     lines: preferenceLines({ text: snapshot.view?.rules ?? '' }),
     error: snapshot.error || snapshot.view?.rulesError,
-    readOnly: !!snapshot.view?.rulesError || unconfirmed({ intents: snapshot.intents }),
+    readOnly: !!snapshot.view?.rulesError,
     intents: snapshot.intents,
     edit,
   }
