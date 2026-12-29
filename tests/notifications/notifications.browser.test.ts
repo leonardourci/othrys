@@ -1326,10 +1326,8 @@ test(
       check: () => setup.release !== undefined,
     })
     await second.evaluate(() => {
-      const heardSoFar: Record<string, string> = { ...localStorage }
-
-      // eslint-disable-next-line othrys/object-params -- Storage owns the getItem signature.
-      Storage.prototype.getItem = key => heardSoFar[key] ?? null
+      const heardSoFar = new Map(Object.entries(localStorage))
+      Storage.prototype.getItem = heardSoFar.get.bind(heardSoFar) as Storage['getItem']
     })
     await toggle.click()
     setup.release!()
@@ -1838,7 +1836,6 @@ test(
           expect(result.posted).toBe(0)
         }
 
-        // The pages opened here also report what was read before, and the worker may still be saving that.
         await until({
           what: 'every timer of the worker to be cleared',
           check: async () => (await clock.pending()).length === 0,
