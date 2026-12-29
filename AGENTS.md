@@ -55,7 +55,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/app/` | starting the server and its regular tick |
 | `apps/server/connection/` | what travels between the page and the server: the socket and its resume, requests, page state; the page's commands in `apps/server/connection/commands/` |
 | `apps/server/store/` | everything saved to disk: native event logs, in-memory state and the one writer, the closed event unions and the pure reducer, undo, home migrations, and the primitives below them (private folders, durable writes, spool files, event ids, `TitanError`) |
-| `apps/server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `apps/server/tasks/delivery/` |
+| `apps/server/tasks/` | tasks, cards and columns, holds and dependencies, and retention; delivery (links, outcomes, landing and merges) in `apps/server/tasks/delivery/` |
 | `apps/server/workers/` | a task's worker: starting, stopping, resuming and moving it, its queue and its brief; the host that keeps agents running in `apps/server/workers/hosting/` |
 | `apps/server/titan/` | Titan's identity, configuration, turns and session, its wakes, stalls, digest and review, and its commands; the folders and accounts of each Titan in `limit.ts`, their checks and changes beside it, and the guard that keeps its agents out of other Titans' files |
 | `apps/server/chat/` | reading a conversation: transcripts and their catalog, threads, mentions, attachments and drafts; the `log-*` files save Titan's chat, from open pages and at startup, and hold the pager and the `titan chat` command |

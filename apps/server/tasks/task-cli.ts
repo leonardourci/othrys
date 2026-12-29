@@ -16,7 +16,6 @@ import { inboxCommand } from '#messages/inbox-cli.ts'
 import { isReportVerb, reportCommand } from '#messages/report-cli.ts'
 import { taskLandingCommand } from '#tasks/delivery/task-delivery.ts'
 import { mergeCommand } from '#tasks/delivery/merge.ts'
-import { reminderRepeat, waitingReminders } from './reminders.ts'
 import { loadTitan } from '#store/store.ts'
 import { findCard } from './push-rules.ts'
 import { decidePush } from './push.ts'
@@ -25,7 +24,6 @@ import { cardStatus, currentState } from './card-status.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TitanError } from '#store/errors.ts'
 import { taskQueueCommand } from '#messages/queue/message-queue.service.ts'
-import { reminderTime } from './time.ts'
 import { askHost } from '#app/server-state.ts'
 import { startTask } from '#workers/start.ts'
 import { createCommand } from '#workers/create.ts'
@@ -36,7 +34,7 @@ import { taskUpdates } from './updates-page.ts'
 import { taskFields, attentionLabel, cardRow, taskHistory, type TaskField } from './cli.ts'
 import { startOverride, startFlags, sessionRef, afterAttach } from '#workers/cli.ts'
 import { copyCommand } from '#projects/copies-cli.ts'
-import { liveTask, isManagedTask, taskDone } from './select.ts'
+import { liveTask, isManagedTask } from './select.ts'
 import { interactive, findSession } from '#workers/session-attachments.ts'
 import { findProject } from '#projects/read.ts'
 import { decideQueue, queueRequestGap } from '#workers/queue-decisions.ts'
@@ -123,7 +121,6 @@ export const TASK_OPTIONS: Options = {
   until: { type: 'string' },
   'wait-for': { type: 'string' },
   'ready-when': { type: 'string' },
-  every: { type: 'string' },
   hold: { type: 'boolean' },
   'to-titan': { type: 'string' },
   queue: { type: 'boolean' },
@@ -310,91 +307,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       url: values.url as string | undefined,
       into: values.into as string | undefined,
       meta: m,
-    })
-  }
-
-  if (action === 'reminders') {
-    const reminders = waitingReminders({ state: loadTitan({ titanId }).state })
-
-    return {
-      titanId,
-      count: reminders.length,
-      reminders: reminders.length ? reminders : 'none: no waiting reminders',
-    }
-  }
-
-  if (action === 'remind') {
-    const ref = required({
-      value: positionals[1],
-      what: 'task id',
-    })
-    const when = required({
-      value: positionals[2],
-      what: 'reminder time or clear',
-    })
-
-    return await commit({
-      titanId,
-      meta: m,
-      intent: {
-        type: 'task.reminder',
-        card: ref,
-      },
-      decide: ({ state }) => {
-        const task = findCard({
-          state,
-          ref,
-        })
-
-        if (isManagedTask({ card: task })) {
-          throw new TitanError({
-            message: 'Choose a task for the reminder',
-            code: 'VALIDATION_ERROR',
-          })
-        }
-
-        const after = when === 'clear' ? null : reminderTime({
-          when,
-          now: m.at,
-        })
-
-        if (after === m.at) {
-          inform({
-            reason: 'Reminder time has passed; the reminder is due now',
-            clear: 'Review the task reminder in the UI.',
-          })
-        }
-
-        const repeat = reminderRepeat({
-          when,
-          every: values.every as string | undefined,
-          until: values.until as string | undefined,
-        })
-
-        if (repeat?.until === 'task-done' && taskDone({ card: task })) {
-          inform({
-            task: task.id,
-            reason: 'Task is already done; its recurring reminder stops immediately',
-            clear: `Review the recurring reminder on task ${task.id} in the UI.`,
-          })
-        }
-
-        return after === (task.reminder?.at ?? null) && !task.reminder?.dueAt
-          && JSON.stringify(repeat) === JSON.stringify(task.reminder?.repeat) ? { skipped: 'unchanged' }
-          : titanEvent({
-            state,
-            meta: m,
-            cardId: task.id,
-            change: {
-              type: 'task.reminder',
-              data: {
-                before: task.reminder?.at ?? null,
-                after,
-                repeat,
-              },
-            },
-          })
-      },
     })
   }
 

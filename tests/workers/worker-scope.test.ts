@@ -807,10 +807,6 @@ test(
         'other',
       ],
       [
-        'task',
-        'reminders',
-      ],
-      [
         'settings',
         'show',
       ],

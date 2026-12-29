@@ -194,7 +194,7 @@ export const statusLabel = ({ status }: { status: CardStatus }) => {
 interface CardUpdate {
   text: string
   at: string
-  source: 'note' | 'reminder'
+  source: 'note'
 }
 
 export function currentState({
@@ -213,21 +213,10 @@ export function currentState({
   }
 
   const line = card.workerLog?.latest
-  const workerUpdate = line ? {
+
+  return line ? {
     text: line.code === 'invalid' ? `Invalid worker.log line: ${line.text}` : line.text,
     at: line.at,
     source: 'note' as const,
-  } : undefined
-
-  if (workerUpdate || workerOnly) {
-    return workerUpdate
-  }
-
-  const reminder = card.reminder
-
-  return reminder?.dueAt ? {
-    text: 'Reminder due',
-    at: reminder.dueAt,
-    source: 'reminder',
   } : undefined
 }

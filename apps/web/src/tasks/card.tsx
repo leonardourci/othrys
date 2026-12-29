@@ -1,7 +1,7 @@
 import type { SavedNote } from '#chat/note-reference.ts'
 import { log } from '#web-app/log.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
-import { forgetSessionView, useSessionView } from '#web-app/session-view.ts'
+import { useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from './task-view.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { ProfileSurface } from '#web-app/profile-surface.tsx'
@@ -15,7 +15,6 @@ import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
 import { AgentDetails } from '#web-agents/agent-details.tsx'
 import { CardReviews } from '#web-deslop/card-reviews.tsx'
 import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { SentPlace } from '#chat/comment-message.ts'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { CardText } from './card-text.tsx'
@@ -54,7 +53,6 @@ import type { CurrentAction } from '#chat/calls.ts'
 import type { DoneAfterHours } from '#settings/model.ts'
 
 const STATE_SOURCE = {
-  reminder: 'Scheduled reminder',
   review: 'Pull request update',
   note: "Worker's status note",
 }
@@ -378,30 +376,6 @@ export const TitanCard = memo(function TitanCard({
     setDraggedHeight,
   ] = useState<number | null>(null)
   const [
-    reminding,
-    setReminding,
-  ] = useSessionView<{
-    version: number
-    draft?: ReminderDraft
-  } | null>({
-    key: taskViewKey({
-      titanId,
-      id: card.id,
-      field: 'reminding',
-    }),
-    initial: null,
-  })
-  const [
-    ,, reminderVersion,
-  ] = useSessionView({
-    key: taskViewKey({
-      titanId,
-      id: card.id,
-      field: 'reminderVersion',
-    }),
-    initial: 0,
-  })
-  const [
     now,
     setNow,
   ] = useState(Date.now)
@@ -588,18 +562,6 @@ export const TitanCard = memo(function TitanCard({
           crypto.randomUUID(),
         ],
       }).catch((error: Error) => notify({ text: error.message })),
-      remind: () => {
-        forgetSessionView({
-          key: taskViewKey({
-            titanId,
-            id: card.id,
-            field: 'reminder.when',
-          }),
-        })
-        const version = reminderVersion.snapshot() + 1
-        reminderVersion.set(version)
-        setReminding({ version })
-      },
       hide: async () => {
         const wasSelected = selected
 
@@ -693,15 +655,6 @@ export const TitanCard = memo(function TitanCard({
             />
           </Tooltip>
         )}
-        <Tooltip content="Remind">
-          <IconButton
-            label="Remind"
-            disabled={!connected}
-            onClick={menuActions.remind}
-            icon="remind"
-            size="compact"
-          />
-        </Tooltip>
         <Tooltip content="Hide">
           <IconButton
             label="Hide"
@@ -747,7 +700,7 @@ export const TitanCard = memo(function TitanCard({
         ),
       }}
       disabled={{
-        draggable: !connected || !!reminding,
+        draggable: !connected,
         droppable: !connected,
       }}
       floating={floating}
@@ -763,7 +716,7 @@ export const TitanCard = memo(function TitanCard({
       data-sort-id={floating ? undefined : card.id}
       data-sort-kind={floating ? undefined : 'task'}
       data-sort-scope={floating ? undefined : sortScope}
-      data-sort-disabled={!connected || !!reminding}
+      data-sort-disabled={!connected}
       data-parent={card.parentId}
       data-has-children={hasChildren}
 
@@ -956,7 +909,6 @@ export const TitanCard = memo(function TitanCard({
                   </CardSection>
                 )}
                 {labels}
-                <ReminderLabel card={card} />
               </CardPanel>
               <CardPanel ref={activityScroll.ref} {...panel({ id: 'activity' })}>
                 {showsActivity && (
@@ -995,34 +947,6 @@ export const TitanCard = memo(function TitanCard({
             </div>
             <ShowPlaceContext value={showPlace}>{chat}</ShowPlaceContext>
           </div>
-        )}
-        {reminding && floating === selected && (
-          <ReminderEditor
-            titanId={titanId}
-            card={card}
-            version={reminding.version}
-            command={command}
-            connected={connected}
-            draft={reminding.draft}
-            close={() => setReminding(null)}
-            submitted={() => {
-              setReminding(null)
-
-              if (selected) {
-                setTab('context')
-              }
-            }}
-            recover={({ draft }) => {
-              if (reminderVersion.snapshot() === reminding.version) {
-                setReminding({
-                  ...reminding,
-                  draft,
-                })
-              }
-
-              notify({ text: draft.error })
-            }}
-          />
         )}
       </CardContent>
       {floating && drawing && phoneTabs && (

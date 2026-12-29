@@ -1,6 +1,6 @@
-// Runs for: apps/server/titan, apps/server/connection/commands/titan-agent.ts
+// Runs for: apps/server/titan, apps/server/connection/commands/titan-agent.ts, apps/server/app/server-tick.ts
 // Holds: the agent Titan runs on, lent on the owner's word until a time.
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -12,9 +12,31 @@ const LENT_UNTIL = '2026-12-24T14:00:00.000Z'
 const AFTER = '2026-12-24T14:01:00Z'
 const WORDS = 'use the other account up to 2pm'
 
+let now = Date.parse(NOW)
+const timers = new Set<{
+  at: number
+  fire(): void
+}>()
+const scheduler = {
+  now: () => now,
+  schedule: ({ ...timer }: {
+    at: number
+    fire(): void
+  }) => {
+    timers.add(timer)
+
+    return () => {
+      timers.delete(timer)
+    }
+  },
+}
+
 let app: Othrys
 beforeAll(async () => {
-  app = await startOthrys()
+  app = await startOthrys({ reminderScheduler: scheduler })
+})
+beforeEach(() => {
+  now = Date.parse(NOW)
 })
 
 const messageId = ({
@@ -102,6 +124,7 @@ const restartAt = async ({
 }) => await app.restart({
   restored: titan,
   whileStopped: () => {
+    now = Date.parse(at)
     clock.set({ at })
   },
 })
@@ -271,6 +294,44 @@ test(
       harness: 'codex',
       text: 'The export is written',
     })).toEqual([])
+  },
+)
+
+test(
+  'a loan ends at its time while Othrys keeps running',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const {
+      titan,
+      session,
+      lend,
+    } = await allowed()
+    await lend()
+    await settled({ session })
+    await until({
+      what: 'the lent agent in use',
+      check: async () => (await agentNow({ titan })).until === LENT_UNTIL,
+    })
+    await until({
+      what: 'a wake-up set for the end of the loan',
+      check: () => [...timers].some(({ at }) => at === Date.parse(LENT_UNTIL)),
+    })
+    now = Date.parse(LENT_UNTIL)
+    clock.set({ at: LENT_UNTIL })
+
+    for (const timer of [...timers].filter(({ at }) => at <= now)) {
+      timers.delete(timer)
+      timer.fire()
+    }
+
+    await until({
+      what: 'Titan back on its own agent',
+      check: () => lines({ titan }).some(line => /^Titan goes back to claude:test/.test(line)),
+    })
+    expect(await agentNow({ titan })).not.toHaveProperty('until')
   },
 )
 

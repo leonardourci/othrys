@@ -9,7 +9,6 @@ import { clearReadNotifications as clearAndroidNotifications, restoreNotificatio
 import { receiveNotifications } from '#web-notifications/resource.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { MAX_ATTEMPTS, NOTICE_TTL_MS } from '#notifications/model.ts'
-import { loadTitan } from '#store/store.ts'
 import { othrysHome } from '#store/storage.ts'
 import { notify, notificationTestStatus, testNotification, notificationKey, saveNotificationDevice, removeNotificationDevice, notificationInbox, readNotification } from '#notifications/notifications.service.ts'
 import { openHomePage } from '../setup/home-page.ts'
@@ -927,67 +926,6 @@ test(
       status: 'failed',
       code: 503,
     })
-  },
-)
-
-test(
-  'corrupt notification storage leaves ordinary task reminders running',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'ordinary-reminder',
-        '--title',
-        'Ordinary reminder',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'ordinary-reminder',
-        '2026-12-28T10:01:00Z',
-      ],
-    })
-    notificationKey()
-    const path = join(
-      othrysHome(),
-      'notifications',
-      'state.json',
-    )
-    const before = readFileSync(
-      path,
-      'utf8',
-    )
-    onTestFinished(() => writeFileSync(
-      path,
-      before,
-      { mode: 0o600 },
-    ))
-    writeFileSync(
-      path,
-      '{broken',
-      { mode: 0o600 },
-    )
-    clock.set({ at: '2026-12-28T10:01:01Z' })
-    await titan.owner({
-      args: [
-        'task',
-        'rename',
-        'ordinary-reminder',
-        '--title',
-        'Ordinary reminder',
-      ],
-    })
-    await until({
-      what: 'ordinary reminder fires despite broken push storage',
-      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text.includes('Reminder: ')),
-    })
-    expect(() => notificationInbox({ titanId: titan.id })).toThrow(/left untouched/)
   },
 )
 

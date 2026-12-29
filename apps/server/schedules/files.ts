@@ -121,11 +121,13 @@ export function saveSchedule({
   actor,
   now,
   preserveTime = false,
+  mostHours = MOST_HOURS,
 }: {
   input: unknown
   actor: string
   now: number
   preserveTime?: boolean
+  mostHours?: number
 }): Schedule {
   const parsed = scheduleSchema.safeParse(input)
 
@@ -152,10 +154,10 @@ export function saveSchedule({
   )
   requireScheduleAvailable({ schedule })
 
-  if (!sameTime && schedule.when.kind === 'interval' && schedule.when.hours > MOST_HOURS) {
+  if (!sameTime && schedule.when.kind === 'interval' && schedule.when.hours > mostHours) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: `Choose at most ${MOST_HOURS} hours between two runs, or weekdays`,
+      message: `Choose at most ${mostHours} hours between two runs, or weekdays`,
     })
   }
 

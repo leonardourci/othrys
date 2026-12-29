@@ -1,123 +1,11 @@
 import { keysWhere } from '#store/draft.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
-import { taskMention } from '#chat/mentions.ts'
-import type { Card, ReminderRepeat } from './model.ts'
+import type { Card } from './model.ts'
 import { touch } from './touch.ts'
 import { taskDone } from './select.ts'
-import { TitanError } from '#store/errors.ts'
-import { reminderInterval } from './time.ts'
 import { cloneValue } from '#store/json-copy.ts'
 
-const REMINDER_WORD_LIMIT = 30
-const TITLE_WORD_LIMIT = 10
-const REMINDER_PREFIX_WORDS = 2
-
-function reminderExcerpt({
-  words,
-  limit,
-}: {
-  words: string[]
-  limit: number
-}): string {
-  const text = words.slice(
-    0,
-    limit,
-  ).join(' ')
-
-  return words.length > limit ? `${text}…` : text
-}
-
-function reminderTaskMention({ card }: { card: Pick<Card, 'id' | 'title'> }): string {
-  return taskMention({
-    id: card.id,
-    title: reminderExcerpt({
-      words: card.title.trim().split(/\s+/),
-      limit: TITLE_WORD_LIMIT,
-    }),
-  })
-}
-
-export function reminderMessage({
-  card,
-  detail = 'is due.',
-}: {
-  card: Pick<Card, 'id' | 'title'>
-  detail?: string
-}): string {
-  const titleWords = card.title.trim().split(/\s+/)
-  const mention = reminderTaskMention({ card })
-  const remaining = REMINDER_WORD_LIMIT - REMINDER_PREFIX_WORDS - Math.min(
-    titleWords.length,
-    TITLE_WORD_LIMIT,
-  )
-  const summary = reminderExcerpt({
-    words: detail.trim().split(/\s+/),
-    limit: remaining,
-  })
-
-  return `- Reminder: ${mention} ${summary}`
-}
-
-export function waitingReminders({ state }: { state: TitanState }) {
-  return Object.values(state.cards)
-    .filter(card => card.reminder && (!card.reminder.dueAt || card.reminder.repeat))
-    .map(card => ({
-      task: card.id,
-      title: card.title,
-      at: card.reminder!.at,
-      repeat: card.reminder!.repeat,
-      ...(card.project ? { project: card.project } : {}),
-    }))
-    .sort((
-      a,
-      b,
-    ) => Date.parse(a.at) - Date.parse(b.at) || a.task.localeCompare(b.task))
-}
-
-export function reminderRepeat({
-  when,
-  every,
-  until,
-}: {
-  when: string
-  every?: string
-  until?: string
-}): ReminderRepeat | undefined {
-  if (every === undefined && until === undefined) {
-    return undefined
-  }
-
-  if (when === 'clear') {
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: 'Use clear without recurrence options',
-    })
-  }
-
-  if (every === undefined) {
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: 'Recurring reminders need --every',
-    })
-  }
-
-  const everyMs = reminderInterval({ text: every })
-
-  if (until !== 'worker-started' && until !== 'task-done') {
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: 'Choose --until worker-started|task-done',
-    })
-  }
-
-  const repeat: ReminderRepeat = {
-    everyMs,
-    until,
-  }
-
-  return repeat
-}
-
+// Logs from before schedules set and rang bells on cards; reading them gives the same cards as ever.
 function clearReminder({ card }: { card: Card }) {
   delete card.reminder
 }
@@ -151,24 +39,6 @@ export function stopReminders({
       })
     }
   }
-}
-
-export function reminderDeadline({ state }: { state: TitanState }): number | undefined {
-  const deadlines: number[] = []
-
-  for (const card of Object.values(state.cards)) {
-    const reminder = card.reminder
-
-    if (reminder && (!reminder.dueAt || reminder.repeat)) {
-      const deadline = Date.parse(reminder.at)
-
-      if (Number.isFinite(deadline)) {
-        deadlines.push(deadline)
-      }
-    }
-  }
-
-  return deadlines.length ? Math.min(...deadlines) : undefined
 }
 
 export function applyReminder({

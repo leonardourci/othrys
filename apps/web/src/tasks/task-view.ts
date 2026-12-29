@@ -52,13 +52,11 @@ export const editsTask = ({
 export function useTaskEditorFocus({
   titanId,
   id,
-  kind,
   version,
   field,
 }: {
   titanId: string
   id: string
-  kind: 'edit' | 'reminder'
   version: number
   field: RefObject<HTMLTextAreaElement | null>
 }) {
@@ -66,7 +64,7 @@ export function useTaskEditorFocus({
     key: taskViewKey({
       titanId,
       id,
-      field: `${kind}.focus`,
+      field: 'edit.focus',
     }),
     initial: -1,
   })

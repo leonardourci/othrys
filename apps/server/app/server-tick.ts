@@ -1,4 +1,5 @@
 import { createScheduleClock } from '#schedules/clock.ts'
+import { moveSavedBells } from '#schedules/saved-bells.ts'
 import { watchSchedules } from '#schedules/changes.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { watchNotifications } from '#notifications/notifications.service.ts'
@@ -14,11 +15,9 @@ import { sourceDeadline } from '#task-sources/state.ts'
 import { followSchedule } from '#tasks/delivery/follow-schedule.ts'
 import { followPullRequests, followedLinks, needsPullRequestFollow } from '#tasks/delivery/follow.ts'
 import { mergeGreenPullRequests } from '#tasks/delivery/auto-merge.ts'
-import { fireReminders } from '#tasks/fire-reminders.ts'
-import { endDueLoan } from '#titan/agent-loan.ts'
+import { endDueLoan, loanDeadline } from '#titan/agent-loan.ts'
 import { resumeWaits, waitResumesPending, notifyWaitResumes } from '#tasks/resume-waits.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
-import { reminderDeadline } from '#tasks/reminders.ts'
 import { createTaskCleanup } from '#tasks/cleanup.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { doneDeadline } from '#tasks/retention-rules.ts'
@@ -94,7 +93,7 @@ export function createServerTick({
   const discoveringTasks = () => discoverableTasks({ state: state() }).length > 0
   const followChecks = followSchedule({ interval: followDelay })
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
-  let cancelReminder = () => {}
+  let cancelLoan = () => {}
   let cancelSchedule = () => {}
   let queueRun: Promise<void> | undefined
   let queueCheckedAt = 0
@@ -116,6 +115,7 @@ export function createServerTick({
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
+  let bellMove: Promise<void> | undefined
   let pass: Promise<void> | undefined
   let spoolDirty = true
   let spoolDrainDueAt = 0
@@ -142,6 +142,26 @@ export function createServerTick({
       let repliesPending = false
 
       try {
+        if (!bellMove) {
+          const completion = Promise.withResolvers<void>()
+          bellMove = completion.promise
+          background({
+            name: 'move card bells',
+            context: { titanId },
+            run: async () => {
+              try {
+                await moveSavedBells({
+                  titanId,
+                  state: state(),
+                  now: reminderScheduler.now(),
+                })
+              } finally {
+                completion.resolve()
+              }
+            },
+          })
+        }
+
         await scheduleClock.check()
 
         if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolDrainDueAt) {
@@ -368,11 +388,6 @@ export function createServerTick({
             eventSeq: state().seq,
           },
         })
-        await fireReminders({
-          titanId,
-          at: new Date(reminderScheduler.now()).toISOString(),
-          state: state(),
-        })
         await endDueLoan({
           titanId,
           at: new Date(reminderScheduler.now()).toISOString(),
@@ -447,7 +462,7 @@ export function createServerTick({
         })
       } finally {
         clearTimeout(expiryTimer)
-        cancelReminder()
+        cancelLoan()
         cancelSchedule()
         const scheduleAt = scheduleClock.deadline()
 
@@ -458,11 +473,14 @@ export function createServerTick({
           })
         }
 
-        const reminder = reminderDeadline({ state: state() })
+        const loanAt = loanDeadline({
+          state: state(),
+          now: reminderScheduler.now(),
+        })
 
-        if (reminder !== undefined) {
-          cancelReminder = reminderScheduler.schedule({
-            at: reminder,
+        if (loanAt !== undefined) {
+          cancelLoan = reminderScheduler.schedule({
+            at: loanAt,
             fire: kick,
           })
         }
@@ -612,6 +630,7 @@ export function createServerTick({
       'work queue': queueRun,
       'reply checks': replyRun,
       notifications: notificationRun,
+      'card bells': bellMove,
       schedules: scheduleClock.running(),
       'pull request checks': followRun,
       'pull request discovery': discoveryRun,
@@ -622,8 +641,8 @@ export function createServerTick({
     get expiryTimer() {
       return expiryTimer
     },
-    get cancelReminder() {
-      return cancelReminder
+    get cancelLoan() {
+      return cancelLoan
     },
   }
 }

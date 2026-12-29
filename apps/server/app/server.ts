@@ -9,7 +9,6 @@ import { followWorkerLogs } from '#messages/worker-log.ts'
 import { captureCpuProfile } from '#diagnostics/cpu-profile.ts'
 import { followGit } from '#tasks/delivery/follow-git.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { startReminderTimer } from '#titan/reminder-timer.ts'
 import { FOLLOW_POLL_MS, followedLinks } from '#tasks/delivery/follow.ts'
 import { QUEUE_POLL_MS } from '#workers/queue.ts'
 import { createSourceRunner } from '#task-sources/runner.ts'
@@ -568,11 +567,6 @@ export async function mountOwnedTitan({
       state: () => state,
     })
 
-    const reminders = startReminderTimer({
-      titanId,
-      state: () => state,
-    })
-
     const request = createServerRoutes({
       titanId,
       dir,
@@ -748,7 +742,6 @@ export async function mountOwnedTitan({
 
     const stop = async ({ deadline }: { deadline?: number } = {}) => {
       closing.abort()
-      reminders.close()
       workerLogs.close()
       gitFollow.close()
       const recovered = await waitForWork({
@@ -808,7 +801,7 @@ export async function mountOwnedTitan({
       threadSubscriptions().forEach(map => map.clear())
       clearTimeout(feed.latestTimer)
       clearTimeout(tick.expiryTimer)
-      tick.cancelReminder()
+      tick.cancelLoan()
 
       for (const timer of threadTimers.values()) {
         clearTimeout(timer)
