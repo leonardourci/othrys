@@ -7,8 +7,8 @@ import { createECDH, randomUUID } from 'node:crypto'
 import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { nextFrames, openShadows, openTitan, placeWindow } from '../setup/browser/page.ts'
-import type { Locator, Page } from 'playwright-core'
+import { nextFrames, openShadows, openTitan, placeWindow, pressInFrame } from '../setup/browser/page.ts'
+import type { FrameLocator, Locator, Page } from 'playwright-core'
 
 vi.mock(
   'web-push',
@@ -3326,7 +3326,7 @@ async function annotateProposal({
     { name: 'Comment' },
   ).click()
   await expect.poll(() => inside.locator('html').evaluate(root => root.style.cursor)).toBe('crosshair')
-  await original.click()
+  await pressInFrame({ target: original })
   await page.getByRole(
     'textbox',
     { name: 'Comment on selected text' },
@@ -3605,13 +3605,21 @@ test(
       expect(await other.locator('html').evaluate(root => root.style.cursor)).toBe('')
     }
 
-    const choose = ({ text }: { text: string }) => inside.getByRole(
-      'button',
-      {
-        name: text,
-        exact: true,
-      },
-    ).click()
+    const choose = ({
+      text,
+      from = inside,
+    }: {
+      text: string
+      from?: FrameLocator
+    }) => pressInFrame({
+      target: from.getByRole(
+        'button',
+        {
+          name: text,
+          exact: true,
+        },
+      ),
+    })
 
     await other.getByText('Which variant?').waitFor()
     const headline = 'Keep this headline.'
@@ -3631,10 +3639,15 @@ test(
     await page.keyboard.type(' exactly')
     const note = 'Keep this headline exactly.'
     await choose({ text: 'Grid' })
-    await other.getByRole(
-      'button',
-      { name: 'Compact' },
-    ).click()
+    const drawingsMovedForGridNote = () => expect.poll(written).toEqual([
+      note,
+      'Grid',
+    ])
+    await drawingsMovedForGridNote()
+    await choose({
+      text: 'Compact',
+      from: other,
+    })
     await expect.poll(written).toEqual([
       note,
       'Grid',
@@ -3652,17 +3665,17 @@ test(
     ])
 
     await choose({ text: 'Rows' })
-    await other.getByRole(
-      'button',
-      { name: 'Full' },
-    ).click()
+    await choose({
+      text: 'Full',
+      from: other,
+    })
     await expect.poll(written).toEqual([
       note,
       'Rows',
       'Full',
     ])
     await switchTo({ mode: 'Comment' })
-    await inside.getByText('First proposal').click()
+    await pressInFrame({ target: inside.getByText('First proposal') })
     await expect.poll(() => isFocused({ field: notes.first().locator('.composer-text') })).toBe(true)
     expect(await written()).toEqual([
       note,
@@ -3671,7 +3684,7 @@ test(
     ])
 
     const later = 'Shorten the ending.'
-    await inside.getByText('Closing words').click()
+    await pressInFrame({ target: inside.getByText('Closing words') })
     await notes.filter({ hasText: 'Closing words' }).locator('.composer-text')
       .fill(later)
     await expect.poll(marks).toEqual([
@@ -3716,7 +3729,7 @@ test(
       'crosshair',
     ])
     expect(await marks()).toEqual([])
-    await inside.getByText('Second proposal').click()
+    await pressInFrame({ target: inside.getByText('Second proposal') })
     await expect.poll(marks).toEqual(['4'])
     await expect.poll(() => isFocused({
       field: notes.filter({ hasText: 'Second proposal' }).locator('.composer-text'),

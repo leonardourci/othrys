@@ -11,7 +11,7 @@ import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
-import { nextFrames, openShadows, openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan, takesPresses } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -132,25 +132,17 @@ const drawingOf = ({ page }: { page: Page }) => {
   }
 }
 
-// For a moment after a frame loads, Chrome still gives a press on it to the page outside.
-const takesPresses = ({ inside }: { inside: FrameLocator }) => {
-  const root = inside.locator('html')
-
-  return expect.poll(async () => {
-    await root.hover({
-      position: {
-        x: 1,
-        y: 1,
-      },
-    })
-
-    return root.evaluate(element => element.matches(':hover'))
-  }).toBe(true)
-}
+const drawingTakesPresses = ({ inside }: { inside: FrameLocator }) => takesPresses({
+  target: inside.locator('html'),
+  position: {
+    x: 1,
+    y: 1,
+  },
+})
 
 const openDrawing = async ({ page }: { page: Page }) => {
   const drawing = drawingOf({ page })
-  await takesPresses(drawing)
+  await drawingTakesPresses(drawing)
 
   return drawing
 }
@@ -1340,7 +1332,7 @@ test.for([
     ).first()
       .click()
     await inside.getByText('Second revision').waitFor()
-    await takesPresses({ inside })
+    await drawingTakesPresses({ inside })
     await choose({ name: 'Blue' })
     await choose({ name: 'No floor' })
     await expect.poll(answers).toEqual([

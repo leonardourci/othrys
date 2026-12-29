@@ -131,6 +131,7 @@ Rules:
 - No duplicate, cosmetic or snapshot tests, and none that break on a rename that keeps behaviour. A new case that fits an existing test becomes assertions in it, and a flow that differs only in its input runs once with an assertion per input.
 - Share one server per file unless a test needs to control the server's lifecycle or isolate state shared across the home.
 - A browser check (`*.browser.test.ts`) earns its place only for what needs a real page, such as rendering or scrolling, and guards one behaviour. It waits on real state: the page's rows, its socket frames or a number of painted frames, never a timer.
+- Press something inside a frame, such as a drawing, with `pressInFrame` from `tests/setup/browser/page.ts`. For a moment after the frame loads or moves, Chrome gives the press to the page outside and it is lost without an error. When the step before changes the layout, wait for that change first.
 - A wait on one of the server's intervals shortens that interval through the server's option (`followDelay`, `queueDelay`, `stopGrace`), never by raising the wait's bound.
 - Nothing outside the test's scratch folders: never a real home, agent, terminal or GitHub.
 - A test that pins a known bug is wrong; skip it with a note naming the task that fixes the bug. `tests/hooks/hooks.test.ts` holds one such skipped case.
