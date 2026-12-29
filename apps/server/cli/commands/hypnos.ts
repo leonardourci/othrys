@@ -227,10 +227,6 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    if (input.history) {
-      return service.history({ titanId })
-    }
-
     const author = meta({ values: input })
 
     if (input['write-summary'] !== undefined) {
@@ -266,7 +262,6 @@ export const hypnosCommand = defineCommand({
           summary: input.decision,
           why: input.why,
           effect: input.effect,
-          basis: input.basis,
           alternatives: input.alternatives,
         } : {
           kind: 'result',
