@@ -343,13 +343,18 @@ export function localFields({
   }
 }
 
+export interface WallMoment {
+  date: string
+  time: string
+}
+
 export function nextWholeHour({
   now,
   timezone,
 }: {
   now: number
   timezone: string
-}) {
+}): WallMoment {
   const here = localFields({
     at: new Date(now).toISOString(),
     timezone,

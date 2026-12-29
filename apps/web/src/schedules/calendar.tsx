@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { CalendarRun, ScheduleCalendar as CalendarEntries } from '#schedules/calendar.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -7,13 +7,17 @@ import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { menuPoint } from '#web-shared/ui/menu.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
-import { clock, dayName, formatClockTime, localFields, WEEKDAYS } from '#web-shared/time.ts'
+import { clock, dayName, formatClockTime, localFields, nextWholeHour, wallPassed, WEEKDAYS, type WallMoment } from '#web-shared/time.ts'
+import { useTouch } from '#web-shared/screen.ts'
 import type { ScheduleTitan } from './editor.tsx'
 import { DELETED, passes } from './filters.tsx'
 import { repeatText } from './format.ts'
 import { runLabel, runTone, type OpenTask } from './runs.tsx'
+import { SpotButton } from './spot-button.tsx'
+import { SpotMenu, type PressedSpot } from './spot-menu.tsx'
 
 type CalendarSpan = 'day' | 'week' | 'month'
 
@@ -45,6 +49,23 @@ const DAY_MS = 24 * 60 * 60_000
 const HOURS = 24
 const SHOWN_IN_MONTH = 3
 const DOTS = 4
+const USUAL_TIME = '09:00'
+const CLOCK_WATCH_MS = 10_000
+const LIT_UP = 'animate-lit-up motion-reduce:animate-none'
+const FIRST_HOUR = 8
+const wholeHour = ({ hour }: { hour: number }) => `${String(hour).padStart(
+  2,
+  '0',
+)}:00`
+const longDay = ({ date }: { date: string }) => noon({ date }).toLocaleDateString(
+  undefined,
+  {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  },
+)
 
 interface Item extends CalendarRun {
   entry: ScheduleView
@@ -202,6 +223,7 @@ function CalendarItem({
   titans,
   timezone,
   span,
+  lit,
   open,
   openTask,
 }: {
@@ -209,7 +231,14 @@ function CalendarItem({
   titans: ScheduleTitan[]
   timezone: string
   span: CalendarSpan
-  open({ id }: { id: string }): void
+  lit: boolean
+  open({
+    id,
+    at,
+  }: {
+    id: string
+    at: string
+  }): void
   openTask: OpenTask
 }) {
   const {
@@ -248,7 +277,7 @@ function CalendarItem({
         aria-label={label}
         disabled={deleted && !taskId}
         data-run={run ? run.status : 'expected'}
-        className={`w-full min-w-0 justify-start gap-1.25 border-line px-1.5 py-0.5 text-left text-meta ${run ? `bg-transparent ${runTone({ run })}` : 'bg-raised'} ${span === 'week' ? 'flex-wrap max-phone:flex-nowrap' : ''} ${span === 'month' ? 'min-h-0 max-phone:hidden' : ''}`}
+        className={`${lit ? LIT_UP : ''} ${span === 'day' ? 'max-w-full' : 'w-full'} min-w-0 justify-start gap-1.25 border-line px-1.5 py-0.5 text-left text-meta ${run ? `bg-transparent ${runTone({ run })}` : 'bg-raised'} ${span === 'week' ? 'flex-none flex-wrap max-phone:flex-nowrap' : ''} ${span === 'month' ? 'min-h-0 max-phone:hidden' : ''}`}
         onClick={event => {
           event.stopPropagation()
 
@@ -258,7 +287,10 @@ function CalendarItem({
               titan: schedule.titanId,
             })
           } else {
-            open({ id: entry.id })
+            open({
+              id: entry.id,
+              at,
+            })
           }
         }}
       >
@@ -279,7 +311,10 @@ export function ScheduleCalendar({
   connected,
   changes,
   place,
+  near,
+  lit,
   go,
+  create,
   open,
   openTask,
 }: {
@@ -292,14 +327,38 @@ export function ScheduleCalendar({
   // Read again when a schedule or its latest run changes.
   changes: ScheduleView[]
   place: CalendarPlace
+  near?: WallMoment
+  lit?: string
   go({ place }: { place: CalendarPlace }): void
-  open({ id }: { id: string }): void
+  create({ start }: { start: WallMoment }): void
+  open({
+    id,
+    at,
+  }: {
+    id: string
+    at: string
+  }): void
   openTask: OpenTask
 }) {
+  const [
+    now,
+    setNow,
+  ] = useState(Date.now)
   const today = localFields({
-    at: new Date().toISOString(),
+    at: new Date(now).toISOString(),
     timezone,
   }).date
+  const soonest = nextWholeHour({
+    now,
+    timezone,
+  })
+  const touch = useTouch()
+  const nearby = useRef<HTMLDivElement>(null)
+  const menuBefore = useRef<string>(undefined)
+  const [
+    menu,
+    setMenu,
+  ] = useState<PressedSpot>()
   const {
     span,
     date = today,
@@ -371,6 +430,18 @@ export function ScheduleCalendar({
     ],
   )
 
+  useEffect(
+    () => {
+      const timer = setInterval(
+        () => setNow(Date.now()),
+        CLOCK_WATCH_MS,
+      )
+
+      return () => clearInterval(timer)
+    },
+    [],
+  )
+
   const byDay = new Map<string, Item[]>()
   const oneOfEachEntry = new Map(titanIds.flatMap(id => entries[id] ?? []).map(item => [
     item.entry.id,
@@ -432,10 +503,103 @@ export function ScheduleCalendar({
       titans={titans}
       timezone={timezone}
       span={span}
+      lit={span !== 'month' && item.entry.id === lit}
       open={open}
       openTask={openTask}
     />
   )
+
+  const firstTime = ({ date }: { date: string }) => {
+    if (date === soonest.date && date === today) {
+      return soonest.time
+    }
+
+    return date > today ? USUAL_TIME : undefined
+  }
+
+  const openDay = ({ date }: { date: string }) => go({
+    place: {
+      span: 'day',
+      date,
+    },
+  })
+
+  const spotOf = ({
+    date,
+    time,
+  }: {
+    date: string
+    time?: string
+  }) => {
+    const key = `${date} ${time}`
+
+    const press = ({
+      clientX,
+      clientY,
+      currentTarget,
+    }: MouseEvent) => {
+      if (!time) {
+        if (span !== 'day') {
+          openDay({ date })
+        }
+      } else if (!touch) {
+        create({
+          start: {
+            date,
+            time,
+          },
+        })
+      } else if (menuBefore.current !== key) {
+        setMenu({
+          key,
+          at: menuPoint({
+            event: {
+              clientX,
+              clientY,
+              currentTarget,
+            },
+          }),
+          date,
+          time,
+        })
+      }
+    }
+
+    return {
+      name: time && `New schedule, ${longDay({ date })} at ${formatClockTime({ time })}`,
+      look: menu?.key === key ? 'bg-gold-wash inset-ring inset-ring-gold-line' : 'hover:bg-hover',
+      // The menu closes at the start of a press, so a second press on its spot only closes it.
+      onPointerDownCapture: () => {
+        menuBefore.current = menu?.key
+      },
+      onClick: press,
+    }
+  }
+
+  const loaded = titanIds.every(id => entries[id])
+  const firstHour = date === today ? Number(localFields({
+    at: new Date(now).toISOString(),
+    timezone,
+  }).time.slice(
+    0,
+    2,
+  )) : FIRST_HOUR
+  const nearHour = near?.date === date ? Number(near.time.slice(
+    0,
+    2,
+  )) : firstHour
+
+  useLayoutEffect(
+    () => {
+      nearby.current?.scrollIntoView({ block: span === 'day' ? 'start' : 'nearest' })
+    },
+    [
+      span,
+      date,
+      loaded,
+    ],
+  )
+
   const hourOf = ({ item }: { item: Item }) => Number(localFields({
     at: item.at,
     timezone,
@@ -480,27 +644,52 @@ export function ScheduleCalendar({
             (
               _,
               hour,
-            ) => (
-              <div key={hour} role="listitem" className="grid min-h-9 grid-cols-hour items-center border-b border-line pr-4 last:border-0">
-                <span className="pl-4 text-meta text-muted">{formatClockTime({
-                  time: `${String(hour).padStart(
-                    2,
-                    '0',
-                  )}:00`,
-                })}
-                </span>
-                <div className="flex flex-col gap-1 py-1">{(byDay.get(date) ?? []).filter(item => hourOf({ item }) === hour).map(item => drawn({ item }))}</div>
-              </div>
-            ),
+            ) => {
+              const time = wholeHour({ hour })
+              const past = wallPassed({
+                date,
+                time,
+                now,
+                timezone,
+              })
+              const {
+                name,
+                look,
+                ...spot
+              } = spotOf({
+                date,
+                time: past ? undefined : time,
+              })
+
+              const items = (byDay.get(date) ?? []).filter(item => hourOf({ item }) === hour)
+              const row = past ? '' : `cursor-pointer ${look}`
+
+              return (
+                <div
+                  key={hour}
+                  ref={hour === nearHour ? nearby : undefined}
+                  role="listitem"
+                  className={`group/spot grid min-h-10.5 grid-cols-hour items-center border-b border-line pr-4 last:border-0 ${row}`}
+                  {...spot}
+                >
+                  <span className={`pl-4 text-meta text-muted ${past ? 'opacity-55' : ''}`}>{formatClockTime({ time })}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1 py-1">
+                    {items.map(item => drawn({ item }))}
+                    {name && <SpotButton label={name} className={touch ? 'sr-only' : ''} />}
+                  </div>
+                </div>
+              )
+            },
           )}
         </div>
       ) : (
-        <div className={`grid min-h-0 flex-1 auto-rows-fr grid-cols-7 overflow-y-auto ${span === 'week' ? 'max-phone:auto-rows-min max-phone:grid-cols-1' : ''}`}>
+        <div className={`grid min-h-0 flex-1 grid-cols-7 overflow-y-auto ${span === 'week' ? 'auto-rows-auto max-phone:auto-rows-min max-phone:grid-cols-1' : 'auto-rows-fr'}`}>
           {days.map((
             day,
             index,
           ) => {
             const all = gathered({ items: byDay.get(day) ?? [] })
+            const litDay = span === 'month' && all.some(item => item.entry.id === lit)
             const crowded = span === 'month' && all.length > SHOWN_IN_MONTH
             const shown = crowded ? all.slice(
               0,
@@ -514,27 +703,53 @@ export function ScheduleCalendar({
               7,
             )
 
+            const {
+              name,
+              look,
+              ...spot
+            } = spotOf({
+              date: day,
+              time: firstTime({ date: day }),
+            })
+            let place = span === 'week' ? 'self-stretch' : 'absolute top-1.25 right-1.25 bg-surface'
+
+            if (touch) {
+              place = 'sr-only'
+            }
+
             return (
               <div
                 key={day}
+                ref={day === near?.date ? nearby : undefined}
                 role="group"
                 aria-label={day}
-                className={`flex min-h-18 min-w-0 cursor-pointer flex-col gap-0.5 border-r border-b border-line p-1.25 hover:bg-hover nth-[7n]:border-r-0 ${span === 'week' ? 'max-phone:min-h-0 max-phone:border-r-0 max-phone:px-4' : 'max-phone:items-center'} ${outside ? 'opacity-55' : ''}`}
-                onClick={() => go({
-                  place: {
-                    span: 'day',
-                    date: day,
-                  },
-                })}
+                className={`group/spot relative flex min-w-0 cursor-pointer flex-col gap-0.5 border-r border-b border-line p-1.25 nth-[7n]:border-r-0 ${look} ${span === 'week' ? 'max-phone:border-r-0 max-phone:px-4' : 'min-h-18 max-phone:items-center'} ${outside ? 'opacity-55' : ''} ${litDay ? LIT_UP : ''}`}
+                {...spot}
               >
-                <span className="flex items-center gap-1.25 text-meta text-muted">
-                  <span className={`inline-flex size-5.5 items-center justify-center rounded-full ${day === today ? 'bg-gold-fill text-gold-ink' : ''}`}>{Number(day.slice(8))}</span>
+                <span className={`flex items-center gap-1.25 text-meta text-muted ${span === 'week' ? 'w-full' : ''}`}>
+                  <Button
+                    className={`size-5.5 min-h-0 rounded-full p-0 text-meta ${day === today ? 'bg-gold-fill text-gold-ink enabled:hover:bg-gold-fill enabled:hover:brightness-108' : ''}`}
+                    aria-label={`Open ${longDay({ date: day })}`}
+                    onClick={event => {
+                      event.stopPropagation()
+                      openDay({ date: day })
+                    }}
+                  >{Number(day.slice(8))}
+                  </Button>
                   {(span === 'week' || index < WEEK) && (
                     <span className={span === 'month' ? 'max-phone:hidden' : ''}>{WEEKDAYS[noon({ date: day }).getUTCDay()]!.slice(
                       0,
                       3,
                     )}
                     </span>
+                  )}
+                  {name && touch && span === 'week' && (
+                    <IconButton
+                      className="-my-1 ml-auto"
+                      icon="plus"
+                      iconSize={ICON_SIZE.inline}
+                      label={name}
+                    />
                   )}
                 </span>
                 {shown.map(item => drawn({ item }))}
@@ -546,10 +761,20 @@ export function ScheduleCalendar({
                   ).map(item => <span key={`${item.entry.id}:${item.at}`} className="size-1.25 rounded-full bg-gold" />)}
                   </span>
                 )}
+                {name && !(touch && span === 'week') && <SpotButton label={name} className={place} />}
               </div>
             )
           })}
         </div>
+      )}
+      {menu && (
+        <SpotMenu
+          spot={menu}
+          day={longDay(menu)}
+          create={() => create({ start: menu })}
+          openDay={span === 'day' ? undefined : () => openDay(menu)}
+          close={() => setMenu(undefined)}
+        />
       )}
     </>
   )

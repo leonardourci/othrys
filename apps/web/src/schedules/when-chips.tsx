@@ -7,7 +7,7 @@ import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Calendar, TimeList } from '#web-shared/ui/date-time.tsx'
-import { dayName, formatClockTime, localFields, nextDay, wallPassed, WEEKDAYS } from '#web-shared/time.ts'
+import { dayName, formatClockTime, localFields, nextDay, wallPassed, WEEKDAYS, type WallMoment } from '#web-shared/time.ts'
 import { daysText, intervalText } from './format.ts'
 
 const EVERY_DAY = WEEKDAYS.map((
@@ -37,6 +37,7 @@ export interface WhenDraft {
 
 interface WhenChipsProps {
   draft: WhenDraft
+  start?: WallMoment
   timezone: string
   change({ patch }: { patch: Partial<WhenDraft> }): void
   // The owner is done with one change: a panel closed, or a time was added or removed.
@@ -116,16 +117,31 @@ function repeating({
   draft,
   repeat,
   timezone,
+  start,
 }: {
   draft: WhenDraft
   repeat: WhenDraft['repeat']
-  timezone: string
-}): Partial<WhenDraft> {
+} & Pick<WhenChipsProps, 'timezone' | 'start'>): Partial<WhenDraft> {
   if (repeat === draft.repeat) {
     return {}
   }
 
   const time = draft.repeat === 'days' ? draft.slots[0]!.time : draft.time
+
+  if (start) {
+    return {
+      repeat,
+      time,
+      date: draft.date,
+      slots: [
+        {
+          days: [new Date(`${draft.date}T12:00:00Z`).getUTCDay()],
+          time,
+        },
+      ],
+    }
+  }
+
   const now = Date.now()
   const { date: today } = localFields({
     at: new Date(now).toISOString(),
@@ -216,6 +232,7 @@ function typedHours({ text }: { text: string }): string {
 function RepeatChip({
   draft,
   timezone,
+  start,
   change,
   commit,
   openDays,
@@ -225,6 +242,7 @@ function RepeatChip({
     draft,
     repeat,
     timezone,
+    start,
   })
   const texts = {
     once: 'Once',
@@ -429,6 +447,7 @@ function StartChip({
 export function WhenChips({
   draft,
   timezone,
+  start,
   change,
   commit,
 }: WhenChipsProps) {
@@ -452,6 +471,7 @@ export function WhenChips({
     <>
       <RepeatChip
         {...time}
+        start={start}
         openDays={() => {
           setDaysAsked(asked => asked + 1)
           setOpensDays(true)
