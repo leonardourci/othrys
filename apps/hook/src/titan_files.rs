@@ -215,6 +215,7 @@ fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a Strin
             titan_memory(id),
             format!("titans/{id}/hypnos.md"),
             format!("memory/archive/titans/{id}.md"),
+            "backups/before-titans.json".to_owned(),
         ]
         .map(|memory| (id, memory))
     });
@@ -227,7 +228,6 @@ fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a Strin
             [
                 format!("memory/poleis/{polis}.md"),
                 format!("memory/archive/{polis}.md"),
-                "backups/before-titans.json".to_owned(),
             ]
             .map(|memory| (id, memory))
         });
@@ -865,6 +865,21 @@ mod tests {
         fs::remove_dir_all(agent.home.join("runtime")).unwrap();
         fs::write(agent.home.join("runtime"), "no folder").unwrap();
         assert_eq!(file(&agent, "~/.othrys/titans/home/memory.md"), None);
+    }
+
+    #[test]
+    fn the_copy_of_all_memories_is_warned_about_also_between_titans_of_one_polis() {
+        let agent = work_agent();
+        fs::write(
+            agent.home.join("settings.json"),
+            r#"{"titans":{"work":{"polis":"office"},"side":{"polis":"office"}}}"#,
+        )
+        .unwrap();
+        let copy = agent.home.join("backups/before-titans.json");
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::write(copy, "x").unwrap();
+        let told = file(&agent, "~/.othrys/backups/before-titans.json").unwrap();
+        assert!(told.contains("is a memory of the Titan "), "{told}");
     }
 
     #[test]
