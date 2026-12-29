@@ -20,11 +20,12 @@ export function runLabel({ run }: { run: ScheduleRunSummary }) {
   }
 
   if (run.status === 'due') {
-    if (run.late) {
-      return 'Reminder due late'
+    // Runs from when a reminder was a notification for the person.
+    if (run.notification) {
+      return run.late ? 'Notified late' : 'Notified'
     }
 
-    return run.notification === 'held' ? 'Notification held' : 'Notification queued'
+    return run.late ? 'Sent late' : 'Sent'
   }
 
   return run.late ? 'Started late' : 'Started'
