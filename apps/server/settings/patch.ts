@@ -2,6 +2,7 @@ import { TitanError } from '#store/errors.ts'
 import type { HelperSetting, Settings } from './model.ts'
 import { GLOBAL_SCHEMA, TITAN_SCHEMA, type SettingSchema } from './schema.ts'
 import { issuesText, schemaIssues } from './schema-check.ts'
+import { withListedModels } from '#accounts/levels.ts'
 
 const PATCH_SCHEMA: SettingSchema = {
   type: 'object',
@@ -22,7 +23,7 @@ export function normalizeHelper({ helper }: { helper: HelperSetting }): HelperSe
     return normalized
   }
 
-  return helper
+  return typeof helper === 'object' && 'models' in helper ? withListedModels({ list: helper }) : helper
 }
 
 export function patchSettings({

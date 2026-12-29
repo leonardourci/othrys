@@ -11,7 +11,7 @@ const ABOVE_HOURLY_RUNS_OF_LONGEST_SPAN = MOST_DAYS * HOURS_IN_DAY + 1
 
 export interface CalendarRun {
   at: string
-  run?: Pick<ScheduleRunSummary, 'status' | 'late' | 'taskId' | 'detail'>
+  run?: Pick<ScheduleRunSummary, 'status' | 'late' | 'taskId' | 'detail' | 'notification'>
 }
 
 interface Span {
@@ -36,6 +36,7 @@ function recordedRuns({
       late,
       taskId,
       detail,
+      notification,
     }) => ({
       at: dueAt,
       run: {
@@ -43,6 +44,7 @@ function recordedRuns({
         late,
         taskId,
         detail,
+        notification,
       },
     }))
 }

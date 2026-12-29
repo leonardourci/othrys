@@ -1304,7 +1304,7 @@ test(
 )
 
 test(
-  'more than a day in hours is refused for a new time, while an entry saved with more keeps running and can be edited',
+  'a day in hours or more is refused for a new time, while an entry saved with more keeps running and can be edited',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -1322,18 +1322,18 @@ test(
         JSON.stringify({
           title: 'Too rare',
           enabled: true,
-          when: interval({ hours: 25 }),
+          when: interval({ hours: 24 }),
           action: {
             kind: 'reminder',
             text: 'Read',
           },
         }),
       ],
-    })).toMatchObject({ error: expect.stringContaining('24 hours') })
+    })).toMatchObject({ error: expect.stringContaining('23 hours') })
     await save({
       titan,
       id,
-      when: interval({ hours: 24 }),
+      when: interval({ hours: 23 }),
     })
     recordSchedule({
       saved: saved({ id }),
@@ -1359,6 +1359,133 @@ test(
     })
     advance({ at: '2027-01-01T01:00:00.000Z' })
     expect(await latest({ id })).toMatchObject({ status: 'due' })
+  },
+)
+
+const saveWith24Hours = async ({
+  titan,
+  id,
+  firstAt,
+  activeFrom,
+  ranAt,
+}: {
+  titan: Titan
+  id: string
+  firstAt: string
+  activeFrom: string
+  ranAt?: string
+}) => {
+  await save({
+    titan,
+    id,
+    when: {
+      kind: 'interval',
+      firstAt,
+      hours: 23,
+    },
+  })
+
+  if (ranAt) {
+    recordSchedule({
+      saved: saved({ id }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: randomUUID(),
+          scheduleId: id,
+          generation: saved({ id }).schedule!.generation,
+          dueAt: ranAt,
+          recordedAt: ranAt,
+          late: false,
+          status: 'due',
+        },
+      },
+    })
+  }
+
+  recordSchedule({
+    saved: saved({ id }),
+    actor: 'cli',
+    now,
+    change: {
+      t: 'schedule.saved',
+      schedule: {
+        ...saved({ id }).schedule!,
+        activeFrom,
+        when: {
+          kind: 'interval',
+          firstAt,
+          hours: 24,
+        },
+      },
+    },
+  })
+}
+
+test(
+  'an entry saved with 24 hours runs every day at the time it last ran, neither twice nor a day less, and stays so when renamed',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-02T04:00:00.000Z' })
+    const titan = await app.titan()
+    const id = randomUUID()
+    await saveWith24Hours({
+      titan,
+      id,
+      firstAt: '2026-07-01T04:30:00.000Z',
+      activeFrom: '2026-07-01T04:00:00.000Z',
+      ranAt: '2027-01-02T04:30:00.000Z',
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--change',
+        JSON.stringify({ title: 'Renamed' }),
+      ],
+    })
+    expect(saved({ id }).schedule).toMatchObject({
+      title: 'Renamed',
+      when: {
+        kind: 'daily',
+        time: '23:30',
+      },
+    })
+    advance({ at: '2027-01-02T05:30:00.000Z' })
+    advance({ at: '2027-01-03T04:30:00.000Z' })
+    expect(await latest({
+      id,
+      count: 2,
+    })).toMatchObject({
+      dueAt: '2027-01-03T04:30:00.000Z',
+      status: 'due',
+    })
+  },
+)
+
+test(
+  'an entry saved with 24 hours that came due within a minute of its start while Othrys was stopped still runs once',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const firstAt = '2027-01-01T01:23:45.000Z'
+    await saveWith24Hours({
+      titan,
+      id,
+      firstAt,
+      activeFrom: firstAt,
+    })
+    advance({ at: '2027-01-01T05:00:00.000Z' })
+    expect(await latest({ id })).toMatchObject({
+      status: 'due',
+      late: true,
+    })
   },
 )
 
@@ -2078,7 +2205,7 @@ test(
       when: {
         kind: 'interval',
         firstAt: '2027-01-01T01:00:00.000Z',
-        hours: 24,
+        hours: 23,
       },
       action: {
         kind: 'worker',
@@ -2123,7 +2250,7 @@ test(
     expect(text.split('\n')[1]).toBe('  "title": "Check the folder guide",')
     expect(Object.keys(file).at(-1)).toBe('technical')
     expect(file).toMatchObject({
-      nextRun: '2027-01-02T01:00:00.000Z',
+      nextRun: '2027-01-02T00:00:00.000Z',
       action: { instructions },
       runs: [
         {
@@ -2153,7 +2280,7 @@ test.for([
       when: {
         kind: 'interval',
         firstAt: '2027-01-01T01:00:00.000Z',
-        hours: 24,
+        hours: 23,
       },
       action: {
         kind: 'worker',

@@ -1,3 +1,4 @@
+import { isTouch } from '#web-shared/screen.ts'
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
@@ -118,6 +119,7 @@ export function Tooltip({
   label,
   disabled = false,
   asChild = false,
+  pressable = false,
   under,
 }: {
   content: ReactNode
@@ -128,6 +130,7 @@ export function Tooltip({
   label?: string
   disabled?: boolean
   asChild?: boolean
+  pressable?: boolean
   under?: string
 }) {
   const id = useId()
@@ -238,6 +241,21 @@ export function Tooltip({
         hide,
         { signal: controller.signal },
       )
+
+      if (pressable) {
+        document.addEventListener(
+          'pointerdown',
+          ({ target }) => {
+            const inside = target instanceof Node
+              && (currentTarget.contains(target) || panel.current?.contains(target))
+
+            if (!inside) {
+              hide()
+            }
+          },
+          { signal: controller.signal },
+        )
+      }
     }
 
     clearTimeout(closeTimer.current)
@@ -373,14 +391,19 @@ export function Tooltip({
           },
           onPointerLeave: (event: PointerEvent<HTMLElement>) => {
             child.props.onPointerLeave?.(event)
-            leave()
+            const lifted = pressable && event.pointerType === 'touch'
+
+            if (!lifted) {
+              leave()
+            }
           },
           onFocus: (event: FocusEvent<HTMLElement>) => {
             child.props.onFocus?.(event)
             const focusedByKeyboard = event.currentTarget === event.target
               && event.currentTarget.matches(':focus-visible')
+            const returnedFocusOnTouch = isTouch() && !pressable
 
-            if (focusedByKeyboard) {
+            if (focusedByKeyboard && !returnedFocusOnTouch) {
               show(event)
             }
           },
@@ -390,7 +413,12 @@ export function Tooltip({
           },
           onPointerDown: (event: PointerEvent<HTMLElement>) => {
             child.props.onPointerDown?.(event)
-            hide()
+
+            if (pressable) {
+              show(event)
+            } else {
+              hide()
+            }
           },
           onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
             child.props.onKeyDown?.(event)

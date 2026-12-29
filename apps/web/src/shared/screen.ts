@@ -3,7 +3,7 @@ import { pageHidden } from '#web-app/page-timing.ts'
 
 const TOUCH_SCREEN = '(pointer: coarse) and (hover: none)'
 
-const isTouch = () => matchMedia(TOUCH_SCREEN).matches
+export const isTouch = () => matchMedia(TOUCH_SCREEN).matches
 
 export function usePageShown() {
   const subscribeToVisibility = useCallback<Parameters<typeof useSyncExternalStore>[0]>(

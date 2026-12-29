@@ -761,7 +761,7 @@ test(
 )
 
 test(
-  'Settings Models edits accounts and levels in place, moves models by menu and by mouse, and sends old links to Models',
+  'Settings Models edits accounts in place, changes a model of a level by pressing it, moves it to another level by mouse, and sends old links to Models',
   async () => {
     const titan = await othrys.titan()
     const previous = savedSettings()
@@ -830,15 +830,28 @@ test(
 
     await hard.getByRole(
       'button',
-      { name: /^default model on claude:main: account, levels and order/ },
-    ).click()
+      { name: 'Change default model' },
+    ).first()
+      .click()
     await page.getByRole(
-      'button',
-      { name: /^Level premium/ },
-    ).click()
+      'listbox',
+      { name: 'Claude Code models' },
+    ).getByRole(
+      'option',
+      { name: /Haiku/ },
+    )
+      .first()
+      .getByRole('button')
+      .click()
     await until({
-      what: 'the hard model added to premium from its menu',
-      check: () => levels().premium?.models.length === 2,
+      what: 'the pressed model changed in its place, with no account of its own',
+      check: () => JSON.stringify(levels().hard?.models) === JSON.stringify([
+        {
+          harness: 'claude',
+          model: 'haiku',
+        },
+        { harness: 'codex' },
+      ]),
     })
 
     const chip = hard.locator('[data-drag-chip]').first()
@@ -864,52 +877,22 @@ test(
       what: 'the dragged model saved in simple and gone from hard',
       check: () => levels().simple?.models.length === 2 && levels().hard?.models.length === 1,
     })
-
-    const account = models.locator('[data-account="codex:test"] [data-drag-chip]')
-    const accountBox = await account.boundingBox()
-    const medium = await models.locator('.level-row[data-level="medium"]').boundingBox()
-    await page.mouse.move(
-      accountBox!.x + 8,
-      accountBox!.y + accountBox!.height / 2,
-    )
-    await page.mouse.down()
-    await page.mouse.move(
-      accountBox!.x + 30,
-      accountBox!.y + 20,
-      { steps: 5 },
-    )
-    await page.mouse.move(
-      medium!.x + medium!.width - 20,
-      medium!.y + medium!.height - 10,
-      { steps: 10 },
-    )
-    await page.mouse.up()
-    await models.getByRole(
-      'group',
-      { name: 'Which model on codex:test?' },
-    ).waitFor()
   },
 )
 
-const MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR = {
-  'opus': { harness: 'claude' as const },
-  'sonnet': {
-    harness: 'claude' as const,
-    account: 'claude:test',
-  },
-  'gpt-6-luna': { harness: 'codex' as const },
-  'gpt-6.1-sol': {
-    harness: 'codex' as const,
-    account: 'codex:test',
-  },
+const HARNESS_OF = {
+  'opus': 'claude' as const,
+  'sonnet': 'claude' as const,
+  'gpt-6-luna': 'codex' as const,
+  'gpt-6.1-sol': 'codex' as const,
 }
 
-type LevelModel = keyof typeof MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR
+type LevelModel = keyof typeof HARNESS_OF
 
 const levelOf = ({ models }: { models: LevelModel[] }) => ({
   effort: 'medium',
   models: models.map(model => ({
-    ...MODELS_WITH_OWN_HARNESS_ACCOUNT_PAIR[model],
+    harness: HARNESS_OF[model],
     model,
   })),
 })
@@ -1108,7 +1091,7 @@ test(
       )
     }
 
-    const dropBeforeLuna = async () => {
+    const dropOnSimple = async () => {
       const {
         x,
         y,
@@ -1121,7 +1104,7 @@ test(
         y,
         { steps: 5 },
       )
-      await page.locator('[data-drop-before]').filter({ has: page.locator('[data-model="gpt-6-luna"]') })
+      await page.locator('[data-drop]').filter({ has: page.locator('.level-row[data-level="simple"]') })
         .waitFor()
       await page.mouse.up()
     }
@@ -1142,10 +1125,10 @@ test(
       level: 'hard',
       model: 'gpt-6.1-sol',
     }).waitFor()
-    await dropBeforeLuna()
+    await dropOnSimple()
     await until({
       what: 'the dragged model to land in the other level',
-      check: () => modelsIn({ level: 'simple' }) === 'opus,gpt-6-luna' && modelsIn({ level: 'hard' }) === 'gpt-6.1-sol,sonnet',
+      check: () => modelsIn({ level: 'simple' }) === 'gpt-6-luna,opus' && modelsIn({ level: 'hard' }) === 'gpt-6.1-sol,sonnet',
     })
 
     await chip({
@@ -1158,15 +1141,15 @@ test(
       level: 'hard',
       model: 'sonnet',
     }).waitFor({ state: 'detached' })
-    await dropBeforeLuna()
+    await dropOnSimple()
     await says({ text: 'sonnet is no longer in hard' })
-    expect(modelsIn({ level: 'simple' })).toBe('opus,gpt-6-luna')
+    expect(modelsIn({ level: 'simple' })).toBe('gpt-6-luna,opus')
     expect(modelsIn({ level: 'hard' })).toBe('gpt-6.1-sol')
   },
 )
 
 test(
-  'on a phone a finger just above a model opens its menu, and one just above its cross removes it',
+  'on a phone a finger just above a model opens its picker, and one just above its cross removes it',
   async () => {
     const titan = await othrys.titan()
     const previous = savedSettings()
@@ -1219,10 +1202,10 @@ test(
       )
     }
 
-    await pressAbove({ name: /account, levels and order/ })
+    await pressAbove({ name: /^Change default model/ })
     await page.getByRole(
-      'button',
-      { name: 'Try later' },
+      'listbox',
+      { name: 'Claude Code models' },
     ).waitFor()
     await page.keyboard.press('Escape')
 
@@ -1548,7 +1531,7 @@ test(
 )
 
 test(
-  'while dispatch.helper runs for every Titan, Settings Models shows that helper and changes it',
+  'while dispatch.helper runs for every Titan, Settings Models shows that helper, adds and removes its models and changes one that is pressed',
   async () => {
     const titan = await othrys.titan()
     const { dispatch } = savedSettings()
@@ -1612,21 +1595,17 @@ test(
 
     await helper.getByRole(
       'button',
-      { name: /^Choose the routine helper/ },
+      { name: 'Add a model to the routine helper' },
     ).click()
 
-    for (const name of [
-      'Claude Code',
-      'claude:test',
-      /Haiku/,
-    ]) {
-      await page.getByRole(
-        'option',
-        { name },
-      ).first()
-        .getByRole('button')
-        .click()
-    }
+    const choose = ({ name }: { name: string | RegExp }) => page.getByRole(
+      'option',
+      { name },
+    ).first()
+      .getByRole('button')
+      .click()
+    await choose({ name: 'Claude Code' })
+    await choose({ name: /Haiku/ })
 
     await until({
       what: 'the chosen model to be the helper that runs',
@@ -1638,9 +1617,26 @@ test(
         {
           harness: 'claude',
           model: expect.stringMatching(/haiku/),
-          account: 'claude:test',
         },
       ],
+    })
+
+    await helper.getByRole(
+      'button',
+      { name: /^Change haiku/ },
+    ).click()
+    await choose({ name: /Sonnet/ })
+    await until({
+      what: 'the pressed helper model changed in its place',
+      check: () => JSON.stringify(saved()) === JSON.stringify({
+        effort: 'medium',
+        models: [
+          {
+            harness: 'claude',
+            model: 'sonnet',
+          },
+        ],
+      }),
     })
     expect(savedSettings().titans[titan.id]?.helper).toBe('off')
   },

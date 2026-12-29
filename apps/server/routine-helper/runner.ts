@@ -333,7 +333,11 @@ export function createRoutineHelper({
   changed(): void
   outcomesReady(): void
   bound?: number
-  agentFor?(): HelperAgent | undefined | Promise<HelperAgent | undefined>
+  agentFor?({
+    running,
+  }: {
+    running?: HelperAgent
+  }): HelperAgent | undefined | Promise<HelperAgent | undefined>
   deadline?({ expire }: { expire(): void }): () => void
   spawned?: Parameters<Provider['open']>[0]['spawned']
 }) {
@@ -343,6 +347,7 @@ export function createRoutineHelper({
   let abort: AbortController | undefined
   let agent: AgentRef | undefined
   let selection = ''
+  let selectedAgent: HelperAgent | undefined
   let sessionCost = 0
   let sessionTurns = 0
   const acceptedDialogKeys = new Set<string>()
@@ -350,7 +355,7 @@ export function createRoutineHelper({
   let deadlineAt: number | undefined
 
   const configuredAgent = async ({ state }: { state: TitanState }) =>
-    agentFor ? agentFor() : helperAgent({ state })
+    agentFor ? agentFor({ running: agent && selectedAgent }) : helperAgent({ state })
 
   const stopping = new AbortController()
   const pendingDir = join(
@@ -586,6 +591,7 @@ export function createRoutineHelper({
       }
 
       selection = selected
+      selectedAgent = candidate
 
       if (!agent) {
         sessionCost = 0

@@ -21,15 +21,6 @@ const capitalized = ({ text }: { text: string }) => `${text.slice(
   1,
 ).toUpperCase()}${text.slice(1)}`
 
-function FirstModel({ candidate }: { candidate: Candidate }) {
-  return (
-    <span className="inline-flex flex-none items-center gap-1 text-muted">
-      <Icon name={providerFor({ harness: candidate.harness }).icon} size={ICON_SIZE.badge} />
-      {shortModel({ model: candidate.model })}
-    </span>
-  )
-}
-
 function ModelName({ candidate }: { candidate: Candidate }) {
   return (
     <Chip className="flex-none!" icon={providerFor({ harness: candidate.harness }).icon}>{shortModel({ model: candidate.model })}</Chip>
@@ -83,14 +74,12 @@ export function AgentChip({
       <ModelName key={modelKey(candidate)} candidate={candidate} />
     )),
   }))
-  const [first] = level && !choice.agent ? modelsOf({ level }) : []
 
   return (
     <ChipPicker
       label="Agent"
       text={agentText({ choice })}
       mark={<AgentMark choice={choice} />}
-      detail={first && <FirstModel candidate={first} />}
     >
       {({ close }) => (
         <ChipOptions

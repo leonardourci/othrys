@@ -93,13 +93,16 @@ export function createHostedHelper({
   const usableHelper = ({
     state,
     effective,
+    running,
   }: {
     state: TitanState
     effective: EffectiveDispatch
+    running?: HelperAgent
   }) => {
     const candidate = helperAgent({
       state,
       effective,
+      running,
       keepOff: keepHelperOff,
     })
 
@@ -199,12 +202,13 @@ export function createHostedHelper({
       armWake()
     },
     bound: helperBound,
-    agentFor: async () => {
+    agentFor: async ({ running }) => {
       const state = loadTitan({ titanId }).state
       const effective = titanDispatch({ state })
       const candidate = usableHelper({
         state,
         effective,
+        running,
       })
 
       if (!candidate) {

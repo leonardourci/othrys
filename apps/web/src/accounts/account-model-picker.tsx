@@ -83,6 +83,8 @@ export interface Selection {
   effective: EffectiveDispatch
   command: Command
   connected: boolean
+  quotaPicksAccount?: boolean
+  firstStep?: 'provider' | 'model'
   change({ next }: { next: AgentConfig }): void
   defaultModel?({
     harness,
@@ -98,6 +100,8 @@ export function SelectionMenu({
   effective,
   command,
   connected,
+  quotaPicksAccount = false,
+  firstStep = 'provider',
   change,
   defaultModel,
   saveDefault,
@@ -115,7 +119,7 @@ export function SelectionMenu({
   const [
     step,
     setStep,
-  ] = useState<'provider' | 'account' | 'model'>('provider')
+  ] = useState<'provider' | 'account' | 'model'>(firstStep)
   const [
     harness,
     setHarness,
@@ -237,7 +241,7 @@ export function SelectionMenu({
   const title = {
     provider: 'Providers',
     account: `${provider.label} accounts`,
-    model: 'Models',
+    model: quotaPicksAccount ? `${provider.label} models` : 'Models',
   }[step]
   const loading = step === 'model' && !catalog.models && !catalog.error
   const error = step === 'model' ? catalog.error : ''
@@ -249,9 +253,14 @@ export function SelectionMenu({
     models: catalog.models ?? [],
     selected: pinnedModel,
   }).value
+  const currentModel = agent.model && modelOptions({
+    models: catalog.models ?? [],
+    selected: agent.model,
+  }).value
   const onModels = step === 'model'
   const onAgentAccount = onModels && harness === agent.harness && selectedAccount === account
-  const backTo = step === 'model' ? 'account' : 'provider'
+  const hasAccountStep = !quotaPicksAccount && harness !== 'agent'
+  const backTo = step === 'model' && hasAccountStep ? 'account' : 'provider'
   const leave = step === 'provider' ? back : () => navigate({ next: backTo })
   const addLabel = step === 'provider' ? 'Add provider in Settings' : 'Add account in Settings'
 
@@ -300,7 +309,7 @@ export function SelectionMenu({
       const custom = effective.accounts[choice.value]
       setHarness(custom?.provider ?? choice.value as Harness)
       setAccount(custom ? choice.value : undefined)
-      navigate({ next: custom ? 'model' : 'account' })
+      navigate({ next: custom || quotaPicksAccount ? 'model' : 'account' })
 
       return
     }
@@ -424,7 +433,7 @@ export function SelectionMenu({
           choice,
           index,
         ) => {
-          const current = onAgentAccount && choice.value === agent.model
+          const current = onAgentAccount && choice.value === currentModel
           const wasUsed = onModels && lastUsed?.harness === harness
             && lastUsed.account === selectedAccount && lastUsed.model === choice.value
           const pinned = onModels && choice.value === savedModel

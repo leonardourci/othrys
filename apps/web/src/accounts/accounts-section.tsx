@@ -13,7 +13,6 @@ import { AccountStatus } from './account-status.tsx'
 import { showsWindows } from './account-windows.tsx'
 import { useAccountWrites, type AccountFields, type AccountWrites } from './account-writes.ts'
 import { QuotaToolLine } from './quota-tool-line.tsx'
-import { DraggableChip } from './chip-drag.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 import { AgentActions, AgentList, AgentStatus } from '#web-setup/agent-line.tsx'
 import { agentRowKey, useAgentDiscovery } from '#web-setup/agent-discovery.ts'
@@ -107,17 +106,6 @@ function DiscoveredAccount({
       icon={agent?.icon}
       status={status}
       notify={notify}
-      nameChip={account ? ({ chip }) => (
-        <DraggableChip
-          id={`account:${name}`}
-          disabled={account.provider === 'agent' && agent?.transport !== 'acp'}
-          source={{
-            kind: 'account',
-            name,
-          }}
-        >{chip}
-        </DraggableChip>
-      ) : undefined}
     >
       {agent && <AgentActions agent={agent} computer={computer} command={command} />}
       {reading && accountDetails?.({ account: reading })}

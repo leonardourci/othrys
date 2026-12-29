@@ -6,6 +6,7 @@ export interface WorkspaceTarget {
   path?: string
   discuss?: boolean
   addProject?: boolean
+  chat?: boolean
 }
 
 export async function openWorkspaceTarget({

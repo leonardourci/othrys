@@ -2,7 +2,7 @@ import type { Command } from '#web-connection/connection.ts'
 import type { HelperSetting } from '#settings/model.ts'
 import type { Candidate } from '#accounts/dispatch-config.ts'
 import type { DispatchDocument } from '#accounts/dispatch-check.ts'
-import { levelSetting, type LevelName } from '#accounts/levels.ts'
+import { levelSetting, listedModels, sameModel, type LevelName } from '#accounts/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useStarts } from './dispatch-resource.ts'
 import { startsNow } from './starts-now.ts'
@@ -19,24 +19,6 @@ export const levelIn = ({
   level,
 })
 
-interface Pair {
-  a: Candidate
-  b: Candidate
-}
-
-export const sameModel = ({
-  a,
-  b,
-}: Pair) => a.harness === b.harness && a.model === b.model
-
-export const sameEntry = ({
-  a,
-  b,
-}: Pair) => sameModel({
-  a,
-  b,
-}) && (a.account ?? '') === (b.account ?? '')
-
 export interface ChipPlace {
   level: LevelName
   index: number
@@ -52,10 +34,10 @@ export function indexOfChip({
   chip: ChipPlace
 }): number {
   const drawnAt = models[chip.index]
-  const index = drawnAt && sameEntry({
+  const index = drawnAt && sameModel({
     a: drawnAt,
     b: chip.model,
-  }) ? chip.index : models.findIndex(model => sameEntry({
+  }) ? chip.index : models.findIndex(model => sameModel({
       a: model,
       b: chip.model,
     }))
@@ -162,7 +144,7 @@ export function useLevels({
         level,
       })
 
-      const models = edit({ models: current.models })
+      const models = listedModels({ models: edit({ models: current.models }) })
 
       return {
         levels: {
@@ -178,11 +160,9 @@ export function useLevels({
   const moveModel = ({
     chip,
     to,
-    before,
   }: {
     chip: ChipPlace
     to: LevelName
-    before?: Candidate
   }) => write({
     build: ({ document }) => {
       const source = levelIn({
@@ -201,16 +181,12 @@ export function useLevels({
         document,
         level: to,
       })
-      const joined = [...to === chip.level ? left : target.models]
-      const landing = before ? joined.findIndex(model => sameEntry({
-        a: model,
-        b: before,
-      })) : -1
-      joined.splice(
-        landing < 0 ? joined.length : landing,
-        0,
-        source.models[index],
-      )
+      const joined = listedModels({
+        models: [
+          ...target.models,
+          source.models[index]!,
+        ],
+      })
 
       return {
         levels: {
