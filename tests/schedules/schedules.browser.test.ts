@@ -5,7 +5,7 @@ import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { focusFromPill, nextFrames, openTitan } from '../setup/browser/page.ts'
-import { useFakeClock } from '../setup/clock.ts'
+import { freezePageDate, useFakeClock } from '../setup/clock.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { recordSchedule } from '#schedules/files.ts'
@@ -271,7 +271,10 @@ async function openSchedules({
     ...options,
     beforeLoad: async ({ page }) => {
       if (at) {
-        await page.clock.setFixedTime(new Date(at))
+        await freezePageDate({
+          page,
+          at,
+        })
       }
 
       await options.beforeLoad?.({ page })
@@ -656,7 +659,10 @@ test(
 
     const moveClock = async ({ at }: { at: string }) => {
       clock.set({ at })
-      await page.clock.setFixedTime(new Date(at))
+      await freezePageDate({
+        page,
+        at,
+      })
     }
 
     const chooseTime = async ({ time }: { time: string }) => {
