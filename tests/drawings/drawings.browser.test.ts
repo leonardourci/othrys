@@ -472,6 +472,14 @@ test(
       page,
       id,
     })
+    await floatingCard({
+      page,
+      id,
+    }).getByRole(
+      'button',
+      { name: 'Open drawing Limits of an account' },
+    )
+      .click()
     await openDrawing({ page })
     await expect.poll(() => floatingCard({
       page,
