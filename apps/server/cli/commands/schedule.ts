@@ -5,7 +5,7 @@ import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { requestEnv } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
 import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
-import { deletedSchedules, schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
+import { deletedSchedules, scheduleList, schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { tellScheduleChange } from '#schedules/notices.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
@@ -14,7 +14,7 @@ const MOST_DAYS = 42
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
-  summary: 'Lists schedule summaries and the five newest runs, saves definitions, switches them on or off and deletes them. --id loads 50 runs; --before pages older history. Run summaries omit saved requests. Intervals use whole hours from 1.',
+  summary: 'Lists schedules by title, time, next run and ID; --id <uuid> shows one with its instructions and its latest 50 runs, and --before pages older ones. Saves a definition, switches it on or off, moves and deletes it. Intervals use whole hours from 1 to 24.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
     preview: {
@@ -52,6 +52,10 @@ export const scheduleCommand = defineCommand({
     days: {
       type: 'string',
       description: 'How many days --from covers, 1 to 42. One without it.',
+    },
+    full: {
+      type: 'boolean',
+      description: 'With the list or a change, answer with every definition, its newest run and the five newest runs, as the page reads them.',
     },
     'move-to': {
       type: 'string',
@@ -147,8 +151,13 @@ export const scheduleCommand = defineCommand({
       }
     }
 
+    const page = () => input.full ? schedulePage({
+      titanId,
+      now,
+    }) : {}
+
     if (input.id === undefined) {
-      return schedulePage({
+      return input.full ? page() : scheduleList({
         titanId,
         now,
       })
@@ -183,10 +192,7 @@ export const scheduleCommand = defineCommand({
       return {
         id: input.id,
         deleted: true,
-        ...schedulePage({
-          titanId,
-          now,
-        }),
+        ...page(),
       }
     }
 
@@ -276,10 +282,7 @@ export const scheduleCommand = defineCommand({
         saved,
         now,
       }),
-      ...schedulePage({
-        titanId,
-        now,
-      }),
+      ...page(),
     }
   },
 })

@@ -126,7 +126,12 @@ beforeAll(async () => {
     'schedules',
   )
   expect(existsSync(root)).toBe(false)
-  expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+  expect(await titan.owner({
+    args: [
+      'schedule',
+      '--full',
+    ],
+  })).toMatchObject({ schedules: [] })
   expect(existsSync(root)).toBe(false)
 })
 
@@ -158,7 +163,12 @@ test(
       othrysHome(),
       'schedules',
     )
-    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+    expect(await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({ schedules: [] })
     const folder = join(
       root,
       `2026-12-28-0300--${SCHEDULE}`,
@@ -286,7 +296,12 @@ test(
       ],
     })).toMatchObject(expected)
     const other = await app.titan()
-    expect(await other.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+    expect(await other.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({ schedules: [] })
     position = appendLog({
       path,
       after: position,
@@ -337,7 +352,12 @@ test(
         },
       ],
     })
-    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+    expect(await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({ schedules: [] })
     expect(await titan.ownerRefused({
       args: [
         'schedule',
@@ -361,7 +381,12 @@ test(
         },
       ],
     })
-    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({
+    expect(await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({
       schedules: [
         {
           id: SCHEDULE,
@@ -498,7 +523,12 @@ test(
       badPath,
       'utf8',
     )
-    const list = await titan.owner({ args: ['schedule'] })
+    const list = await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })
     expect(list.schedules).toEqual(expect.arrayContaining([
       expect.objectContaining({ id }),
       expect.objectContaining({
@@ -506,7 +536,12 @@ test(
         issue: expect.stringContaining('newer log version'),
       }),
     ]))
-    await titan.owner({ args: ['schedule'] })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })
     expect(readFileSync(
       badPath,
       'utf8',
@@ -1388,6 +1423,72 @@ test(
         ],
       })).toMatchObject({ code: 'VALIDATION_ERROR' })
     }
+  },
+)
+
+test(
+  'the plain list names each schedule, its times and its next run, and a change answers with that schedule alone',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-04T13:00:00.000Z' })
+    const titan = await app.titan()
+    const id = randomUUID()
+    const list = () => titan.owner({ args: ['schedule'] })
+    expect(await list()).toMatchObject({ list: 'none: no schedules' })
+    const receipt = await save({
+      titan,
+      id,
+      title: 'Update the packages',
+      when: {
+        kind: 'weekdays',
+        firstDate: '2027-01-04',
+        time: '09:00',
+        days: [
+          1,
+          4,
+        ],
+        also: [
+          {
+            days: [6],
+            time: '11:00',
+          },
+        ],
+      },
+    })
+    expect(receipt).toMatchObject({
+      id,
+      nextRun: '2027-01-04T14:00:00.000Z',
+    })
+    expect(receipt).not.toHaveProperty('schedules')
+    const row = {
+      title: 'Update the packages',
+      when: 'Mon, Thu at 09:00; Sat at 11:00',
+      id,
+    }
+    expect((await list()).list).toEqual([
+      {
+        ...row,
+        next: '2027-01-04 09:00',
+      },
+    ])
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--enabled',
+        'off',
+      ],
+    })
+    expect((await list()).list).toEqual([
+      {
+        ...row,
+        next: 'off',
+      },
+    ])
   },
 )
 
@@ -2732,7 +2833,12 @@ test(
         id: randomUUID(),
       })),
     })
-    const receipt = await titan.owner({ args: ['schedule'] })
+    const receipt = await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })
     expect(receipt.recent.map((run: { id: string }) => run.id)).toEqual([
       runs[0]!,
       runs[6]!,

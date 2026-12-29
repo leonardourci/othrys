@@ -180,7 +180,7 @@ export function useSchedules({
         void schedulesResource({ titanId }).refresh({
           command: commandFor({ id: titanId }),
           name: 'schedule',
-          args: [],
+          args: ['--full'],
         })
       }
     },
@@ -205,6 +205,7 @@ export function useSchedules({
       '--id',
       patch.id,
       ...args,
+      '--full',
     ],
     patch,
     targets: [patch.id],
