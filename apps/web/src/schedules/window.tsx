@@ -10,17 +10,48 @@ import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
 import { Button, Select, Switch } from '#web-shared/ui/controls.tsx'
 import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
+import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
+import { ScheduleCalendar, type CalendarPlace } from './calendar.tsx'
 import { filterOptions, FilterPicker, FilterPills, passes, PAST, projectName } from './filters.tsx'
 import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
 import { runLabel, RunHistory, runTone } from './runs.tsx'
+
+function ViewName({
+  icon,
+  name,
+}: {
+  icon: string
+  name: string
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5 py-1">
+      <Icon name={icon} size={ICON_SIZE.inline} />
+      {name}
+    </span>
+  )
+}
+
+const LIST = 'list'
+const CALENDAR = 'calendar'
+const VIEWS = [
+  {
+    id: LIST,
+    label: <ViewName icon="list" name="List" />,
+  },
+  {
+    id: CALENDAR,
+    label: <ViewName icon="calendar" name="Calendar" />,
+  },
+]
 
 function refusalShown() {}
 
@@ -214,6 +245,14 @@ export function Schedules({
     deleted,
     setDeleted,
   ] = useState<ScheduleView[]>([])
+  const [
+    view,
+    setView,
+  ] = useState(LIST)
+  const [
+    place,
+    setPlace,
+  ] = useState<CalendarPlace>({ span: 'week' })
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
@@ -415,10 +454,16 @@ export function Schedules({
     hide()
   }
 
-  const task = ({ id }: { id: string }) => {
+  const task = ({
+    id,
+    titan = owner,
+  }: {
+    id: string
+    titan?: string
+  }) => {
     close()
     openTask({
-      titan: owner,
+      titan,
       id,
     })
   }
@@ -506,6 +551,21 @@ export function Schedules({
         )}
       </div>
     )
+  } else if (view === CALENDAR && timezone) {
+    body = (
+      <ScheduleCalendar
+        titans={titans}
+        filters={filters}
+        timezone={timezone}
+        commandFor={commandFor}
+        connected={connected}
+        changes={entries}
+        place={place}
+        go={({ place }) => setPlace(place)}
+        open={select}
+        openTask={task}
+      />
+    )
   } else {
     body = (
       <SearchedList
@@ -591,8 +651,35 @@ export function Schedules({
     >
       <PendingStatus intents={schedules.intents} />
       {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
-      {!inside && <FilterPills {...filtering} />}
-      {body}
+      {inside ? body : (
+        <>
+          <div className="px-3 pt-1">
+            <Tabs
+              prefix="schedules"
+              label="Schedules view"
+              tabs={VIEWS}
+              selected={view}
+              select={({ id }) => setView(id)}
+              divider={false}
+            />
+          </div>
+          <div
+            role="tabpanel"
+            id={panelId({
+              prefix: 'schedules',
+              id: view,
+            })}
+            aria-labelledby={tabId({
+              prefix: 'schedules',
+              id: view,
+            })}
+            className="flex min-h-0 flex-1 flex-col border-t border-line"
+          >
+            <FilterPills {...filtering} />
+            {body}
+          </div>
+        </>
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete ${deleting.schedule?.title ?? SCHEDULE_NAME}?`}

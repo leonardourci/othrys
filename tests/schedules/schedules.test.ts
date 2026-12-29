@@ -17,6 +17,7 @@ import { readNotifications } from '#notifications/files.ts'
 import { readEvents } from '#store/event-log.ts'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { workerLine } from '../setup/worker-log.ts'
+import type { ScheduleCalendar } from '#schedules/calendar.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import type { Schedule } from '#schedules/model.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -1318,6 +1319,174 @@ test(
     })
     advance({ at: '2027-01-01T01:00:00.000Z' })
     expect(await latest({ id })).toMatchObject({ status: 'due' })
+  },
+)
+
+test(
+  'a span of days names what ran, also of a deleted schedule, and what can still run, and nothing outside it',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-04T13:00:00.000Z' })
+    const titan = await app.titan()
+    const daily = randomUUID()
+    const gone = randomUUID()
+    const off = randomUUID()
+    const lost = randomUUID()
+
+    for (const id of [
+      daily,
+      gone,
+    ]) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'daily',
+          firstDate: '2027-01-04',
+          time: '09:00',
+        },
+      })
+    }
+
+    await save({
+      titan,
+      id: off,
+      enabled: false,
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-04',
+        time: '09:00',
+      },
+    })
+    advance({ at: '2027-01-04T14:00:00.000Z' })
+    await latest({ id: daily })
+    await latest({ id: gone })
+    await save({
+      titan,
+      id: lost,
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-05',
+        time: '09:00',
+      },
+    })
+    recordSchedule({
+      saved: saved({ id: lost }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved({ id: lost }).schedule!,
+          titanId: 'removed-titan',
+        },
+      },
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        gone,
+        '--delete',
+      ],
+    })
+    const { calendar } = await titan.owner({
+      args: [
+        'schedule',
+        '--from',
+        '2027-01-04',
+        '--days',
+        '3',
+      ],
+    })
+    const own: string[] = [
+      daily,
+      gone,
+      off,
+      lost,
+    ]
+    const shown = calendar.filter((item: ScheduleCalendar[number]) => own.includes(item.entry.id))
+      .map((item: ScheduleCalendar[number]) => ({
+        id: item.entry.id,
+        deleted: item.deleted,
+        runs: item.runs.map(({
+          at,
+          run,
+        }) => [
+          at,
+          run?.status ?? 'expected',
+        ]),
+      }))
+    expect(shown).toHaveLength(2)
+    expect(shown).toEqual(expect.arrayContaining([
+      {
+        id: daily,
+        deleted: false,
+        runs: [
+          [
+            '2027-01-04T14:00:00.000Z',
+            'due',
+          ],
+          [
+            '2027-01-05T14:00:00.000Z',
+            'expected',
+          ],
+          [
+            '2027-01-06T14:00:00.000Z',
+            'expected',
+          ],
+        ],
+      },
+      {
+        id: gone,
+        deleted: true,
+        runs: [
+          [
+            '2027-01-04T14:00:00.000Z',
+            'due',
+          ],
+        ],
+      },
+    ]))
+
+    for (const args of [
+      [
+        '--from',
+        'monday',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--days',
+        '43',
+      ],
+      [
+        '--days',
+        '3',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--deleted',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--id',
+        daily,
+        '--delete',
+      ],
+    ]) {
+      expect(await titan.ownerRefused({
+        args: [
+          'schedule',
+          ...args,
+        ],
+      })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    }
   },
 )
 

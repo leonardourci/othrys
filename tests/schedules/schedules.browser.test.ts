@@ -1808,3 +1808,211 @@ test(
     })
   },
 )
+
+test(
+  'the calendar shows past and coming runs by week, month and day, opens a schedule or a task from them and keeps the filters',
+  async () => {
+    computerZone()
+    const clock = useFakeClock({
+      now: '2027-01-05T15:00:00.000Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const other = await app.titan()
+    const daily = await seed({
+      titan,
+      title: 'Daily look',
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-06',
+        time: '09:00',
+      },
+    })
+    await seed({
+      titan: other,
+      title: 'Often checked',
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-06T05:00:00.000Z',
+        hours: 6,
+      },
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'calendar-result',
+        '--title',
+        'Made by a run',
+        '--brief',
+        'Synthetic task.',
+      ],
+    })
+    const made = await titan.task({ key: 'calendar-result' })
+    addRun({
+      id: daily,
+      dueAt: '2027-01-04T14:00:00.000Z',
+      status: 'started',
+      taskId: made.id,
+    })
+    clock.set({ at: '2027-01-05T15:00:00.000Z' })
+    const page = await openSchedules({
+      titan,
+      at: '2027-01-05T15:00:00.000Z',
+    })
+    const tab = ({ name }: { name: string }) => page.getByRole(
+      'tab',
+      {
+        name,
+        exact: true,
+      },
+    )
+    const day = ({ date }: { date: string }) => page.getByRole(
+      'group',
+      {
+        name: date,
+        exact: true,
+      },
+    )
+    const span = ({ name }: { name: string }) => page.getByRole(
+      'radio',
+      {
+        name,
+        exact: true,
+      },
+    )
+    expect(await tab({ name: 'List' }).getAttribute('aria-selected')).toBe('true')
+    await tab({ name: 'Calendar' }).click()
+    await until({
+      what: 'the week with a coming run',
+      check: async () => await button({
+        within: day({ date: '2027-01-06' }),
+        name: /^Daily look/,
+      }).count() === 1,
+    })
+    expect(await page.getByRole(
+      'group',
+      { name: /^2027-01-0/ },
+    ).count()).toBe(7)
+    expect(await button({
+      within: day({ date: '2027-01-06' }),
+      name: /^Often checked/,
+    }).count()).toBe(1)
+    expect(plain({
+      text: await button({
+        within: day({ date: '2027-01-06' }),
+        name: /^Often checked/,
+      }).innerText(),
+    })).toContain('Every 6 hours')
+    expect(await button({
+      within: day({ date: '2027-01-04' }),
+      name: /^Daily look.*Started/,
+    }).count()).toBe(1)
+    expect(await button({
+      within: day({ date: '2027-01-05' }),
+      name: /^(Daily look|Often checked)/,
+    }).count()).toBe(0)
+    await span({ name: 'Month' }).click()
+    await until({
+      what: 'January with its last week',
+      check: async () => await button({
+        within: day({ date: '2027-01-29' }),
+        name: /^Daily look/,
+      }).count() === 1,
+    })
+    expect(await page.getByText(
+      'January 2027',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    await button({
+      within: page,
+      name: 'Later',
+    }).click()
+    await until({
+      what: 'February',
+      check: async () => await button({
+        within: day({ date: '2027-02-28' }),
+        name: /^Daily look/,
+      }).count() === 1,
+    })
+    await button({
+      within: page,
+      name: 'Today',
+    }).click()
+    await button({
+      within: page,
+      name: 'Filter',
+    }).click()
+    await option({
+      within: page,
+      name: app.home().titans.find(({ id }) => id === titan.id)!.name,
+    }).click()
+    await page.keyboard.press('Escape')
+    await until({
+      what: 'only the schedules of this Titan',
+      check: async () => await button({
+        within: page,
+        name: /^Often checked/,
+      }).count() === 0 && await button({
+        within: day({ date: '2027-01-06' }),
+        name: /^Daily look/,
+      }).count() === 1,
+    })
+    await day({ date: '2027-01-06' }).click({
+      position: {
+        x: 5,
+        y: 60,
+      },
+    })
+    await until({
+      what: 'the day by its hours',
+      check: async () => await span({ name: 'Day' }).getAttribute('aria-checked') === 'true' && await page.getByRole(
+        'list',
+        {
+          name: 'Hours',
+          exact: true,
+        },
+      ).getByRole(
+        'button',
+        { name: /^Daily look/ },
+      )
+        .count() === 1,
+    })
+    await button({
+      within: page,
+      name: /^Daily look/,
+    }).click()
+    expect(await chipText({
+      within: page,
+      name: /^Days and time/,
+    })).toBe('day 9:00 AM')
+    await button({
+      within: page,
+      name: 'Back to Schedules',
+    }).click()
+    expect(await tab({ name: 'Calendar' }).getAttribute('aria-selected')).toBe('true')
+    expect(await span({ name: 'Day' }).getAttribute('aria-checked')).toBe('true')
+    expect(await page.getByRole(
+      'heading',
+      { name: 'tomorrow' },
+    ).count()).toBe(1)
+    await span({ name: 'Week' }).click()
+    await until({
+      what: 'the past run in the week',
+      check: async () => await button({
+        within: day({ date: '2027-01-04' }),
+        name: /^Daily look/,
+      }).count() === 1,
+    })
+    await button({
+      within: day({ date: '2027-01-04' }),
+      name: /^Daily look/,
+    }).click()
+    await until({
+      what: 'the task of the past run',
+      check: async () => await page.locator(`[data-task="${made.id}"][data-tab]`).count() > 0,
+    })
+  },
+)
