@@ -166,7 +166,7 @@
     },
     "notifications": {
       "type": "object",
-      "description": "Your reminders and what agents send you, also when Othrys is closed.",
+      "description": "What agents send you, also when Othrys is closed.",
       "title": "Notifications on this device",
       "x-page": {
         "section": "access",

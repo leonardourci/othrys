@@ -75,6 +75,18 @@ const RAW_CAFFEINATE_RESTRICTION = {
   message: `Hold idle sleep through createKeepAwake; only ${KEEP_AWAKE_MAC} starts its owned inhibitor.`,
 }
 
+const QUEUE_UPDATES = 'apps/server/titan/queue-updates.ts'
+const UPDATES_QUEUE = [
+  QUEUE_UPDATES,
+  'apps/server/titan/wake-items.ts',
+  'apps/server/titan/wake-observations.ts',
+  'apps/server/titan/context-notes.ts',
+]
+const SECOND_UPDATES_QUEUE_RESTRICTION = {
+  selector: ':matches(ObjectExpression > Property[key.name="type"][value.value="titan.wakes-observed"], AssignmentExpression[left.property.name="contextNotes"], CallExpression[callee.property.name=/^(?:push|unshift|splice)$/][callee.object.property.name="contextNotes"])',
+  message: `A Titan has one updates queue: put an item in it through queueUpdates in ${QUEUE_UPDATES}.`,
+}
+
 const FLUSH = 'apps/server/store/flush.ts'
 const LOCAL_REQUEST = 'apps/server/connection/local-request.ts'
 const RAW_HTTP_RESTRICTION = {
@@ -664,6 +676,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
@@ -677,6 +690,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
         RAW_HTTP_RESTRICTION,
@@ -689,6 +703,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
         RAW_HTTP_RESTRICTION,
@@ -701,6 +716,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_HTTP_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
@@ -713,6 +729,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...HOT_PATH_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
@@ -727,9 +744,23 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: UPDATES_QUEUE,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
+        RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },

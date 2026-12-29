@@ -76,7 +76,7 @@ function ScheduleRow({
 }) {
   const schedule = entry.schedule
   const last = entry.runs[0]
-  const icon = schedule?.action.kind === 'worker' ? 'agent' : 'bell'
+  const icon = schedule?.action.kind === 'worker' ? 'agent' : 'send'
 
   const outcome = last && (last.late || last.status === 'skipped' || last.status === 'failed')
   let next = 'No next run'
