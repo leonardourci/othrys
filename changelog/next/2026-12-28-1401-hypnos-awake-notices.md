@@ -16,8 +16,8 @@ Nothing.
 
 ## For agents
 
-- `othrys hypnos --json` includes current sleep protection and observation coverage. A gap means no observations, not proof of sleep.
+Nothing.
 
 ## Internal
 
-- **Hypnos runtime.** Active nights share an owned Mac idle-sleep assertion.
+- **Hypnos runtime.** Away mode owns one Mac idle-sleep assertion, released when it ends or the server exits.

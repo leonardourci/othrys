@@ -144,12 +144,8 @@ pnpm remove -g othrys
 
 Schedules live in `schedules/<YYYY-MM-DD>-<HHMM>--<uuid>/`: `schedule.log` contains native definition, deletion and run facts; `schedule.json` is its disposable cursor cache with the latest 50 runs and the preceding worker run. Schedule and run IDs are persisted before notification or task dispatch. Pending runs keep their original request and task ID across recovery. Definitions save activeFrom at creation, a changed when and off-to-on, so catch-up excludes occurrences from before activation. Unreadable folders are isolated and never rewritten; deleting one archives its folder. Ordinary reads consume only the journal tail after the cache, while older run pages scan history on demand.
 
-## Hypnos nights
+## Hypnos
 
-[Hypnos](hypnos.md) keeps authoritative night journals under the home’s flat `hypnos/<YYYY-MM-DD>-<HHMM>--<uuid>/` folders and rebuilds `night.json` from each log. The rules are a Markdown file beside the Titan's memory, `titans/<titan>/hypnos.md`, excluded from ordinary memory. Older servers ignore these files; returning to the feature version ends overdue nights from the journal. Titan notices enter the existing durable wake queue, with a journal receipt after that queue write.
+[Hypnos](hypnos.md) saves its global on/off transitions in `hypnos/mode.log`, the sole authority for period IDs and start/end times. There is no wake moment or expiry, and no per-Titan lifecycle copy. A serial writer acknowledges only durable appends; stable action IDs reject changed on/off content. Deterministic start/end notice IDs use the existing Titan wake queue and need no feature receipt journal.
 
-Hypnos rebuilds a night projection only when absent or different; a projection failure never invalidates its journal. Obsolete damaged journals are ignored with a once-only recovery record. An explicit start/end sets aside possible-current damaged night folders unchanged under `hypnos/set-aside/`; `hypnos/recovery.log` records reports, set-aside moves and recovery-end receipts.
-
-Active nights reconstruct their owned idle-sleep leases after restart. Optional per-night `observations.log` records unobserved bounds and replaceable `runtime.json` checkpoints the last observation; neither changes `night.log`.
-
-Explicit Hypnos decisions and results are durable entries in each night’s separate `records.log`, under the same serial service writer. Their stable IDs reject changed content on retry. Reports do not add lifecycle events or task membership records: catch-up derives work from existing task-times and native task logs when read. Report corruption is surfaced separately from saved night state.
+`hypnos/<titan>/rules.md` holds the Titan’s short preference list, one line per rule, read only while active. Fixed critical rules live in code. Per-Titan period files appear only when there is something to write. Old unreleased timed-night files remain untouched and are not read by the global mode service.
