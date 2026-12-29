@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import { tightestRoom } from '#accounts/account-room.ts'
+import { compareQuota, quotaPriority, tightestRoom } from '#accounts/account-room.ts'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota, type QuotaAnswer } from '../setup/quota.ts'
@@ -203,10 +203,10 @@ test(
 )
 
 test(
-  'starts at the same moment share the accounts by what is left for each agent',
+  'starts at the same moment count already chosen agents when applying quota-axi scores',
   async () => {
     const most = login({ answer: 'week-only' })
-    const less = login({ answer: 'even' })
+    const less = login({ answer: 'one-hour-in' })
     shareAccounts({
       personal: [
         less,
@@ -249,8 +249,8 @@ test(
       ],
     })).toEqual([
       workOnly.folder,
-      own.folder,
       workOnly.folder,
+      own.folder,
       own.folder,
     ])
   },
@@ -298,9 +298,9 @@ test(
     unreadable(most)
     unreadable(less)
     const next = await startAtWork({ key: 'not-readable' })
-    expect(next.account).toBe(less.folder)
-    expect(next.why).toContain(`on ${less.name}: 50% of the week left, last good reading 0m old, no agents there`)
-    expect(next.why).toContain(`${most.name}: 98% of the week left, last good reading 0m old, 1 agent there`)
+    expect(next.account).toBe(most.folder)
+    expect(next.why).toContain(`${less.name}: 50% of the week left, last good reading 0m old, no agents there`)
+    expect(next.why).toContain(`on ${most.name}: 98% of the week left, last good reading 0m old, 1 agent there`)
     expect(next.why).toContain(`${neverRead.name}: quota unknown`)
 
     shareAccounts({ personal: [neverRead] })
@@ -330,6 +330,33 @@ test(
     expect(listed.limit.accounts).toEqual([
       most.name,
       less.name,
+    ])
+  },
+)
+
+test(
+  'a Titan lists the only account of another Titan last, though its quota-axi score is higher',
+  async () => {
+    const reserved = login({ answer: 'week-only' })
+    const other = login({ answer: 'even' })
+    shareAccounts({
+      personal: [
+        reserved,
+        other,
+      ],
+      work: reserved,
+    })
+    await startAtWork({ key: 'reads-reserved' })
+
+    const listed = await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    })
+    expect(listed.limit.accounts).toEqual([
+      other.name,
+      reserved.name,
     ])
   },
 )
@@ -368,7 +395,7 @@ test(
     expect(room).toEqual({
       window: 'week',
       left: 30,
-      pace: 0.5,
+      timeLeft: 60,
     })
   },
 )
@@ -420,7 +447,7 @@ test(
 test(
   'a level has no order: each start takes its model whose account has the most left for one more agent, also when an older file names another account',
   async () => {
-    const claude = login({ answer: 'even' })
+    const claude = login({ answer: 'one-hour-in' })
     const spent = login({ answer: 'spent' })
     const codexFolder = join(
       process.env.TMPDIR!,
@@ -618,7 +645,10 @@ test(
           ...named,
         ],
       })
-      expect(pick).toBe(`${only.name} opus effort medium`)
+      expect(
+        pick,
+        JSON.stringify(named),
+      ).toBe(`${only.name} opus effort medium`)
     }
   },
 )
@@ -682,5 +712,112 @@ test(
     })
     expect(shown.pick).toBe(`${less.name} opus effort medium`)
     expect(shown.skipped).toContain(`${most.name}/opus: not offered`)
+  },
+)
+
+test(
+  'quota-axi scores spread positive, zero and negative starts without rewarding a busy overdrawn account',
+  () => {
+    const priority = ({
+      score,
+      agents,
+    }: {
+      score: number
+      agents: number
+    }) => quotaPriority({
+      scopes: [
+        {
+          selection: {
+            status: 'known',
+            spendPriority: score,
+          },
+        },
+      ],
+      agents,
+    })
+    expect(priority({
+      score: 2,
+      agents: 1,
+    })).toBe(1)
+    expect(priority({
+      score: -2,
+      agents: 1,
+    })).toBe(-4)
+    expect(priority({
+      score: 0,
+      agents: 1,
+    })).toBe(0)
+    expect(quotaPriority({
+      scopes: [],
+      agents: 0,
+    })).toBeUndefined()
+    expect(quotaPriority({
+      scopes: [{ selection: { status: 'unknown' } }],
+      agents: 0,
+    })).toBeUndefined()
+    expect(quotaPriority({
+      scopes: [
+        {
+          selection: {
+            status: 'known',
+            spendPriority: 2,
+          },
+        },
+        {
+          selection: {
+            status: 'known',
+            spendPriority: -1,
+          },
+        },
+      ],
+      agents: 1,
+    })).toBe(-2)
+  },
+)
+
+test(
+  'a higher quota-axi score with projected five-hour exhaustion comes after an account that lasts through reset',
+  async () => {
+    const risky = login({ answer: 'five-hours-going' })
+    const healthy = login({ answer: 'week-only' })
+    shareAccounts({
+      personal: [
+        risky,
+        healthy,
+      ],
+    })
+    expect((await startAtWork({ key: 'runway-before-score' })).account).toBe(healthy.folder)
+  },
+)
+
+test(
+  'equal scores prefer fewer agents and missing scores follow every measured score',
+  () => {
+    const idle = {
+      priority: 0,
+      projectedExhaustion: false,
+      agents: 0,
+    }
+    const busy = {
+      ...idle,
+      agents: 1,
+    }
+    const unknown = {
+      projectedExhaustion: false,
+      agents: 0,
+    }
+    const overdrawn = {
+      priority: -2,
+      projectedExhaustion: true,
+      agents: 0,
+    }
+    expect(compareQuota({
+      left: idle,
+      right: busy,
+    })).toBeLessThan(0)
+    expect(compareQuota({
+      left: overdrawn,
+      right: unknown,
+    })).toBeLessThan(0)
   },
 )

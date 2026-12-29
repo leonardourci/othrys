@@ -10,7 +10,7 @@ import { allowsAccount, outsideTitan, requireAccountOfTitan, requireFolderOfTita
 import { accountOut } from './account-waits.ts'
 import { accountLabel, harnessAccounts } from './account-choice.ts'
 import { crowdedWords } from './agent-use.ts'
-import { accountStanding, agentsOnAccounts, quotaScopes, sparesRoom, startChosen, usedUp } from './account-room.ts'
+import { accountStanding, agentsOnAccounts, compareQuota, quotaScopes, startChosen, usedUp } from './account-room.ts'
 import { effortProblem, fallbackAccount, fitEffort, offered } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, listedModels, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts, storedLoginModels } from './model-catalog.ts'
@@ -592,7 +592,10 @@ async function chooseCandidate({
 
   const choices: {
     choice: Omit<DispatchChoice, 'reason'>
-    perAgent?: number
+    exhausted: boolean
+    priority?: number
+    projectedExhaustion: boolean
+    agents: number
   }[] = []
   const fallbacks: {
     choice: Omit<DispatchChoice, 'reason'>
@@ -831,7 +834,9 @@ async function chooseCandidate({
       })
       const {
         room,
-        perAgent,
+        priority,
+        projectedExhaustion,
+        sparesRoom,
         keepsRoom,
         words,
       } = accountStanding({
@@ -877,7 +882,7 @@ async function chooseCandidate({
         continue
       }
 
-      if (keepsRoom && !sparesRoom({ perAgent })) {
+      if (keepsRoom && !sparesRoom) {
         fallbacks.push({
           choice,
           warning: `${key} ${keepsRoom}; started anyway`,
@@ -892,23 +897,21 @@ async function chooseCandidate({
 
       choices.push({
         choice,
-        perAgent,
+        exhausted: out,
+        priority,
+        projectedExhaustion,
+        agents,
       })
     }
   }
 
-  const ranked = choices
-    .flatMap(c => c.perAgent === undefined ? [] : [
-      {
-        ...c,
-        perAgent: c.perAgent,
-      },
-    ])
-    .sort((
-      a,
-      b,
-    ) => b.perAgent - a.perAgent)
-  const best = ranked[0] ?? choices[0]
+  const best = choices.toSorted((
+    left,
+    right,
+  ) => compareQuota({
+    left,
+    right,
+  }))[0]
 
   const fallback = best ? undefined : fallbacks.find(({ kept }) => kept) ?? fallbacks[0]
 
