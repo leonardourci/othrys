@@ -10,10 +10,10 @@ import { allowsAccount, outsideTitan, requireAccountOfTitan, requireFolderOfTita
 import { accountOut } from './account-waits.ts'
 import { accountLabel, harnessAccounts } from './account-choice.ts'
 import { crowdedWords } from './agent-use.ts'
-import { accountStanding, agentsOnAccounts, sparesRoom, startChosen } from './account-room.ts'
-import { effortProblem, fallbackAccount, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
-import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
-import { modelEfforts } from './model-catalog.ts'
+import { accountStanding, agentsOnAccounts, quotaScopes, sparesRoom, startChosen, usedUp } from './account-room.ts'
+import { effortProblem, fallbackAccount, fitEffort, offered } from './dispatch-check.ts'
+import { LEVELS, LEVELS_COMMAND, levelSetting, listedModels, requireLevel, type LevelName } from './levels.ts'
+import { modelEfforts, storedLoginModels } from './model-catalog.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
 
@@ -190,7 +190,7 @@ function fittedEffort({
 }
 
 export function fittedModels({ list }: { list?: Pick<Level, 'effort' | 'models'> }): Candidate[] {
-  return orderedModels({ list }).map(model => {
+  return listedModels({ models: list?.models ?? [] }).map(model => {
     const { effort } = fittedEffort({
       effort: list?.effort,
       candidate: model,
@@ -307,11 +307,20 @@ export function startCandidates({
       model: override.model,
       available: offers[provider]!,
     }))
-  }).map(provider => ({
-    ...(list?.find(c => c.harness === provider)
-      ?? dispatch.default?.find(c => c.harness === provider)),
-    harness: provider,
-  }))
+  }).flatMap(provider => {
+    const listed = list?.filter(c => c.harness === provider) ?? []
+    const [first] = [
+      ...listed,
+      ...dispatch.default ?? [],
+    ].filter(c => c.harness === provider)
+    const quotaChooses = level !== undefined && !override?.model && listed.length > 0
+    const chosen = quotaChooses ? listed : [first]
+
+    return chosen.map(candidate => ({
+      ...candidate,
+      harness: provider,
+    }))
+  })
 }
 
 function harnessLogins({
@@ -363,30 +372,6 @@ function harnessLogins({
   }
 }
 
-function nativeModel({
-  candidate,
-  rows,
-}: {
-  candidate: Candidate
-  rows?: ModelQuota[]
-}): ModelQuota | undefined {
-  const id = candidate.model?.replace(
-    ONE_MILLION,
-    '',
-  )
-
-  return rows?.find(row => row.id === id || (candidate.harness === 'claude' && id && [
-    'opus',
-    'sonnet',
-    'haiku',
-    'fable',
-  ].includes(id) && row.id.startsWith(`claude-${id}-`)))
-}
-
-function exhausted({ effective }: { effective?: EffectiveQuota }): boolean {
-  return effective?.runway?.status === 'exhausted_now' || (effective?.status === 'known' && effective.effectivePercentRemaining !== undefined && effective.effectivePercentRemaining <= 0)
-}
-
 const described = ({ override }: { override?: Override }) => Object.entries(override ?? {})
   .map(([
     key,
@@ -433,7 +418,7 @@ const readQuotaWithFallback: ReadQuota = async ({
   }
 
   const effective = live.effective
-  const readable = effective && (effective.status === 'known' || exhausted({ effective }))
+  const readable = effective && (effective.status === 'known' || usedUp({ scopes: [effective] }))
 
   if (readable) {
     keepReading({
@@ -456,6 +441,15 @@ const readQuotaWithFallback: ReadQuota = async ({
     lastGoodReadAt: kept.readAt,
   } : live
 }
+
+// Two models of a level can share an account and still differ in what is left for them.
+const evidenceKey = ({
+  account,
+  candidate,
+}: Pick<DispatchChoice, 'account' | 'candidate'>) => JSON.stringify([
+  account,
+  candidate.model,
+])
 
 async function chooseCandidate({
   config,
@@ -521,7 +515,6 @@ async function chooseCandidate({
     titan: ownLimit.titan,
     name: ownLimit.name,
   } : ownLimit
-  const takesFirstUsable = level !== undefined && !ownerOverride
 
   if (once && !override?.account) {
     throw new TitanError({
@@ -579,27 +572,6 @@ async function chooseCandidate({
     })
   }
 
-  const readings = new Map<string, Promise<QuotaReading>>()
-
-  const readingOf = ({
-    name,
-    account,
-  }: {
-    name: string
-    account: Account
-  }): Promise<QuotaReading> => {
-    const started = readings.get(name) ?? Promise.resolve(quota({
-      name,
-      account,
-    }))
-    readings.set(
-      name,
-      started,
-    )
-
-    return started
-  }
-
   const evidence = new Map<string, string>()
   const skipped: Skipped[] = []
   const outside: string[] = []
@@ -629,6 +601,16 @@ async function chooseCandidate({
     skipped: Skipped
     kept?: true
   }[] = []
+
+  const plans: {
+    candidate: Candidate
+    model?: string
+    selectedAccount?: string
+    logins: Record<string, Account>
+    order: string[]
+    warnings: string[]
+  }[] = []
+  const usable = new Map<string, Account>()
 
   for (const candidate of candidates) {
     const warnings: string[] = []
@@ -671,9 +653,35 @@ async function chooseCandidate({
       limit,
       explicit: ownerOverride,
     })
-    const order = selectedAccount ? [selectedAccount] : names
 
-    if (!order.length) {
+    const lacksModel = ({ name }: { name: string }) => {
+      const account = logins[name]
+      const own = account ? storedLoginModels({
+        harness: candidate.harness,
+        folder: loginFolder({ account }),
+      }) : []
+
+      return model !== undefined && own.length > 0 && !offered({
+        harness: candidate.harness,
+        model,
+        available: own,
+      })
+    }
+
+    const quotaChooses = !ownerOverride && !selectedAccount
+    const lacking = names.filter(name => quotaChooses && lacksModel({ name }))
+
+    for (const name of lacking) {
+      skip({
+        who: `${name}/${model}`,
+        reason: 'not offered',
+      })
+    }
+
+    const offering = names.filter(name => !lacking.includes(name))
+    const order = selectedAccount ? [selectedAccount] : offering
+
+    if (!selectedAccount && !names.length) {
       skip({
         who: candidate.harness,
         reason: `no account of Titan ${limit.name}`,
@@ -681,24 +689,51 @@ async function chooseCandidate({
       outside.push(candidate.harness)
     }
 
-    const usable = order.filter(name => {
+    for (const name of order) {
       const account = logins[name]
 
-      return account && allowsAccount({
+      if (account && allowsAccount({
         limit,
         account: name,
-      }) && (account.provider === 'agent' || existsSync(loginFolder({ account })))
-    })
-    const read = new Map(await Promise.all(usable.map(async name => [
-      name,
-      await readingOf({
-        name,
-        account: logins[name]!,
-      }),
-    ] as const)))
-    // KEEP: nothing awaits between this count and startChosen, so starts at the same moment each count the ones chosen before them.
-    const agentsOn = agentsOnAccounts()
+      }) && (account.provider === 'agent' || existsSync(loginFolder({ account })))) {
+        usable.set(
+          name,
+          account,
+        )
+      }
+    }
 
+    plans.push({
+      candidate,
+      model,
+      selectedAccount,
+      logins,
+      order,
+      warnings,
+    })
+  }
+
+  const read = new Map(await Promise.all([...usable].map(async ([
+    name,
+    account,
+  ]) => [
+    name,
+    await quota({
+      name,
+      account,
+    }),
+  ] as const)))
+  // KEEP: nothing awaits between this count and startChosen, so starts at the same moment each count the ones chosen before them.
+  const agentsOn = agentsOnAccounts()
+
+  for (const {
+    candidate,
+    model,
+    selectedAccount,
+    logins,
+    order,
+    warnings,
+  } of plans) {
     for (const key of order) {
       const account = Object.hasOwn(
         logins,
@@ -771,7 +806,10 @@ async function chooseCandidate({
 
       if (reading.auth === 'signed-out') {
         evidence.set(
-          key,
+          evidenceKey({
+            account: key,
+            candidate,
+          }),
           `${shownAs}: reads as signed out`,
         )
         fallbacks.push({
@@ -785,19 +823,13 @@ async function chooseCandidate({
         continue
       }
 
-      const row = nativeModel({
+      const rows = quotaScopes({
         candidate: {
           ...candidate,
           ...(model ? { model } : {}),
         },
-        rows: reading.models,
+        reading,
       })
-      // Every scope that applies bounds the candidate: the whole account, and its model's own window.
-      const rows = [
-        reading.effective,
-        row?.state?.stale ? undefined : row?.effective,
-      ]
-        .filter((scope): scope is EffectiveQuota => Boolean(scope))
       const {
         room,
         perAgent,
@@ -812,7 +844,10 @@ async function chooseCandidate({
         limit: selectedAccount ? undefined : limit,
       })
       evidence.set(
-        key,
+        evidenceKey({
+          account: key,
+          candidate,
+        }),
         `${shownAs}: ${words}`,
       )
 
@@ -823,8 +858,10 @@ async function chooseCandidate({
         })
       }
 
-      const usedUp = room ? room.left <= 0 : rows.some(scope => exhausted({ effective: scope }))
-      const out = usedUp || accountOut({
+      const out = usedUp({
+        room,
+        scopes: rows,
+      }) || accountOut({
         account: key,
         model,
       })
@@ -856,12 +893,8 @@ async function chooseCandidate({
 
       choices.push({
         choice,
-        perAgent: override?.account ? undefined : perAgent,
+        perAgent,
       })
-    }
-
-    if (takesFirstUsable && choices.length) {
-      break
     }
   }
 
@@ -880,7 +913,10 @@ async function chooseCandidate({
 
   const fallback = best ? undefined : fallbacks.find(({ kept }) => kept) ?? fallbacks[0]
 
-  for (const unused of fallbacks.filter(item => item !== fallback)) {
+  for (const unused of fallbacks.filter(item => !isDeepStrictEqual(
+    item.skipped,
+    fallback?.skipped,
+  ))) {
     skipped.push(unused.skipped)
   }
 
@@ -910,12 +946,12 @@ async function chooseCandidate({
     })
   }
 
+  const chosenEvidence = evidence.get(evidenceKey(chosen))!
   const why = [
-    evidence.get(chosen.account),
-    ...[...evidence].filter(([who]) => who !== chosen.account).map(([
-      ,
-      text,
-    ]) => text),
+    ...new Set([
+      chosenEvidence,
+      ...evidence.values(),
+    ]),
     ...fallback ? ['nothing else left'] : [],
     ...ownerOverride ? ['owner override; quota does not veto an explicit choice'] : [],
   ].join('; ')
@@ -930,7 +966,13 @@ async function chooseCandidate({
 
   return {
     ...chosen,
-    skipped,
+    skipped: skipped.filter((
+      item,
+      index,
+    ) => index === skipped.findIndex(other => isDeepStrictEqual(
+      other,
+      item,
+    ))),
     lastGood,
     ...(chosen.warnings?.length || note || fallback ? {
       warnings: [
@@ -976,10 +1018,10 @@ export async function dispatchTask({
   })
 }
 
-const lastQuota: ReadQuota = ({
+export const lastQuota = ({
   name,
   account,
-}) => {
+}: Parameters<ReadQuota>[0]): QuotaReading => {
   if (account.provider === 'agent') {
     return { auth: 'usable' }
   }

@@ -30,12 +30,10 @@ type Report = ({
   segments,
   problem,
   readable,
-  readableInLevel,
 }: {
   segments: string[]
   problem: string
   readable?: boolean
-  readableInLevel?: boolean
 }) => void
 
 export { HARNESSES } from '#agents/providers.ts'
@@ -313,23 +311,22 @@ function checkCandidates({
       harness,
       candidate.account ?? null,
     ])
+    const accountCounts = noun === 'candidate' || harness === 'agent'
 
-    if (seen.has(pair)) {
+    if (noun === 'candidate' && seen.has(pair)) {
       error({
         segments: [
           ...at,
           'account',
         ],
-        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this ${noun === 'model' ? 'level' : 'rule'}; choose another account or remove this ${noun}`,
+        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this rule; choose another account or remove this candidate`,
         readable: true,
-        // KEEP: a newer Othrys saves several models of one agent in a level and names no account.
-        readableInLevel: true,
       })
     }
 
     seen.add(pair)
 
-    if (candidate.account !== undefined) {
+    if (accountCounts && candidate.account !== undefined) {
       const name = candidate.account
       const validName = typeof name === 'string' && NAME.test(name)
       const problem = validName && accounts ? accountProblem({
@@ -789,11 +786,9 @@ export function checkDispatch({
     error: ({
       segments,
       problem,
-      readableInLevel,
     }) => error({
       segments,
       problem,
-      readable: readableInLevel,
     }),
     warn,
   })
