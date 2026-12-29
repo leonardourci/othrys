@@ -348,16 +348,6 @@ test(
     const closed = page.locator(`[data-column] .card[data-task="${id}"]`)
     await closed.hover()
     expect(await cursorOver({ place: closed })).toBe('pointer')
-    await page.getByRole(
-      'button',
-      {
-        name: 'Remind',
-        exact: true,
-      },
-    ).click()
-    expect(await cursorOver({ place: closed.locator('form') })).toBe('auto')
-    await page.keyboard.press('Escape')
-
     await openFromRow({
       page,
       id,

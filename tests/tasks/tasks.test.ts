@@ -9,8 +9,6 @@ import { cardDoneDeadline } from '#tasks/retention-rules.ts'
 import { settles } from '#projects/copies.ts'
 import type { Card } from '#tasks/model.ts'
 import { readEvents } from '#store/event-log.ts'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { operation, startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -1536,69 +1534,6 @@ test(
 )
 
 test(
-  'a due reminder shows in the chat with its task and does not wake Titan, and a repeating one comes again',
-  async () => {
-    const clock = useFakeClock({
-      now: '2099-01-01T08:00:00Z',
-      dateOnly: true,
-    })
-    const titan = await othrys.titan()
-    const session = await titan.chat({ text: 'Remind me of the invoice' })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'invoice',
-        '--title',
-        'Pay the invoice',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'invoice',
-        '2099-01-01T09:00:00Z',
-        '--every',
-        '1 hour',
-        '--until',
-        'task-done',
-      ],
-    })
-    const reminders = () => loadTitan({ titanId: titan.id }).state.titanMessages
-      ?.filter(message => message.text.includes('Reminder: ') && message.text.includes('Pay the invoice')).length ?? 0
-    expect(reminders()).toBe(0)
-
-    for (const [
-      count,
-      at,
-    ] of [
-        '2099-01-01T09:00:01Z',
-        '2099-01-01T10:00:01Z',
-      ].entries()) {
-      clock.set({ at })
-      await titan.owner({
-        args: [
-          'task',
-          'rename',
-          'invoice',
-          '--title',
-          `Pay the invoice ${count}`,
-        ],
-      })
-      await until({
-        what: `reminder ${count + 1} in the chat`,
-        check: () => reminders() === count + 1,
-      })
-    }
-
-    expect(session.received.some(text => text.includes('Reminder: '))).toBe(false)
-  },
-)
-
-test(
   'a done task leaves the board once the chosen hours are over',
   async () => {
     const clock = useFakeClock({
@@ -1644,106 +1579,6 @@ test(
     await until({
       what: 'the done task to leave the board',
       check: hidden,
-    })
-  },
-)
-
-test(
-  'a reminder-only task stays out of project and Titan waiting counts',
-  async () => {
-    const id = 'reminder-summary'
-
-    const path = join(
-      process.env.TMPDIR!,
-      'repository',
-    )
-    mkdirSync(path)
-    const events = [
-      {
-        seq: 2,
-        id: 'task',
-        cardId: 'reminded-task',
-        type: 'task.edited',
-        data: {
-          key: 'reminded',
-          title: 'Check the reminder',
-          project: path,
-        },
-      },
-      {
-        seq: 3,
-        id: 'reminder',
-        cardId: 'reminded-task',
-        type: 'task.reminder',
-        data: {
-          before: null,
-          after: '2026-11-16T00:00:00Z',
-        },
-      },
-      {
-        seq: 4,
-        id: 'due',
-        cardId: 'reminded-task',
-        type: 'task.reminder-due',
-        data: {
-          reminder: 'reminder',
-          grouped: true,
-          message: {
-            action: 'send',
-            text: 'Reminder due',
-          },
-        },
-      },
-    ].map(event => JSON.stringify({
-      v: 1,
-      at: '2026-11-16T00:00:00Z',
-      actor: 'cli',
-      ...event,
-    })).join('\n')
-    await withWriter({
-      titanId: id,
-      create: true,
-      fn: ({ writer }) => {
-        for (const line of events.split('\n')) {
-          writer.append({
-            event: {
-              ...JSON.parse(line),
-              seq: writer.state.seq + 1,
-            },
-          })
-        }
-      },
-    })
-    const titan = await othrys.titan({
-      id,
-      create: false,
-    })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        path,
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'show',
-        'reminded',
-      ],
-    })
-    expect(await until({
-      what: 'the reminder-only Titan summary',
-      check: () => {
-        const summary = othrys.home().titans.find(summary => summary.id === id)
-
-        if (summary?.projects.length === 1) {
-          return summary
-        }
-      },
-    })).toMatchObject({
-      needsYou: 0,
-      projects: [expect.objectContaining({ needsYou: 0 })],
     })
   },
 )
@@ -2547,52 +2382,5 @@ test(
         '--full',
       ],
     })).task.notices).toEqual([])
-    const overdue = await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'policies',
-        '2000-01-01T00:00:00Z',
-      ],
-    })
-    expect(overdue.notices).toContainEqual(expect.objectContaining({ reason: 'Reminder time has passed; the reminder is due now' }))
-    await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'policies',
-        'clear',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'outcome',
-        'policies',
-        'done',
-        '--note',
-        'Finished policy changes',
-      ],
-    })
-    const stoppedRecurrence = await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'policies',
-        'in 1 hour',
-        '--every',
-        '1 hour',
-        '--until',
-        'task-done',
-      ],
-    })
-    expect(stoppedRecurrence.notices).toContainEqual(expect.objectContaining({ reason: 'Task is already done; its recurring reminder stops immediately' }))
-    expect((await titan.owner({
-      args: [
-        'task',
-        'show',
-        'policies',
-        '--full',
-      ],
-    })).task.reminder).toBeUndefined()
   },
 )

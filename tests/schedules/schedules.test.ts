@@ -16,6 +16,9 @@ import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { readEvents } from '#store/event-log.ts'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { applyDecision } from '#store/decision.ts'
+import { withWriter } from '#store/writer.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { ScheduleCalendar } from '#schedules/calendar.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
@@ -1489,6 +1492,125 @@ test(
         next: 'off',
       },
     ])
+  },
+)
+
+test(
+  'bells saved on cards by an older version become messages to their Titan once, and the cards keep none',
+  async () => {
+    const titan = await app.titan()
+    const bells = [
+      {
+        key: 'invoice',
+        at: '2027-01-01T02:00:00.000Z',
+        when: {
+          kind: 'once',
+          at: '2027-01-01T02:00:00.000Z',
+        },
+      },
+      {
+        key: 'overdue',
+        at: '2026-12-30T00:00:00.000Z',
+        when: {
+          kind: 'once',
+          at: '2027-01-01T00:00:01.000Z',
+        },
+      },
+      {
+        key: 'garden',
+        at: '2027-01-01T03:00:00.000Z',
+        repeat: {
+          everyMs: 4 * HOUR,
+          until: 'task-done' as const,
+        },
+        when: {
+          kind: 'interval',
+          firstAt: '2027-01-01T03:00:00.000Z',
+          hours: 4,
+        },
+      },
+    ]
+
+    for (const { key } of bells) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          `Look after the ${key}`,
+        ],
+      })
+    }
+
+    const cards = await Promise.all(bells.map(({ key }) => titan.task({ key })))
+    await app.restart({
+      restored: titan,
+      whileStopped: () => withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          for (const [
+            index,
+            {
+              key,
+              at,
+              repeat,
+            },
+          ] of bells.entries()) {
+            applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: cards[index]!.id,
+                meta: {
+                  id: `bell-${key}`,
+                  at: '2026-12-29T00:00:00.000Z',
+                  actor: 'web',
+                },
+                change: {
+                  type: 'task.reminder',
+                  data: {
+                    before: null,
+                    after: at,
+                    repeat,
+                  },
+                },
+              }),
+            })
+          }
+        },
+      }),
+    })
+    const moved = () => readSchedules().filter(({ schedule }) => schedule?.titanId === titan.id)
+    const rung = () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+      .filter(card => card.reminder)
+    await until({
+      what: 'every bell to have moved',
+      check: () => moved().length === bells.length && rung().length === 0,
+    })
+
+    for (const {
+      key,
+      when,
+    } of bells) {
+      const schedule = moved().find(({ schedule }) => schedule?.title === `Look after the ${key}`)?.schedule
+      expect(schedule).toMatchObject({
+        enabled: true,
+        when,
+        action: {
+          kind: 'reminder',
+          text: expect.stringContaining(`Look after the ${key}`),
+        },
+      })
+    }
+
+    await app.restart({ restored: titan })
+    expect(moved()).toHaveLength(bells.length)
+    advance({ at: '2027-01-01T02:00:00.000Z' })
+    const invoice = moved().find(({ schedule }) => schedule?.title === 'Look after the invoice')!
+    expect(await latest({ id: invoice.id })).toMatchObject({ status: 'due' })
   },
 )
 

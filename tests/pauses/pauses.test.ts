@@ -9,7 +9,6 @@ import { applyDecision } from '#store/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { readEvents } from '#store/event-log.ts'
 import { taskChildren } from '#workers/task-runtime.ts'
-import { fireReminders } from '#tasks/fire-reminders.ts'
 import { requestPause } from '#pauses/request.ts'
 import { recordPause } from '#pauses/change.ts'
 import { workerLine } from '../setup/worker-log.ts'
@@ -78,19 +77,6 @@ test(
         'paused',
       ],
     })).code).toBe('PAUSED')
-    await titan.owner({
-      args: [
-        'task',
-        'remind',
-        'paused',
-        '2099-01-01T00:00:00Z',
-      ],
-    })
-    expect(await fireReminders({
-      titanId: titan.id,
-      at: '2099-01-02T00:00:00Z',
-    })).toBe(0)
-    expect((await titan.task({ key: 'paused' })).reminder?.dueAt).toBeUndefined()
     await titan.owner({ args: ['pause'] })
     await titan.owner({
       args: [
@@ -107,10 +93,6 @@ test(
       ],
     })).code).toBe('PAUSED')
     await titan.owner({ args: ['resume'] })
-    expect(await fireReminders({
-      titanId: titan.id,
-      at: '2099-01-02T00:00:00Z',
-    })).toBe(1)
     expect((await titan.owner({
       args: [
         'task',

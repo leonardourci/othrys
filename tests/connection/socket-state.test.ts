@@ -193,12 +193,6 @@ test(
       ],
       [
         'task',
-        'remind',
-        'work',
-        '2099-01-01T09:00:00Z',
-      ],
-      [
-        'task',
         'hold',
         'work',
         '--reason',

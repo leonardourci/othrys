@@ -743,7 +743,7 @@ test(
     ).tap()
     await actions.getByRole(
       'button',
-      { name: 'Remind' },
+      { name: 'Hide' },
     ).waitFor()
     await card.getByRole(
       'button',
