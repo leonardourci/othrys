@@ -5,6 +5,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { titanTitle } from '#web-app/view.ts'
+import { HypnosRulesMenuItem } from '#web-hypnos/rules-window.tsx'
 
 export interface TitanMenuPlace {
   titan: string
@@ -110,6 +111,7 @@ export function TitanMenu({
         <span>Change icon</span>
       </Button>
       <div className="border-t border-line" />
+      <HypnosRulesMenuItem titanId={titan.id} close={close} />
       {children}
     </ContextMenu>
   )
