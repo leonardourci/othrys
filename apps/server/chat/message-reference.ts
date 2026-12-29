@@ -16,7 +16,7 @@ export function messageReference({
   return native.startsWith(`${session}:`) ? native : `${session}:${native}`
 }
 
-const shellArgument = ({ value }: { value: string }) => `'${value.replaceAll(
+export const shellArgument = ({ value }: { value: string }) => `'${value.replaceAll(
   "'",
   "'\\''",
 )}'`
