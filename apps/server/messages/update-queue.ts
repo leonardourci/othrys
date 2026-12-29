@@ -1,5 +1,3 @@
-import type { AgentConfig } from '#workers/model.ts'
-
 export interface ShownWithInput {
   notes: string[]
   batches: string[]
@@ -14,7 +12,6 @@ export function inbox() {
     steeringIds?: string[]
     // A steering item that carries its messages' words, not only their IDs.
     inline?: boolean
-    agent?: AgentConfig
     // The owner's messages a Titan input lists, which Titan takes with it.
     carried?: string[]
     shown?: ShownWithInput
@@ -28,7 +25,6 @@ export function inbox() {
       id,
       steeringIds,
       inline,
-      agent,
       carried,
       shown,
     }: {
@@ -37,7 +33,6 @@ export function inbox() {
       id?: string
       steeringIds?: string[]
       inline?: boolean
-      agent?: AgentConfig
       carried?: string[]
       shown?: ShownWithInput
     }) {
@@ -47,7 +42,6 @@ export function inbox() {
         ...(id ? { id } : {}),
         steeringIds,
         ...(inline ? { inline } : {}),
-        agent,
         carried,
         shown,
       })
@@ -71,7 +65,6 @@ export function inbox() {
       id?: string
       steeringIds?: string[]
       inline?: boolean
-      agent?: AgentConfig
       carried?: string[]
       shown?: ShownWithInput
     }> {

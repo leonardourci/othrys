@@ -13,6 +13,8 @@ export interface TitanIdentity {
   agent?: AgentConfig
   // KEEP: Versions before 2026-12-27 keep this field and never end the loan.
   loan?: TitanAgentLoan
+  // The accounts outside Titan's list the owner picked for it. One outside the list and not here was taken off the list.
+  oneOffs?: string[]
   id: string
   name: string
   session?: string

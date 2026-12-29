@@ -21,7 +21,7 @@ import { endAccountTry, quietlyTryAccount, quietTryDue, tryAccount } from '#acco
 import { OTHRYS_ACTOR, ownerActor, triesAtOnce } from '#titan/actors.ts'
 import { unreadSettings } from '#settings/file.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
-import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
 import { queuedTitanMessages } from '#messages/queue/state.ts'
@@ -488,13 +488,7 @@ export function createPauseControl({
         }
 
         const retry = queued?.id ?? steering?.id ?? `${work?.id}:pause-resume:${card.id}`
-        const candidate = card.id === TITAN_CARD ? withAccount({
-          state,
-          agent: titanCandidate({
-            state,
-            dispatch: effectiveDispatch().dispatch,
-          }),
-        }) : undefined
+        const candidate = card.id === TITAN_CARD ? titanAgent({ state }) : undefined
         const account = candidate?.account ?? card.agent?.account
         const trying = account !== undefined && !triedAccounts.has(account) && tryAccount({
           account,
@@ -669,13 +663,7 @@ export function createPauseControl({
       await resumeWorkers({ quotaOnly: true })
       const state = loadTitan({ titanId }).state
       const titan = state.cards[TITAN_CARD]
-      const candidate = withAccount({
-        state,
-        agent: titanCandidate({
-          state,
-          dispatch: effectiveDispatch().dispatch,
-        }),
-      })
+      const candidate = titanAgent({ state })
       const work = titan?.interruptedWork
       const interrupted = stoppedByLimit({ card: titan })
       const held = heldByCompaction({ state })
@@ -796,7 +784,6 @@ export function createPauseControl({
             await host().titan({
               id: first.id,
               actor: first.actor,
-              selected: candidate,
               text: batch.map(message => titanDelivery({ message })).join('\n\n'),
               carried: batch.slice(1).map(message => message.id),
             })
@@ -815,7 +802,6 @@ export function createPauseControl({
         await host().titan({
           id: resumeId,
           actor: 'othrys',
-          selected: candidate,
           text: 'Read the current state and continue the work that was waiting.',
         })
       }

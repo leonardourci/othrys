@@ -47,6 +47,8 @@ export interface Attention {
 
 export interface CardWorkerInput {
   agent: AgentConfig
+  // Its account lies outside the Titan's list and was picked all the same.
+  once?: boolean
   afterTurn?: boolean
   // Set atomically when the message is handed to this session.
   session?: string

@@ -753,7 +753,6 @@ export function createLiveSessions({
                   route: card.id === TITAN_CARD ? 'titan' : 'direct',
                   accepted: card.id === TITAN_CARD,
                   carried: item.carried,
-                  agent: item.agent,
                 },
               })
               entry.carried.delete(inputId)

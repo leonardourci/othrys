@@ -12,7 +12,7 @@ import { mayRun } from '#pauses/gate.ts'
 import type { PauseScope } from '#pauses/model.ts'
 import { requestPause } from '#pauses/request.ts'
 import { TitanError } from '#store/errors.ts'
-import { titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { titanWorking } from '#messages/chat-queue.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { heldInscribeCompact } from '#memory/inscribe-compact.ts'
@@ -22,7 +22,6 @@ import { failTitanInput, queueBatchId } from '#messages/received.ts'
 import { resolveSkillReferences } from '#chat/skill-invocation.ts'
 import { othrysRunsTitan, titanDelivery, titanEvent } from '#titan/titan.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
-import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { decideReply } from '#messages/reply-rules.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card, RepliedEvent } from '#tasks/model.ts'
@@ -369,7 +368,6 @@ export async function titanQueueCommand({
 
   const m = commandMeta({ values })
   requireStopAuthority({ meta: m })
-  const effective = effectiveDispatch()
   let change: MessageQueueChange
 
   if (values.text !== undefined) {
@@ -437,10 +435,7 @@ export async function titanQueueCommand({
         const entered = change.text
         const text = resolveSkillReferences({
           text: entered,
-          provider: titanCandidate({
-            state,
-            dispatch: effective.dispatch,
-          }).harness,
+          provider: titanAgent({ state }).harness,
         })
         const context = mentionContext({
           state,

@@ -59,34 +59,61 @@ export function harnessAccount({
   harness: Harness
   prefer?: string
 }): string | undefined {
-  const ours = ({ name }: { name?: string }) =>
-    !!name && effective.accounts[name]?.provider === harness
-
-  const implicitDefault = prefer === fallbackAccount({ provider: harness })
-    && !Object.values(effective.accounts).some(account => account.provider === harness)
-
-  if (implicitDefault) {
-    return undefined
-  }
-
-  const keepsPrefer = prefer !== undefined && allowsAccount({
-    limit: effective.limit,
+  if (prefer && !runsAs({
+    effective,
+    harness,
     account: prefer,
-  })
-
-  if (prefer && keepsPrefer && !ours({ name: prefer })) {
+  })) {
     throw new TitanError({
       code: 'NO_ACCOUNTS',
       message: `account ${prefer} is not registered for ${harness}`,
     })
   }
 
-  const names = harnessAccounts({
+  if (prefer) {
+    return effective.accounts[prefer] && prefer
+  }
+
+  return harnessAccounts({
     effective,
     harness,
-  })
+  })[0]
+}
 
-  return keepsPrefer ? prefer : names[0]
+// A harness without a registered account runs on its own login, which goes by its default account's name.
+export function runsAs({
+  effective,
+  harness,
+  account,
+}: {
+  effective: EffectiveDispatch
+  harness: Harness
+  account: string
+}): boolean {
+  const hasAccounts = Object.values(effective.accounts)
+    .some(({ provider }) => provider === harness)
+
+  return hasAccounts ? effective.accounts[account]?.provider === harness
+    : account === fallbackAccount({ provider: harness })
+}
+
+export function runsOwnLogin({
+  effective,
+  harness,
+}: {
+  effective: EffectiveDispatch
+  harness: Harness
+}): boolean {
+  const account = fallbackAccount({ provider: harness })
+
+  return runsAs({
+    effective,
+    harness,
+    account,
+  }) && allowsAccount({
+    limit: effective.limit,
+    account,
+  })
 }
 
 export function harnessAccounts({
