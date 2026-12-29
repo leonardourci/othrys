@@ -70,7 +70,7 @@ export function Composer({
   title: string
   drafts: ChatDrafts
   thread: ThreadPage | null
-  loadComment({ comment }: { comment: ChatComment }): Promise<void>
+  loadComment({ comment }: { comment: ChatComment }): Promise<void | 'handled'>
   command: Command
   notify({ text }: { text: string }): void
   settings?: ReactNode
@@ -191,7 +191,10 @@ export function Composer({
       }
 
       try {
-        await loadComment({ comment })
+        if (await loadComment({ comment }) === 'handled') {
+          return
+        }
+
         requestAnimationFrame(() => {
           const host = chatAround({ from: form.current })?.querySelector<HTMLElement>('.messages')
 

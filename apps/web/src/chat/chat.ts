@@ -1,3 +1,4 @@
+import { summaryComment } from '#web-hypnos/summary-reference.ts'
 import { NOTE_METADATA } from '#chat/note-reference.ts'
 import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
 import { messageLookupCommand } from '#chat/message-reference.ts'
@@ -240,9 +241,19 @@ export function commentReply({
     return draft
   }
 
+  const links = new Set<string>()
   const sections = [...replies.values()].map(items => {
     const first = items[0]
-    const command = messageLookupCommand({
+    const summary = summaryComment({
+      reference: first.reference,
+      titanId,
+    })
+
+    if (summary) {
+      links.add(summary.link)
+    }
+
+    const command = summary ? undefined : messageLookupCommand({
       reference: first.reference,
       at: first.at,
       titanId,
@@ -255,7 +266,9 @@ export function commentReply({
       places: items.flatMap(({ drawing }) => drawing ?? []),
     }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
 
-    return `${heading}\n\n${items.map((
+    const context = summary ? `\n\n${summary.lookup}` : ''
+
+    return `${heading}${context}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -264,8 +277,11 @@ export function commentReply({
     })).join('\n\n')}`
   })
 
-  if (draft.trim()) {
-    sections.push(`${MESSAGE_SECTION}${draft}`)
+  if (draft.trim() || links.size) {
+    sections.push(MESSAGE_SECTION + [
+      ...links,
+      draft,
+    ].filter(Boolean).join('\n\n'))
   }
 
   return sections.join('\n\n')
