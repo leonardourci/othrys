@@ -620,10 +620,95 @@ test(
   },
 )
 
+test.each([
+  { submit: 'Enter' },
+  { submit: 'blur' },
+])(
+  'Start Hypnos stays disabled until a preference refused after $submit returns to the editor',
+  async ({ submit }) => {
+    const titan = await app.titan()
+    const original = await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Keep the original rule\n',
+      ],
+    })
+    let wrote = false
+    const held: HeldWrite = {}
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest
+
+            if (writesPreferences({ request })) {
+              wrote = true
+            }
+
+            if (wrote && request.name === 'hypnos' && request.args?.length === 0 && !held.release) {
+              held.release = () => server.send(message)
+            } else {
+              server.send(message)
+            }
+          })
+        },
+      ),
+    })
+    await moon({ page }).click()
+    const dialog = page.getByRole('dialog')
+    const field = await addPreference({ page })
+    const start = startButton({ page })
+    await field.fill('Keep the rejected draft')
+    writeFileSync(
+      original.rulesFile,
+      'Keep the replacement rule\n',
+    )
+
+    if (submit === 'Enter') {
+      await field.press('Enter')
+    } else {
+      await field.blur()
+    }
+
+    await until({
+      what: 'the recovery read after a refused preference',
+      check: () => held.release,
+    })
+    await dialog.getByRole('alert').filter({ hasText: 'preferences changed' })
+      .waitFor()
+    expect(await start.isEnabled()).toBe(false)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    held.release!()
+    await field.waitFor()
+    expect(await field.innerText()).toBe('Keep the rejected draft')
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Keep the replacement rule' },
+    ).waitFor()
+    await until({
+      what: 'confirmation to be available after restoring the rejected preference',
+      check: () => start.isEnabled(),
+    })
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+  },
+)
+
 test(
   'Start Hypnos waits for the visible preference and a conflict keeps Away off until the owner retries',
   async () => {
     const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Publish the weekly digest\n',
+      ],
+    })
     const held: HeldWrite = {}
     const page = await openTitan({
       port: app.port(),
@@ -636,7 +721,22 @@ test(
     await moon({ page }).click()
     const dialog = page.getByRole('dialog')
     const start = startButton({ page })
-    const field = await addPreference({ page })
+    const search = dialog.getByRole(
+      'combobox',
+      { name: 'Search preferences' },
+    )
+    await search.fill('weekly digest')
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Publish the weekly digest' },
+    ).click()
+    const field = dialog.getByRole(
+      'textbox',
+      {
+        name: 'Preference',
+        exact: true,
+      },
+    )
     await field.fill('Ask before publishing')
     await start.click()
     await until({
@@ -657,6 +757,10 @@ test(
       .waitFor()
     await field.waitFor()
     expect(await field.innerText()).toBe('Ask before publishing')
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Keep the changelog current' },
+    ).waitFor()
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
     await start.click()
     await dialog.waitFor({ state: 'detached' })
