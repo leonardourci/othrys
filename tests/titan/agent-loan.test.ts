@@ -12,9 +12,27 @@ const LENT_UNTIL = '2026-12-24T14:00:00.000Z'
 const AFTER = '2026-12-24T14:01:00Z'
 const WORDS = 'use the other account up to 2pm'
 
+const timers = new Set<{
+  at: number
+  fire(): void
+}>()
+const scheduler = {
+  now: () => Date.now(),
+  schedule: ({ ...timer }: {
+    at: number
+    fire(): void
+  }) => {
+    timers.add(timer)
+
+    return () => {
+      timers.delete(timer)
+    }
+  },
+}
+
 let app: Othrys
 beforeAll(async () => {
-  app = await startOthrys()
+  app = await startOthrys({ reminderScheduler: scheduler })
 })
 
 const messageId = ({
@@ -271,6 +289,39 @@ test(
       harness: 'codex',
       text: 'The export is written',
     })).toEqual([])
+  },
+)
+
+test(
+  'a loan ends at its time while Othrys keeps running',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const {
+      titan,
+      session,
+      lend,
+    } = await allowed()
+    await lend()
+    await settled({ session })
+    await until({
+      what: 'the lent agent in use',
+      check: async () => (await agentNow({ titan })).until === LENT_UNTIL,
+    })
+    clock.set({ at: LENT_UNTIL })
+
+    for (const timer of [...timers].filter(({ at }) => at <= Date.now())) {
+      timers.delete(timer)
+      timer.fire()
+    }
+
+    await until({
+      what: 'Titan back on its own agent',
+      check: () => lines({ titan }).some(line => /^Titan goes back to claude:test/.test(line)),
+    })
+    expect(await agentNow({ titan })).not.toHaveProperty('until')
   },
 )
 
