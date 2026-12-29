@@ -82,10 +82,10 @@ export function whenText({
       return `Ran ${moment}`
     }
 
-    const switchedOff = entry.schedule?.enabled === false
-    const timePassedWhileOff = !nextRun && switchedOff && Date.parse(when.at) <= Date.now()
+    const waitsToStart = entry.runs[0]?.status === 'pending'
+    const missed = !nextRun && !waitsToStart && Date.parse(when.at) <= Date.now()
 
-    return timePassedWhileOff ? `Missed ${moment}` : moment
+    return missed ? `Missed ${moment}` : moment
   }
 
   const rhythm = repeatText({ when })

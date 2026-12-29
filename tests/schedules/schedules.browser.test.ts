@@ -2193,6 +2193,24 @@ test(
         id: missed,
       }).innerText(),
     })).toContain('Missed today at 11:00 AM')
+    await row({
+      page,
+      id: missed,
+    }).getByRole('switch')
+      .click()
+    await until({
+      what: 'the missed schedule switched on',
+      check: () => saved({ id: missed }).schedule?.enabled,
+    })
+    await until({
+      what: 'its missed time still named',
+      check: async () => await page.locator('[data-pending]').count() === 0 && plain({
+        text: await row({
+          page,
+          id: missed,
+        }).innerText(),
+      }).includes('Missed today at 11:00 AM'),
+    })
     expect(plain({
       text: await row({
         page,
