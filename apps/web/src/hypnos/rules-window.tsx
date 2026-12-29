@@ -220,7 +220,8 @@ function RulesEditor({
     }
   }
 
-  const error = rules.error || startError
+  const startWarning = view.enabled ? '' : startError
+  const error = rules.error || startWarning
   const action = view.enabled ? 'I’m back' : 'Start Hypnos'
   const scope = checking ? 'Checking preferences…' : 'Away for all Titans'
   const canStart = editable && !imageLoading && !rules.saving && !saving

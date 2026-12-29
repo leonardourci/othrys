@@ -914,6 +914,76 @@ test(
 )
 
 test(
+  'an open window follows Away started elsewhere and I’m back ends it while a preference is still saving',
+  async () => {
+    const titan = await app.titan()
+    const saved = await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Publish the weekly digest\n',
+      ],
+    })
+    const held: HeldWrite = {}
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
+        page,
+        held,
+      }),
+    })
+    await moon({ page }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Publish the weekly digest' },
+    ).waitFor()
+    writeFileSync(
+      saved.rulesFile,
+      'Keep the changelog current\n',
+    )
+    await startButton({ page }).click()
+    const warning = dialog.getByRole('alert').filter({ hasText: 'before starting Hypnos' })
+    await warning.waitFor()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const back = dialog.getByRole(
+      'button',
+      {
+        name: 'I’m back',
+        exact: true,
+      },
+    )
+    await back.waitFor()
+    await warning.waitFor({ state: 'detached' })
+    const field = await addPreference({ page })
+    await field.fill('Keep a local copy')
+    await field.press('Enter')
+    await until({
+      what: 'the held preference write',
+      check: () => held.release,
+    })
+    await back.click()
+    await dialog.waitFor({ state: 'detached' })
+    await until({
+      what: 'Away to end before the preference is saved',
+      check: async () => !(await titan.owner({ args: ['hypnos'] })).active,
+    })
+    expect((await titan.owner({ args: ['hypnos'] })).rules).toBe('Keep the changelog current\n')
+    held.release!()
+    await until({
+      what: 'the preference saved after Away ended',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === 'Keep the changelog current\nKeep a local copy\n',
+    })
+  },
+)
+
+test(
   'repeated confirmation sends one start and retry after refusal keeps its event through reconnect',
   async () => {
     const titan = await app.titan()

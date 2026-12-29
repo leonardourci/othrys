@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-**Review before Away.** The moon opens Hypnos preferences; Away starts only when you press Start Hypnos after reviewing the rules.
+- **Review before Away.** The moon opens Hypnos preferences; Away starts only when you press Start Hypnos after reviewing the rules.
 
 ## Fixed
 
