@@ -2533,14 +2533,27 @@ test(
       .flatMap(session => session.received)
     const delivered = () => inputs().flatMap(input => input.split('Update the summary').slice(1))
       .filter(line => line.includes(period.id))
+    const openUpdates = () => pendingSummaries({
+      titan,
+      period: period.id,
+    })
+    const updateIds = () => Object.keys(loadTitan({ titanId: titan.id }).state.eventIds)
+      .filter(id => id.startsWith(`hypnos:${period.id}:summary:`))
 
     const save = async ({ count }: { count: number }) => {
       await until({
-        what: 'one delivery for each outdated revision',
-        check: () => delivered().length >= count,
+        what: `the Titan to finish summary delivery ${count}`,
+        check: () => delivered().length >= count && openUpdates().some(note => note.shown),
       })
       expect(delivered()).toHaveLength(count)
       const read = await readAway({ titan })
+      expect(openUpdates()).toMatchObject([
+        {
+          episode: expect.stringContaining(read.source),
+          checkOnce: true,
+          deliveries: 1,
+        },
+      ])
       const args = summaryArgs({
         id: randomUUID(),
         periodId: period.id,
@@ -2548,8 +2561,14 @@ test(
         revision: count - 1,
         body: read.facts.find((fact: { taskId: string }) => fact.taskId === task).title,
       })
-      await titan.owner({ args })
-      await titan.owner({ args })
+      expect(await titan.owner({ args })).toMatchObject({
+        duplicate: false,
+        revision: count,
+      })
+      expect(await titan.owner({ args })).toMatchObject({
+        duplicate: true,
+        revision: count,
+      })
 
       return read.source
     }
@@ -2576,26 +2595,53 @@ test(
     const restored = await readAway({ titan })
     expect(restored.source).toBe(original)
     expect(restored.behind).toBe(true)
-    const pending = () => pendingSummaries({
-      titan,
-      period: period.id,
-    })
-    await until({
+    const { id: queuedId } = await until({
       what: 'an outstanding summary for the restored title',
-      check: () => pending().length === 1,
+      check: () => openUpdates().find(note => !note.presented && note.episode?.includes(original)),
     })
+    expect(openUpdates()).toHaveLength(1)
+    const queuedIds = updateIds()
+    expect(queuedIds).toHaveLength(3)
     const before = inputs().length
     await app.restart({ restored: titan })
     await hypnos().checkDue()
-    expect(pending()).toHaveLength(1)
+    expect(openUpdates()).toMatchObject([
+      {
+        id: queuedId,
+        deliveries: 0,
+      },
+    ])
+    expect(inputs().slice(before)).toEqual([])
     await titan.owner({ args: ['resume'] })
     expect(await save({ count: 3 })).toBe(original)
     expect((await readAway({ titan })).behind).toBe(false)
     await app.restart({ restored: titan })
+    await backgroundStarted()
     await hypnos().checkDue()
     await backgroundStarted()
-    expect(pending()).toEqual([])
+    await withWriter({
+      titanId: titan.id,
+      fn: () => true,
+    })
+    expect(updateIds()).toEqual(queuedIds)
+    expect(openUpdates()).toMatchObject([
+      {
+        id: queuedId,
+        checkOnce: true,
+        shown: true,
+        deliveries: 1,
+      },
+    ])
+    expect(delivered()).toHaveLength(3)
     expect(inputs().slice(before)).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'titan',
+        'processed',
+        queuedId,
+      ],
+    })
+    expect(openUpdates()).toEqual([])
     await switchAway({
       titan,
       active: false,
