@@ -32,7 +32,7 @@ export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMo
         throw new Error('An ended Hypnos period cannot be reopened')
       }
 
-      const period = {
+      const period: HypnosPeriod = {
         id: event.periodId,
         startedAt: event.at,
       }
@@ -49,7 +49,7 @@ export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMo
         throw new Error('The ending Hypnos period differs')
       }
 
-      const period = {
+      const period: HypnosPeriod = {
         ...mode.period,
         endedAt: event.at,
       }
