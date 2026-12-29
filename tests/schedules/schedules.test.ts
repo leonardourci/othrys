@@ -1437,7 +1437,7 @@ test(
         '3',
       ],
     })
-    const own = [
+    const own: string[] = [
       daily,
       gone,
       off,
