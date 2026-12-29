@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { defaultLogin, loginFolder, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#agents/providers.ts'
 import { installedVersion } from '#cli/version.ts'
-import { memoryFiles, nightRulesFile, readMemory, saveMemory, titanArchiveFile, titanFile } from '#memory/files.ts'
+import { memoryFiles, readMemory, saveMemory, titanArchiveFile, titanFile } from '#memory/files.ts'
 import { BEFORE_TITANS_FILE } from '#memory/names.ts'
 import { headingsInsideSection, WORKER_HEADING } from '#memory/worker-section.ts'
 import { sameProjectPath } from '#projects/identity.ts'
@@ -471,15 +471,6 @@ export function movedMemories({
       },
     ]
 
-    const rulesFile = nightRulesFile({ titanId: id })
-    const oldRules = read({ file: `poleis/${polis}.hypnos.md` })
-    const rules = oldRules && !read({ file: rulesFile }) ? [
-      [
-        rulesFile,
-        oldRules,
-      ] as const,
-    ] : []
-
     const memories = moves.flatMap(({
       from,
       to,
@@ -501,10 +492,7 @@ export function movedMemories({
       ]
     })
 
-    return [
-      ...rules,
-      ...memories,
-    ]
+    return memories
   }))
 }
 

@@ -181,6 +181,10 @@ test(
       path: 'memory/poleis/personal.hypnos.md',
       text: 'Made-up night rule\n',
     })
+    write({
+      path: 'titans/one/hypnos.md',
+      text: 'An old Titan night rule\n',
+    })
 
     const { titans } = start().document
 
@@ -196,9 +200,19 @@ test(
         accounts: ['claude:home'],
       })
       expect(readMemory({ file: `titans/${id}.md` })).toContain('Made-up line')
-      expect(readMemory({ file: `titans/${id}/hypnos.md` })).toBe('Made-up night rule\n')
+      expect(existsSync(inHome({ path: `titans/${id}/hypnos.md` }))).toBe(id === 'one')
+      expect(existsSync(inHome({ path: `hypnos/${id}/rules.md` }))).toBe(false)
     }
 
+    expect(readFileSync(
+      inHome({ path: 'titans/one/hypnos.md' }),
+      'utf8',
+    )).toBe('An old Titan night rule\n')
+    expect(memoryFiles().some(({ file }) => file.endsWith('/hypnos.md'))).toBe(false)
+    expect(readFileSync(
+      inHome({ path: 'memory/poleis/personal.hypnos.md' }),
+      'utf8',
+    )).toBe('Made-up night rule\n')
     expect(titans.three!.folders).toEqual(poleis.work.folders)
   },
 )
