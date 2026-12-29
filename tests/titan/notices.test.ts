@@ -608,7 +608,7 @@ test(
       check: () => saved({ id: active }).runs.at(-1)?.noticeQueued
     && saved({ id: broken }).runs.length === 2 && saved({ id: broken }).runs.at(-1)?.noticeQueued,
     })
-    expect(notices({ titan }).filter(note => note.wake?.kind === 'schedule')).toHaveLength(3)
+    expect(notices({ titan }).filter(note => note.episode?.endsWith(':notice'))).toHaveLength(3)
     const before = main.received.length
     busy.release()
     await finished({ main })
@@ -684,5 +684,132 @@ test(
     await quietTimer()
     expect(main.received).toHaveLength(before)
     expect(notices({ titan })).toHaveLength(1)
+  },
+)
+
+test(
+  'Titan hears of schedules others make, change, move and delete, each once and in its latest words, and not of its own',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watching()
+    const other = await app.titan()
+    const busy = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Hold while schedules change.'),
+      hold: true,
+    })
+    onTestFinished(busy.release)
+    await titan.chat({ text: 'Hold while schedules change.' })
+    const id = randomUUID()
+    const own = randomUUID()
+    const change = ({
+      id,
+      args,
+      as = titan.owner,
+    }: {
+      id: string
+      args: string[]
+      as?: Titan['owner']
+    }) => as({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        ...args,
+      ],
+    })
+    const definition = ({ days }: { days: number[] }) => JSON.stringify({
+      title: 'Update the packages',
+      enabled: true,
+      when: {
+        kind: 'weekdays',
+        firstDate: '2027-01-02',
+        time: '14:00',
+        days,
+      },
+      action: {
+        kind: 'worker',
+        instructions: 'Update what is safe',
+      },
+    })
+    const told = () => notices({ titan }).map(note => note.text)
+    await change({
+      id: own,
+      args: [
+        '--save',
+        definition({ days: [2] }),
+        '--actor',
+        'titan',
+      ],
+    })
+    await change({
+      id,
+      args: [
+        '--save',
+        definition({ days: [1] }),
+      ],
+    })
+    await change({
+      id,
+      args: [
+        '--save',
+        definition({
+          days: [
+            1,
+            4,
+          ],
+        }),
+      ],
+    })
+    await change({
+      id,
+      args: [
+        '--save',
+        definition({
+          days: [
+            1,
+            4,
+          ],
+        }),
+      ],
+    })
+    expect(told()).toEqual([expect.stringMatching(/Update the packages.* · new · Mon, Thu at 14:00 · new worker$/)])
+    const before = main.received.length
+    busy.release()
+    await finished({ main })
+    await quietTimer()
+    advance({ ms: NOTICE_QUIET_MS })
+    await until({
+      what: 'the new schedule to reach Titan',
+      check: () => main.received.length > before,
+    })
+    await finished({ main })
+    expect(main.received.at(-1)).toContain('Mon, Thu at 14:00')
+    await cleared({ titan })
+    await change({
+      id,
+      args: [
+        '--enabled',
+        'off',
+      ],
+    })
+    expect(told()).toEqual([expect.stringContaining('turned off')])
+    await change({
+      id,
+      args: [
+        '--move-to',
+        other.id,
+      ],
+    })
+    expect(told()).toEqual([expect.stringContaining('moved to another Titan')])
+    expect(notices({ titan: other }).map(note => note.text)).toEqual([expect.stringContaining(' · new · ')])
+    await change({
+      id,
+      args: ['--delete'],
+      as: other.owner,
+    })
+    expect(notices({ titan: other }).map(note => note.text)).toEqual([expect.stringContaining(' · deleted')])
   },
 )

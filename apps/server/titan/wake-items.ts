@@ -4,6 +4,9 @@ import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { WakeKind } from './wake-reasons.ts'
 
+// KEEP: What stands before the mark names the item; a later version of it takes its place.
+export const UPDATE_VERSION_MARK = '#'
+
 const HELD_FOR_OWNER = new Set<WakeKind>([
   'checks',
   'wait recheck',
@@ -30,8 +33,14 @@ export function settledCheckItem({
 }
 
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
-  if (note.wake?.kind === 'schedule') {
-    return note.episode ?? note.id
+  const scheduleNotice = note.wake?.kind === 'schedule'
+  const reminderMessage = note.wake?.kind === 'reminder due' && !!note.episode
+  const scheduled = scheduleNotice || reminderMessage
+
+  if (scheduled) {
+    const [name = ''] = (note.episode ?? note.id).split(UPDATE_VERSION_MARK)
+
+    return name
   }
 
   if (note.topic) {
