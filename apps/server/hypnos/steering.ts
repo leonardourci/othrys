@@ -1,10 +1,74 @@
-import { titanExists } from '#store/store.ts'
+import { existsSync } from 'node:fs'
+import { loadTitan, titanExists } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { applyDecision } from '#store/decision.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { queueUpdates } from '#titan/queue-updates.ts'
 import { UPDATE_VERSION_MARK } from '#titan/wake-items.ts'
 import type { HypnosPeriod } from './model.ts'
+import { readRecords, recordsPath } from './records.ts'
+import type { PeriodLocation } from './paths.ts'
+
+function noticeId({
+  titanId,
+  period,
+  active,
+}: PeriodLocation & { active: boolean }) {
+  return `hypnos:${period.id}:${active ? 'on' : 'off'}:${titanId}`
+}
+
+export function recoverSteering({
+  titanId,
+  periods,
+  finalNotice,
+  requestSummary,
+}: {
+  titanId: string
+  periods: Iterable<HypnosPeriod>
+  finalNotice({ ...location }: PeriodLocation): void
+  requestSummary({ ...location }: PeriodLocation): void
+}) {
+  if (!titanExists({ titanId })) {
+    return
+  }
+
+  const { eventIds } = loadTitan({ titanId }).state
+
+  for (const period of periods) {
+    if (!period.endedAt) {
+      continue
+    }
+
+    const location = {
+      titanId,
+      period,
+    }
+    const started = Object.hasOwn(
+      eventIds,
+      noticeId({
+        ...location,
+        active: true,
+      }),
+    )
+    const ended = Object.hasOwn(
+      eventIds,
+      noticeId({
+        ...location,
+        active: false,
+      }),
+    )
+
+    if (started && !ended) {
+      finalNotice(location)
+    } else if (existsSync(recordsPath(location))) {
+      const last = readRecords(location).records.at(-1)
+
+      if (last && (!ended || last.at >= period.endedAt)) {
+        requestSummary(location)
+      }
+    }
+  }
+}
 
 export function summaryInstructions({ period }: { period: HypnosPeriod }) {
   return `Read othrys hypnos --summary --period ${period.id} --json. Write one conversational Markdown message with an overview, meaningful results and existing task drawings, owner choices, decisions with basis and alternatives, and work still running. Use [@Title](othrys-task:ID) for tasks. Distinguish reports, gaps and native evidence. Save with othrys hypnos --write-summary <Markdown> --period ${period.id} --source <source> --expected-revision <summary.revision or 0> --event-id <stable-id>. Re-read on conflict.`
@@ -19,27 +83,30 @@ export async function queueModeNotice({
   active,
   titanId,
   current,
-  source,
+  version,
 }: {
   period: HypnosPeriod
   active: boolean
   titanId: string
   current(): boolean
-  source?: string
+  version?: string
 }): Promise<boolean> {
-  if (!titanExists({ titanId })) {
+  if (!current() || !titanExists({ titanId })) {
     return false
   }
 
-  const state = active ? 'on' : 'off'
   const topic = `hypnos:${period.id}:summary:${titanId}`
-  const id = source ? `${topic}${UPDATE_VERSION_MARK}${source}` : `hypnos:${period.id}:${state}:${titanId}`
+  const id = version ? `${topic}${UPDATE_VERSION_MARK}${version}` : noticeId({
+    titanId,
+    period,
+    active,
+  })
   const at = active ? period.startedAt : period.endedAt!
   let detail = `Hypnos was turned on for all Titans at ${at}. Period ${period.id}. Follow the current <othrys-hypnos> context and keep ongoing work going.`
 
   if (!active) {
     detail = `Write the final summary. ${summaryInstructions({ period })} Away ended at ${at}. Keep work going.`
-  } else if (source) {
+  } else if (version) {
     detail = `Update the summary. Read othrys hypnos --summary --period ${period.id} --json and save against its source and revision.`
   }
 
@@ -59,10 +126,14 @@ export async function queueModeNotice({
 
       const toldOfStart = Object.hasOwn(
         writer.state.eventIds,
-        `hypnos:${period.id}:on:${titanId}`,
+        noticeId({
+          titanId,
+          period,
+          active: true,
+        }),
       )
 
-      if (!active && !source && !toldOfStart) {
+      if (!active && !version && !toldOfStart) {
         return true
       }
 
@@ -77,7 +148,7 @@ export async function queueModeNotice({
           items: [
             {
               card: TITAN_CARD,
-              episode: active || source ? id : `${topic}${UPDATE_VERSION_MARK}end`,
+              episode: active || version ? id : `${topic}${UPDATE_VERSION_MARK}end`,
               reason: {
                 kind: 'instruction unread',
                 detail,

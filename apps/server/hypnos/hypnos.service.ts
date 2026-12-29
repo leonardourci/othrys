@@ -16,7 +16,7 @@ import { foldMode, modeHistory } from './reduce.ts'
 import { changesSummary } from './facts.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { PeriodLocation } from './paths.ts'
-import { queueModeNotice, summaryInstructions, reportingInstructions } from './steering.ts'
+import { queueModeNotice, recoverSteering, summaryInstructions, reportingInstructions } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
 import type { ModeEvent, HypnosMode } from './model.ts'
@@ -39,10 +39,13 @@ interface HypnosService {
   factsChanged({
     titanId,
     events,
+    at,
   }: {
     titanId?: string
     events?: readonly TitanEvent[]
+    at?: string
   }): void
+  activityFilled(): void
   flushNotices(): void
   pages(): HypnosPageState
   clock(): HypnosClock
@@ -129,6 +132,8 @@ export async function createHypnos({
   }
 
   let closed = false
+  const currentHome = () => !closed && home === othrysHome()
+  const available = () => currentHome() && !unreadable && !needsSync
   let changes = Promise.resolve()
   let leased: string | undefined
   const pendingNotices = new Map<string, Promise<void>>()
@@ -140,7 +145,7 @@ export async function createHypnos({
 
   const serialize = <T>({ run }: { run(): T | Promise<T> }): Promise<T> => {
     const result = changes.then(() => {
-      if (closed) {
+      if (!currentHome()) {
         throw new UsageError({
           message: 'Hypnos is stopping',
           fix: 'try again once Othrys is ready',
@@ -171,6 +176,8 @@ export async function createHypnos({
     }
   }
 
+  let filling = true
+  let readDuringFill = false
   const sources = new Map<string, string>()
   const scheduled = new Set<string>()
   const failed = new Map<string, PeriodLocation>()
@@ -185,27 +192,33 @@ export async function createHypnos({
       period,
     })
 
-    if (sources.get(key) === receipt.source) {
-      return
-    }
+    const version = `${receipt.source}:${receipt.summary?.revision ?? 0}`
 
-    if (receipt.behind) {
-      await queueModeNotice({
-        titanId,
-        period,
-        source: receipt.source,
-        active: !period.endedAt,
-        current: () => !closed && !unreadable && !needsSync,
-      })
+    if (sources.get(key) === version) {
+      return
     }
 
     if (sources.has(key) || receipt.behind) {
       changed()
     }
 
+    if (receipt.behind) {
+      const queued = await queueModeNotice({
+        titanId,
+        period,
+        version,
+        active: !period.endedAt,
+        current: available,
+      })
+
+      if (!queued) {
+        return
+      }
+    }
+
     sources.set(
       key,
-      receipt.source,
+      version,
     )
   }
 
@@ -213,9 +226,9 @@ export async function createHypnos({
     titanId,
     period,
   }: PeriodLocation) => {
-    const key = `${period.id}:${titanId}`
+    const key = `${period.id}:${titanId}:${period.endedAt ?? ''}`
 
-    if (closed || scheduled.has(key)) {
+    if (!available() || scheduled.has(key)) {
       return
     }
 
@@ -224,7 +237,9 @@ export async function createHypnos({
       name: 'hypnos.steering',
       context: { titanId },
       run: () => {
-        if (closed) {
+        if (!currentHome()) {
+          scheduled.delete(key)
+
           return
         }
 
@@ -233,7 +248,9 @@ export async function createHypnos({
             scheduled.delete(key)
             failed.delete(key)
 
-            if (!period.endedAt && (!mode.active || mode.period.id !== period.id)) {
+            if (!available() || (period.endedAt
+              ? !periods().has(period.id)
+              : !mode.active || mode.period.id !== period.id)) {
               return
             }
 
@@ -254,57 +271,82 @@ export async function createHypnos({
     })
   }
 
-  const flushNotices = () => {
-    const period = mode.period
+  const owedEnds = new Map<string, PeriodLocation>()
 
-    if (closed || unreadable || needsSync || !period) {
+  const sendNotice = ({
+    titanId,
+    period,
+  }: PeriodLocation) => {
+    const active = !period.endedAt
+    const key = `${period.id}:${active}:${titanId}`
+
+    if (sentNotices.has(key) || pendingNotices.has(key)) {
       return
     }
 
-    const active = mode.active
+    if (!active) {
+      owedEnds.set(
+        key,
+        {
+          titanId,
+          period,
+        },
+      )
+    }
+
+    let finished!: () => void
+    pendingNotices.set(
+      key,
+      new Promise<void>(resolve => finished = resolve),
+    )
+    background({
+      name: 'hypnos.steering',
+      context: { titanId },
+      run: async () => {
+        try {
+          const queued = await queueModeNotice({
+            period,
+            active,
+            titanId,
+            current: () => available() && (active
+              ? mode.active && mode.period.id === period.id
+              : periods().has(period.id)),
+          })
+
+          if (queued) {
+            sentNotices.add(key)
+            owedEnds.delete(key)
+
+            if (active) {
+              requestSummary({
+                titanId,
+                period,
+              })
+            }
+          }
+        } finally {
+          pendingNotices.delete(key)
+          finished()
+        }
+      },
+    })
+  }
+
+  const flushNotices = () => {
+    const period = mode.period
+
+    if (!available() || !period) {
+      return
+    }
+
+    for (const location of owedEnds.values()) {
+      sendNotice(location)
+    }
 
     for (const titanId of Object.keys(readSettingsFile().document.titans)) {
-      const key = `${period.id}:${active}:${titanId}`
-
-      if (sentNotices.has(key) || pendingNotices.has(key)) {
-        continue
-      }
-
-      let finished!: () => void
-      pendingNotices.set(
-        key,
-        new Promise<void>(resolve => finished = resolve),
-      )
-      background({
-        name: 'hypnos.steering',
-        context: { titanId },
-        run: async () => {
-          try {
-            const queued = await queueModeNotice({
-              period,
-              active,
-              titanId,
-              current: () => !closed && !unreadable && !needsSync
-                && (active
-                  ? mode.active && mode.period.id === period.id
-                  : periods().has(period.id)),
-            })
-
-            if (queued) {
-              sentNotices.add(key)
-
-              if (active) {
-                requestSummary({
-                  titanId,
-                  period,
-                })
-              }
-            }
-          } finally {
-            pendingNotices.delete(key)
-            finished()
-          }
-        },
+      sendNotice({
+        titanId,
+        period,
       })
     }
   }
@@ -424,9 +466,24 @@ export async function createHypnos({
     factsChanged: ({
       titanId,
       events: updates,
+      at,
     }) => {
-      if (closed || unreadable || needsSync || !mode.active
-        || updates && !changesSummary({ events: updates })) {
+      if (!available() || updates && !changesSummary({ events: updates })) {
+        return
+      }
+
+      let period = mode.active ? mode.period : undefined
+
+      if (at && (!period || at < period.startedAt)) {
+        if (!mode.period || mode.period.endedAt && at > mode.period.endedAt) {
+          return
+        }
+
+        period = [...periods().values()].findLast(item =>
+          item.startedAt <= at && (!item.endedAt || at <= item.endedAt))
+      }
+
+      if (!period) {
         return
       }
 
@@ -435,9 +492,22 @@ export async function createHypnos({
       for (const id of recipients) {
         requestSummary({
           titanId: id,
-          period: mode.period,
+          period,
         })
       }
+    },
+    activityFilled: () => {
+      filling = false
+
+      if (!available()) {
+        return
+      }
+
+      if (readDuringFill) {
+        changed()
+      }
+
+      service.factsChanged({})
     },
     clock: () => {
       const currentZone = computerTimezone()
@@ -485,10 +555,14 @@ export async function createHypnos({
     summary: ({
       titanId,
       periodId,
-    }) => summaryReceipt({
-      titanId,
-      period: selectedPeriod({ periodId }),
-    }),
+    }) => {
+      readDuringFill ||= filling
+
+      return summaryReceipt({
+        titanId,
+        period: selectedPeriod({ periodId }),
+      })
+    },
     history: ({ titanId }) => summaryHistory({
       titanId,
       periods: [...periods().values()].reverse(),
@@ -501,6 +575,10 @@ export async function createHypnos({
         })
 
         if (!receipt.duplicate) {
+          sources.set(
+            `${input.periodId}:${input.titanId}`,
+            `${input.source}:${receipt.revision}`,
+          )
           changed()
         }
 
@@ -709,6 +787,25 @@ export async function createHypnos({
   )
   await reconcileProtection()
   flushNotices()
+
+  if (available() && mode.period) {
+    for (const titanId of Object.keys(readSettingsFile().document.titans)) {
+      background({
+        name: 'hypnos.steering',
+        context: { titanId },
+        run: () => {
+          if (available()) {
+            recoverSteering({
+              titanId,
+              periods: periods().values(),
+              finalNotice: sendNotice,
+              requestSummary,
+            })
+          }
+        },
+      })
+    }
+  }
 
   return service
 }
