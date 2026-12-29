@@ -543,7 +543,8 @@ export function ScheduleEditor({
         <WhenChips draft={when} timezone={timezone} change={retime} />
         {!original && (
           <ChipButton
-            className="ml-auto border-gold-fill bg-gold-fill px-3.5 font-medium text-gold-ink enabled:hover:brightness-108"
+            look="primary"
+            className="ml-auto"
             disabled={!timing || !filled || passed}
             onClick={() => void persist()}
           >Create
