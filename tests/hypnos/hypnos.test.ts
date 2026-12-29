@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/hypnos, apps/server/hypnos, apps/server/app, apps/server/cli, apps/server/memory, apps/server/titan, apps/server/workers
+// Runs for: apps/web/src/hypnos, apps/server/hypnos, apps/server/app, apps/server/cli, apps/server/memory, apps/server/titan, apps/server/workers, apps/server/tasks, apps/server/schedules, apps/server/drawings
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { execFile } from 'node:child_process'
@@ -13,6 +13,7 @@ import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -701,8 +702,11 @@ test(
       check: () => received().slice(before)
         .some(text => text.includes('<othrys-hypnos period=')),
     })
-    expect(received().slice(before)
-      .join('\n')).toContain('Other project: ask before a release')
+    const activeInputs = received().slice(before)
+      .join('\n')
+    expect(activeInputs).toContain('Other project: ask before a release')
+    expect(activeInputs).toContain('--decision')
+    expect(activeInputs).not.toContain('--write-summary')
     expect(received().slice(before)
       .join('\n')).toContain('Never spend real money')
     await titan.owner({
@@ -876,6 +880,18 @@ test(
       ],
     })
     expect(ended.active).toBe(false)
+    expect((await titan.owner({
+      args: [
+        'hypnos',
+        '--history',
+      ],
+    })).periods).toEqual([])
+    expect((await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--summary',
+      ],
+    })).code).toBe('NOT_FOUND')
     expect(readFileSync(
       ended.recoveredFile,
       'utf8',
@@ -1337,6 +1353,7 @@ test(
     ]
     const agent = titan.as({ session: worker })
     const first = await agent.run({ args })
+    expect(first.notices ?? []).toEqual([])
     expect(first.record).toMatchObject({
       taskId: id,
       actor: `worker:${id}`,
@@ -1467,6 +1484,17 @@ test(
     const latest = await titan.owner({ args: result })
     expect(latest.record.periodId).toBe(period.id)
     expect(latest.warnings).toHaveLength(2)
+    const readable = await titan.owner({
+      args: [
+        'hypnos',
+        '--summary',
+      ],
+    })
+    expect(readable.reports).toMatchObject([
+      { summary: 'Try the fallback' },
+      { summary: 'Recovered' },
+    ])
+    expect(readable.warnings).toHaveLength(2)
     expect(latest.gaps).toEqual([])
     const next = await titan.owner({
       args: [
@@ -1517,6 +1545,657 @@ test(
         'missing',
       ],
     })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+const summaryArgs = ({
+  periodId,
+  source,
+  revision,
+  body,
+  id,
+}: {
+  periodId: string
+  source: string
+  revision: number
+  body: string
+  id: string
+}) => [
+  'hypnos',
+  '--write-summary',
+  body,
+  '--period',
+  periodId,
+  '--source',
+  source,
+  '--expected-revision',
+  String(revision),
+  '--event-id',
+  id,
+  '--actor',
+  'titan',
+]
+
+test(
+  'summary saves compare both the facts and the prose revision and remember an older retry after restart',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const read = () => titan.owner({
+      args: [
+        'hypnos',
+        '--summary',
+      ],
+    })
+    const empty = await read()
+    expect(empty.summary).toBeNull()
+    const original = {
+      periodId: period.id,
+      revision: 0,
+      source: empty.source,
+      body: '# First\nA note',
+      id: 'first-save',
+    }
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Reviewed',
+        '--proof',
+        'Receipt 112',
+      ],
+    })
+    expect((await titan.ownerRefused({ args: summaryArgs(original) })).code).toBe('REVISION_CONFLICT')
+    const current = await read()
+    expect(current.reports).toMatchObject([
+      {
+        summary: 'Reviewed',
+        gaps: ['state'],
+      },
+    ])
+    expect(current.source).not.toBe(empty.source)
+    expect((await other.owner({
+      args: [
+        'hypnos',
+        '--summary',
+      ],
+    })).reports).toEqual([])
+    const first = summaryArgs({
+      ...original,
+      source: current.source,
+    })
+    const saved = await titan.owner({ args: first })
+    expect(saved.revision).toBe(1)
+    const after = await read()
+    expect(after.summary).toMatchObject({
+      body: original.body,
+      actor: 'titan',
+      source: current.source,
+      revision: 1,
+    })
+    expect(after.behind).toBe(false)
+    const revised = {
+      ...original,
+      source: current.source,
+      body: 'More detail',
+      id: 'revision-two',
+    }
+    expect((await titan.ownerRefused({ args: summaryArgs(revised) })).code).toBe('REVISION_CONFLICT')
+    await titan.owner({
+      args: summaryArgs({
+        ...revised,
+        revision: 1,
+      }),
+    })
+    await app.restart({ restored: titan })
+    expect(await titan.owner({ args: first })).toMatchObject({
+      duplicate: true,
+      revision: 1,
+    })
+    await titan.ownerRefused({ args: first.map(value => value === original.body ? 'Other words' : value) })
+    const latest = await read()
+    expect(latest.source).toBe(current.source)
+    expect(latest.summary).toMatchObject({
+      body: revised.body,
+      revision: 2,
+    })
+    const history = await titan.owner({
+      args: [
+        'hypnos',
+        '--history',
+      ],
+    })
+    expect(history.periods[0]).toMatchObject({
+      period,
+      summary: {
+        revision: 2,
+        at: latest.summary.at,
+      },
+    })
+    expect((await other.owner({
+      args: [
+        'hypnos',
+        '--history',
+      ],
+    })).periods[0].summary).toBeNull()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    expect((await titan.ownerRefused({
+      args: summaryArgs({
+        ...revised,
+        revision: 2,
+        id: 'still-active',
+      }),
+    })).code).toBe('REVISION_CONFLICT')
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Additional check',
+        '--period',
+        period.id,
+      ],
+    })
+    const late = await read()
+    expect(late.behind).toBe(true)
+    const final = summaryArgs({
+      ...original,
+      revision: 2,
+      body: 'Final check',
+      source: late.source,
+      id: 'final-save',
+    })
+    await titan.owner({ args: final })
+    expect((await read()).summary.body).toBe('Final check')
+    const path = join(
+      periodFolder({
+        titanId: titan.id,
+        periodId: period.id,
+      }),
+      'summary.md',
+    )
+    const truncated = readFileSync(
+      path,
+      'utf8',
+    ).slice(
+      0,
+      -1,
+    )
+    writeFileSync(
+      path,
+      truncated,
+    )
+    const damaged = await read()
+    expect(damaged.summary).toBeNull()
+    expect(damaged.warnings.length).toBeGreaterThan(0)
+    await titan.ownerRefused({ args: final })
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(truncated)
+  },
+)
+
+test(
+  'activity without reports, owner waits, schedules and merges stay on their recorded Titan and period',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const key = 'native-evidence'
+    await titan.startTask({ key })
+    const { id } = await titan.task({ key })
+    await workerLine({
+      titan,
+      key,
+      line: 'needs-you: Which contract?',
+    })
+    await titan.owner({
+      args: [
+        'link',
+        id,
+        '--url',
+        'https://github.com/o/native/pull/7',
+        '--state',
+        'merged',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        '677f335e-b6d5-42db-9abb-5dcd16ce70e9',
+        '--save',
+        JSON.stringify({
+          enabled: true,
+          title: 'Contract reminder',
+          when: {
+            kind: 'once',
+            at: '2099-01-01T00:00:00.000Z',
+          },
+          action: {
+            kind: 'reminder',
+            text: 'Check the contract',
+          },
+        }),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+        '--note',
+        'Reviewed terms',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    const args = [
+      'hypnos',
+      '--summary',
+      '--period',
+      period.id,
+    ]
+    const ended = await titan.owner({ args })
+    expect(ended.reports).toEqual([])
+    expect(ended.facts).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'activity',
+        taskId: id,
+        titanId: titan.id,
+      }),
+      expect.objectContaining({
+        kind: 'wait',
+        text: expect.stringContaining('Which contract?'),
+      }),
+      expect.objectContaining({
+        kind: 'merge',
+        url: 'https://github.com/o/native/pull/7',
+      }),
+      expect.objectContaining({
+        kind: 'schedule',
+        title: 'Contract reminder',
+      }),
+      expect.objectContaining({
+        kind: 'outcome',
+        text: expect.stringContaining('Reviewed terms'),
+      }),
+    ]))
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        '--clear',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        id,
+        '--to-titan',
+        other.id,
+      ],
+    })
+    await other.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+        '--note',
+        'Later outcome',
+      ],
+    })
+    await app.restart({ restored: titan })
+    const earlier = await titan.owner({ args })
+    expect(earlier.facts).toEqual(ended.facts)
+    expect(earlier.source).toBe(ended.source)
+    expect((await other.owner({ args })).facts).toEqual([])
+    await other.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Late evidence',
+        '--task',
+        id,
+        '--period',
+        period.id,
+      ],
+    })
+    expect((await other.owner({ args })).reports).toMatchObject([
+      {
+        taskId: id,
+        summary: 'Late evidence',
+      },
+    ])
+  },
+)
+
+test(
+  'a saved summary keeps the exact drawing it cited when later versions appear in another period',
+  async () => {
+    const titan = await app.titan()
+    const {
+      worker,
+      folder,
+    } = await titan.startTask({ key:'preview' })
+    const page = join(
+      folder,
+      'proposal.html',
+    )
+
+    const draw = async ({ body }: { body: string }) => {
+      writeFileSync(
+        page,
+        `<!doctype html><title>Proposal</title><h1>${body}</h1>`,
+      )
+
+      return titan.as({ session: worker }).run({
+        args: [
+          'drawing',
+          '--page',
+          page,
+        ],
+      })
+    }
+
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const { task } = await draw({ body: 'First' })
+    const args = [
+      'hypnos',
+      '--summary',
+      '--period',
+      period.id,
+    ]
+    const current = await titan.owner({ args })
+    await titan.as({ session: worker }).refused({
+      args: summaryArgs({
+        periodId: period.id,
+        source: current.source,
+        revision: 0,
+        body: 'Not the Titan',
+        id: 'worker-attempt',
+      }),
+    })
+    expect(current.drawings).toMatchObject([
+      {
+        taskId: task,
+        name: 'proposal',
+        number: 1,
+      },
+    ])
+    await titan.owner({
+      args: summaryArgs({
+        periodId: period.id,
+        source: current.source,
+        revision: 0,
+        body: 'See the proposal.',
+        id: 'show-proposal',
+      }),
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    const ended = await titan.owner({ args })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    expect((await draw({ body: 'Second' })).version).toBe(2)
+    const earlier = await titan.owner({ args })
+    expect(earlier.summary).toEqual(ended.summary)
+    expect(earlier.summary.drawings).toEqual(current.drawings)
+    expect(earlier.drawings).toEqual(current.drawings)
+    expect(earlier.source).toBe(ended.source)
+    expect(readdirSync(periodFolder({
+      titanId: titan.id,
+      periodId: period.id,
+    }))).toEqual(['summary.md'])
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'meaningful changes share a pending wake while the ordinary Titan is busy, and summary reads and turns never feed it back',
+  async () => {
+    const titan = await app.titan()
+    await titan.chat({ text: 'Keep an eye on the export' })
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const read = () => titan.owner({
+      args: [
+        'hypnos',
+        '--summary',
+      ],
+    })
+    const inputs = () => app.claude.sessions.filter(item => item.env.OTHRYS_TITAN === titan.id && item.env.OTHRYS_ACTOR === 'titan').flatMap(item => item.received)
+    await until({
+      what: 'the active summary template',
+      check: () => inputs().some(text => text.includes('--write-summary')),
+    })
+    const busy = app.claude.plan({
+      titan: titan.id,
+      text: 'Investigate export',
+      hold: true,
+      reply: 'Checked.',
+    })
+
+    try {
+      const turn = await titan.chat({ text: 'Investigate export' })
+      const interrupts = turn.interrupts ?? 0
+      const before = inputs().length
+      const summaryWakes = () => inputs().slice(before)
+        .filter(text => text.includes('Update the summary') && text.includes(period.id))
+      const source = (await read()).source
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--result',
+          'First checkpoint',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--decision',
+          'Keep export',
+        ],
+      })
+      const latest = await read()
+      expect(latest.source).not.toBe(source)
+      expect(latest.reports).toHaveLength(2)
+      expect(turn.interrupts ?? 0).toBe(interrupts)
+      expect(summaryWakes()).toHaveLength(0)
+      busy.release()
+      await until({
+        what: 'one ordinary summary wake after the busy turn',
+        check: () => summaryWakes().length > 0,
+      })
+      const save = summaryArgs({
+        periodId: period.id,
+        source: latest.source,
+        revision: 0,
+        body: 'Export checked',
+        id: 'export-note',
+      })
+      await titan.owner({ args: save })
+      await titan.owner({ args: save })
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--history',
+        ],
+      })
+      expect((await read()).source).toBe(latest.source)
+      await hypnos().checkDue()
+      await backgroundStarted()
+      expect(summaryWakes()).toHaveLength(1)
+      await app.restart({ restored: titan })
+      expect((await read()).behind).toBe(false)
+      await hypnos().checkDue()
+      expect(summaryWakes()).toHaveLength(1)
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+      await until({
+        what: 'a request to finish the ended period through ordinary steering',
+        check: () => inputs().some(text => text.includes('final summary') && text.includes(period.id)),
+      })
+    } finally {
+      busy.release()
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+    }
+  },
+)
+
+test(
+  'an unreported running task keeps a stable source until Stop closes its native span and invalidates the saved wording',
+  async () => {
+    const titan = await app.titan()
+    const folder = titan.folder({ name: 'held-hypnos' })
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const held = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      partial: 'Working',
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    const { task } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'held-hypnos',
+        '--title',
+        'Long export',
+        '--folder',
+        folder,
+        '--brief',
+        'Check the export',
+        '--harness',
+        'claude',
+      ],
+    })
+    await titan.agent({
+      cwd: folder,
+      received: true,
+    })
+    const read = () => titan.owner({
+      args: [
+        'hypnos',
+        '--summary',
+      ],
+    })
+    const running = await until({
+      what: 'the held turn to appear as running without a report',
+      check: async () => {
+        const receipt = await read()
+
+        return receipt.facts.some((fact: {
+          taskId: string
+          text: string
+        }) => fact.taskId === task && fact.text.includes('Running')) && receipt
+      },
+    })
+    expect(running.reports).toEqual([])
+    expect((await read()).source).toBe(running.source)
+    await titan.owner({
+      args: summaryArgs({
+        periodId: period.id,
+        source: running.source,
+        revision: 0,
+        id: 'during-export',
+        body: 'Still exporting',
+      }),
+    })
+    const before = hypnos().pages().revision
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        task,
+      ],
+    })
+    const stopped = await until({
+      what: 'the closed native turn and an invalidation after Stop',
+      check: async () => {
+        const receipt = await read()
+
+        return hypnos().pages().revision > before && receipt.facts.some((fact: {
+          taskId: string
+          to?: string
+        }) => fact.taskId === task && fact.to) && receipt
+      },
+    })
+    expect(stopped.behind).toBe(true)
+    expect(stopped.source).not.toBe(running.source)
+    expect(stopped.facts).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        taskId: task,
+        kind: 'activity',
+        to: expect.any(String),
+        text: expect.stringContaining('turn started'),
+      }),
+    ]))
     await titan.owner({
       args: [
         'hypnos',
