@@ -4,7 +4,7 @@
 
 ## Improved
 
-- **Reminders go to the Titan.** A scheduled reminder now wakes its Titan, which acts on it. Your own dentist stays in your calendar.
+- **Reminders go to the Titan.** A scheduled reminder now wakes its Titan, which acts on it.
 
 ## Fixed
 
@@ -12,7 +12,7 @@ Nothing.
 
 ## Upgrade notes
 
-Reminders you saved keep their times, but no longer notify your devices: the Titan that holds them gets the message.
+- Reminders you saved keep their times, but no longer notify your devices: the Titan that holds them gets the message.
 
 ## For agents
 
