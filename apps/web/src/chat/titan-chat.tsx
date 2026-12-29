@@ -1,8 +1,6 @@
 import { useHypnosView } from '#web-hypnos/view.tsx'
 import { SkyScene } from '#web-hypnos/sky-scene.tsx'
 import { SkyComposer } from '#web-hypnos/sky-composer.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
-import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { FirstStart } from '#web-setup/first-start.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
@@ -440,7 +438,6 @@ export const TitanChat = memo(function TitanChat({
           openTask={hypnos.openTask}
         />
       )}
-      {!skyShown && hypnos.enabled && <Button className="hypnos-open-sky" onClick={hypnos.open}><Icon name="hypnos-sign" size={ICON_SIZE.control} />Hypnos</Button>}
       <div className="hypnos-conversation" hidden={skyShown}>
         {down && (
           <TitanHead

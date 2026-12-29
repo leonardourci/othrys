@@ -51,7 +51,6 @@ export function SkyScene({
   returning: boolean
   returnFromAway(): void
   openTask({ task }: { task: SkyTask }): void
-  openRules?(): void
   openSummary?(): void
 }) {
   const sinceTime = clock({

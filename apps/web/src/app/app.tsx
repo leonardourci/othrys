@@ -840,6 +840,7 @@ export function App() {
               openCard={openCard}
             />
           )}
+          {hypnos.error && <StatusNotice role="alert">{hypnos.error}</StatusNotice>}
           {rootError && (
             <StatusNotice role="alert">{rootError}<IconButton
               label="Dismiss"
