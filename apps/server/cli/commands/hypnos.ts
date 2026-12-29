@@ -25,7 +25,7 @@ export const hypnosCommand = defineCommand({
     },
     rules: {
       type: 'string',
-      description: 'Replace this Titan’s preferences in rules.md, one line per chip. Fixed rules always apply while on.',
+      description: 'Replace this Titan’s preferences in rules.md, one line per preference. Fixed rules always apply while on.',
     },
     actor: {
       type: 'string',
