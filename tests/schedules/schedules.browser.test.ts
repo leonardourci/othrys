@@ -17,6 +17,8 @@ const DAILY: Schedule['when'] = {
   firstDate: '2050-01-01',
   time: '09:00',
 }
+// A tooltip that is left closes within 180 ms.
+const FRAMES_PAST_A_LEFT_TOOLTIP = 30
 const HOURS_FIELD = 'Hours between runs, 23 at most'
 let app: Othrys
 
@@ -2140,7 +2142,7 @@ test(
     })
     const missed = await seed({
       titan,
-      title: 'Missed message',
+      title: 'Unheard message',
       when: {
         kind: 'once',
         at: '2027-01-01T16:00:00.000Z',
@@ -2184,8 +2186,8 @@ test(
     expect(await shown()).toEqual([
       sooner,
       later,
-      missed,
       off,
+      missed,
     ])
     expect(plain({
       text: await row({
@@ -2211,6 +2213,12 @@ test(
         }).innerText(),
       }).includes('Missed today at 11:00 AM'),
     })
+    expect(await shown()).toEqual([
+      sooner,
+      later,
+      missed,
+      off,
+    ])
     expect(plain({
       text: await row({
         page,
@@ -2321,6 +2329,11 @@ test(
       .tap({ force: true })
     const words = page.getByRole('tooltip')
     await words.filter({ hasText: 'open it and change when it runs' }).waitFor()
+    await nextFrames({
+      page,
+      count: FRAMES_PAST_A_LEFT_TOOLTIP,
+    })
+    expect(await words.count()).toBe(1)
     await view({
       page,
       name: 'History',
