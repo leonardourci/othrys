@@ -679,11 +679,21 @@ test(
           name: 'thread',
           args: ['$titan'],
         }) as {
-          thread: { conversation: { entries: { text: string }[] } }
+          thread: {
+            conversation: {
+              entries: {
+                kind: string
+                text: string
+              }[]
+            }
+          }
         }
 
         return thread.conversation.entries
       }
+
+      const agentChanges = async () => (await conversation()).filter(entry => entry.kind === 'divider')
+        .map(entry => entry.text)
 
       await sendToTitan({
         titan,
@@ -706,6 +716,7 @@ test(
           }),
         ],
       })).type).toBe('receipt')
+      expect(await agentChanges()).toEqual([])
       await sendToTitan({
         titan,
         text: 'continue with the other Pi model',
@@ -744,6 +755,15 @@ test(
       )
       expect(carried).toContain('remember the codename Bluebird')
       expect(carried).toContain('Pi: done 1')
+      const [
+        settingsChange,
+        agentChange,
+        ...others
+      ] = await agentChanges()
+      expect(settingsChange).toBe('default model → fake/deep · effort default → low')
+      expect(agentChange).toMatch(/^Pi → Claude Code · pi:test → claude:test · fake\/deep → /)
+      expect(others).toEqual([])
+      expect((await conversation()).filter(entry => entry.text === 'remember the codename Bluebird')).toHaveLength(1)
 
       await choose({ harness: 'pi' })
       await sendToTitan({
@@ -980,6 +1000,15 @@ test(
         check: () => worker.answered === 2,
       })
       expect((await chat()).entries).toContainEqual(expect.objectContaining({ text: 'Pi: done 2' }))
+      expect((await chat()).entries.filter(entry => entry.kind === 'tool')).toEqual([
+        expect.objectContaining({
+          summary: expect.objectContaining({
+            tool: 'bash',
+            command: 'echo synthetic',
+          }),
+          results: [expect.any(String)],
+        }),
+      ])
       await titan.owner({
         args: [
           'task',
