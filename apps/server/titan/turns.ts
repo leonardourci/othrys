@@ -282,7 +282,10 @@ export function createTitanTurns({
     const parts = memoryParts({ memory })
     parts.set(
       'hypnos',
-      hypnosContext({ titanId }),
+      hypnosContext({
+        titanId,
+        summarize: onlyTasks === undefined,
+      }),
     )
 
     if (onlyTasks) {

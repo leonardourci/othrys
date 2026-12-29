@@ -37,7 +37,7 @@ export function wakeItemTopic({ note }: { note: ContextNote }): string {
   const reminderMessage = note.wake?.kind === 'reminder due' && !!note.episode
   const scheduled = scheduleNotice || reminderMessage
 
-  if (scheduled) {
+  if (scheduled || note.episode?.startsWith('hypnos:')) {
     const [name = ''] = (note.episode ?? note.id).split(UPDATE_VERSION_MARK)
 
     return name
