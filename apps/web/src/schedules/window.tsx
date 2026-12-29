@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { motion } from 'motion/react'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { TitanProject } from '#projects/model.ts'
 import type { Command } from '#web-connection/connection.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
 import { SCHEDULE_NAME, SCHEDULES_LABEL, TITAN_REMOVED } from '#schedules/names.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
 import { Button, Select, Switch } from '#web-shared/ui/controls.tsx'
-import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -20,10 +22,10 @@ import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
 import { ScheduleCalendar, type CalendarPlace } from './calendar.tsx'
-import { filterOptions, FilterPicker, FilterPills, passes, PAST, projectName } from './filters.tsx'
-import { repeatText, scheduleMoment } from './format.ts'
+import { ActiveFilters, DELETED, filterKinds, FilterPicker, passes, projectName } from './filters.tsx'
+import { hasRun, whenText } from './format.ts'
 import { useSchedules } from './resource.ts'
-import { runLabel, RunHistory, runTone } from './runs.tsx'
+import { RunHistory, type TaskWorkspaces } from './runs.tsx'
 
 function ViewName({
   icon,
@@ -42,6 +44,7 @@ function ViewName({
 
 const LIST = 'list'
 const CALENDAR = 'calendar'
+const HISTORY = 'history'
 const VIEWS = [
   {
     id: LIST,
@@ -51,59 +54,113 @@ const VIEWS = [
     id: CALENDAR,
     label: <ViewName icon="calendar" name="Calendar" />,
   },
+  {
+    id: HISTORY,
+    label: <ViewName icon="log-days" name="History" />,
+  },
 ]
+const ONLY_ONCE = [
+  'It can’t be switched on again: it was set to run only once.',
+  'To use it again, open it and change when it runs.',
+].join(' ')
 
 function refusalShown() {}
 
-const finished = ({ entry }: { entry: ScheduleView }) => !entry.issue && !entry.nextRun
-  && entry.schedule?.when.kind === 'once' && !!entry.runs.length
-
-function NextRun({
-  entry,
-  deleted,
-}: {
+interface ListedSchedule {
   entry: ScheduleView
   deleted: boolean
-}) {
-  const [last] = entry.runs
-  const notable = last && (last.late || last.status === 'skipped' || last.status === 'failed')
-  let next = scheduleMoment({
-    at: entry.nextRun,
-    timezone: entry.timezone,
-  })
+}
 
+const ranAt = ({ entry: { schedule } }: ListedSchedule) =>
+  schedule?.when.kind === 'once' ? Date.parse(schedule.when.at) : 0
+
+const place = ({
+  entry,
+  deleted,
+}: ListedSchedule) => {
   if (deleted) {
-    next = 'Deleted'
-  } else if (!entry.schedule?.enabled) {
-    next = 'Off'
-  } else if (finished({ entry })) {
-    next = 'Finished'
+    return 2
   }
 
-  return (
-    <div className="flex flex-none flex-col items-end max-phone:col-start-1 max-phone:row-start-2 max-phone:flex-row max-phone:gap-2">
-      <p className="first-letter:uppercase">{next}</p>
-      {entry.issue && <span className="text-meta text-red">{entry.issue}</span>}
-      {!entry.issue && notable && <span className={`text-meta ${runTone({ run: last })}`}>{runLabel({ run: last })}</span>}
-    </div>
+  return entry.schedule?.enabled === false ? 1 : 0
+}
+
+const nextAt = ({ entry: { nextRun } }: ListedSchedule) =>
+  nextRun ? Date.parse(nextRun) : Number.MAX_SAFE_INTEGER
+
+function ordered({
+  rows,
+  view,
+}: {
+  rows: ListedSchedule[]
+  view: string
+}): ListedSchedule[] {
+  if (view === HISTORY) {
+    return rows.sort((
+      a,
+      b,
+    ) => ranAt(b) - ranAt(a))
+  }
+
+  return rows.sort((
+    a,
+    b,
+  ) => place(a) - place(b) || nextAt(a) - nextAt(b))
+}
+
+function ScheduleSwitch({
+  entry,
+  toggle,
+}: {
+  entry: ScheduleView
+  toggle(): void
+}) {
+  const { schedule } = entry
+  const ran = hasRun({ entry })
+
+  return schedule && (
+    <Switch
+      quiet
+      label={`${schedule.title} on`}
+      checked={schedule.enabled && !ran}
+      blocked={ran ? ONLY_ONCE : undefined}
+      onChange={toggle}
+    />
   )
 }
 
-function ScheduleRow({
+function Fact({
+  icon,
+  children,
+}: {
+  icon?: string
+  children: ReactNode
+}) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.25">
+      {icon && <Icon name={icon} size={ICON_SIZE.badge} />}
+      {children}
+    </span>
+  )
+}
+
+function ScheduleBlock({
   entry,
   titans,
   deleted,
+  order,
   select,
   toggle,
   remove,
-}: {
-  entry: ScheduleView
+  ...row
+}: ListedSchedule & {
   titans: ScheduleTitan[]
-  deleted: boolean
+  // Blocks slide to their new places when it changes, and only then.
+  order: string
   select(): void
   toggle(): void
   remove(): void
-}) {
+} & ReturnType<ReturnType<typeof useListSearch>['row']>) {
   const { schedule } = entry
   const title = schedule?.title ?? 'Unreadable schedule'
   const titan = titans.find(titan => titan.id === schedule?.titanId)
@@ -112,39 +169,51 @@ function ScheduleRow({
     titans,
   })
   const text = schedule?.action.kind === 'worker' ? schedule.action.instructions : schedule?.action.text
-  const quiet = deleted || !schedule?.enabled || finished({ entry })
+  const dimmed = deleted || schedule?.enabled === false && !hasRun({ entry }) ? 'opacity-55' : ''
+  const failed = !deleted && schedule?.enabled && entry.runs[0]?.status === 'failed'
 
   return (
-    <article
-      className="grid cursor-pointer grid-cols-schedule-row items-center gap-3 px-4 py-3 hover:bg-hover max-phone:grid-cols-schedule-row-phone max-phone:gap-y-1"
+    <motion.article
+      {...row}
+      layout="position"
+      layoutDependency={order}
+      className={`rounded-card border border-line bg-raised pt-2 pr-2 pb-2.75 pl-3.5 data-marked:bg-hover ${deleted ? '' : 'cursor-pointer hover:bg-hover'}`}
       data-schedule-id={entry.id}
       onClick={select}
     >
-      <div className={`min-w-0 ${quiet ? 'opacity-55' : ''}`}>
-        <Button className="min-h-0 max-w-full justify-start p-0 text-left font-medium enabled:hover:bg-transparent" onClick={select}><span className="truncate">{title}</span></Button>
-        {text !== title && <p className="truncate text-meta text-muted">{text}</p>}
-        {schedule && (
-          <ChipList className="mt-1.5">
-            <Chip icon="repeat">{repeatText({ when: schedule.when })}</Chip>
-            {schedule.action.kind === 'reminder' && <Chip icon={titan?.icon ?? 'titan'}>{titan?.name ?? schedule.titanId}</Chip>}
-            {project && <Chip icon="project">{project}</Chip>}
-            {schedule.action.kind === 'worker' && <Chip><AgentName choice={schedule.action} /></Chip>}
-          </ChipList>
+      <div className="flex items-start gap-2.5">
+        <div className={`min-w-0 flex-1 ${dimmed}`}>
+          <Button className="max-w-full justify-start border-0 px-0 py-1.5 text-left font-medium wrap-anywhere enabled:hover:bg-transparent" disabled={deleted} onClick={select}>{title}</Button>
+        </div>
+        {!deleted && (
+          <span className="contents" onClick={event => event.stopPropagation()}>
+            <ScheduleSwitch entry={entry} toggle={toggle} />
+            <IconButton icon="trash" label={`Delete ${title}`} onClick={remove} />
+          </span>
         )}
       </div>
-      <NextRun entry={entry} deleted={deleted} />
-      <span className="contents" onClick={event => event.stopPropagation()}>
-        {schedule && !deleted ? (
-          <Switch
-            quiet
-            label={`${title} on`}
-            checked={schedule.enabled}
-            onChange={toggle}
-          />
-        ) : <span />}
-        {deleted ? <span /> : <IconButton icon="trash" label={`Delete ${title}`} onClick={remove} />}
-      </span>
-    </article>
+      <div className={`flex flex-col gap-1.25 pr-1.5 text-meta text-muted ${dimmed}`}>
+        {text !== title && <p className="truncate">{text}</p>}
+        <div className="flex flex-wrap gap-x-4 gap-y-0.75">
+          {schedule && (
+            <>
+              <Fact icon={schedule.when.kind === 'once' ? 'reminder' : 'repeat'}>
+                <span className="first-letter:uppercase">{deleted && 'Deleted · '}{whenText({
+                  entry,
+                  when: schedule.when,
+                })}
+                </span>
+              </Fact>
+              {schedule.action.kind === 'reminder' && <Fact icon={titan?.icon ?? TITAN_MARK}><span className="truncate">{titan?.name ?? schedule.titanId}</span></Fact>}
+              {project && <Fact icon="project"><span className="truncate">{project}</span></Fact>}
+              {schedule.action.kind === 'worker' && <Fact><AgentName choice={schedule.action} /></Fact>}
+            </>
+          )}
+          {entry.issue && <span className="text-red">{entry.issue}</span>}
+          {failed && <span className="text-red">Last run failed</span>}
+        </div>
+      </div>
+    </motion.article>
   )
 }
 
@@ -169,7 +238,9 @@ export function Schedules({
   hide,
   projects = [],
   titans: summaries,
+  workspaces,
   openTask,
+  openChat,
 }: {
   titanId: string
   commandFor({ id }: { id: string }): Command
@@ -180,6 +251,8 @@ export function Schedules({
   hide(): void
   projects?: TitanProject[]
   titans: TitanSummary[]
+  workspaces: TaskWorkspaces
+  openChat({ id }: { id: string }): unknown
   openTask({
     titan,
     id,
@@ -253,7 +326,8 @@ export function Schedules({
     place,
     setPlace,
   ] = useState<CalendarPlace>({ span: 'week' })
-  const past = filters.includes(PAST)
+  const showsDeleted = filters.includes(DELETED)
+  const filterButton = useRef<HTMLButtonElement>(null)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
 
@@ -314,7 +388,7 @@ export function Schedules({
   )
   useEffect(
     () => {
-      if (!past || !connected) {
+      if (!showsDeleted || !connected) {
         return
       }
 
@@ -340,17 +414,31 @@ export function Schedules({
       }
     },
     [
-      past,
+      showsDeleted,
       connected,
       entries.length,
     ],
   )
+
+  const look = ({ at }: { at: string }) => {
+    setView(at)
+    search.type({ query: '' })
+  }
 
   const select = ({ id }: { id?: string }) => {
     setSelected(id)
     setDraftId(undefined)
     setMissing('')
     setError('')
+  }
+
+  // A schedule may have moved between the list and History while it was open.
+  const back = () => {
+    if (entry && view !== CALENDAR) {
+      look({ at: hasRun({ entry }) ? HISTORY : LIST })
+    }
+
+    select({})
   }
 
   const mutate = async ({ ...change }: Parameters<typeof schedules.mutate>[0]) => {
@@ -399,7 +487,7 @@ export function Schedules({
 
   const save = async ({
     id,
-    fields,
+    fields: edited,
   }: {
     id: string
     fields: Partial<Schedule>
@@ -410,6 +498,11 @@ export function Schedules({
       return
     }
 
+    const runsAgain = !!before && !!edited.when && hasRun({ entry: before })
+    const fields = runsAgain ? {
+      ...edited,
+      enabled: true,
+    } : edited
     const schedule = {
       id,
       ...before?.schedule,
@@ -454,34 +547,34 @@ export function Schedules({
     hide()
   }
 
-  const task = ({
-    id,
-    titan = owner,
-  }: {
-    id: string
-    titan?: string
-  }) => {
+  const task = ({ ...target }: Parameters<typeof openTask>[0]) => {
     close()
-    openTask({
-      titan,
-      id,
-    })
+    openTask(target)
   }
 
-  const listed = [
-    ...entries.filter(entry => past || !finished({ entry })).map(entry => ({
+  const chat = ({ id }: { id: string }) => {
+    close()
+    openChat({ id })
+  }
+
+  const listed = ordered({
+    rows: [
+      ...entries.map(entry => ({
+        entry,
+        deleted: false,
+      })),
+      ...showsDeleted ? deleted.map(entry => ({
+        entry,
+        deleted: true,
+      })) : [],
+    ].filter(({ entry }) => hasRun({ entry }) === (view === HISTORY) && passes({
       entry,
-      deleted: false,
+      filters,
+      titans,
     })),
-    ...past ? deleted.map(entry => ({
-      entry,
-      deleted: true,
-    })) : [],
-  ].filter(({ entry }) => passes({
-    entry,
-    filters,
-    titans,
-  }))
+    view,
+  })
+  const order = listed.map(({ entry }) => entry.id).join()
   const matches = filterRows({
     rows: listed.map(row => prepareRow({
       item: {
@@ -492,6 +585,18 @@ export function Schedules({
     })),
     query: search.query,
   }).map(match => match.row.item)
+
+  const filtering = {
+    kinds: filterKinds({ titans }),
+    filters,
+    change: ({ filters }: { filters: string[] }) => setFilters(filters),
+  }
+  const ownerTitan = titans.find(titan => titan.id === owner)
+  let nothing = view === HISTORY ? 'Nothing has run yet.' : 'No schedules yet.'
+
+  if (filters.length) {
+    nothing = 'No schedules match.'
+  }
 
   let body: ReactNode
 
@@ -526,7 +631,17 @@ export function Schedules({
         })}
       >
         {entry.issue && <ErrorBanner role="alert">{entry.issue}</ErrorBanner>}
-        <RunHistory entry={entry} command={commandFor({ id: owner })} openTask={task} />
+        <RunHistory
+          entry={entry}
+          command={commandFor({ id: owner })}
+          titan={ownerTitan ?? {
+            id: owner,
+            name: owner,
+          }}
+          workspaces={workspaces}
+          openTask={task}
+          openChat={chat}
+        />
       </ScheduleEditor>
     )
   } else if (entry) {
@@ -556,6 +671,7 @@ export function Schedules({
       <ScheduleCalendar
         titans={titans}
         filters={filters}
+        filter={<FilterPicker chip button={filterButton} {...filtering} />}
         timezone={timezone}
         commandFor={commandFor}
         connected={connected}
@@ -569,9 +685,10 @@ export function Schedules({
   } else {
     body = (
       <SearchedList
-        label={`Search ${SCHEDULES_LABEL.toLowerCase()}`}
+        label={`Search ${view === HISTORY ? HISTORY : SCHEDULES_LABEL.toLowerCase()}`}
         search={search}
         hits={matches.length}
+        beside={<FilterPicker button={filterButton} {...filtering} />}
         open={({ index }) => {
           const row = matches[index]
 
@@ -580,10 +697,10 @@ export function Schedules({
           }
         }}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {missing && <p className="px-4 pt-3 text-muted">{missing}</p>}
-          {!loaded && <p className="p-4 text-muted">Loading…</p>}
-          {loaded && !listed.length && <p className="p-4 text-muted">{filters.length ? 'No schedules match.' : 'No schedules yet.'}</p>}
+        <motion.div layoutScroll className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-1.5 pb-4">
+          {missing && <p className="text-muted">{missing}</p>}
+          {!loaded && <p className="py-1 text-muted">Loading…</p>}
+          {loaded && !listed.length && <p className="py-1 text-muted">{nothing}</p>}
           {matches.map((
             {
               entry,
@@ -591,18 +708,19 @@ export function Schedules({
             },
             index,
           ) => (
-            <div key={entry.id} className="border-b border-line last:border-0" {...search.row({ index })}>
-              <ScheduleRow
-                entry={entry}
-                titans={titans}
-                deleted={deleted}
-                select={() => deleted || select({ id: entry.id })}
-                toggle={() => toggle({ entry })}
-                remove={() => setDeleting(entry)}
-              />
-            </div>
+            <ScheduleBlock
+              key={entry.id}
+              {...search.row({ index })}
+              entry={entry}
+              titans={titans}
+              deleted={deleted}
+              order={order}
+              select={() => deleted || select({ id: entry.id })}
+              toggle={() => toggle({ entry })}
+              remove={() => setDeleting(entry)}
+            />
           ))}
-        </div>
+        </motion.div>
       </SearchedList>
     )
   }
@@ -612,23 +730,10 @@ export function Schedules({
   }
 
   const inside = !!draftId || !!entry
-  const filtering = {
-    options: filterOptions({ titans }),
-    filters,
-    change: ({ filters }: { filters: string[] }) => setFilters(filters),
-  }
   const actions = (
     <>
-      {!inside && <FilterPicker {...filtering} />}
       {!inside && <ChipButton icon="plus" disabled={!loaded || !connected} onClick={() => setDraftId(crypto.randomUUID())}>New</ChipButton>}
-      {entry?.schedule && (
-        <Switch
-          quiet
-          label={`${entry.schedule.title} on`}
-          checked={entry.schedule.enabled}
-          onChange={() => toggle({ entry })}
-        />
-      )}
+      {entry && <ScheduleSwitch entry={entry} toggle={() => toggle({ entry })} />}
       {entry && (
         <IconButton
           size="small"
@@ -644,7 +749,7 @@ export function Schedules({
     <Dialog
       divider
       title={draftId ? `New ${SCHEDULE_NAME}` : SCHEDULES_LABEL}
-      lead={inside && <BackToSchedules back={() => select({})} />}
+      lead={inside && <BackToSchedules back={back} />}
       actions={actions}
       close={close}
       className="h-usage-window-height w-dialog-wide overflow-hidden"
@@ -653,15 +758,16 @@ export function Schedules({
       {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
       {inside ? body : (
         <>
-          <div className="px-3 pt-1">
+          <div className="flex items-end px-3 pt-1">
             <Tabs
               prefix="schedules"
               label="Schedules view"
               tabs={VIEWS}
               selected={view}
-              select={({ id }) => setView(id)}
+              select={({ id }) => look({ at: id })}
               divider={false}
             />
+            <ActiveFilters {...filtering} showAll={() => filterButton.current?.click()} />
           </div>
           <div
             role="tabpanel"
@@ -675,7 +781,6 @@ export function Schedules({
             })}
             className="flex min-h-0 flex-1 flex-col border-t border-line"
           >
-            <FilterPills {...filtering} />
             {body}
           </div>
         </>
@@ -699,7 +804,7 @@ export function Schedules({
             })
               .catch(refusalShown)
           }}
-        >It stays under “Finished and deleted”, with its runs.
+        >It stays under “Show deleted” in the filter, with its runs.
         </ConfirmDialog>
       )}
     </Dialog>

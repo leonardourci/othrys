@@ -1,96 +1,202 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ScheduleRunSummary } from '#schedules/model.ts'
 import { needsOwner } from '#schedules/names.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
-import type { Command } from '#web-connection/connection.ts'
-import { TaskReference } from '#web-tasks/task-reference.tsx'
+import { currentState, statusLabel } from '#tasks/card-status.ts'
+import { knownCards } from '#tasks/select.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
+import type { Command, useTitan } from '#web-connection/connection.ts'
+import { markdownText } from '#web-chat/markdown-text.ts'
+import { observedStatus } from '#web-tasks/observed-status.ts'
+import { statusColor } from '#web-tasks/status-color.ts'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
+import type { ScheduleTitan } from './editor.tsx'
 import { scheduleMoment } from './format.ts'
 
 const LATEST_RUNS = 5
+const RUN_BLOCK = 'w-full rounded-card border border-line bg-raised px-3.5 py-2.25 text-left'
 type RunOutcome = Pick<ScheduleRunSummary, 'status' | 'late' | 'detail' | 'notification'>
+export type TaskWorkspaces = Pick<ReturnType<typeof useTitan>['workspaces'][number], 'state' | 'navigation' | 'actions'>[]
+type OpenTask = ({
+  id,
+  titan,
+}: {
+  id: string
+  titan: string
+}) => void
 
-export function runLabel({ run }: { run: RunOutcome }) {
-  if (run.status === 'failed' || run.status === 'skipped') {
-    const outcome = run.status === 'failed' ? 'Failed' : 'Skipped'
+const wentNowhere = ({ run }: { run: RunOutcome }) => run.status === 'failed' || run.status === 'skipped'
 
-    return run.detail ? `${outcome} · ${run.detail}` : outcome
+function outcomeName({
+  run,
+  titanName,
+}: {
+  run: RunOutcome
+  titanName: string
+}): string {
+  switch (run.status) {
+    case 'failed': return 'Failed'
+    case 'skipped': return 'Skipped'
+    case 'pending': return 'Waiting to start'
+    case 'started': return 'Started'
+    // A run with a notification is from when a reminder went to a person's devices.
+    case 'due': return run.notification === undefined ? `${titanName} got the message` : 'Notified'
   }
-
-  if (run.status === 'pending') {
-    return 'Waiting to start'
-  }
-
-  if (run.status === 'due') {
-    const notifiedPerson = run.notification !== undefined
-
-    if (notifiedPerson) {
-      return run.late ? 'Notified late' : 'Notified'
-    }
-
-    return run.late ? 'Sent late' : 'Sent'
-  }
-
-  return run.late ? 'Started late' : 'Started'
 }
 
-export function runTone({ run }: { run?: RunOutcome }) {
-  if (run?.status === 'failed') {
+export function runLabel({
+  run,
+  titanName,
+}: {
+  run: RunOutcome
+  titanName: string
+}): string {
+  const name = outcomeName({
+    run,
+    titanName,
+  })
+
+  if (wentNowhere({ run })) {
+    return run.detail ? `${name} · ${run.detail}` : name
+  }
+
+  return run.late ? `${name} late` : name
+}
+
+export function runTone({ run }: { run: RunOutcome }) {
+  if (run.status === 'failed') {
     return 'text-red'
   }
 
-  if (run?.status === 'skipped' && needsOwner(run)) {
+  if (run.status === 'skipped' && needsOwner(run)) {
     return 'text-gold'
   }
 
   return 'text-muted'
 }
 
-function RunRow({
+function taskOf({
+  id,
+  workspaces,
+}: {
+  id?: string
+  workspaces: TaskWorkspaces
+}) {
+  for (const {
+    state,
+    navigation,
+    actions,
+  } of workspaces) {
+    const card = id && knownCards({ state })[id]
+
+    if (card) {
+      const status = observedStatus({
+        card,
+        state,
+        action: actions[card.id],
+      })
+
+      return {
+        titan: navigation.titanId,
+        name: statusLabel({ status }),
+        tone: statusColor({
+          status,
+          cancelled: card.outcome?.state === 'cancelled',
+        }),
+        report: currentState({ card })?.text ?? card.outcome?.note,
+      }
+    }
+  }
+}
+
+function RunFrame({
+  open,
+  children,
+  ...props
+}: {
+  'data-run-id': string
+  open?(): void
+  children: ReactNode
+}) {
+  return open
+    ? <Button {...props} className={`${RUN_BLOCK} enabled:hover:bg-hover`} onClick={open}>{children}</Button>
+    : <div {...props} className={RUN_BLOCK}>{children}</div>
+}
+
+// What came of a run is the state and the last report of its task; a run that started none says why.
+function RunBlock({
   run,
   timezone,
+  titan,
+  workspaces,
   openTask,
+  openChat,
 }: {
   run: ScheduleRunSummary
   timezone: string
-  openTask({ id }: { id: string }): void
+  titan: Pick<ScheduleTitan, 'id' | 'name' | 'icon'>
+  workspaces: TaskWorkspaces
+  openTask: OpenTask
+  openChat({ id }: { id: string }): void
 }) {
-  const tone = runTone({ run })
+  const task = wentNowhere({ run }) ? undefined : taskOf({
+    id: run.taskId,
+    workspaces,
+  })
+  const told = run.status === 'due' && run.notification === undefined
+  const name = outcomeName({
+    run,
+    titanName: titan.name,
+  })
+  const report = task ? task.report : run.detail
+  let open: (() => void) | undefined
+
+  if (task) {
+    open = () => openTask({
+      id: run.taskId!,
+      titan: task.titan,
+    })
+  } else if (told) {
+    open = () => openChat({ id: titan.id })
+  }
 
   return (
-    <div className="flex items-start gap-3 border-b border-line py-2.5 last:border-0" data-run-id={run.id}>
-      <time className="inline-block shrink-0 text-meta text-muted first-letter:uppercase" dateTime={run.dueAt}>{scheduleMoment({
-        at: run.dueAt,
-        timezone,
-      })}
-      </time>
-      <div className="min-w-0 flex-1 wrap-anywhere"><div className={tone}>{runLabel({ run })}</div>
-        {run.late && (
-          <div className="text-meta text-muted">Late · recorded {scheduleMoment({
-            at: run.recordedAt,
-            timezone,
-          })}
-          </div>
+    <RunFrame data-run-id={run.id} open={open}>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex items-center gap-2">
+          <time className="flex-1 font-medium first-letter:uppercase" dateTime={run.dueAt}>
+            {scheduleMoment({
+              at: run.dueAt,
+              timezone,
+            })}
+            {run.late && <span className="font-normal text-muted">, late</span>}
+          </time>
+          {!told && <span className={`text-meta ${task?.tone ?? runTone({ run })}`}>{task?.name ?? name}</span>}
+        </span>
+        {told && (
+          <span className="inline-flex items-center gap-1.25 text-meta text-muted">
+            <Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.badge} />
+            {name}
+          </span>
         )}
-        {run.taskId && (
-          <TaskReference icon="agent" id={run.taskId} openTask={openTask}>Open task</TaskReference>
-        )}
-      </div>
-    </div>
+        {report && <span className="line-clamp-3 text-meta wrap-anywhere text-muted">{markdownText({ text: report })}</span>}
+      </span>
+      {open && <span className="flex-none text-muted"><Icon name="chevron_right" size={ICON_SIZE.inline} /></span>}
+    </RunFrame>
   )
 }
 
 export function RunHistory({
   entry,
   command,
-  openTask,
+  ...block
 }: {
   entry: ScheduleView
   command: Command
-  openTask({ id }: { id: string }): void
-}) {
+} & Omit<Parameters<typeof RunBlock>[0], 'run' | 'timezone'>) {
   const [
     history,
     setHistory,
@@ -234,28 +340,23 @@ export function RunHistory({
   )
   const more = !full && (runs.length > LATEST_RUNS || !!before && history.paged)
 
+  if (!runs.length) {
+    return null
+  }
+
   return (
-    <section aria-label="Runs" className="border-t border-line">
-      {entry.nextRun && (
-        <div className="flex items-start gap-3 border-b border-line py-2.5">
-          <time className="inline-block shrink-0 text-meta text-muted first-letter:uppercase" dateTime={entry.nextRun}>{scheduleMoment({
-            at: entry.nextRun,
-            timezone: entry.timezone,
-          })}
-          </time>
-          <span className="text-muted">Next</span>
-        </div>
-      )}
+    <section aria-label="Last runs" className="-mx-4 flex flex-col items-start gap-2 border-t border-line p-4 pb-0">
+      <h2 className="mb-0.5 font-brand">Last runs</h2>
       {shown.map(run => (
-        <RunRow
+        <RunBlock
           key={run.id}
+          {...block}
           run={run}
           timezone={entry.timezone}
-          openTask={openTask}
         />
       ))}
       {error && <ErrorBanner role="alert">{error}<Button onClick={() => setError('')}>Try again</Button></ErrorBanner>}
-      {more && <ChipButton className="mt-3" onClick={() => setFull(true)}>See full history</ChipButton>}
+      {more && <ChipButton onClick={() => setFull(true)}>See full history</ChipButton>}
       {full && before && !error && <div ref={end} className="py-2 text-meta text-muted">Loading older runs…</div>}
     </section>
   )

@@ -1,17 +1,14 @@
 import type { Schedule } from '#schedules/model.ts'
+import type { ScheduleView } from '#schedules/schedules.service.ts'
 import { calendarDay, clock, formatClockTime, WEEKDAYS } from '#web-shared/time.ts'
 
 export function scheduleMoment({
   at,
   timezone,
 }: {
-  at?: string
+  at: string
   timezone: string
 }) {
-  if (!at) {
-    return 'No next run'
-  }
-
   return `${calendarDay({
     at,
     timezone,
@@ -53,4 +50,52 @@ export function repeatText({ when }: { when: Schedule['when'] }) {
       time,
     }) => `${days.length === WEEKDAYS.length ? 'Every day' : daysText({ days })} ${formatClockTime({ time })}`).join(' · ')
   }
+}
+
+// A one-time schedule whose time came: it ran, was skipped or failed, and stands in History.
+export function hasRun({ entry }: { entry: ScheduleView }): boolean {
+  const { schedule } = entry
+  const [last] = entry.runs
+
+  return schedule?.when.kind === 'once' && !!last && last.status !== 'pending'
+    && Date.parse(last.dueAt) >= Date.parse(schedule.when.at)
+}
+
+// The time said once: a repeating schedule by its rhythm, a single one by its moment.
+export function whenText({
+  entry,
+  when,
+}: {
+  entry: ScheduleView
+  when: Schedule['when']
+}): string {
+  const {
+    nextRun,
+    timezone,
+  } = entry
+
+  if (when.kind === 'once') {
+    const moment = scheduleMoment({
+      at: when.at,
+      timezone,
+    })
+
+    return hasRun({ entry }) ? `Ran ${moment}` : moment
+  }
+
+  const rhythm = repeatText({ when })
+
+  if (when.kind !== 'interval' || !nextRun) {
+    return rhythm
+  }
+
+  const day = calendarDay({
+    at: nextRun,
+    timezone,
+  })
+
+  return `${rhythm}, next ${day === 'today' ? '' : `${day} `}at ${clock({
+    at: nextRun,
+    timezone,
+  })}`
 }
