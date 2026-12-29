@@ -61,7 +61,7 @@ import { runForRequest } from '#cli/api-run.ts'
 import { readBody } from '#connection/server-http.ts'
 import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
-import { watchPath } from '#store/watch.ts'
+import { pollPath, watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
 import { keepAgentsAtWork } from '#titan/agent-loan.ts'
 import { HAND_EDIT, onSettingsChange, readSettingsFile, resetSettingsReadCache, settingsPath, unreadSettings } from '#settings/file.ts'
@@ -1677,6 +1677,12 @@ export async function startServer({
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
+  // KEEP: macOS restarts the folder watches of a process when one opens, and never reports what changed meanwhile.
+  const settingsPoll = pollPath({
+    path: settingsPath(),
+    changed: syncSettings,
+    interval: CREATION_POLL_MS,
+  })
   const stopNotifications = onNotificationPageChange({ changed: titansChanged })
   const stopAccounts = onAccountsChanged({ changed: titansChanged })
   const stopRunningOut = onAccountsChanged({
@@ -1778,6 +1784,7 @@ export async function startServer({
     upgradeCheck.ask = undefined
     watcher.close()
     settingsWatcher.close()
+    settingsPoll.close()
     stopSettingsChanges()
     memory.close()
     stopHypnos()
