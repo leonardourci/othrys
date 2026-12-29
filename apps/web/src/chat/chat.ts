@@ -252,7 +252,7 @@ export function commentReply({
     const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
     const heading = first.drawing ? drawingSection({
       ...first.drawing,
-      selectors: items.map(({ drawing }) => drawing?.selector ?? ''),
+      places: items.flatMap(({ drawing }) => drawing ?? []),
     }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
 
     return `${heading}\n\n${items.map((
