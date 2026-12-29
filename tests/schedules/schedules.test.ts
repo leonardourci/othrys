@@ -1175,7 +1175,7 @@ test(
           },
         }),
       ],
-    })).toMatchObject({ message: expect.stringContaining('24 hours') })
+    })).toMatchObject({ error: expect.stringContaining('24 hours') })
     await save({
       titan,
       id,

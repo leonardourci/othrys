@@ -835,6 +835,15 @@ test(
     })
     await button({
       within: page,
+      name: 'Filter',
+    }).click()
+    await option({
+      within: page,
+      name: 'Finished and deleted',
+    }).click()
+    await page.keyboard.press('Escape')
+    await button({
+      within: page,
       name: 'Past message',
     }).click()
     expect(await chipText({
