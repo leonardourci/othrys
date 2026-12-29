@@ -785,6 +785,59 @@ test(
 )
 
 test(
+  'a run log that cannot be read holds back no other schedule',
+  async () => {
+    const titan = await app.titan()
+    const broken = randomUUID()
+    const healthy = randomUUID()
+
+    for (const id of [
+      broken,
+      healthy,
+    ]) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'once',
+          at: id === broken ? '2027-01-01T09:00:00.000Z' : '2027-01-01T01:00:00.000Z',
+        },
+      })
+    }
+
+    recordSchedule({
+      saved: saved({ id: broken }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: RUN,
+          scheduleId: broken,
+          dueAt: CLOCK_AT,
+          recordedAt: CLOCK_AT,
+          late: false,
+          status: 'failed',
+          detail: 'No account was free',
+        },
+      },
+    })
+    writeFileSync(
+      join(
+        saved({ id: broken }).folder,
+        'runs',
+        `2027-01-01-0000--${RUN}`,
+        'run.log',
+      ),
+      '{"n":1,"v":999,"t":"later","at":"2027-01-01T00:00:00.000Z","by":"daemon","id":"later"}\n',
+    )
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    expect(await latest({ id: healthy })).toMatchObject({ status: 'due' })
+    expect(saved({ id: broken }).runs[0]).not.toHaveProperty('noticeQueued')
+  },
+)
+
+test(
   'schedules due at the same moment all run while one of their starts hangs',
   async () => {
     const titan = await app.titan()

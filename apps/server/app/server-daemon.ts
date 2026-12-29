@@ -88,6 +88,7 @@ const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
+const CLOCK_CHECK_MS = 60_000
 const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
 const SHOW_WAIT_AFTER_MS = 1000
@@ -1717,7 +1718,7 @@ export async function startServer({
   ).unref()
   const clockCheck = setInterval(
     createClockJumpCheck({ jumped: schedulesChanged }),
-    options.clockCheckMs ?? RETRY_MS,
+    options.clockCheckMs ?? CLOCK_CHECK_MS,
   ).unref()
   const accountCheck = setInterval(
     () => background({

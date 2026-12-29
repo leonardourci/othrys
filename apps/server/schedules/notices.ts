@@ -219,29 +219,28 @@ export async function queueScheduleNotices({
         continue
       }
 
-      const request = runRequest({
-        folder: saved.folder,
-        run,
-      })
-      const target = request?.titanId ?? titanId
-      const id = `schedule:${run.id}:notice`
-      const title = request?.title ?? schedule.title
-      const link = scheduleLink({
-        schedule: {
-          ...schedule,
-          title,
-        },
-      })
-      const detail = `${link} · run ${run.id}: ${run.status === 'failed' ? 'Failed to start. ' : ''}${run.detail ?? 'The scheduled run failed'}`
+      let target = titanId
       const started = performance.now()
 
       try {
+        const request = runRequest({
+          folder: saved.folder,
+          run,
+        })
+        target = request?.titanId ?? titanId
+        const link = scheduleLink({
+          schedule: {
+            ...schedule,
+            title: request?.title ?? schedule.title,
+          },
+        })
+        const failure = run.status === 'failed' ? 'Failed to start. ' : ''
         await tellTitan({
           titanId: target,
-          id,
+          id: `schedule:${run.id}:notice`,
           at: run.recordedAt,
           kind: 'schedule',
-          detail: () => detail,
+          detail: () => `${link} · run ${run.id}: ${failure}${run.detail ?? 'The scheduled run failed'}`,
         })
         recordSchedule({
           saved,
