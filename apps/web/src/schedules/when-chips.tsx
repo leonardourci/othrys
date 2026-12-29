@@ -51,10 +51,7 @@ export function draftOf({
 }: {
   when?: Schedule['when']
   timezone: string
-  start: {
-    date: string
-    time: string
-  }
+  start: WallMoment
 }): WhenDraft {
   const startingAt = ({
     date,

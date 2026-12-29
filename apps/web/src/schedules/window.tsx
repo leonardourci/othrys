@@ -599,6 +599,7 @@ export function Schedules({
   }
 
   const close = () => {
+    setLit(undefined)
     setMissing('')
     setDraftId(undefined)
     hide()
