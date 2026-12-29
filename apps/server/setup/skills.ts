@@ -404,8 +404,7 @@ function ownedLegacyCliLinks({
   }).filter(link => link.owned)
 }
 
-// Whoever has the skills gets one that a later version ships.
-function linkNewSkills({ ...location }: SkillLocation) {
+function linkShippedSkillsMissingFromInstalledFolders(location: SkillLocation) {
   const links = skillLinks(location)
   const folders = links.filter(link => link.name === CLI_SKILL && link.status === 'ready')
     .map(link => dirname(link.path))
@@ -462,7 +461,7 @@ export function refreshSkillLinks({
     }
   }
 
-  linkNewSkills({
+  linkShippedSkillsMissingFromInstalledFolders({
     userHome,
     claudeConfigDir,
   })

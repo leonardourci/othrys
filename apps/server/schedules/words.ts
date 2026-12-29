@@ -27,7 +27,6 @@ const momentWords = ({ at }: { at: string }) => {
   return `${localDate({ at: moment })} ${localClock({ at: moment })}`
 }
 
-// One entry as somebody reads a list: what, when, and when next.
 export function listedWords({
   entry,
 }: {
