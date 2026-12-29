@@ -118,6 +118,7 @@ export function Tooltip({
   label,
   disabled = false,
   asChild = false,
+  pressable = false,
   under,
 }: {
   content: ReactNode
@@ -128,6 +129,8 @@ export function Tooltip({
   label?: string
   disabled?: boolean
   asChild?: boolean
+  // With asChild, a press shows the words too, and they stay until a press elsewhere: for words a touch screen needs.
+  pressable?: boolean
   under?: string
 }) {
   const id = useId()
@@ -238,6 +241,21 @@ export function Tooltip({
         hide,
         { signal: controller.signal },
       )
+
+      if (pressable) {
+        document.addEventListener(
+          'pointerdown',
+          ({ target }) => {
+            const inside = target instanceof Node
+              && (currentTarget.contains(target) || panel.current?.contains(target))
+
+            if (!inside) {
+              hide()
+            }
+          },
+          { signal: controller.signal },
+        )
+      }
     }
 
     clearTimeout(closeTimer.current)
@@ -373,7 +391,11 @@ export function Tooltip({
           },
           onPointerLeave: (event: PointerEvent<HTMLElement>) => {
             child.props.onPointerLeave?.(event)
-            leave()
+            const lifted = pressable && event.pointerType === 'touch'
+
+            if (!lifted) {
+              leave()
+            }
           },
           onFocus: (event: FocusEvent<HTMLElement>) => {
             child.props.onFocus?.(event)
@@ -390,7 +412,12 @@ export function Tooltip({
           },
           onPointerDown: (event: PointerEvent<HTMLElement>) => {
             child.props.onPointerDown?.(event)
-            hide()
+
+            if (pressable) {
+              show(event)
+            } else {
+              hide()
+            }
           },
           onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
             child.props.onKeyDown?.(event)

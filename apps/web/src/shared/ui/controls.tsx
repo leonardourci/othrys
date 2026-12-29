@@ -309,6 +309,7 @@ export function Switch({
   quiet = false,
   caption,
   disabled = false,
+  blocked,
 }: {
   label: string
   checked: boolean
@@ -318,28 +319,37 @@ export function Switch({
   // Short visible text beside the track, such as On, when the row around it already names the setting.
   caption?: string
   disabled?: boolean
+  // Why it cannot be switched, shown on hover, focus and press.
+  blocked?: string
 }) {
   const [
     busy,
     run,
   ] = useBusy()
 
-  return (
+  const button = (
     <Button
-      className="switch-label group/switch justify-start px-0 py-1.25 text-meta text-muted in-[.settings-page]:gap-2 in-[.settings-page]:p-0 in-[.settings-page]:text-ui in-[.settings-page]:text-ink in-[.settings-page]:disabled:cursor-not-allowed"
+      className="switch-label group/switch justify-start px-0 py-1.25 text-meta text-muted in-[.settings-page]:gap-2 in-[.settings-page]:p-0 in-[.settings-page]:text-ui in-[.settings-page]:text-ink in-[.settings-page]:disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
       role="switch"
       aria-label={label}
       aria-checked={checked}
       aria-busy={busy}
+      aria-disabled={blocked ? true : undefined}
       disabled={disabled || busy}
-      onClick={() => run({ save: () => onChange({ value: !checked }) })}
+      onClick={() => {
+        if (!blocked) {
+          run({ save: () => onChange({ value: !checked }) })
+        }
+      }}
     >
-      <span className="switch-track h-4 w-7 shrink-0 rounded-card border border-control bg-hover p-0.5 group-aria-checked/switch:border-gold-line group-aria-checked/switch:bg-gold-fill in-[.settings-page]:bg-raised">
+      <span className="switch-track h-4 w-7 shrink-0 rounded-card border border-control bg-hover p-0.5 group-aria-checked/switch:border-gold-line group-aria-checked/switch:bg-gold-fill group-aria-disabled/switch:opacity-40 in-[.settings-page]:bg-raised">
         <span className="block size-2.5 rounded-full bg-muted transition-transform duration-base ease-ui group-aria-checked/switch:translate-x-2.75 group-aria-checked/switch:bg-gold-ink in-[.settings-page]:bg-control in-[.settings-page]:group-aria-checked/switch:translate-x-3" />
       </span>
       {caption ?? (!quiet && label)}
     </Button>
   )
+
+  return blocked ? <Tooltip asChild pressable content={blocked}>{button}</Tooltip> : button
 }
 
 export function Checkbox({
