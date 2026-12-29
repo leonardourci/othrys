@@ -104,7 +104,7 @@ export function FilterPicker({
   change,
 }: FilterProps) {
   return (
-    <ChipPicker label="Schedules" icon="filter" text="Filter">
+    <ChipPicker label="Filter" icon="filter" text="Filter">
       {() => (
         <ChipOptions
           label="Filters"
