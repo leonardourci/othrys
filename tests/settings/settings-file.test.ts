@@ -1104,13 +1104,19 @@ test(
     })
     expect(pick).toContain('claude-opus-5-5')
 
-    const refused = await titan.ownerRefused({
-      args: await applyLevels({
-        titan,
-        levels: { medium: twoOfOneAgent },
-      }),
+    const refused = await operation({
+      env: process.env,
+      args: [
+        ...await applyLevels({
+          titan,
+          levels: { medium: twoOfOneAgent },
+        }),
+        '--titan',
+        titan.id,
+      ],
     })
-    expect(JSON.stringify(refused)).toContain('is already used in this level')
+    expect(refused.status).not.toBe(0)
+    expect(JSON.stringify(parsed(refused).errors)).toContain('is already used in this level')
   },
 )
 
