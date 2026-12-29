@@ -622,7 +622,7 @@ test(
     const input = main.received.at(-1)!
     expect(input).toContain('Broken scheduled audit')
     expect(input).toContain('Failed to start.')
-    expect(input).toContain('Previous run needs you')
+    expect(input).toContain('Previous run still needs you')
     expect(input).toContain(`?schedule=${active}`)
     expect(main.received).toHaveLength(before + 1)
     const failedRun = saved({ id: broken }).runs[0]!

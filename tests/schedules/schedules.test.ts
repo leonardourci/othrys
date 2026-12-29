@@ -17,6 +17,7 @@ import { readNotifications } from '#notifications/files.ts'
 import { readEvents } from '#store/event-log.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
+import type { Schedule } from '#schedules/model.ts'
 import { useFakeClock } from '../setup/clock.ts'
 
 const SCHEDULE = '11111111-1111-4111-8111-111111111111'
@@ -952,7 +953,7 @@ test(
     })
     expect(ownerWait).toMatchObject({
       status: 'skipped',
-      detail: 'Previous run needs you',
+      detail: 'Previous run still needs you',
     })
     expect(ownerWait).not.toHaveProperty('taskId')
     await save({
@@ -1076,6 +1077,134 @@ test(
       dueAt: '2027-11-10T14:00:00.000Z',
       localDate: '2027-11-10',
     })
+  },
+)
+
+test(
+  'a schedule with further days and times runs each of them once, two on one day and across a restart',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-04T13:00:00.000Z' })
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'weekdays',
+        firstDate: '2027-01-04',
+        time: '09:00',
+        days: [
+          1,
+          2,
+        ],
+        also: [
+          {
+            days: [1],
+            time: '17:00',
+          },
+          {
+            days: [6],
+            time: '11:00',
+          },
+        ],
+      },
+    })
+    const moments = [
+      '2027-01-04T14:00:00.000Z',
+      '2027-01-04T22:00:00.000Z',
+      '2027-01-05T14:00:00.000Z',
+      '2027-01-09T16:00:00.000Z',
+      '2027-01-11T14:00:00.000Z',
+    ]
+
+    for (const [
+      index,
+      at,
+    ] of moments.entries()) {
+      const { nextRun } = await titan.owner({
+        args: [
+          'schedule',
+          '--id',
+          id,
+        ],
+      })
+      expect(nextRun).toBe(at)
+      advance({ at })
+      expect(await latest({
+        id,
+        count: index + 1,
+      })).toMatchObject({
+        dueAt: at,
+        late: false,
+      })
+
+      if (index === 0) {
+        await app.restart({ restored: titan })
+      }
+    }
+  },
+)
+
+test(
+  'more than three days in hours is refused for a new time, while an entry saved with more keeps running and can be edited',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const interval = ({ hours }: { hours: number }) => ({
+      kind: 'interval',
+      firstAt: '2027-01-01T01:00:00.000Z',
+      hours,
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--save',
+        JSON.stringify({
+          title: 'Too rare',
+          enabled: true,
+          when: interval({ hours: 73 }),
+          action: {
+            kind: 'reminder',
+            text: 'Read',
+          },
+        }),
+      ],
+    })).toMatchObject({ message: expect.stringContaining('72 hours') })
+    await save({
+      titan,
+      id,
+      when: interval({ hours: 72 }),
+    })
+    recordSchedule({
+      saved: saved({ id }),
+      actor: 'cli',
+      now,
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved({ id }).schedule!,
+          when: interval({ hours: 200 }) as Schedule['when'],
+        },
+      },
+    })
+    await save({
+      titan,
+      id,
+      title: 'Renamed',
+      when: interval({ hours: 200 }),
+    })
+    expect(saved({ id }).schedule).toMatchObject({
+      title: 'Renamed',
+      when: { hours: 200 },
+    })
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    expect(await latest({ id })).toMatchObject({ status: 'due' })
   },
 )
 
