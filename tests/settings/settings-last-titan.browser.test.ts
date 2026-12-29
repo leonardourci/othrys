@@ -1,5 +1,5 @@
 // Runs for: apps/server/settings, apps/web/src/titan, apps/web/src/settings
-// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its folders, accounts and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
+// Holds: removing the last Titan from its window in Settings says that a fresh, empty one takes its place, and closing Settings opens that one.
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#store/home-migration.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -35,11 +35,12 @@ test(
         exact: true,
       },
     ).getByRole(
-      'list',
-      { name: 'Titans' },
+      'button',
+      {
+        name: last.name,
+        exact: true,
+      },
     )
-      .getByRole('listitem')
-      .getByRole('button')
       .click()
     await page.getByRole(
       'button',
