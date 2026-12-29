@@ -22,6 +22,7 @@ import type { Card } from '#tasks/model.ts'
 import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
 import { useChatDrafts } from '#web-chat/chat-drafts.ts'
 import { useHypnosView } from '#web-hypnos/view.tsx'
+import { HypnosRulesWindow } from '#web-hypnos/rules-window.tsx'
 import { TitanComposerSources } from '#web-chat/composer-sources.tsx'
 import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
@@ -1521,6 +1522,7 @@ export function TitanView({
           document.body,
         )}
       </div>
+      <HypnosRulesWindow connection={titan} titanId={navigation.titanId} />
     </TitanComposerSources>
 
   )

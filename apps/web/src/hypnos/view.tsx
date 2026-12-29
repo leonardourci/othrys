@@ -37,6 +37,10 @@ export function useHypnosPresentation({
     () => setShown(false),
     [],
   )
+  const [
+    rulesTitan,
+    setRulesTitan,
+  ] = useState<string>()
   const clock = useSkyClock({
     active: enabled,
     connected: connection.connected,
@@ -64,18 +68,28 @@ export function useHypnosPresentation({
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
 
+  const showTitanPage = ({ id }: { id: string }) => {
+    if (onTitanPage && id === titanId) {
+      return
+    }
+
+    void connection.navigate({ url: `/titan/${encodeURIComponent(id)}/` })
+      .catch((error: Error) => notify({ text: error.message }))
+  }
+
   const open = () => {
     setShown(true)
-
-    if (!onTitanPage) {
-      void connection.navigate({ url: `/titan/${encodeURIComponent(titanId)}/` })
-        .catch((error: Error) => notify({ text: error.message }))
-    }
+    showTitanPage({ id: titanId })
   }
 
   const actions = useStableActions({
     actions: {
       open,
+      openRules: ({ titanId }: { titanId: string }) => {
+        setRulesTitan(titanId)
+        showTitanPage({ id: titanId })
+      },
+      closeRules: () => setRulesTitan(undefined),
       dismissError: () => setDismissedError(message),
       switchMode: ({ enabled }: { enabled: boolean }) => {
         if (enabled) {
@@ -112,6 +126,7 @@ export function useHypnosPresentation({
   return useMemo(
     () => ({
       titanId,
+      rulesTitan,
       supported,
       enabled,
       shown: enabled && shown && onTitanPage,
@@ -126,6 +141,7 @@ export function useHypnosPresentation({
     }),
     [
       titanId,
+      rulesTitan,
       supported,
       enabled,
       shown,

@@ -77,15 +77,15 @@ export function saveRules({
   text: string
 }): void {
   privateDir({
-    dir: join(
-      hypnosDir(),
-      titanId,
-    ),
+    dir: hypnosDir(),
+    durable: true,
   })
+  privateDir({ dir: dirname(rulesFile({ titanId })) })
   replaceFile({
     path: rulesFile({ titanId }),
     text,
   })
+  syncDirectory({ dir: hypnosDir() })
 }
 
 export function replaceDamagedMode({

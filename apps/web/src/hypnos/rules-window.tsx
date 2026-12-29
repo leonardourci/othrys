@@ -1,0 +1,308 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { useTitan } from '#web-connection/connection.ts'
+import { HYPNOS_FIXED_RULES } from '#hypnos/rules.ts'
+import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
+import { ComposerField, type ComposerFieldHandle } from '#web-chat/composer-field.tsx'
+import { focusAtEnd } from '#web-chat/composer-editable.ts'
+import { hasPendingImage } from '#web-chat/draft.ts'
+import { titanTitle } from '#web-app/view.ts'
+import { composing } from '#web-shared/ime.ts'
+import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
+import { Chip, ChipButton, ChipList, ChipTrigger, AddChip } from '#web-shared/ui/chip.tsx'
+import { Dialog } from '#web-shared/ui/dialog.tsx'
+import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
+import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
+import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
+import { useHypnos } from './resource.ts'
+import { useHypnosRules } from './rules-resource.ts'
+import { useHypnosView } from './view.tsx'
+
+const SUGGESTIONS = [
+  'Merge when checks pass',
+  'Release when checks pass',
+  'Ask before a release',
+]
+
+type RulesConnection = Pick<ReturnType<typeof useTitan>, 'connected' | 'commandFor' | 'navigation'>
+
+interface Draft {
+  text: string
+  before?: string
+}
+
+const holdsNewText = ({ draft }: { draft: Draft }) => draft.text.trim() !== (draft.before ?? '')
+
+function PreferenceField({
+  draft,
+  change,
+  finish,
+  cancel,
+}: {
+  draft: Draft
+  change({ draft }: { draft: Draft }): void
+  finish(): void
+  cancel(): void
+}) {
+  const field = useRef<ComposerFieldHandle>(null)
+  const cancelled = useRef(false)
+
+  useLayoutEffect(
+    () => {
+      const input = field.current?.input
+
+      if (input) {
+        focusAtEnd({
+          field: input,
+          preventScroll: true,
+        })
+      }
+    },
+    [],
+  )
+
+  return (
+    <ComposerField
+      ref={field}
+      label="Preference"
+      placeholder="What agents may decide alone, and what waits for you"
+      value={draft.text}
+      change={({ text }) => {
+        if (!cancelled.current) {
+          change({
+            draft: {
+              ...draft,
+              text,
+            },
+          })
+        }
+      }}
+      onBlur={() => {
+        if (!cancelled.current) {
+          finish()
+        }
+      }}
+      onKeyDown={({ event }) => {
+        if (event.defaultPrevented || composing({ event: event.nativeEvent })) {
+          return
+        }
+
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          finish()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          cancelled.current = true
+          cancel()
+        }
+      }}
+    />
+  )
+}
+
+function RulesEditor({
+  titanId,
+  title,
+  connection,
+  draft,
+  changeDraft,
+  restoreDraft,
+  close,
+}: {
+  titanId: string
+  title: string
+  connection: RulesConnection
+  draft?: Draft
+  changeDraft({ draft }: { draft?: Draft }): void
+  restoreDraft({ draft }: { draft: Draft }): void
+  close(): void
+}) {
+  const mode = useHypnos()
+  const rules = useHypnosRules({
+    titanId,
+    command: connection.commandFor({ id: titanId }),
+    connected: connection.connected,
+    revision: mode.view?.revision,
+  })
+  const finished = useRef<Draft>(undefined)
+  const search = useListSearch()
+  const editable = rules.loaded && connection.connected && !rules.readOnly
+  const choices = [
+    ...rules.lines.filter(rule => !SUGGESTIONS.includes(rule)),
+    ...SUGGESTIONS,
+  ]
+  const matches = filterRows({
+    rows: choices.map(rule => prepareRow({ item: { title: rule } })),
+    query: search.query,
+  }).map(match => match.row.item.title)
+
+  const save = async ({ draft }: { draft: Draft }) => {
+    const outcome = await rules.edit(draft)
+
+    if (outcome === 'refused') {
+      restoreDraft({ draft })
+    }
+  }
+
+  const imageLoading = !!draft && hasPendingImage({ text: draft.text })
+
+  const finish = () => {
+    if (!draft || !editable || imageLoading || finished.current === draft) {
+      return
+    }
+
+    finished.current = draft
+    const text = draft.text.replace(
+      /[\r\n]+/g,
+      ' ',
+    ).trim()
+    changeDraft({})
+
+    if (!text || text === draft.before) {
+      return
+    }
+
+    void save({
+      draft: {
+        ...draft,
+        text,
+      },
+    })
+  }
+
+  const startDraft = ({ draft }: { draft: Draft }) => {
+    if (imageLoading) {
+      return
+    }
+
+    finish()
+    changeDraft({ draft })
+  }
+
+  return (
+    <Dialog
+      title={title}
+      lead={<Icon name="hypnos-sign" size={ICON_SIZE.heading} />}
+      close={() => {
+        finish()
+        close()
+      }}
+      className="h-usage-window-height w-dialog-wide overflow-hidden"
+    >
+      <PendingStatus intents={rules.intents} />
+      <div role="group" aria-label="Fixed rules" className="space-y-2 px-4 pt-4 text-ui text-red">
+        {HYPNOS_FIXED_RULES.map(rule => <p key={rule} className="flex items-center gap-2"><Icon name="warning" size={ICON_SIZE.inline} />{rule}</p>)}
+      </div>
+      {rules.error && <div className="px-4 pt-3"><ErrorBanner role="alert">{rules.error}</ErrorBanner></div>}
+      <SearchedList label="Search preferences" search={search} hits={matches.length}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          {!rules.loaded && <p role="status" className="text-ui text-muted">Reading preferences…</p>}
+          <ChipList role="group" aria-label="Preferences">
+            {matches.map(rule => {
+              const selected = rules.lines.includes(rule)
+
+              if (SUGGESTIONS.includes(rule)) {
+                return (
+                  <ChipButton
+                    key={rule}
+                    look={selected ? 'primary' : 'plain'}
+                    icon={selected ? 'check' : undefined}
+                    aria-pressed={selected}
+                    disabled={!editable}
+                    onClick={() => void rules.edit(selected ? { before: rule } : { text: rule })}
+                  >{rule}
+                  </ChipButton>
+                )
+              }
+
+              return (
+                <Chip
+                  key={rule}
+                  look="primary"
+                  icon="check"
+                  remove={editable ? {
+                    label: `Remove ${rule}`,
+                    run: () => void rules.edit({ before: rule }),
+                  } : undefined}
+                >
+                  <ChipTrigger
+                    disabled={!editable}
+                    aria-label={`Edit ${rule}`}
+                    onClick={() => startDraft({
+                      draft: {
+                        before: rule,
+                        text: rule,
+                      },
+                    })}
+                  >{rule}
+                  </ChipTrigger>
+                </Chip>
+              )
+            })}
+            <AddChip aria-label="Add preference" disabled={!editable} onClick={() => startDraft({ draft: { text: '' } })} />
+          </ChipList>
+          {draft && (
+            <div className="mt-3"><PreferenceField
+              key={draft.before ?? 'new'}
+              draft={draft}
+              change={changeDraft}
+              finish={finish}
+              cancel={() => changeDraft({})}
+            />
+            </div>
+          )}
+        </div>
+      </SearchedList>
+    </Dialog>
+  )
+}
+
+export function HypnosRulesWindow({
+  connection,
+  titanId,
+}: {
+  connection: RulesConnection
+  titanId: string
+}) {
+  const view = useHypnosView()
+  const [
+    draft,
+    setDraft,
+  ] = useState<Draft>()
+
+  if (view.rulesTitan !== titanId) {
+    return null
+  }
+
+  const identity = connection.navigation.titans.find(titan => titan.id === titanId)
+  const name = identity ? titanTitle(identity) : titanId
+
+  return (
+    <RulesEditor
+      titanId={titanId}
+      title={`${name} · Hypnos`}
+      connection={connection}
+      draft={draft}
+      changeDraft={({ draft }) => setDraft(draft)}
+      restoreDraft={({ draft: refused }) => setDraft(current =>
+        current && holdsNewText({ draft: current }) ? current : refused)}
+      close={view.closeRules}
+    />
+  )
+}
+
+export function HypnosRulesMenuItem({ titanId }: { titanId: string }) {
+  const view = useHypnosView()
+
+  return (
+    <Button
+      role="menuitem"
+      tabIndex={-1}
+      variant="menu-choice"
+      className="w-full flex-none"
+      onClick={() => view.openRules({ titanId })}
+    ><Icon name="hypnos-sign" size={ICON_SIZE.inline} /><span>Hypnos preferences</span>
+    </Button>
+  )
+}

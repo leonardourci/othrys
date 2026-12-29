@@ -435,6 +435,7 @@ export const TitanChat = memo(function TitanChat({
           returning={hypnos.returning}
           returnFromAway={() => hypnos.switchMode({ enabled: false })}
           openTask={hypnos.openTask}
+          openRules={() => hypnos.openRules({ titanId })}
         />
       )}
       <div className="hypnos-conversation" hidden={skyShown}>
