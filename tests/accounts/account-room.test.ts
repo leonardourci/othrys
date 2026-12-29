@@ -181,6 +181,27 @@ test(
 )
 
 test(
+  'a Titan without a list of accounts, which may use every one, also leaves room for the Titan that has only one',
+  async () => {
+    login({ answer: 'week-only' })
+    const workOnly = login({ answer: 'five-hours-going' })
+    shareAccounts({
+      personal: [],
+      work: workOnly,
+    })
+    editSettings({
+      change: ({ document }) => {
+        delete document.titans[titan.id]!.accounts
+      },
+    })
+
+    const personal = await startAtWork({ key: 'any-account' })
+    expect(personal.account).not.toBe(workOnly.folder)
+    expect(personal.why).toContain(`${workOnly.name}: 46% of the 5 hours left, no agents there, keeps room for Titan Hades`)
+  },
+)
+
+test(
   'starts at the same moment share the accounts by what is left for each agent',
   async () => {
     const most = login({ answer: 'week-only' })

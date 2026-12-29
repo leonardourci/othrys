@@ -113,13 +113,17 @@ export function onlyAccountOf({
   limit: TitanLimit
   account: string
 }): string | undefined {
-  const hasAnother = limit.accounts?.some(name => name !== account)
+  const {
+    titans,
+    accounts: registered = {},
+  } = readSettingsFile().document
+  const usable = limit.accounts ?? Object.keys(registered)
+  const hasAnother = usable.some(name => name !== account)
 
   if (!hasAnother) {
     return undefined
   }
 
-  const { titans } = readSettingsFile().document
   const [
     id,
     titan,
