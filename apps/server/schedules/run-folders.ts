@@ -65,7 +65,7 @@ export function appendRun({
 }: {
   folder: string
   run: ScheduleRun
-  fact: Omit<LogFact, 't'>
+  fact: Pick<LogFact, 'at' | 'by' | 'id'>
 }): void {
   const place = {
     folder,
