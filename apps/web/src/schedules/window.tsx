@@ -17,7 +17,7 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
-import { FilterChips, filterOptions, passes, PAST, projectName } from './filters.tsx'
+import { filterOptions, FilterPicker, FilterPills, passes, PAST, projectName } from './filters.tsx'
 import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
 import { runLabel, RunHistory, runTone } from './runs.tsx'
@@ -444,13 +444,6 @@ export function Schedules({
           }
         }}
       >
-        <ChipList className="border-b border-line px-4 pt-1 pb-2.5">
-          <FilterChips
-            options={filterOptions({ titans })}
-            filters={filters}
-            change={({ filters }) => setFilters(filters)}
-          />
-        </ChipList>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {missing && <p className="px-4 pt-3 text-muted">{missing}</p>}
           {!loaded && <p className="p-4 text-muted">Loading…</p>}
@@ -483,8 +476,14 @@ export function Schedules({
   }
 
   const inside = !!draftId || !!entry
+  const filtering = {
+    options: filterOptions({ titans }),
+    filters,
+    change: ({ filters }: { filters: string[] }) => setFilters(filters),
+  }
   const actions = (
     <>
+      {!inside && <FilterPicker {...filtering} />}
       {!inside && <ChipButton icon="plus" disabled={!loaded || !connected} onClick={() => setDraftId(crypto.randomUUID())}>New</ChipButton>}
       {entry?.schedule && (
         <Switch
@@ -516,6 +515,7 @@ export function Schedules({
     >
       <PendingStatus intents={schedules.intents} />
       {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
+      {!inside && <FilterPills {...filtering} />}
       {body}
       {deleting && (
         <ConfirmDialog

@@ -1,5 +1,5 @@
 import type { ScheduleView } from '#schedules/schedules.service.ts'
-import { Chip } from '#web-shared/ui/chip.tsx'
+import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker, type ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import type { ScheduleTitan } from './editor.tsx'
 
@@ -81,34 +81,58 @@ export function passes({
   return owned && inProject
 }
 
-export function FilterChips({
-  options,
-  filters,
-  change,
-}: {
+interface FilterProps {
   options: ChipOption[]
   filters: string[]
   change({ filters }: { filters: string[] }): void
-}) {
-  const toggle = ({ value }: { value: string }) => change({
-    filters: filters.includes(value) ? filters.filter(filter => filter !== value) : [
-      ...filters,
-      value,
-    ],
-  })
+}
+
+const toggled = ({
+  filters,
+  value,
+}: {
+  filters: string[]
+  value: string
+}) => filters.includes(value) ? filters.filter(filter => filter !== value) : [
+  ...filters,
+  value,
+]
+
+export function FilterPicker({
+  options,
+  filters,
+  change,
+}: FilterProps) {
+  return (
+    <ChipPicker label="Schedules" icon="filter" text="Filter">
+      {() => (
+        <ChipOptions
+          label="Filters"
+          options={options}
+          chosen={filters}
+          choose={({ value }) => change({
+            filters: toggled({
+              filters,
+              value,
+            }),
+          })}
+        />
+      )}
+    </ChipPicker>
+  )
+}
+
+export function FilterPills({
+  options,
+  filters,
+  change,
+}: FilterProps) {
+  if (!filters.length) {
+    return null
+  }
 
   return (
-    <>
-      <ChipPicker label="Schedules" icon="filter" text="Filter">
-        {() => (
-          <ChipOptions
-            label="Filters"
-            options={options}
-            chosen={filters}
-            choose={toggle}
-          />
-        )}
-      </ChipPicker>
+    <ChipList className="border-b border-line px-4 py-2" aria-label="Active filters">
       {options.filter(({ value }) => filters.includes(value)).map(({
         value,
         label,
@@ -119,11 +143,16 @@ export function FilterChips({
           icon={icon}
           remove={{
             label: `Remove the filter ${label}`,
-            run: () => toggle({ value }),
+            run: () => change({
+              filters: toggled({
+                filters,
+                value,
+              }),
+            }),
           }}
         >{label}
         </Chip>
       ))}
-    </>
+    </ChipList>
   )
 }
