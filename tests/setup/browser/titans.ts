@@ -1,6 +1,9 @@
 import type { Titan } from '../othrys.ts'
 
-export const nameTitan = ({
+const FRONT = -1
+
+// The bar folds the Titans at its end into one badge, and a file that has made many would fold a later test's own.
+export const nameAtFrontOfBar = ({
   titan,
   name,
 }: {
@@ -12,5 +15,6 @@ export const nameTitan = ({
     'set',
     '--name',
     name,
+    `--position=${FRONT}`,
   ],
 })

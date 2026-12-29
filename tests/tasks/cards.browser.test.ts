@@ -8,7 +8,7 @@ import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
-import { nameTitan } from '../setup/browser/titans.ts'
+import { nameAtFrontOfBar } from '../setup/browser/titans.ts'
 import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
@@ -227,11 +227,11 @@ test(
     const titan = await othrys.titan()
     const other = await othrys.titan()
 
-    await nameTitan({
+    await nameAtFrontOfBar({
       titan,
       name: 'Rhea',
     })
-    await nameTitan({
+    await nameAtFrontOfBar({
       titan: other,
       name: 'Tethys',
     })
@@ -2755,11 +2755,11 @@ test(
     const titan = await othrys.titan()
     const other = await othrys.titan()
 
-    await nameTitan({
+    await nameAtFrontOfBar({
       titan,
       name: 'Dione',
     })
-    await nameTitan({
+    await nameAtFrontOfBar({
       titan: other,
       name: 'Phoebe',
     })
