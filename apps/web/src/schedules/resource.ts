@@ -147,7 +147,6 @@ export function receiveSchedules({
   schedulesResource({ titanId }).receive({ state: page })
 }
 
-// Every Titan's schedules in one list. An entry whose Titan is gone comes with each of them, so it is taken once.
 export function useSchedules({
   titanId,
   titanIds,

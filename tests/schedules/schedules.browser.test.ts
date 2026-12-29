@@ -172,7 +172,6 @@ const chipText = async ({
 const nameOf = ({ id }: { id: string }) =>
   app.home().titans.find(titan => titan.id === id)!.name
 
-// How often the page sent a schedule command with this flag; its answers wait for `answered`.
 async function countSent({
   page,
   flag,

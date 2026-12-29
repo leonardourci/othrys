@@ -263,7 +263,6 @@ function WorkText({
     field,
     scope: frame,
     read: () => work.text,
-    // Words that arrive after the form closed have no field left to save them.
     change: ({ text }) => {
       change({ patch: { text } })
       commit()
@@ -273,11 +272,7 @@ function WorkText({
   const label = work.kind === 'worker' ? 'What should the worker do?' : `Message ${titan?.name ?? 'Titan'}…`
 
   return (
-    <ComposerFrame
-      ref={frame}
-      // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
-      onSubmit={event => event.preventDefault()}
-    >
+    <ComposerFrame ref={frame}>
       <Input
         aria-label="Title"
         placeholder="Title"
@@ -335,7 +330,6 @@ export function ScheduleEditor({
   titans: ScheduleTitan[]
   timezone: string
   command: Command
-  // Everything for a new schedule, only what differs for a saved one.
   save({ fields }: { fields: Partial<Schedule> }): Promise<unknown>
   children?: ReactNode
 }) {
