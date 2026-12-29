@@ -3,7 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { transcriptPath } from './claude.ts'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
+import { CARRIED_RECORD } from './conversation.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
+import { pairedConversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
 
 function apiBlock({ block }: { block: ConversationBlock }): Record<string, unknown> | [] {
   switch (block.type) {
@@ -29,8 +31,7 @@ function apiBlock({ block }: { block: ConversationBlock }): Record<string, unkno
         type: 'tool_use',
         id: block.id,
         name: block.tool,
-        input: typeof block.input === 'object' && block.input !== null && !Array.isArray(block.input)
-          ? block.input : { input: block.input },
+        input: toolArguments({ input: block.input }),
       }
     case 'tool_result':
       return {
@@ -41,109 +42,6 @@ function apiBlock({ block }: { block: ConversationBlock }): Record<string, unkno
       }
     default:
       return []
-  }
-}
-
-function claudeTurns({ entries }: { entries: ConversationEntry[] }) {
-  return entries.flatMap(entry => {
-    if (entry.kind === 'unsupported') {
-      return []
-    }
-
-    if (entry.kind === 'compaction') {
-      const blocks: ConversationBlock[] = []
-
-      if (entry.summary) {
-        blocks.push({
-          type: 'text',
-          text: entry.summary,
-        })
-      }
-
-      blocks.push(...(entry.extra ?? []))
-
-      return blocks.length ? [
-        {
-          role: 'user' as const,
-          blocks,
-          summary: true,
-          at: entry.at,
-        },
-      ] : []
-    }
-
-    return [
-      {
-        role: entry.role === 'assistant' ? 'assistant' as const : 'user' as const,
-        blocks: entry.blocks,
-        at: entry.at,
-        summary: false,
-      },
-    ]
-  })
-}
-
-type ClaudeTurn = ReturnType<typeof claudeTurns>[number]
-
-const onlyOf = ({
-  blocks,
-  type,
-}: {
-  blocks: ConversationBlock[]
-  type: string
-}) => blocks.every(block => block.type === type)
-
-function groupParallelTools({ turns }: { turns: ClaudeTurn[] }) {
-  const merged: ClaudeTurn[] = []
-
-  for (const turn of turns) {
-    const last = merged.at(-1)
-    const type = turn.role === 'assistant' ? 'tool_call' : 'tool_result'
-
-    if (last?.role === turn.role && onlyOf({
-      blocks: turn.blocks,
-      type,
-    }) && onlyOf({
-      blocks: last.blocks,
-      type,
-    })) {
-      last.blocks.push(...turn.blocks)
-    } else {
-      merged.push(turn)
-    }
-  }
-
-  return merged
-}
-
-function keepAdjacentToolPairs({ turns }: { turns: ClaudeTurn[] }): {
-  turns: ClaudeTurn[]
-  dropped: boolean
-} {
-  const merged = groupParallelTools({ turns })
-  const misplaced = new Set<string>()
-
-  for (const [
-    index,
-    turn,
-  ] of merged.entries()) {
-    const next = merged[index + 1]
-    const answered = new Set(next?.role === 'user' ? next.blocks.flatMap(block => block.type === 'tool_result' ? [block.id] : []) : [])
-
-    for (const block of turn.blocks) {
-      if (block.type === 'tool_call' && !answered.has(block.id)) {
-        misplaced.add(block.id)
-      }
-    }
-  }
-
-  return {
-    dropped: misplaced.size > 0,
-    turns: merged.map(turn => ({
-      ...turn,
-      blocks: turn.blocks.filter(block => (block.type !== 'tool_call' && block.type !== 'tool_result')
-        || !misplaced.has(block.id)),
-    })),
   }
 }
 
@@ -174,10 +72,10 @@ export function writeClaudeSession({
     budget,
   })
   let parent: string | null = null
-  const grouped = keepAdjacentToolPairs({ turns: claudeTurns({ entries: fitted }) })
+  const grouped = pairedConversationTurns({ entries: fitted })
 
   if (grouped.dropped) {
-    skipped.add('tool calls without an adjacent result')
+    skipped.add(SKIPPED_TOOLS)
   }
 
   const lines = grouped.turns.flatMap(turn => {
@@ -189,6 +87,7 @@ export function writeClaudeSession({
 
     const uuid: string = randomUUID()
     const record = {
+      ...CARRIED_RECORD,
       parentUuid: parent,
       isSidechain: false,
       type: turn.role,

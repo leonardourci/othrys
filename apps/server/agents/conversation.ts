@@ -1,3 +1,5 @@
+export const CARRIED_RECORD = { othrysCarried: true }
+
 type ConversationText = {
   type: 'text'
   text: string
