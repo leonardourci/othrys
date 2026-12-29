@@ -10,30 +10,46 @@ import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
 import { Button, Select, Switch } from '#web-shared/ui/controls.tsx'
 import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
-import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
 import { ScheduleCalendar } from './calendar.tsx'
-import { FilterChips, filterOptions, passes, PAST, projectName } from './filters.tsx'
+import { filterOptions, FilterPicker, FilterPills, passes, PAST, projectName } from './filters.tsx'
 import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
 import { runLabel, RunHistory, runTone } from './runs.tsx'
 
+function ViewName({
+  icon,
+  name,
+}: {
+  icon: string
+  name: string
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5 py-1">
+      <Icon name={icon} size={ICON_SIZE.inline} />
+      {name}
+    </span>
+  )
+}
+
+const LIST = 'list'
+const CALENDAR = 'calendar'
 const VIEWS = [
   {
-    value: 'list',
-    label: 'List',
-    icon: 'list',
+    id: LIST,
+    label: <ViewName icon="list" name="List" />,
   },
   {
-    value: 'calendar',
-    label: 'Calendar',
-    icon: 'calendar',
+    id: CALENDAR,
+    label: <ViewName icon="calendar" name="Calendar" />,
   },
 ]
 
@@ -213,7 +229,7 @@ export function Schedules({
   const [
     view,
     setView,
-  ] = useState('list')
+  ] = useState(LIST)
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
@@ -397,24 +413,6 @@ export function Schedules({
     query: search.query,
   }).map(match => match.row.item)
 
-  const tools = (
-    <ChipList className="border-b border-line px-4 pt-2 pb-2.5">
-      <FilterChips
-        options={filterOptions({ titans })}
-        filters={filters}
-        change={({ filters }) => setFilters(filters)}
-      />
-      <span className="ml-auto">
-        <Segmented
-          chips
-          label="View"
-          value={view}
-          options={VIEWS}
-          onChange={({ value }) => setView(value)}
-        />
-      </span>
-    </ChipList>
-  )
   let body: ReactNode
 
   if (draftId && timezone) {
@@ -467,10 +465,9 @@ export function Schedules({
         )}
       </div>
     )
-  } else if (view === 'calendar' && timezone) {
+  } else if (view === CALENDAR && timezone) {
     body = (
       <>
-        {tools}
         <ScheduleCalendar
           titans={titans}
           filters={filters}
@@ -497,7 +494,6 @@ export function Schedules({
           }
         }}
       >
-        {tools}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {missing && <p className="px-4 pt-3 text-muted">{missing}</p>}
           {!loaded && <p className="p-4 text-muted">Loading…</p>}
@@ -530,8 +526,14 @@ export function Schedules({
   }
 
   const inside = !!draftId || !!entry
+  const filtering = {
+    options: filterOptions({ titans }),
+    filters,
+    change: ({ filters }: { filters: string[] }) => setFilters(filters),
+  }
   const actions = (
     <>
+      {!inside && <FilterPicker {...filtering} />}
       {!inside && <ChipButton icon="plus" disabled={!loaded || !connected} onClick={() => setDraftId(crypto.randomUUID())}>New</ChipButton>}
       {entry?.schedule && (
         <Switch
@@ -563,7 +565,35 @@ export function Schedules({
     >
       <PendingStatus intents={schedules.intents} />
       {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
-      {body}
+      {inside ? body : (
+        <>
+          <div className="px-3 pt-1">
+            <Tabs
+              prefix="schedules"
+              label="Schedules view"
+              tabs={VIEWS}
+              selected={view}
+              select={({ id }) => setView(id)}
+              divider={false}
+            />
+          </div>
+          <div
+            role="tabpanel"
+            id={panelId({
+              prefix: 'schedules',
+              id: view,
+            })}
+            aria-labelledby={tabId({
+              prefix: 'schedules',
+              id: view,
+            })}
+            className="flex min-h-0 flex-1 flex-col border-t border-line"
+          >
+            <FilterPills {...filtering} />
+            {body}
+          </div>
+        </>
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete ${deleting.schedule?.title ?? SCHEDULE_NAME}?`}

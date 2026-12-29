@@ -431,8 +431,8 @@ export function ScheduleCalendar({
           timezone,
         })}
         </h3>
-        <span className="ml-auto flex items-center gap-2 max-phone:ml-0 max-phone:w-full max-phone:justify-between">
-          <ChipButton onClick={() => setDate(today)}>Today</ChipButton>
+        <ChipButton className="ml-2" onClick={() => setDate(today)}>Today</ChipButton>
+        <span className="ml-auto flex items-center gap-2 max-phone:ml-0 max-phone:w-full">
           <Segmented
             chips
             label="Days shown"
