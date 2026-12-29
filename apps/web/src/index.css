@@ -10,18 +10,16 @@
 @theme {
   --spacing-hypnos-orbit: 82px;
   --spacing-hypnos-orbit-phone: 132px;
-  --spacing-hypnos-orbit-short: 112px;
   --spacing-hypnos-header: 210px;
   --spacing-hypnos-header-phone: 215px;
-  --spacing-hypnos-header-short: 154px;
   --spacing-hypnos-water: 140px;
   --spacing-hypnos-composer: 768px;
   --color-hypnos-night-sky: #0c1626;
   --color-hypnos-night-ink: #edf3fa;
   --color-hypnos-night-muted: #d2dfef;
-  --color-hypnos-night-water-back: #253c56;
-  --color-hypnos-night-water-middle: #1a2f47;
-  --color-hypnos-night-water-front: #12243a;
+  --color-hypnos-night-water-back: #1b446b;
+  --color-hypnos-night-water-middle: #153853;
+  --color-hypnos-night-water-front: #102b48;
   --color-hypnos-sunrise-sky: #51687f;
   --color-hypnos-sunrise-muted: #e3edf8;
   --color-hypnos-sunrise-water-back: #879ab1;
@@ -34,9 +32,9 @@
   --color-hypnos-day-sky: #c8e4f5;
   --color-hypnos-day-ink: #244c65;
   --color-hypnos-day-muted: #3e5b6f;
-  --color-hypnos-day-water-back: #d6e9f0;
-  --color-hypnos-day-water-middle: #c4dce7;
-  --color-hypnos-day-water-front: #adc8d6;
+  --color-hypnos-day-water-back: #6cabd0;
+  --color-hypnos-day-water-middle: #3d84b4;
+  --color-hypnos-day-water-front: #1c5f8f;
   --color-hypnos-control-line: #809eb655;
   --color-hypnos-star-wash: #91b3ce18;
   --color-hypnos-paper-light: #fff7e733;

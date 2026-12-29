@@ -27,16 +27,16 @@ export const PaperWater = memo(function PaperWater() {
           <path d="M2 4h1m8-2h1M5 12h1m10 2h1" className="hypnos-grain" />
         </pattern>
       </defs>
-      <path d="M0 40 210 20 510 40 780 8 1000 26V160H0Z" className="hypnos-water-back" />
-      <path d="m0 40 210-20 35 18-35-8Zm510 0L780 8l-31 17Z" className="hypnos-fold-light" />
-      <path d="M0 78 130 61 390 86 680 45 1000 64V160H0Z" className="hypnos-paper-shadow" />
-      <path d="M0 75 130 58 390 83 680 42 1000 61V160H0Z" className="hypnos-water-middle" />
-      <path d="m130 58 260 25-26 9Zm550-16 320 19-74 10Z" className="hypnos-fold-light" />
-      <path d="M0 120 250 86 535 122 790 88 1000 107V160H0Z" className="hypnos-paper-shadow" />
-      <path d="M0 117 250 83 535 119 790 85 1000 104V160H0Z" className="hypnos-water-front" />
-      <path d="m0 117 250-34-39 18Zm535 2L790 85l38 14Z" className="hypnos-fold-light" />
-      <path d="m250 83 285 36-87 11Zm540 2 210 19v12Z" className="hypnos-fold-shade" />
-      <path d="M0 40 210 20 510 40 780 8 1000 26V160H0Z" fill={`url(#${grain})`} />
+      <path d="M0 38 190 34 410 40 670 35 850 39 1000 36V160H0Z" className="hypnos-water-back" />
+      <path d="m0 38 190-4 220 6-216 1Zm670-3 180 4 150-3-148 8Z" className="hypnos-fold-light" />
+      <path d="M0 76 220 81 490 75 730 82 1000 77V160H0Z" className="hypnos-paper-shadow" />
+      <path d="M0 73 220 78 490 72 730 79 1000 74V160H0Z" className="hypnos-water-middle" />
+      <path d="m0 73 220 5 270-6-267 12Zm490-1 240 7 270-5-270 10Z" className="hypnos-fold-light" />
+      <path d="M0 119 170 113 430 119 720 112 1000 118V160H0Z" className="hypnos-paper-shadow" />
+      <path d="M0 116 170 110 430 116 720 109 1000 115V160H0Z" className="hypnos-water-front" />
+      <path d="m0 116 170-6 260 6-258 1Zm430 0 290-7 280 6-279 1Z" className="hypnos-fold-light" />
+      <path d="m0 122 172-5 258 6 291-7 279 5v3l-279-3-291 7-258-6-172 6Z" className="hypnos-fold-shade" />
+      <path d="M0 38 190 34 410 40 670 35 850 39 1000 36V160H0Z" fill={`url(#${grain})`} />
     </svg>
   )
 })
@@ -93,8 +93,7 @@ export const PaperClouds = memo(function PaperClouds() {
         <circle cx="458" cy="22" r="25" />
         <circle cx="489" cy="31" r="21" />
       </g>
-      <path d="m83 32 33-37 5 48ZM431 29l27-32 7 42Z" className="hypnos-fold-light" />
-      <path d="m116 24 34 11-29 8Zm342-2 31 9-24 8Z" className="hypnos-fold-shade" />
+      <path d="M56 43q0 19 62 19t62-19L56 43ZM403 39q0 18 56 18t56-18Z" className="hypnos-fold-shade" />
     </svg>
   )
 })
