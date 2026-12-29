@@ -509,7 +509,8 @@ test(
       page,
       id: lamp,
     })
-    await expect.poll(() => opened.evaluate(card => card.contains(document.activeElement))).toBe(true)
+    const openedHasFocus = () => opened.evaluate(card => card.contains(document.activeElement))
+    await expect.poll(openedHasFocus).toBe(true)
     expect(await view.count()).toBe(0)
     await page.keyboard.press('Escape')
     await opened.waitFor({ state: 'detached' })
