@@ -1944,6 +1944,20 @@ test(
     await summary.getByText('The summary has moved on.').waitFor()
     await workspace.getByRole(
       'button',
+      { name: 'Comments · 1' },
+    ).tap()
+    await dialog.getByRole(
+      'button',
+      { name: 'Show in chat' },
+    ).tap()
+    const changed = page.getByRole('status').filter({ hasText: 'Your original quote is saved in Comments.' })
+    await changed.waitFor()
+    await changed.getByRole(
+      'button',
+      { name: 'Dismiss notification' },
+    ).tap()
+    await workspace.getByRole(
+      'button',
       {
         name: 'Send reply',
         exact: true,

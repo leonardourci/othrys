@@ -11,8 +11,8 @@ import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 export const drawingReply = ({
   name,
   version,
-  scope,
-}: ShownDrawing) => `drawing:${name}:${version}${scope ? `:${scope}` : ''}`
+  pinnedIn,
+}: ShownDrawing) => `drawing:${name}:${version}${pinnedIn ? `:${pinnedIn}` : ''}`
 
 export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
   return orderedComments({ comments: comments.filter(({ drawing }) => drawing) }).map((
@@ -25,8 +25,7 @@ export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
 }
 
 interface ShownDrawing {
-  // Where a pinned version is shown outside its task. Its notes and choices stay with that version there.
-  scope?: string
+  pinnedIn?: string
   reference?: string
   name: string
   title: string
@@ -148,7 +147,7 @@ export function markChoice({
     drawing: marked,
     messageId,
   }) => marked?.choice?.key === key
-    && (drawing.scope ? messageId === drawingReply(drawing) : marked.name === drawing.name))
+    && (drawing.pinnedIn ? messageId === drawingReply(drawing) : marked.name === drawing.name))
   const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',
     before: known?.drawing?.choice?.text,

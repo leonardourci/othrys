@@ -432,7 +432,6 @@ export const TitanChat = memo(function TitanChat({
   const growth = width === null ? 'grow' : 'grow-0'
   const sharedMessages = {
     lookup,
-    assistantLabel: 'Titan',
     notify,
     taskReferences: references,
     comments,
@@ -517,6 +516,7 @@ export const TitanChat = memo(function TitanChat({
             inline,
             entries,
             ...sharedMessages,
+            assistantLabel: 'Titan',
             openTask,
             toolDetails: view.toolDetails,
             thinkingDetails: view.thinkingDetails,

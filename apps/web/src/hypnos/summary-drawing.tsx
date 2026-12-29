@@ -74,7 +74,7 @@ function DrawingFrame({
     name: pin.name,
     title: pin.title,
     version: pin.number,
-    scope: `${period}:${pin.taskId}`,
+    pinnedIn: `${period}:${pin.taskId}`,
     reference: summaryReference({
       period,
       revision,
@@ -116,8 +116,7 @@ function DrawingFrame({
   const width = base.width === 'phone' ? 'w-drawing-phone max-w-full' : computer
 
   if (!address) {
-    const waiting = connected && !pages.loaded && !pages.error
-    const status = waiting ? 'Loading drawing…' : 'This drawing could not be opened.'
+    const status = pages.loaded ? 'This drawing could not be opened.' : 'Loading drawing…'
 
     return <p role="status" className="text-meta text-muted">{pages.error || status}</p>
   }
