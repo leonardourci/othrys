@@ -2140,8 +2140,8 @@ test(
       titan,
       at: now,
     })
-    const blocks = page.locator('article[data-schedule-id]')
-    const shown = () => blocks.evaluateAll(({ ...all }) => Object.values(all).map(block => block.getAttribute('data-schedule-id')))
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('article[data-schedule-id]')]
+      .map(block => block.getAttribute('data-schedule-id')))
     await row({
       page,
       id: sooner,
