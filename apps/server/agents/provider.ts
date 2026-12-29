@@ -402,6 +402,8 @@ export interface TranscriptMessage {
   // Othrys wrote this input: it carried a worker header, as a worker's start prompt does.
   othrys?: boolean
   at?: string
+  // The provider's answer when it refused or failed the request, not the agent's words.
+  refused?: true
   text: string
 }
 

@@ -756,6 +756,58 @@ test(
 )
 
 test(
+  'a provider\'s refusal shows as one row that counts repeats and opens to the whole answer',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Check the export' })
+    await until({
+      what: 'Titan to finish its first reply',
+      check: () => session.answered === session.received.length,
+    })
+    const answer = ({ request }: { request: string }) => `API Error: 400 ${JSON.stringify({
+      type: 'error',
+      error: { message: 'The credit balance is too low. Buy credits first.' },
+      request_id: request,
+    })}`
+    await appendRecords({
+      session,
+      records: [
+        'req_first',
+        'req_second',
+      ].map(request => ({
+        type: 'assistant' as const,
+        content: [
+          {
+            type: 'text',
+            text: answer({ request }),
+          },
+        ],
+        message: {
+          model: '<synthetic>',
+          stop_reason: 'stop_sequence',
+        },
+        fields: { isApiErrorMessage: true },
+      })),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    const refusal = conversation.locator('details').filter({ hasText: 'credit balance' })
+    const row = refusal.locator('summary')
+    await expect.poll(() => row.allTextContents()).toEqual([expect.stringMatching(/^The credit balance is too low · 2 times · \d/)])
+    const whole = refusal.getByText(answer({ request: 'req_second' }))
+    expect(await whole.isVisible()).toBe(false)
+    await row.click()
+    await whole.waitFor()
+  },
+)
+
+test(
   'send and legacy reply traces link to the task',
   async () => {
     const titan = await othrys.titan()

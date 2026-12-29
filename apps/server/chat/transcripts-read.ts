@@ -93,6 +93,8 @@ export interface ThreadEntry {
   output?: string
   summary?: ToolCall
   results?: string[]
+  // How often in a row the provider refused the request; the text is its last answer.
+  refusals?: number
 }
 export interface ThreadPage {
   notes?: Record<string, SavedNote>
@@ -381,6 +383,10 @@ function transcriptEntries({
 
     if (message.othrys) {
       entry.othrys = true
+    }
+
+    if (message.refused) {
+      entry.refusals = 1
     }
 
     if (parsed.inputUuid) {
