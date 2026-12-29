@@ -110,6 +110,7 @@ function modelWithMostRoom({
         candidate: model,
         reading,
       })
+      const working = agents.get(name) ?? 0
       const {
         room,
         priority,
@@ -120,7 +121,7 @@ function modelWithMostRoom({
         name,
         scopes,
         windows: reading.windows,
-        agents: agents.get(name) ?? 0,
+        agents: working,
         limit: effective.limit,
       })
       const waits = accountWait({
@@ -143,7 +144,7 @@ function modelWithMostRoom({
           canAnswer,
           isFree: canAnswer && hasQuota,
           priority,
-          agents: agents.get(name) ?? 0,
+          agents: working,
           projectedExhaustion,
         },
       ]

@@ -110,6 +110,8 @@ async function roomElsewhere({
       return []
     }
 
+    const working = agents.get(usage.name) ?? 0
+
     const {
       room,
       priority,
@@ -121,7 +123,7 @@ async function roomElsewhere({
       name: usage.name,
       scopes: [effective],
       windows: usage.reading?.windows,
-      agents: agents.get(usage.name) ?? 0,
+      agents: working,
       limit,
     })
     const mayVisit = !keepsRoom || sparesRoom
@@ -134,7 +136,7 @@ async function roomElsewhere({
         words,
         priority,
         projectedExhaustion,
-        agents: agents.get(usage.name) ?? 0,
+        agents: working,
       },
     ] : []
   })
