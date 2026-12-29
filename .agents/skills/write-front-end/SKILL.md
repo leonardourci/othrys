@@ -82,3 +82,5 @@ Capture each changed view in an isolated headless browser at desktop and phone w
 Loaded Titans, project columns, cards, chat rows and task updates stay mounted during scrolling. Chat rows far above the end leave the page only while the chat rests at its end (`apps/web/src/chat/old-messages.ts`). Project columns, cards and chat rows render at their real heights, including off-screen rows. Task Activity updates use `content-visibility: auto` to skip off-screen painting. The shared `Chat` component owns chat scroll position. Suggestion lists (`SuggestionPicker` for `@`, `/` and similar menus) mount rows as scrolling or keyboard selection reaches them.
 
 Manage scroll bars in `apps/web/src/index.css`. They are hidden across the app except on chat transcripts, where the thumb appears on hover or while scrolling.
+
+Screen Wake Lock calls belong in `apps/web/src/voice/screen-awake.ts`; dictation uses `useScreenAwake` through its shared recording path. ESLint rejects raw wake-lock access elsewhere.
