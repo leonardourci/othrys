@@ -150,6 +150,8 @@ export function TitanView({
   const page = navigation.page
 
   const setPage = ({ page }: { page: string }) => {
+    hypnosView.close()
+
     if (page === navigation.page) {
       return
     }
@@ -282,7 +284,10 @@ export function TitanView({
     command,
     connected,
     notify,
-    opening: cancelProjectReveal,
+    opening: () => {
+      hypnosView.close()
+      cancelProjectReveal()
+    },
     view: {
       ...pageView,
       page: 'titan',
@@ -609,6 +614,7 @@ export function TitanView({
   }
 
   const revealProject = ({ id }: { id: string }) => {
+    hypnosView.close()
     cancelOpen()
     projectReveal.current?.abort()
     setColumnRequest({
