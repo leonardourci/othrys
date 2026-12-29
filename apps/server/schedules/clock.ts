@@ -238,6 +238,10 @@ export function createScheduleClock({
         run.localDate = occurrence.localDate
       }
 
+      if (occurrence?.localTime) {
+        run.localTime = occurrence.localTime
+      }
+
       const previousId = saved.activeRun?.taskId
       const owner = previousId && indexedTaskOwner({
         home: othrysHome(),

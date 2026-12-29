@@ -79,6 +79,9 @@
   --grid-template-columns-picker: var(--spacing-picker-label) minmax(0, 1fr);
   --grid-template-columns-setting: var(--spacing-setting-icon) minmax(0, 1fr);
   --grid-template-columns-command: 7.5rem minmax(0, 1fr) auto;
+  --grid-template-columns-schedule-row: minmax(0, 1fr) auto auto auto;
+  --grid-template-columns-schedule-row-phone: minmax(0, 1fr) auto auto;
+  --grid-template-columns-hour: --spacing(22) minmax(0, 1fr);
   --grid-template-columns-command-phone: minmax(0, 1fr) auto;
   --grid-template-columns-kind: 7rem minmax(0, 1fr);
   --grid-template-columns-reviewer: 4.5rem minmax(0, 2fr) minmax(0, 1fr) auto;

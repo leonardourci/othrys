@@ -10,7 +10,7 @@ import { scheduleTiming } from './timing.ts'
 
 const SCHEDULE_FOLDER = /^\d{4}-\d{2}-\d{2}-\d{4}--([0-9a-f-]{36})$/
 export const RECENT_RUNS = 50
-const SNAPSHOT_VERSION = 4
+const SNAPSHOT_VERSION = 5
 const empty = (): ScheduleState => ({
   deleted: false,
   runs: [],

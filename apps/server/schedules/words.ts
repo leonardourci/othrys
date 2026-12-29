@@ -1,4 +1,5 @@
 import type { Schedule } from './model.ts'
+import type { ScheduleView } from './schedules.service.ts'
 import { localDate } from './timing.ts'
 
 const DAYS = [
@@ -20,6 +21,42 @@ function localClock({ at }: { at: number }): string {
     )
 }
 
+const momentWords = ({ at }: { at: string }) => {
+  const moment = Date.parse(at)
+
+  return `${localDate({ at: moment })} ${localClock({ at: moment })}`
+}
+
+export function listedWords({
+  entry,
+}: {
+  entry: Pick<ScheduleView, 'id' | 'schedule' | 'issue' | 'nextRun'>
+}) {
+  const {
+    id,
+    schedule,
+    issue,
+    nextRun,
+  } = entry
+
+  if (!schedule) {
+    return {
+      title: 'Unreadable schedule',
+      next: issue,
+      id,
+    }
+  }
+
+  const resting = schedule.enabled ? 'none left' : 'off'
+
+  return {
+    title: schedule.title,
+    when: whenWords(schedule),
+    next: issue ?? (nextRun ? momentWords({ at: nextRun }) : resting),
+    id,
+  }
+}
+
 export function whenWords({ when }: Pick<Schedule, 'when'>): string {
   switch (when.kind) {
     case 'once': {
@@ -29,7 +66,13 @@ export function whenWords({ when }: Pick<Schedule, 'when'>): string {
     }
     case 'interval': return when.hours === 1 ? 'every hour' : `every ${when.hours} hours`
     case 'daily': return `every day at ${when.time}`
-    case 'weekdays': return `${when.days.map(day => DAYS[day]).join(', ')} at ${when.time}`
+    case 'weekdays': return [
+      when,
+      ...when.also ?? [],
+    ].map(({
+      days,
+      time,
+    }) => `${days.map(day => DAYS[day]).join(', ')} at ${time}`).join('; ')
   }
 }
 

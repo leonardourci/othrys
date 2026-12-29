@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { Schedule } from '#schedules/model.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -13,16 +13,29 @@ interface Patch {
 
 const resources = new Map<string, ReturnType<typeof createSchedules>>()
 
-export function sameDefinition({
-  left,
-  right,
+const DEFINITION = [
+  'title',
+  'enabled',
+  'titanId',
+  'when',
+  'action',
+] as const
+
+export function changedFields({
+  before,
+  after,
 }: {
-  left?: Schedule
-  right: Schedule
-}) {
-  return left?.title === right.title && left.enabled === right.enabled
-    && JSON.stringify(left.when) === JSON.stringify(right.when)
-    && JSON.stringify(left.action) === JSON.stringify(right.action)
+  before?: Schedule
+  after: Schedule
+}): Partial<Schedule> {
+  const same = ({ name }: { name: typeof DEFINITION[number] }) =>
+    JSON.stringify(before?.[name]) === JSON.stringify(after[name])
+  const changed = DEFINITION.filter(name => !same({ name }))
+
+  return Object.fromEntries(changed.map(name => [
+    name,
+    after[name],
+  ]))
 }
 
 function createSchedules({ titanId }: { titanId: string }) {
@@ -100,10 +113,12 @@ function createSchedules({ titanId }: { titanId: string }) {
         return row?.schedule?.enabled === patch.enabled
       }
 
-      return !!patch.schedule && sameDefinition({
-        left: row?.schedule,
-        right: patch.schedule,
+      const missing = patch.schedule && changedFields({
+        before: row?.schedule,
+        after: patch.schedule,
       })
+
+      return !!missing && !Object.keys(missing).length
     },
   })
 }
@@ -134,55 +149,99 @@ export function receiveSchedules({
 
 export function useSchedules({
   titanId,
-  command,
+  titanIds,
+  commandFor,
   connected,
 }: {
   titanId: string
-  command: Command
+  titanIds: string[]
+  commandFor({ id }: { id: string }): Command
   connected: boolean
 }) {
-  const resource = schedulesResource({ titanId })
-  const snapshot = useSyncExternalStore(
-    resource.subscribe,
-    resource.snapshot,
+  const key = titanIds.join(' ')
+  const read = () => titanIds.map(id => schedulesResource({ titanId: id }).snapshot())
+  const last = useRef(read())
+  const subscribe = useCallback(
+    // eslint-disable-next-line othrys/object-params -- React owns the subscription's signature.
+    (listener: () => void) => {
+      const stops = key.split(' ').map(id => schedulesResource({ titanId: id }).subscribe(listener))
+
+      return () => stops.forEach(stop => stop())
+    },
+    [key],
+  )
+  const snapshots = useSyncExternalStore(
+    subscribe,
+    () => {
+      const next = read()
+      const same = next.length === last.current.length && next.every((
+        snapshot,
+        index,
+      ) => snapshot === last.current[index])
+
+      if (!same) {
+        last.current = next
+      }
+
+      return last.current
+    },
   )
   useEffect(
     () => {
       if (connected) {
-        void resource.refresh({
-          command,
+        void schedulesResource({ titanId }).refresh({
+          command: commandFor({ id: titanId }),
           name: 'schedule',
-          args: [],
+          args: ['--full'],
         })
       }
     },
     [
-      resource,
-      command,
+      titanId,
+      commandFor,
       connected,
     ],
   )
   const mutate = ({
+    owner,
     patch,
     args,
   }: {
+    owner: string
     patch: Patch
     args: string[]
-  }) => resource.write({
-    command,
+  }) => schedulesResource({ titanId: owner }).write({
+    command: commandFor({ id: owner }),
     name: 'schedule',
     args: [
       '--id',
       patch.id,
       ...args,
+      '--full',
     ],
     patch,
     targets: [patch.id],
     serial: patch.id,
   })
+  const entries = useMemo(
+    () => {
+      const listed = snapshots.flatMap(({ view }) => view?.schedules ?? [])
+      const byId = new Map(listed.map(entry => [
+        entry.id,
+        entry,
+      ]))
+
+      return [...byId.values()]
+    },
+    [snapshots],
+  )
 
   return {
-    ...snapshot,
+    loaded: snapshots.some(({ view }) => view),
+    timezone: snapshots.find(({ view }) => view)?.view?.timezone,
+    entries,
+    intents: snapshots.flatMap(({ intents }) => intents),
+    error: snapshots.find(({ error }) => error)?.error ?? '',
     mutate,
   }
 }

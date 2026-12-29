@@ -55,7 +55,7 @@ import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/s
 import { titanIds, titansDir } from '#store/home-migration.ts'
 import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
 import { serviceFile } from '#setup/service.ts'
-import { refreshRenamedSkills } from '#setup/skills.ts'
+import { refreshSkillLinks } from '#setup/skills.ts'
 import { refreshInstalledHooks } from '#setup/hooks.ts'
 import { runForRequest } from '#cli/api-run.ts'
 import { readBody } from '#connection/server-http.ts'
@@ -211,7 +211,7 @@ export async function startServer({
     ensureDocumentsFolder()
 
     try {
-      refreshRenamedSkills()
+      refreshSkillLinks()
     } catch (error) {
       log({
         level: 'warn',

@@ -87,7 +87,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/vitals/` | `othrys-vitals`, a small Rust program of its own that says how a computer is doing: cores, heat, memory, disk and battery |
 | `apps/voice-server/` | `othrys-voice-server`, a Rust program of its own that turns recorded speech into text on this computer |
 | `setup/` | example account and dispatch settings |
-| `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
+| `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, `othrys-schedule`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
 | `scripts/desktop/` | desktop builds, AppImage and Debian packaging, installer scripts and release download names |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed; `bundle-program.ts` puts the copies of `othrys-vitals` and the voice server in a build |
 | `scripts/hook/` | puts the hook program's copies in a build |

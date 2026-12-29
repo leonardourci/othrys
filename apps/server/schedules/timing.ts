@@ -79,7 +79,40 @@ export function wallTime({
 export interface Occurrence {
   at: string
   localDate?: string
+  localTime?: string
   missed?: boolean
+}
+
+const EVERY_DAY = Array.from(
+  { length: WEEK_DAYS },
+  (
+    _,
+    day,
+  ) => day,
+)
+
+function slotsOf({ when }: { when: Extract<Schedule['when'], { kind: 'daily' | 'weekdays' }> }) {
+  const {
+    kind,
+    time,
+  } = when
+
+  if (kind === 'daily') {
+    return [
+      {
+        days: EVERY_DAY,
+        time,
+      },
+    ]
+  }
+
+  return [
+    {
+      days: when.days,
+      time,
+    },
+    ...when.also ?? [],
+  ]
 }
 
 export function scheduleTiming({
@@ -140,66 +173,66 @@ export function scheduleTiming({
     return { next }
   }
 
+  const slots = slotsOf({ when })
   const today = localDate({ at: now })
-  const previousDate = previous ? localDate({ at: Date.parse(previous.dueAt) }) : undefined
-  const lastDate = previous?.localDate ?? previousDate
-  const eligible = ({ date }: { date: string }) => date >= when.firstDate
-    && (!lastDate || date > lastDate)
-    && (when.kind !== 'weekdays' || when.days.includes(new Date(`${date}T12:00:00Z`).getUTCDay()))
-  let due: Occurrence | undefined
-
-  for (let days = 0; days <= WEEK_DAYS; days++) {
-    const date = dayAfter({
-      date: today,
-      days: -days,
-    })
-    const at = wallTime({
-      date,
-      time: when.time,
-    })
-
-    if (eligible({ date }) && at >= activeFrom && at <= now) {
-      due = {
-        at: new Date(at).toISOString(),
-        localDate: date,
-      }
-      break
-    }
-  }
-
-  let first = [
+  const lastDate = previous && (previous.localDate ?? localDate({ at: Date.parse(previous.dueAt) }))
+  const last = lastDate ? `${lastDate}T${previous.localTime ?? when.time}` : ''
+  const occurrencesOn = ({ date }: { date: string }) => slots
+    .filter(slot => slot.days.includes(new Date(`${date}T12:00:00Z`).getUTCDay()))
+    .map(slot => slot.time)
+    .sort()
+    .filter(time => date >= when.firstDate && `${date}T${time}` > last)
+    .map(time => ({
+      localDate: date,
+      localTime: time,
+      at: wallTime({
+        date,
+        time,
+      }),
+    }))
+    .filter(({ at }) => at >= activeFrom)
+  const occurrence = ({
+    at,
+    ...local
+  }: ReturnType<typeof occurrencesOn>[number]): Occurrence => ({
+    at: new Date(at).toISOString(),
+    ...local,
+  })
+  const dates = ({
+    from,
+    step,
+  }: {
+    from: string
+    step: number
+  }) => Array.from(
+    { length: WEEK_DAYS + 1 },
+    (
+      _,
+      index,
+    ) => dayAfter({
+      date: from,
+      days: index * step,
+    }),
+  )
+  const due = dates({
+    from: today,
+    step: -1,
+  }).flatMap(date => occurrencesOn({ date }).reverse())
+    .find(({ at }) => at <= now)
+  const first = [
     today,
     when.firstDate,
-    ...(schedule.activeFrom ? [localDate({ at: activeFrom })] : []),
+    lastDate ?? '',
+    schedule.activeFrom ? localDate({ at: activeFrom }) : '',
   ].sort().at(-1)!
+  const next = dates({
+    from: first,
+    step: 1,
+  }).flatMap(date => occurrencesOn({ date }))
+    .find(({ at }) => at > now)
 
-  if (lastDate && first <= lastDate) {
-    first = dayAfter({
-      date: lastDate,
-      days: 1,
-    })
+  return {
+    due: due && occurrence(due),
+    next: next && occurrence(next),
   }
-
-  for (let days = 0; days <= WEEK_DAYS; days++) {
-    const date = dayAfter({
-      date: first,
-      days,
-    })
-    const at = wallTime({
-      date,
-      time: when.time,
-    })
-
-    if (eligible({ date }) && at >= activeFrom && at > now) {
-      return {
-        due,
-        next: {
-          at: new Date(at).toISOString(),
-          localDate: date,
-        },
-      }
-    }
-  }
-
-  return { due }
 }

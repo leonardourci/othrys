@@ -1278,7 +1278,7 @@ export function TitanView({
         />
         <Schedules
           titanId={navigation.titanId}
-          command={command}
+          commandFor={titan.commandFor}
           connected={connected}
           active={active && !covered}
           shown={schedulesShown}
@@ -1286,7 +1286,7 @@ export function TitanView({
           hide={() => setSchedulesShown(false)}
           projects={state.projects}
           titans={navigation.titans}
-          openTask={revealTask}
+          openTask={oracleTarget}
         />
         {stopQuestion}
         {addsProject && (

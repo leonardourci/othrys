@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { useBusy } from './controls.tsx'
 import { Tooltip } from './tooltip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { ChipButton } from './chip.tsx'
 
 export interface SegmentedOption {
   value: string
@@ -17,18 +18,19 @@ const STEPS: Record<string, number> = {
   ArrowDown: 1,
 }
 
-// A radio group drawn as joined buttons; ← → move to the next option and choose it.
 export function Segmented({
   label,
   value,
   options,
   iconsOnPhone = false,
+  chips = false,
   onChange,
 }: {
   label: string
   value: string
   options: SegmentedOption[]
   iconsOnPhone?: boolean
+  chips?: boolean
   onChange({ value }: { value: string }): unknown
 }) {
   const group = useRef<HTMLDivElement>(null)
@@ -53,7 +55,7 @@ export function Segmented({
   return (
     <div
       ref={group}
-      className="segmented inline-flex flex-wrap gap-0.5 rounded-control border border-line bg-raised p-0.5"
+      className={`segmented inline-flex flex-wrap ${chips ? 'gap-1.5' : 'gap-0.5 rounded-control border border-line bg-raised p-0.5'}`}
       role="radiogroup"
       aria-label={label}
       aria-busy={busy}
@@ -69,7 +71,18 @@ export function Segmented({
       {options.map((
         option,
         index,
-      ) => (
+      ) => chips ? (
+        <ChipButton
+          key={option.value}
+          role="radio"
+          look={index === chosen ? 'selected' : 'plain'}
+          icon={option.icon}
+          aria-checked={index === chosen}
+          tabIndex={index === chosen ? 0 : -1}
+          onClick={() => choose({ index })}
+        >{option.label}
+        </ChipButton>
+      ) : (
         <Tooltip key={option.value} asChild content={option.hint}>
           <button
             type="button"

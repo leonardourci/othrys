@@ -1,200 +1,434 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SCHEDULES_LABEL } from '#schedules/names.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
-import type { TitanProject } from '#projects/model.ts'
-import { LEVELS } from '#accounts/levels.ts'
+import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { ComposerField } from '#web-chat/composer-field.tsx'
-import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
-import { DateField, TimeField } from '#web-shared/ui/date-time.tsx'
-import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { ComposerAdd } from '#web-chat/composer-add.tsx'
+import { ComposerField, type ComposerFieldHandle } from '#web-chat/composer-field.tsx'
+import { ComposerBar, ComposerFrame } from '#web-chat/composer-ui.tsx'
+import { useFieldVoice } from '#web-chat/composer-voice.ts'
+import { hasPendingImage } from '#web-chat/draft.ts'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import { Choices } from '#web-shared/ui/add-menu.tsx'
+import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
+import { Input } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { localFields, nextWholeHour, wallPassed, WEEKDAYS } from '#web-shared/time.ts'
-import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
-import { scheduleMoment } from './format.ts'
-import { sameDefinition } from './resource.ts'
+import { nextWholeHour, wallPassed } from '#web-shared/time.ts'
+import { useLeave } from '#web-shared/use-leave.ts'
+import { VoiceControl } from '#web-voice/voice-control.tsx'
+import { AgentChip, type AgentChoice } from './agent-chip.tsx'
+import { draftOf, previewOf, WhenChips, type WhenDraft } from './when-chips.tsx'
+import { changedFields } from './resource.ts'
 
 const CLOCK_WATCH_MS = 1000
 const PASSED_TIME = 'That time has passed. Choose a later time.'
-const REPEAT = [
-  {
-    value: 'once',
-    label: 'Once',
-  },
-  {
-    value: 'interval',
-    label: 'Every X hours',
-  },
-  {
-    value: 'hourly',
-    label: 'Every hour',
-  },
-  {
-    value: 'daily',
-    label: 'Daily',
-  },
-  {
-    value: 'weekdays',
-    label: 'Chosen weekdays',
-  },
-]
-const KINDS = [
-  {
-    value: 'reminder',
-    label: 'Message the Titan',
-    icon: 'send',
-  },
-  {
-    value: 'worker',
-    label: 'Start a worker',
-    icon: 'agent',
-  },
+const NEW_WORKER = 'worker'
+const NO_PROJECT = ''
+const TITLE_LENGTH = 80
+const WORDS = [
+  'title',
+  'text',
 ]
 
+export interface ScheduleTitan {
+  id: string
+  name: string
+  icon?: string
+  projects: {
+    name: string
+    path?: string
+  }[]
+}
+
+interface Work extends AgentChoice {
+  kind: Schedule['action']['kind']
+  titanId: string
+  title: string
+  text: string
+  project: string
+}
+
+interface UnsavedChanges {
+  work: Partial<Work>
+  when?: WhenDraft
+}
+
+const titleOf = ({
+  title,
+  text,
+}: Pick<Work, 'title' | 'text'>) => title.trim() || text.trim().split('\n')[0]!.slice(
+  0,
+  TITLE_LENGTH,
+).trim()
+
+function workOf({
+  schedule,
+  titan,
+  titanId,
+}: {
+  schedule?: Schedule
+  titan?: ScheduleTitan
+  titanId: string
+}): Work {
+  const [
+    first,
+    ...others
+  ] = titan?.projects ?? []
+  const only = others.length ? undefined : first
+  const fresh: Work = {
+    kind: first ? 'worker' : 'reminder',
+    titanId,
+    title: '',
+    text: '',
+    project: only?.path ?? only?.name ?? NO_PROJECT,
+    level: 'medium',
+  }
+
+  if (!schedule) {
+    return fresh
+  }
+
+  const { action } = schedule
+  const text = action.kind === 'reminder' ? action.text : action.instructions
+  const named = schedule.title !== titleOf({
+    title: '',
+    text,
+  })
+  const saved = {
+    ...fresh,
+    titanId: schedule.titanId,
+    title: named ? schedule.title : '',
+    text,
+    kind: action.kind,
+  }
+
+  if (action.kind === 'reminder') {
+    return saved
+  }
+
+  return {
+    ...saved,
+    project: action.project ?? NO_PROJECT,
+    level: action.level,
+    agent: action.agent,
+  }
+}
+
+function actionOf({ work }: { work: Work }): Schedule['action'] {
+  if (work.kind === 'reminder') {
+    return {
+      kind: 'reminder',
+      text: work.text,
+    }
+  }
+
+  return {
+    kind: 'worker',
+    instructions: work.text,
+    ...work.project ? { project: work.project } : {},
+    ...work.level ? { level: work.level } : {},
+    ...work.agent ? { agent: work.agent } : {},
+  }
+}
+
 export function BackToSchedules({ back }: { back(): void }) {
-  return <Button aria-label={`Back to ${SCHEDULES_LABEL}`} className="self-start p-0 text-muted" onClick={back}><Icon name="arrow_left" size={ICON_SIZE.control} />{SCHEDULES_LABEL}</Button>
+  return <IconButton icon="arrow_left" label={`Back to ${SCHEDULES_LABEL}`} onClick={back} />
+}
+
+function WorkChips({
+  work,
+  titans,
+  command,
+  change,
+}: {
+  work: Work
+  titans: ScheduleTitan[]
+  command: Command
+  change({ patch }: { patch: Partial<Work> }): void
+}) {
+  const { effective } = useTitanDispatch({ command })
+  const titan = titans.find(titan => titan.id === work.titanId)
+  const [
+    query,
+    setQuery,
+  ] = useState('')
+  const message = work.kind === 'reminder'
+  const projects = titan?.projects ?? []
+  const known = projects.find(({
+    name,
+    path,
+  }) => work.project === name || work.project === path)
+
+  return (
+    <ChipList>
+      <ChipPicker
+        label="Who gets it"
+        icon={message ? titan?.icon ?? 'titan' : 'agent'}
+        text={message ? titan?.name ?? work.titanId : 'New worker'}
+      >
+        {({ close }) => (
+          <ChipOptions
+            label="Who gets it"
+            chosen={[message ? work.titanId : NEW_WORKER]}
+            options={[
+              {
+                value: NEW_WORKER,
+                label: 'New worker',
+                icon: 'agent',
+              },
+              ...titans.map(({
+                id,
+                name,
+                icon = 'titan',
+              }) => ({
+                value: id,
+                label: name,
+                icon,
+              })),
+            ]}
+            choose={({ value }) => {
+              change({
+                patch: value === NEW_WORKER ? { kind: 'worker' } : {
+                  kind: 'reminder',
+                  titanId: value,
+                },
+              })
+              close()
+            }}
+          />
+        )}
+      </ChipPicker>
+      {!message && (
+        <ChipPicker
+          label="Project"
+          icon="project"
+          text={known?.name ?? (work.project || 'Choose a project')}
+          look={work.project ? 'plain' : 'empty'}
+        >
+          {({ close }) => (
+            <Choices
+              field="Search projects"
+              items={projects.map(({
+                name,
+                path,
+              }) => ({
+                key: path ?? name,
+                title: name,
+                detail: '',
+                icons: ['project'],
+              }))}
+              query={query}
+              filter={query}
+              empty="No project matches."
+              change={({ query }) => setQuery(query)}
+              add={({ key }) => change({ patch: { project: key } })}
+              close={close}
+            />
+          )}
+        </ChipPicker>
+      )}
+      {!message && (
+        <AgentChip
+          choice={work}
+          effective={effective}
+          change={({ choice }) => change({
+            patch: {
+              level: choice.level,
+              agent: choice.agent,
+            },
+          })}
+        />
+      )}
+    </ChipList>
+  )
+}
+
+function WorkText({
+  work,
+  titan,
+  change,
+  commit,
+}: {
+  work: Work
+  titan?: ScheduleTitan
+  change({ patch }: { patch: Partial<Work> }): void
+  commit(): void
+}) {
+  const field = useRef<ComposerFieldHandle>(null)
+  const frame = useRef<HTMLFormElement>(null)
+  const voice = useFieldVoice({
+    field,
+    scope: frame,
+    read: () => work.text,
+    change: ({ text }) => {
+      change({ patch: { text } })
+      commit()
+    },
+    surface: 'message',
+  })
+  const label = work.kind === 'worker' ? 'What should the worker do?' : `Message ${titan?.name ?? 'Titan'}…`
+
+  return (
+    <ComposerFrame
+      ref={frame}
+      // eslint-disable-next-line othrys/object-params -- React owns form event handlers.
+      onSubmit={event => {
+        event.preventDefault()
+        field.current?.input?.focus()
+      }}
+    >
+      <Input
+        aria-label="Title"
+        placeholder="Title"
+        className="border-0! bg-transparent! px-2! py-0! text-chat font-bold outline-0!"
+        value={work.title}
+        onChange={event => change({ patch: { title: event.target.value } })}
+        onBlur={commit}
+      />
+      <ComposerField
+        ref={field}
+        standalone={false}
+        className="[&_.composer-text]:min-h-24"
+        label={label}
+        placeholder={label}
+        value={work.text}
+        change={({ text }) => {
+          const typed = text !== work.text
+
+          if (typed) {
+            change({ patch: { text } })
+          }
+        }}
+        onBlur={commit}
+      />
+      <ComposerBar className="justify-end">
+        <ComposerAdd
+          field={field}
+          insert={({ block }) => void field.current?.insertBlock({ block })}
+        />
+        <VoiceControl voice={voice} label="Dictate" />
+      </ComposerBar>
+    </ComposerFrame>
+  )
 }
 
 export function ScheduleEditor({
   entry,
   id,
   titanId,
+  titans,
   timezone,
   command,
-  projects = [],
   save,
-  back,
   children,
 }: {
   entry?: ScheduleView
   id: string
   titanId: string
+  titans: ScheduleTitan[]
   timezone: string
   command: Command
-  projects?: TitanProject[]
-  save({ schedule }: { schedule: Schedule }): Promise<unknown>
-  back(): void
+  save({ fields }: { fields: Partial<Schedule> }): Promise<unknown>
   children?: ReactNode
 }) {
   const original = entry?.schedule
-  const when = original?.when
-  let local = nextWholeHour({
+  const [
+    start,
+    setStart,
+  ] = useState(() => nextWholeHour({
     now: Date.now(),
     timezone,
-  })
-
-  if (when?.kind === 'once' || when?.kind === 'interval') {
-    local = localFields({
-      at: when.kind === 'once' ? when.at : when.firstAt,
-      timezone,
-    })
-  }
-
-  let savedText = ''
-
-  if (original?.action.kind === 'worker') {
-    savedText = original.action.instructions
-  } else if (original) {
-    savedText = original.action.text
-  }
-
-  let savedRepeat: string = when?.kind ?? 'once'
-
-  if (when?.kind === 'interval' && when.hours === 1) {
-    savedRepeat = 'hourly'
-  }
-
+  }))
   const [
-    title,
-    setTitle,
-  ] = useState(original?.title ?? '')
-  const [
-    kind,
-    setKind,
-  ] = useState(original?.action.kind ?? 'reminder')
-  const [
-    text,
-    setText,
-  ] = useState(savedText)
-  const [
-    repeat,
-    setRepeat,
-  ] = useState(savedRepeat)
-  const [
-    date,
-    setDate,
-  ] = useState(when?.kind === 'daily' || when?.kind === 'weekdays' ? when.firstDate : local.date)
-  const [
-    time,
-    setTime,
-  ] = useState(when?.kind === 'daily' || when?.kind === 'weekdays' ? when.time : local.time)
-  const [
-    hours,
-    setHours,
-  ] = useState(String(when?.kind === 'interval' ? when.hours : 4))
-  const [
-    days,
-    setDays,
-  ] = useState(when?.kind === 'weekdays' ? when.days : [
-    1,
-    2,
-    3,
-    4,
-    5,
-  ])
-  const [
-    project,
-    setProject,
-  ] = useState(original?.action.kind === 'worker' ? original.action.project ?? '' : '')
-  const [
-    level,
-    setLevel,
-  ] = useState(original?.action.kind === 'worker' ? original.action.level ?? '' : '')
-  const [
-    error,
-    setError,
-  ] = useState('')
-  const [
-    commit,
-    setCommit,
-  ] = useState(false)
-  const [
-    retimed,
-    setRetimed,
-  ] = useState(!original)
-  const [
-    chosen,
-    setChosen,
-  ] = useState(false)
+    changes,
+    setChanges,
+  ] = useState<UnsavedChanges>({ work: {} })
   const [
     passed,
     setPassed,
   ] = useState(false)
-  let draftHours: number | undefined
-
-  if (repeat === 'hourly') {
-    draftHours = 1
-  } else if (repeat === 'interval') {
-    draftHours = Number(hours)
-  }
-
-  const draft = JSON.stringify({
-    kind: repeat === 'hourly' ? 'interval' : repeat,
-    date,
-    time,
-    hours: draftHours,
-    days: repeat === 'weekdays' ? days : undefined,
-  })
   const [
     preview,
     setPreview,
   ] = useState<{
     draft: string
     when?: Schedule['when']
-    nextRun?: string
     error?: string
   }>()
+  // The defaults stay as the form opened, also when the Titan's projects change meanwhile.
+  const [fresh] = useState(() => workOf({
+    titan: titans.find(titan => titan.id === titanId),
+    titanId,
+  }))
+  const held = useRef(changes)
+  const latest = useRef(original)
+  latest.current = original
+  const placing = useRef<{
+    draft: string
+    when: Promise<Schedule['when']>
+  }>(undefined)
+  const saving = useRef<Promise<boolean>>(undefined)
+  const waitsForImage = useRef(false)
+  const timeDue = useRef(false)
+  const [
+    creating,
+    setCreating,
+  ] = useState(false)
+  const turns = useRef(0)
+
+  const workWith = ({ changed }: { changed: Partial<Work> }): Work => ({
+    ...latest.current ? workOf({
+      schedule: latest.current,
+      titan: titans.find(titan => titan.id === latest.current?.titanId),
+      titanId,
+    }) : fresh,
+    ...changed,
+  })
+
+  const work = workWith({ changed: changes.work })
+  const when = changes.when ?? draftOf({
+    when: original?.when,
+    timezone,
+    start,
+  })
+  const draft = JSON.stringify(previewOf({ draft: when }))
+  const resolved = preview?.draft === draft ? preview : undefined
+  const retimed = !original || !!changes.when
+  const timing = retimed ? resolved?.when : original.when
+  const problem = passed ? PASSED_TIME : retimed && resolved?.error
+
+  const complete = ({ work }: { work: Work }) => {
+    const savedWithoutProject = original?.action.kind === 'worker' && !original.action.project
+    const placed = work.kind === 'reminder' || !!work.project || savedWithoutProject
+
+    return placed && !!work.text.trim() && !hasPendingImage(work)
+  }
+
+  const place = ({ draft }: { draft: string }) => {
+    if (placing.current?.draft !== draft) {
+      placing.current = {
+        draft,
+        when: command({
+          name: 'schedule',
+          args: [
+            '--preview',
+            draft,
+          ],
+        }).then(
+          receipt => receipt.when as Schedule['when'],
+          failure => {
+            placing.current = undefined
+            throw failure
+          },
+        ),
+      }
+    }
+
+    return placing.current.when
+  }
+
   useEffect(
     () => {
       if (!retimed) {
@@ -202,29 +436,25 @@ export function ScheduleEditor({
       }
 
       let current = true
-      void command({
-        name: 'schedule',
-        args: [
-          '--preview',
-          draft,
-        ],
-      }).then(receipt => {
+
+      const show = ({ result }: {
+        result: {
+          when?: Schedule['when']
+          error?: string
+        }
+      }) => {
         if (current) {
           setPreview({
             draft,
-            when: receipt.when as Schedule['when'],
-            nextRun: receipt.nextRun as string | undefined,
+            ...result,
           })
         }
-      })
-        .catch(failure => {
-          if (current) {
-            setPreview({
-              draft,
-              error: (failure as Error).message,
-            })
-          }
-        })
+      }
+
+      void place({ draft }).then(
+        when => show({ result: { when } }),
+        failure => show({ result: { error: (failure as Error).message } }),
+      )
 
       return () => {
         current = false
@@ -240,31 +470,25 @@ export function ScheduleEditor({
     () => {
       const watch = () => {
         const now = Date.now()
-        let over = false
+        const at = resolved?.when?.kind === 'once' ? Date.parse(resolved.when.at) : undefined
+        const past = at === undefined ? wallPassed({
+          date: when.date,
+          time: when.time,
+          now,
+          timezone,
+        }) : at <= now
+        const over = when.repeat === 'once' && past
 
-        if (repeat === 'once') {
-          const resolved = preview?.draft === draft && preview.when?.kind === 'once' ? preview.when.at : undefined
-          over = resolved ? Date.parse(resolved) <= now : wallPassed({
-            date,
-            time,
+        if (over && !original && !changes.when) {
+          setStart(nextWholeHour({
             now,
             timezone,
-          })
-        }
-
-        if (over && !original && !chosen) {
-          const next = nextWholeHour({
-            now,
-            timezone,
-          })
-          setDate(next.date)
-          setTime(next.time)
-          setPassed(false)
+          }))
 
           return
         }
 
-        setPassed(over && chosen)
+        setPassed(over && !!changes.when)
       }
 
       watch()
@@ -276,339 +500,182 @@ export function ScheduleEditor({
       return () => clearInterval(timer)
     },
     [
-      repeat,
-      date,
-      time,
+      draft,
+      resolved,
       timezone,
       original,
-      chosen,
-      draft,
-      preview,
+      changes.when,
     ],
   )
-  const ready = !retimed || preview?.draft === draft && !!preview.when
-  const previewCurrent = retimed && preview?.draft === draft
-  let next = entry?.nextRun
 
-  if (retimed) {
-    next = previewCurrent ? preview.nextRun : undefined
+  const hold = ({ next }: { next: UnsavedChanges }) => {
+    held.current = next
+    setChanges(next)
   }
 
-  const previewError = previewCurrent ? preview.error : undefined
-  const filled = !!text.trim() && (kind !== 'worker' || !!title.trim())
-
-  const definition = (): Schedule | undefined => {
-    const timing = retimed ? preview?.when : original?.when
-
-    if (!ready || !timing || !filled) {
-      return
-    }
-
-    let savedTitle = text.trim()
-
-    if (kind === 'worker') {
-      savedTitle = title.trim()
-    } else if (original?.action.kind === 'reminder' && text === original.action.text) {
-      savedTitle = original.title
-    }
-
-    return {
-      ...original,
-      id,
-      titanId: original?.titanId ?? titanId,
-      enabled: original?.enabled ?? true,
-      title: savedTitle,
-      when: timing,
-      action: kind === 'worker' ? {
-        kind,
-        instructions: text,
-        project: project || undefined,
-        level: level || undefined,
-        agent: original?.action.kind === 'worker' ? original.action.agent : undefined,
-      } : {
-        kind: 'reminder',
-        text,
+  // Lets go of what a save took, so a field changed since then stays the owner's.
+  const settle = ({ sent }: { sent: UnsavedChanges }) => {
+    const {
+      work,
+      when,
+    } = held.current
+    const kept = Object.entries(work).filter(([
+      name,
+      value,
+    ]) => !(name in sent.work) || value !== sent.work[name as keyof Work])
+    hold({
+      next: {
+        work: Object.fromEntries(kept),
+        when: when === sent.when ? undefined : when,
       },
-    }
-  }
-
-  const persist = async () => {
-    if (passed) {
-      return
-    }
-
-    const schedule = definition()
-
-    if (!schedule) {
-      setError(previewError ?? (kind === 'worker' ? 'Enter a title, instructions and valid time' : 'Enter a message and valid time'))
-
-      return
-    }
-
-    setError('')
-
-    if (original && sameDefinition({
-      left: original,
-      right: schedule,
-    })) {
-      return
-    }
-
-    const accepted = await save({ schedule }).then(
-      () => true,
-      () => false,
-    )
-
-    if (accepted) {
-      setChosen(false)
-    }
-  }
-
-  useEffect(
-    () => {
-      if (!original || !commit) {
-        return
-      }
-
-      if (previewError) {
-        setCommit(false)
-
-        return
-      }
-
-      if (ready) {
-        setCommit(false)
-        void persist()
-      }
-    },
-    [
-      commit,
-      ready,
-      preview,
-      previewError,
-    ],
-  )
-
-  const changedTime = ({ apply }: { apply(): void }) => {
-    apply()
-    setRetimed(true)
-
-    if (original) {
-      setCommit(true)
-    }
-  }
-
-  const commitEdit = () => {
-    if (original) {
-      setCommit(true)
-    }
-  }
-
-  const projectOptions = [
-    {
-      value: '',
-      label: 'No project',
-    },
-    ...projects.filter(project => !project.detached).map(project => ({
-      value: project.path ?? project.name,
-      label: project.name,
-    })),
-  ]
-
-  if (project && !projectOptions.some(option => option.value === project)) {
-    projectOptions.push({
-      value: project,
-      label: project,
     })
   }
 
-  const levelOptions = [
-    {
-      value: '',
-      label: 'Workspace default',
+  // The newest call wins, and saves reach the server one after another.
+  const persist = async ({ time = true } = {}) => {
+    const { work: changed } = held.current
+    timeDue.current ||= time
+    const chosen = timeDue.current ? held.current.when : undefined
+    turns.current += 1
+    const turn = turns.current
+    waitsForImage.current = hasPendingImage({ text: changed.text ?? '' })
+    const drafted = chosen ? JSON.stringify(previewOf({ draft: chosen })) : draft
+    const placed = chosen || !original
+      ? await place({ draft: drafted }).catch(() => undefined)
+      : undefined
+    const taken = await saving.current
+    const before = latest.current
+    const late = placed?.kind === 'once' && Date.parse(placed.at) <= Date.now()
+    const when = late ? undefined : placed
+    // The words do not wait for a project that is still to be chosen.
+    const words = Object.fromEntries(Object.entries(changed)
+      .filter(([name]) => WORDS.includes(name)))
+    const ready = [
+      changed,
+      ...before ? [words] : [],
+    ].find(changed => complete({ work: workWith({ changed }) }))
+    const created = taken && !before
+    const nothing = before ? !ready && !when : !ready || !when
+    const open = held.current.when || Object.keys(held.current.work).length
+
+    if (turn !== turns.current) {
+      return
+    }
+
+    timeDue.current = false
+
+    if (created || nothing || !open) {
+      return
+    }
+
+    const work = workWith({ changed: ready ?? {} })
+    const fields = changedFields({
+      before,
+      after: {
+        id,
+        titanId: work.titanId,
+        enabled: before?.enabled ?? true,
+        title: titleOf(work),
+        when: when ?? before!.when,
+        action: actionOf({ work }),
+      },
+    })
+    const unchanged = !Object.keys(fields).length
+
+    if (!unchanged) {
+      saving.current = save({ fields }).then(
+        () => true,
+        () => false,
+      )
+    }
+
+    if (unchanged || await saving.current) {
+      settle({
+        sent: {
+          work: ready ?? {},
+          when: when && chosen,
+        },
+      })
+    }
+  }
+
+  const commit = () => {
+    if (latest.current) {
+      void persist()
+    }
+  }
+
+  const type = ({ patch }: { patch: Partial<Work> }) => {
+    const { work } = held.current
+    const uploading = hasPendingImage({ text: work.text ?? '' })
+    hold({
+      next: {
+        ...held.current,
+        work: {
+          ...work,
+          ...patch,
+        },
+      },
+    })
+
+    if (uploading && waitsForImage.current && !hasPendingImage({ text: held.current.work.text ?? '' })) {
+      void persist({ time: false })
+    }
+  }
+
+  const choose = ({ patch }: { patch: Partial<Work> }) => {
+    type({ patch })
+    commit()
+  }
+
+  const retime = ({ patch }: { patch: Partial<WhenDraft> }) => hold({
+    next: {
+      ...held.current,
+      when: {
+        ...held.current.when ?? when,
+        ...patch,
+      },
     },
-    ...LEVELS.map(value => ({
-      value,
-      label: `${value.slice(
-        0,
-        1,
-      ).toUpperCase()}${value.slice(1)}`,
-    })),
-  ]
-  const messageLabel = kind === 'worker' ? 'Instructions' : 'Message to the Titan'
+  })
+
+  useLeave({ run: commit })
 
   return (
-    <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div className="flex flex-col gap-4">
-          <BackToSchedules back={back} />
-          <Segmented
-            label="Schedule kind"
-            value={kind}
-            options={KINDS}
-            onChange={({ value }) => {
-              setKind(value as typeof kind)
-              commitEdit()
-            }}
-          />
-          <div className="flex flex-col gap-2">
-            {kind === 'worker' && (
-              <Input
-                aria-label="Schedule title"
-                placeholder="Title"
-                value={title}
-                onChange={event => setTitle(event.target.value)}
-                onBlur={commitEdit}
-                onKeyDown={event => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    event.currentTarget.blur()
-                  }
-                }}
-              />
-            )}
-            {kind === 'worker' && <span className="text-muted">Instructions</span>}
-            <ComposerField
-              label={messageLabel}
-              placeholder={kind === 'reminder' ? messageLabel : undefined}
-              value={text}
-              change={({ text }) => setText(text)}
-              onBlur={commitEdit}
-            />
-          </div>
-          <div className="flex flex-wrap items-start gap-3">
-            <span className="w-20 shrink-0 pt-1.5 text-muted">Repeat</span>
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Select
-                label="Repeat"
-                value={repeat}
-                options={REPEAT}
-                onChange={({ value }) => changedTime({ apply: () => setRepeat(value) })}
-              />
-              {repeat === 'interval' && (
-                <label className="flex items-center gap-2">Every <Input
-                  aria-label="Interval hours"
-                  className="w-16"
-                  inputMode="numeric"
-                  value={hours}
-                  onChange={event => {
-                    setHours(event.target.value)
-                    setRetimed(true)
-                  }}
-                  onBlur={commitEdit}
-                /> hours
-                </label>
-              )}
-              {repeat === 'weekdays' && (
-                <div role="group" aria-label="Weekdays" className="flex flex-wrap gap-0.5">{WEEKDAYS.map((
-                  day,
-                  index,
-                ) => (
-                  <Button
-                    key={day}
-                    aria-label={day}
-                    aria-pressed={days.includes(index)}
-                    variant={days.includes(index) ? 'primary' : 'quiet'}
-                    onClick={() => changedTime({
-                      apply: () => setDays(days.includes(index)
-                        ? days.filter(day => day !== index) : [
-                          ...days,
-                          index,
-                        ].sort()),
-                    })}
-                  >{day.slice(
-                      0,
-                      1,
-                    )}
-                  </Button>
-                ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-start gap-3">
-            <span className="w-20 shrink-0 pt-1.5 text-muted">{repeat === 'once' ? 'When' : 'First run'}</span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <DateField
-                  value={date}
-                  timezone={timezone}
-                  change={({ value }) => changedTime({
-                    apply: () => {
-                      setDate(value)
-                      setChosen(true)
-                    },
-                  })}
-                />
-                <TimeField
-                  value={time}
-                  timezone={timezone}
-                  change={({ value }) => {
-                    setTime(value)
-                    setChosen(true)
-                    setRetimed(true)
-                  }}
-                  commit={commitEdit}
-                />
-                <span className="min-w-0 text-meta wrap-anywhere text-muted">{timezone}</span>
-              </div>
-              {(passed || previewError) && <p className="text-meta text-red" role="alert">{passed ? PASSED_TIME : previewError}</p>}
-            </div>
-          </div>
-          {kind === 'worker' && (
-            <div className="flex flex-wrap items-start gap-3">
-              <span className="w-20 shrink-0 pt-1.5 text-muted">Project</span>
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <Select
-                  label="Project"
-                  value={project}
-                  options={projectOptions}
-                  onChange={({ value }) => {
-                    setProject(value)
-                    commitEdit()
-                  }}
-                />
-              </div>
-            </div>
-          )}
-          {kind === 'worker' && (
-            <div className="flex flex-wrap items-start gap-3">
-              <span className="w-20 shrink-0 pt-1.5 text-muted">Agent</span>
-              <div className="min-w-0 flex-1">
-                <Select
-                  label="Agent"
-                  value={level}
-                  options={levelOptions}
-                  onChange={({ value }) => {
-                    setLevel(value)
-                    commitEdit()
-                  }}
-                />
-              </div>
-            </div>
-          )}
-          {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
-          {children}
-        </div>
-      </div>
-      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3">
-        <div className="min-w-0">
-          <div className="text-meta text-muted">Next</div>
-          <div>{ready ? scheduleMoment({
-            at: next,
-            timezone,
-          }) : 'Checking…'}
-          </div>
-        </div>
+    <div inert={creating} className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4">
+      <WorkChips
+        work={work}
+        titans={titans}
+        command={command}
+        change={choose}
+      />
+      <WorkText
+        work={work}
+        titan={titans.find(titan => titan.id === work.titanId)}
+        change={type}
+        commit={commit}
+      />
+      <ChipList>
+        <WhenChips
+          draft={when}
+          timezone={timezone}
+          change={retime}
+          commit={commit}
+        />
         {!original && (
-          <Button
-            variant="primary"
-            disabled={!ready || !filled || passed}
-            onClick={() => void persist()}
-          >Add
-          </Button>
+          <ChipButton
+            look="primary"
+            className="ml-auto"
+            disabled={!timing || !complete({ work }) || passed}
+            onClick={() => {
+              setCreating(true)
+              void persist().finally(() => setCreating(false))
+            }}
+          >Create
+          </ChipButton>
         )}
-      </footer>
-    </>
+      </ChipList>
+      {problem && <ErrorBanner role="alert">{problem}</ErrorBanner>}
+      {children}
+    </div>
   )
 }

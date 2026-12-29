@@ -1,21 +1,47 @@
+import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod'
+import { MOST_DAYS, scheduleCalendar } from '#schedules/calendar.ts'
 import { previewSchedule } from '#schedules/preview.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { requestEnv } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
 import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
-import { schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
+import { deletedSchedules, scheduleList, schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { tellScheduleChange } from '#schedules/notices.ts'
+import type { Schedule } from '#schedules/model.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
+
+function jsonObject({ text }: { text: string }): object {
+  let value: unknown
+
+  try {
+    value = JSON.parse(text)
+  } catch {
+    throw new UsageError({
+      message: 'invalid schedule JSON',
+      fix: 'supply one JSON object',
+    })
+  }
+
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'The schedule must be a JSON object',
+    })
+  }
+
+  return value
+}
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
-  summary: 'Lists schedule summaries and the five newest runs, saves definitions, switches them on or off and deletes them. --id loads 50 runs; --before pages older history. Run summaries omit saved requests. Intervals use whole hours from 1.',
+  summary: 'Lists schedules by title, time, next run and ID; --id <uuid> shows one with its instructions and its latest 50 runs, and --before pages older ones. Saves a definition, switches it on or off, moves and deletes it. Intervals use whole hours from 1 to 24. --change saves only the fields it names; --deleted lists deleted schedules.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
     preview: {
       type: 'string',
-      description: 'Preview a local date and time in the computer timezone: JSON kind, date, time, hours or days. Saves nothing.',
+      description: 'Preview a local date and time in the computer timezone: JSON kind, date, time, hours, days or also. Saves nothing.',
     },
     id: {
       type: 'string',
@@ -24,6 +50,10 @@ export const scheduleCommand = defineCommand({
     save: {
       type: 'string',
       description: 'A JSON definition with title, enabled, when and action. Supply --id. A full save of a one-time entry needs a future moment; creation, retiming and switching on exclude earlier occurrences.',
+    },
+    change: {
+      type: 'string',
+      description: 'The changed fields of a saved schedule as JSON: title, enabled, when, action or titanId, which moves it. The others stay as saved.',
     },
     enabled: {
       type: 'choice',
@@ -36,6 +66,22 @@ export const scheduleCommand = defineCommand({
     delete: {
       type: 'boolean',
       description: 'Delete this schedule, preserving its journal.',
+    },
+    deleted: {
+      type: 'boolean',
+      description: 'List the deleted schedules, whose files stay.',
+    },
+    from: {
+      type: 'string',
+      description: 'Show what ran and what is expected from this local date, YYYY-MM-DD; see --days.',
+    },
+    days: {
+      type: 'string',
+      description: 'How many days --from covers, 1 to 42. One without it.',
+    },
+    full: {
+      type: 'boolean',
+      description: 'With the list or a change, answer with every definition, its newest run and the five newest runs, as the page reads them.',
     },
     'move-to': {
       type: 'string',
@@ -53,6 +99,7 @@ export const scheduleCommand = defineCommand({
   check: ({ input }) => {
     const actions = [
       input.save !== undefined,
+      input.change !== undefined,
       input.enabled !== undefined,
       input.delete === true,
       input['move-to'] !== undefined,
@@ -66,10 +113,30 @@ export const scheduleCommand = defineCommand({
       })
     }
 
+    const dated = input.from !== undefined
+    const wrongDate = dated && !z.iso.date().safeParse(input.from).success
+    const days = Number(input.days ?? 1)
+    const wrongDays = input.days !== undefined && !dated
+      || !Number.isInteger(days) || days < 1 || days > MOST_DAYS
+
+    if (wrongDate || wrongDays) {
+      throw new UsageError({
+        message: 'unknown span of days',
+        fix: `use --from YYYY-MM-DD with --days 1 to ${MOST_DAYS}`,
+      })
+    }
+
+    if (dated && (actions.length || input.id || input.deleted)) {
+      throw new UsageError({
+        message: 'a span of days only reads',
+        fix: 'use --from and --days without an ID, --deleted or another action',
+      })
+    }
+
     if (actions.length > 1 || actions.length && !input.id) {
       throw new UsageError({
         message: 'choose one schedule action and its ID',
-        fix: 'use --id <uuid> with one of --save, --enabled, --delete, --move-to or --before',
+        fix: 'use --id <uuid> with one of --save, --change, --enabled, --delete, --move-to or --before',
       })
     }
   },
@@ -81,33 +148,60 @@ export const scheduleCommand = defineCommand({
     const actor = input.actor ?? requestEnv().OTHRYS_ACTOR ?? 'cli'
 
     if (input.preview !== undefined) {
-      let definition: unknown
-
-      try {
-        definition = JSON.parse(input.preview)
-      } catch {
-        throw new UsageError({
-          message: 'invalid preview JSON',
-          fix: 'supply kind, date and time as JSON',
-        })
-      }
-
       return previewSchedule({
-        input: definition,
+        input: jsonObject({ text: input.preview }),
         now,
       })
     }
 
+    if (input.from !== undefined) {
+      return {
+        calendar: scheduleCalendar({
+          titanId,
+          from: input.from,
+          days: Number(input.days ?? 1),
+          now,
+        }),
+      }
+    }
+
+    if (input.deleted) {
+      return {
+        deleted: deletedSchedules({
+          titanId,
+          now,
+        }),
+      }
+    }
+
+    const page = () => input.full ? schedulePage({
+      titanId,
+      now,
+    }) : {}
+
     if (input.id === undefined) {
-      return schedulePage({
+      if (input.full) {
+        return page()
+      }
+
+      return scheduleList({
         titanId,
         now,
       })
     }
 
+    const change: Partial<Schedule> = jsonObject({ text: input.change ?? '{}' })
     const prior = readSchedules({ deleted: true }).find(saved => saved.id === input.id)
 
-    if (prior && !scheduleVisible({
+    const moveAlreadyDone = change.titanId !== undefined && isDeepStrictEqual(
+      {
+        ...prior?.schedule,
+        ...change,
+      },
+      prior?.schedule,
+    )
+
+    if (prior && !moveAlreadyDone && !scheduleVisible({
       saved: prior,
       titanId,
     })) {
@@ -134,35 +228,14 @@ export const scheduleCommand = defineCommand({
       return {
         id: input.id,
         deleted: true,
-        ...schedulePage({
-          titanId,
-          now,
-        }),
+        ...page(),
       }
     }
 
     if (input.save !== undefined) {
-      let definition: unknown
-
-      try {
-        definition = JSON.parse(input.save)
-      } catch {
-        throw new UsageError({
-          message: 'invalid schedule JSON',
-          fix: 'supply a JSON object to --save',
-        })
-      }
-
-      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
-        throw new TitanError({
-          code: 'VALIDATION_ERROR',
-          message: 'The schedule must be a JSON object',
-        })
-      }
-
       saveSchedule({
         input: {
-          ...definition,
+          ...jsonObject({ text: input.save }),
           id: input.id,
           titanId: prior?.schedule?.titanId ?? titanId,
         },
@@ -173,12 +246,16 @@ export const scheduleCommand = defineCommand({
 
     let saved = scheduleById({ id: input.id })
 
-    if (input.enabled !== undefined || input['move-to'] !== undefined) {
+    const edits = input.change !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
+
+    if (edits && !moveAlreadyDone) {
       saveSchedule({
         input: {
           ...saved.schedule,
-          enabled: input.enabled === undefined ? saved.schedule?.enabled : input.enabled === 'on',
-          titanId: input['move-to'] ?? saved.schedule?.titanId,
+          ...change,
+          ...input.enabled === undefined ? {} : { enabled: input.enabled === 'on' },
+          ...input['move-to'] === undefined ? {} : { titanId: input['move-to'] },
+          id: input.id,
         },
         actor,
         now,
@@ -201,7 +278,7 @@ export const scheduleCommand = defineCommand({
       })
     }
 
-    const wrote = input.save !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
+    const wrote = input.save !== undefined || edits
 
     if (wrote) {
       await tellScheduleChange({
@@ -227,10 +304,7 @@ export const scheduleCommand = defineCommand({
         saved,
         now,
       }),
-      ...schedulePage({
-        titanId,
-        now,
-      }),
+      ...page(),
     }
   },
 })

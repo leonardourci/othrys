@@ -14,7 +14,7 @@ import { readSchedules } from './read.ts'
 import { recordSchedule } from './files.ts'
 import { runRequest } from './run-folders.ts'
 import { actionWords, whenWords } from './words.ts'
-import { PREVIOUS_RUN_NEEDS_OWNER } from './names.ts'
+import { needsOwner } from './names.ts'
 import type { Schedule, ScheduleRun } from './model.ts'
 
 const scheduleLink = ({ schedule }: { schedule: Schedule }) =>
@@ -214,9 +214,9 @@ export async function queueScheduleNotices({
     }
 
     for (const run of saved.runs) {
-      const needsOwner = run.status === 'skipped' && run.detail === PREVIOUS_RUN_NEEDS_OWNER
+      const waitsForOwner = run.status === 'skipped' && needsOwner(run)
 
-      if (closed() || run.noticeQueued || run.status !== 'failed' && !needsOwner) {
+      if (closed() || run.noticeQueued || run.status !== 'failed' && !waitsForOwner) {
         continue
       }
 
