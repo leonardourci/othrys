@@ -305,6 +305,7 @@ export function FilterPicker({
   return (
     <Popover
       label={active ? `Filter, ${active} active` : 'Filter'}
+      tooltip={false}
       as={chip ? ChipButton : FieldButton}
       triggerRef={button}
       className="flex flex-none"

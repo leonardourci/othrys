@@ -406,6 +406,10 @@ test(
       within: form,
       name: /^Days and time/,
     }).allInnerTexts()
+    expect(await form.getByRole(
+      'listbox',
+      { name: 'Days' },
+    ).count()).toBe(0)
     expect(await chipText({
       within: form,
       name: /^Repeat/,
@@ -2134,14 +2138,45 @@ test(
         'off',
       ],
     })
+    const missed = await seed({
+      titan,
+      title: 'Missed message',
+      when: {
+        kind: 'once',
+        at: '2027-01-01T16:00:00.000Z',
+      },
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        missed,
+        '--enabled',
+        'off',
+      ],
+    })
     const now = '2027-01-01T20:00:00.000Z'
     clock.set({ at: now })
     const page = await openSchedules({
       titan,
       at: now,
     })
-    const shown = () => page.evaluate(() => [...document.querySelectorAll('article[data-schedule-id]')]
-      .map(block => block.getAttribute('data-schedule-id')))
+    const own = [
+      later,
+      off,
+      sooner,
+      older,
+      newer,
+      missed,
+    ]
+
+    const shown = async () => {
+      const ids = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('article[data-schedule-id]')]
+        .map(block => block.dataset.scheduleId!))
+
+      return ids.filter(id => own.includes(id))
+    }
+
     await row({
       page,
       id: sooner,
@@ -2150,7 +2185,14 @@ test(
       sooner,
       later,
       off,
+      missed,
     ])
+    expect(plain({
+      text: await row({
+        page,
+        id: missed,
+      }).innerText(),
+    })).toContain('Missed today at 11:00 AM')
     expect(plain({
       text: await row({
         page,
@@ -2286,6 +2328,23 @@ test(
       within: page,
       name: /^Repeat/,
     })).toBe('Once')
+    await field({
+      within: page,
+      name: HOURS_FIELD,
+    }).fill('5')
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'the panel closed with its hours',
+      check: async () => await chipText({
+        within: page,
+        name: /^Repeat/,
+      }) === 'Every 5 hours' && await page.locator('.popover-panel').count() === 0,
+    })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await words.count()).toBe(0)
   },
 )
 
@@ -2395,6 +2454,7 @@ test(
     }).click()
     await page.keyboard.press('Escape')
     expect(await dialog({ page }).isVisible()).toBe(true)
+    expect(await page.getByRole('tooltip').count()).toBe(0)
     await until({
       what: 'the schedule of the removed project gone',
       check: async () => await row({
@@ -2426,7 +2486,6 @@ test(
       name: 'Filter, 6 active',
     })
     expect(plain({ text: await filter.innerText() })).toBe('Filter 6')
-    expect(await phone.getByRole('tooltip').count()).toBe(0)
     await filter.click()
     await button({
       within: phone.locator('.popover-panel'),
@@ -2505,7 +2564,7 @@ test(
     )
       .waitFor()
     await button({
-      within: page,
+      within: dialog({ page }),
       name: 'Weekly look',
     }).click()
     const runs = page.getByRole(

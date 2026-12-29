@@ -74,7 +74,7 @@ interface ListedSchedule {
 const ranAt = ({ entry: { schedule } }: ListedSchedule) =>
   schedule?.when.kind === 'once' ? Date.parse(schedule.when.at) : 0
 
-const place = ({
+const rank = ({
   entry,
   deleted,
 }: ListedSchedule) => {
@@ -105,7 +105,7 @@ function ordered({
   return rows.sort((
     a,
     b,
-  ) => place(a) - place(b) || nextAt(a) - nextAt(b))
+  ) => rank(a) - rank(b) || nextAt(a) - nextAt(b))
 }
 
 function ScheduleSwitch({
@@ -421,8 +421,10 @@ export function Schedules({
   )
 
   const look = ({ at }: { at: string }) => {
-    setView(at)
-    search.type({ query: '' })
+    if (at !== view) {
+      setView(at)
+      search.type({ query: '' })
+    }
   }
 
   const select = ({ id }: { id?: string }) => {

@@ -80,7 +80,14 @@ export function whenText({
       timezone,
     })
 
-    return hasRun({ entry }) ? `Ran ${moment}` : moment
+    if (hasRun({ entry })) {
+      return `Ran ${moment}`
+    }
+
+    // Its time passed while it was off, and switching it on does not bring that back.
+    const missed = !nextRun && Date.parse(when.at) <= Date.now()
+
+    return missed ? `Missed ${moment}` : moment
   }
 
   const rhythm = repeatText({ when })

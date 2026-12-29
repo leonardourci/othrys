@@ -438,6 +438,10 @@ export function WhenChips({
     daysAsked,
     setDaysAsked,
   ] = useState(0)
+  const [
+    opensDays,
+    setOpensDays,
+  ] = useState(false)
   const time = {
     draft,
     timezone,
@@ -447,7 +451,13 @@ export function WhenChips({
 
   return (
     <>
-      <RepeatChip {...time} openDays={() => setDaysAsked(asked => asked + 1)} />
+      <RepeatChip
+        {...time}
+        openDays={() => {
+          setDaysAsked(asked => asked + 1)
+          setOpensDays(true)
+        }}
+      />
       {draft.repeat !== 'days' && <StartChip {...time} />}
       {draft.repeat === 'days' && slots.map((
         slot,
@@ -456,7 +466,7 @@ export function WhenChips({
         <SlotChip
           // Choosing the days again opens them again.
           key={index ? index : `first:${daysAsked}`}
-          defaultOpen={!index && !!daysAsked}
+          defaultOpen={!index && opensDays}
           slot={slot}
           text={everyDay({ slots }) ? formatClockTime(slot) : `${daysText(slot)} ${formatClockTime(slot)}`}
           timezone={timezone}
@@ -468,7 +478,10 @@ export function WhenChips({
               ) => at === index ? slot : saved),
             },
           })}
-          commit={commit}
+          commit={() => {
+            setOpensDays(false)
+            commit()
+          }}
           remove={slots.length > 1 ? () => {
             change({
               patch: {
