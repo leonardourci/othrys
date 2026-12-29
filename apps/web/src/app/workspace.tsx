@@ -1,6 +1,7 @@
 import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { modalHost } from '#web-shared/ui/modal-host.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
@@ -1147,6 +1148,8 @@ export function TitanView({
     },
   })
 
+  const openModal = layer?.querySelector('[data-floating-card]:modal')
+
   const savedMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
   const startingMessage = startWaitsFor ? `Starting… Waiting for ${startWaitsFor}.` : savedMessage
 
@@ -1335,7 +1338,7 @@ export function TitanView({
             <StatusMessage viewport role="status">
               {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
             </StatusMessage>,
-            document.body,
+            modalHost({ from: openModal }),
           )}
           <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
             {!starting && !loaded && !offline && (
@@ -1534,7 +1537,7 @@ export function TitanView({
               icon="close"
             />
           </StatusNotice>,
-          document.body,
+          modalHost({ from: openModal }),
         )}
       </div>
       <HypnosRulesWindow connection={titan} titanId={navigation.titanId} />

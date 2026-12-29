@@ -9,7 +9,6 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
-import { plainEscape } from '#web-tasks/floating-cards.tsx'
 import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { focusChatComposer } from '#web-chat/composer-shortcut.ts'
@@ -176,7 +175,6 @@ export function DrawingView({
   }))
   const commenting = base.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
-  const section = useRef<HTMLElement>(null)
   const covered = useCovered()
 
   const focusComposer = () => {
@@ -184,23 +182,12 @@ export function DrawingView({
     focusChatComposer({ from: document.querySelector(`[data-floating-card="${CSS.escape(task)}"] .chat-frame`) })
   }
 
-  const inAnotherCard = () => {
-    const card = document.activeElement?.closest('[data-floating-card]')
-
-    return !!card && !card.contains(section.current)
-  }
-
   const press = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
-    if (!section.current?.checkVisibility({ visibilityProperty: true })) {
+    if (covered) {
       return
     }
 
-    if (plainEscape({ event })) {
-      event.preventDefault()
-      close()
-    }
-
-    const togglesComment = !covered && matchesShortcut({
+    const togglesComment = matchesShortcut({
       id: 'drawing-comment',
       event,
     })
@@ -213,12 +200,12 @@ export function DrawingView({
       }
     }
 
-    const focusesComposer = !covered && !event.isComposing && matchesShortcut({
+    const focusesComposer = !event.isComposing && matchesShortcut({
       id: 'focus-composer',
       event,
     })
 
-    if (focusesComposer && !inAnotherCard()) {
+    if (focusesComposer) {
       event.preventDefault()
       focusComposer()
     }
@@ -327,7 +314,7 @@ export function DrawingView({
   const bar = <DrawingBar base={base} change={change} />
 
   return (
-    <section ref={section} aria-label={`Drawing ${drawing.title}`} className="flex min-w-0 flex-1 flex-col bg-surface max-phone:pt-window-top">
+    <section aria-label={`Drawing ${drawing.title}`} className="flex min-w-0 flex-1 flex-col bg-surface">
       <header className="flex min-h-12 items-center gap-2 border-b border-line py-1.5 pr-2 pl-4 max-phone:pl-3">
         <div className="flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-0">
           <h2 className="m-0 max-w-full truncate text-ui font-bold">{drawing.title}</h2>

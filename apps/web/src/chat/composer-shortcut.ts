@@ -40,7 +40,10 @@ export function useComposerShortcut({
         }
 
         const focusedChatComposer = chatComposer({ from: document.activeElement })
-        const composer = focusedChatComposer ?? shownTitanComposer({ titanId })
+        const focusedCard = document.querySelector('[data-floating-card]:modal .chat-frame')
+        const composer = focusedChatComposer
+          ?? chatComposer({ from: focusedCard })
+          ?? shownTitanComposer({ titanId })
 
         if (!composer) {
           return
