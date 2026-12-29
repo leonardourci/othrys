@@ -1,12 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { useTitan } from '#web-connection/connection.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
-import { TITAN_MARK } from '#titan/titan-names.ts'
-import { observedStatus } from '#web-tasks/observed-status.ts'
 import { openWorkspaceTarget } from '#web-app/workspace-target.ts'
 import { useHypnos, changeHypnos } from './resource.ts'
 import { useSkyClock } from './sky-clock.ts'
-import type { SkyTask } from './sky-scene.tsx'
+import { runningSkyTasks, type SkyTask } from './sky-tasks.ts'
 
 type Connection = ReturnType<typeof useTitan>
 
@@ -45,43 +42,17 @@ export function useHypnosPresentation({
     () => setShown(false),
     [],
   )
-  const timeZone = view?.available ? view.timeZone : 'UTC'
-  const appearance = useSkyClock({
+  const clock = useSkyClock({
     active: enabled,
-    timeZone,
-    coordinates: view?.available ? view.coordinates : undefined,
+    connected: connection.connected,
+    command: connection.command,
   })
-  const tasks: SkyTask[] = []
-
-  for (const workspace of connection.workspaces) {
-    const identity = connection.navigation.titans.find(titan =>
-      titan.id === workspace.navigation.titanId)
-
-    for (const card of Object.values(workspace.state.cards)) {
-      if (card.id === TITAN_CARD || (card.sessionActivity ?? card.activity) !== 'working') {
-        continue
-      }
-
-      const status = observedStatus({
-        card,
-        state: workspace.state,
-        action: workspace.actions[card.id],
-      })
-
-      if (status.kind !== 'working') {
-        continue
-      }
-
-      tasks.push({
-        id: card.id,
-        titanId: workspace.navigation.titanId,
-        title: card.title,
-        titan: identity?.name ?? workspace.navigation.titanId,
-        icon: identity?.icon ?? TITAN_MARK,
-        state: status.text,
-      })
-    }
-  }
+  const appearance = clock.appearance
+  const timeZone = clock.timeZone ?? (view?.available ? view.timeZone : 'UTC')
+  const tasks = runningSkyTasks({
+    workspaces: connection.workspaces,
+    titans: connection.navigation.titans,
+  })
 
   const switchMode = ({ enabled }: { enabled: boolean }) => {
     if (enabled) {
@@ -103,8 +74,11 @@ export function useHypnosPresentation({
     since: view?.available ? view.period?.startedAt ?? '' : '',
     timeZone,
     tasks,
-    error: error || (view && !view.available ? view.error : ''),
-    returning: intents.some(intent => intent.stage === 'unknown'),
+    error: error || clock.error || (view && !view.available ? view.error : ''),
+    returning: intents.some(intent => ![
+      'accepted',
+      'refused',
+    ].includes(intent.stage)),
     open,
     close,
     switchMode,

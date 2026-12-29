@@ -5,14 +5,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { clock } from '#web-shared/time.ts'
 import { PaperCelestial, PaperClouds, PaperWater, SkyStars } from './sky-art.tsx'
 
-export interface SkyTask {
-  id: string
-  titanId: string
-  title: string
-  titan: string
-  icon: string
-  state: string
-}
+import type { SkyTask } from './sky-tasks.ts'
 
 function TaskStar({
   task,
@@ -43,7 +36,7 @@ export function SkyScene({
   openTask,
   openSummary,
 }: {
-  appearance: SkyTime
+  appearance?: SkyTime
   since: string
   timeZone: string
   tasks: readonly SkyTask[]
@@ -59,10 +52,10 @@ export function SkyScene({
   })
 
   return (
-    <section className="hypnos-scene" data-sky={appearance.phase} aria-label="Hypnos">
-      <SkyStars />
-      <PaperClouds />
-      <PaperCelestial appearance={appearance} />
+    <section className="hypnos-scene" data-sky={appearance?.phase} aria-label="Hypnos">
+      {appearance && <SkyStars />}
+      {appearance && <PaperClouds />}
+      {appearance && <PaperCelestial appearance={appearance} />}
       <PaperWater />
       <header className="hypnos-sky-heading">
         <div>

@@ -95,14 +95,40 @@ export function changeHypnos({
   command: Command
   enabled: boolean
 }) {
-  return resourceFor().write({
-    command,
+  const resource = resourceFor()
+  const args = [
+    enabled ? '--start' : '--end',
+    '--event-id',
+    crypto.randomUUID(),
+  ]
+
+  const guarded: Command = ({
+    args,
+    ...request
+  }) => {
+    const current = resource.snapshot().confirmed
+    const expected = [...args]
+
+    if (current?.available) {
+      expected.push(
+        '--expected-period',
+        current.period?.id ?? 'none',
+      )
+    }
+
+    return command({
+      ...request,
+      args: expected,
+    })
+  }
+
+  guarded.retain = command.retain
+  guarded.titanId = command.titanId
+
+  return resource.write({
+    command: guarded,
     name: 'hypnos',
-    args: [
-      enabled ? '--start' : '--end',
-      '--event-id',
-      crypto.randomUUID(),
-    ],
+    args,
     patch: {
       enabled,
       periodId: crypto.randomUUID(),

@@ -1,66 +1,120 @@
 import { useEffect, useMemo, useState } from 'react'
 import { usePageShown } from '#web-shared/screen.ts'
-import { skyTime, type SkyCoordinates } from '#hypnos/sky-time.ts'
+import { useStableActions } from '#web-shared/stable.ts'
+import type { Command } from '#web-connection/connection.ts'
+import type { HypnosClock } from '#hypnos/page.ts'
+import { skyTime } from '#hypnos/sky-time.ts'
 
 const SKY_MINUTE_MS = 60_000
-const currentMinute = () => Math.floor(Date.now() / SKY_MINUTE_MS) * SKY_MINUTE_MS
+interface Reading {
+  clock: HypnosClock
+  received: number
+  at: number
+}
 
 export function useSkyClock({
   active,
-  timeZone,
-  coordinates,
+  connected,
+  command,
 }: {
   active: boolean
-  timeZone: string
-  coordinates?: SkyCoordinates
+  connected: boolean
+  command: Command
 }) {
   const shown = usePageShown()
+  const requests = useStableActions({ actions: { command } })
   const [
-    at,
-    setAt,
-  ] = useState(currentMinute)
-  const latitude = coordinates?.latitude
-  const longitude = coordinates?.longitude
-
+    reading,
+    setReading,
+  ] = useState<Reading | null>(null)
+  const [
+    error,
+    setError,
+  ] = useState('')
   useEffect(
     () => {
       if (!active || !shown) {
         return
       }
 
-      const update = () => setAt(currentMinute())
-      update()
+      let current = true
+      let pending = false
+
+      const update = async () => {
+        if (pending) {
+          return
+        }
+
+        pending = true
+
+        try {
+          if (!connected) {
+            throw new Error('The computer clock is unavailable while disconnected')
+          }
+
+          const receipt = await requests.command({
+            name: 'hypnos',
+            args: ['--clock'],
+          })
+
+          if (typeof receipt.now !== 'number' || !Number.isFinite(receipt.now) || typeof receipt.timeZone !== 'string') {
+            throw new Error('Othrys did not return its computer clock')
+          }
+
+          if (current) {
+            const clock = receipt as unknown as HypnosClock
+            setReading({
+              clock,
+              received: performance.now(),
+              at: clock.now,
+            })
+            setError('')
+          }
+        } catch {
+          if (current) {
+            setReading(previous => previous ? {
+              ...previous,
+              at: previous.clock.now + performance.now() - previous.received,
+            } : null)
+
+            if (connected) {
+              setError('The computer clock could not be read')
+            }
+          }
+        } finally {
+          pending = false
+        }
+      }
+
+      void update()
       const timer = setInterval(
-        update,
+        () => void update(),
         SKY_MINUTE_MS,
       )
 
-      return () => clearInterval(timer)
+      return () => {
+        current = false; clearInterval(timer)
+      }
     },
     [
       active,
       shown,
+      connected,
+      requests,
     ],
   )
-
-  return useMemo(
-    () => {
-      const place = latitude === undefined || longitude === undefined ? undefined : {
-        latitude,
-        longitude,
-      }
-
-      return skyTime({
-        at,
-        timeZone,
-        coordinates: place,
-      })
-    },
-    [
-      at,
-      timeZone,
-      latitude,
-      longitude,
-    ],
+  const appearance = useMemo(
+    () => reading ? skyTime({
+      at: reading.at,
+      timeZone: reading.clock.timeZone,
+      coordinates: reading.clock.coordinates,
+    }) : undefined,
+    [reading],
   )
+
+  return {
+    appearance,
+    timeZone: reading?.clock.timeZone,
+    error: active ? error : '',
+  }
 }

@@ -7,12 +7,12 @@ export function SkyAppearance({
   children,
 }: {
   active: boolean
-  appearance: SkyTime
+  appearance?: SkyTime
   children: ReactNode
 }) {
   useLayoutEffect(
     () => {
-      if (active) {
+      if (active && appearance) {
         document.documentElement.setAttribute(
           'data-hypnos-sky',
           appearance.phase,
@@ -25,9 +25,9 @@ export function SkyAppearance({
     },
     [
       active,
-      appearance.phase,
+      appearance?.phase,
     ],
   )
 
-  return <div className="hypnos-appearance" data-sky={active ? appearance.phase : undefined}>{children}</div>
+  return <div className="hypnos-appearance" data-sky={active ? appearance?.phase : undefined}>{children}</div>
 }

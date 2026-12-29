@@ -638,6 +638,8 @@ export function TitanView({
         return
       }
 
+      hypnosView.close()
+
       if (target.addProject) {
         requestProject()
       }

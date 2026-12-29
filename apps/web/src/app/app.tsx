@@ -114,8 +114,28 @@ export function App() {
     navigate: titan.navigate,
     notify: rootNotify,
   })
+  const navigatePage = useCallback<ReturnType<typeof useTitan>['navigate']>(
+    ({
+      url,
+      replace,
+    }) => {
+      hypnos.close()
+
+      return titan.navigate({
+        url,
+        replace,
+      })
+    },
+    [
+      hypnos.close,
+      titan.navigate,
+    ],
+  )
   useNotifications({
-    connection: titan,
+    connection: {
+      ...titan,
+      navigate: navigatePage,
+    },
     notify: rootNotify,
   })
   const settingsPage = useSettingsPage({
@@ -706,7 +726,6 @@ export function App() {
       url: string
       replace?: boolean
     }) => {
-      hypnos.close()
       const destination = decodeURIComponent(new URL(
         url,
         location.href,
@@ -730,7 +749,7 @@ export function App() {
         }).catch((error: Error) => setRootError(error.message))
       }
 
-      await titan.navigate({
+      await navigatePage({
         url,
         replace,
       })
@@ -757,8 +776,7 @@ export function App() {
     },
     [
       titan.commandFor,
-      titan.navigate,
-      hypnos.close,
+      navigatePage,
     ],
   )
 
@@ -815,7 +833,7 @@ export function App() {
                           <WorkspaceInstance
                             active={workspace.navigation.titanId === current}
                             covered={covered}
-                            navigatePage={titan.navigate}
+                            navigatePage={navigatePage}
                             navigate={navigate}
                             edits={shownEdits}
                             settings={settings}
