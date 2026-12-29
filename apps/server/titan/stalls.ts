@@ -10,6 +10,8 @@ import { TITAN_CARD } from './identity.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
 import { hostedTitan } from './titan.ts'
+import { queueUpdates } from './queue-updates.ts'
+import { applyDecision } from '#store/decision.ts'
 import { background } from '#app/background.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
@@ -656,31 +658,28 @@ export function createStallChecks({
               continue
             }
 
-            writer.append({
-              event:{
-                v:1,
-                seq:writer.state.seq+1,
-                id:randomUUID(),
-                at:new Date(now).toISOString(),
-                actor:'othrys',
-                cardId:TITAN_CARD,
-                type:'titan.wakes-observed',
-                data:{
-                  checked:[card.id],
-                  items:items.map(item => ({
-                    card:card.id,
-                    episode:item.id,
-                    reason:{
-                      card:card.id,
-                      kind:item.kind,
-                      detail:item.detail,
-                      ...(item.pullRequestUrl ? {pullRequestUrl:item.pullRequestUrl} : {}),
-                    },
-                    checkOnce:item.kind==='wait recheck',
-                    mainOnly:item.mainOnly,
-                  })),
+            applyDecision({
+              writer,
+              decision: queueUpdates({
+                state: writer.state,
+                meta: {
+                  id: randomUUID(),
+                  at: new Date(now).toISOString(),
                 },
-              },
+                checked: [card.id],
+                items: items.map(item => ({
+                  card: card.id,
+                  episode: item.id,
+                  reason: {
+                    card: card.id,
+                    kind: item.kind,
+                    detail: item.detail,
+                    ...(item.pullRequestUrl ? { pullRequestUrl: item.pullRequestUrl } : {}),
+                  },
+                  checkOnce: item.kind === 'wait recheck',
+                  mainOnly: item.mainOnly,
+                })),
+              }),
             })
           }
         },

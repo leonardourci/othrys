@@ -1,6 +1,8 @@
 import { titanExists } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
+import { applyDecision } from '#store/decision.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { queueUpdates } from '#titan/queue-updates.ts'
 import { appendNight } from './files.ts'
 import type { Night, SavedNight } from './model.ts'
 
@@ -35,38 +37,27 @@ export async function queueNightNotice({
         return false
       }
 
-      if (Object.hasOwn(
-        writer.state.eventIds,
-        id,
-      )) {
-        return true
-      }
-
-      writer.append({
-        event: {
-          v: 1,
-          id,
-          seq: writer.state.seq + 1,
-          at: new Date().toISOString(),
-          actor: 'othrys',
-          cardId: TITAN_CARD,
-          type: 'titan.wakes-observed',
-          data: {
-            checked: [],
-            items: [
-              {
-                card: TITAN_CARD,
-                episode: id,
-                reason: {
-                  kind: 'instruction unread',
-                  detail: nightNotice({ night: saved.night }),
-                },
-                checkOnce: true,
-                mainOnly: true,
-              },
-            ],
+      applyDecision({
+        writer,
+        decision: queueUpdates({
+          state: writer.state,
+          meta: {
+            id,
+            at: new Date().toISOString(),
           },
-        },
+          items: [
+            {
+              card: TITAN_CARD,
+              episode: id,
+              reason: {
+                kind: 'instruction unread',
+                detail: nightNotice({ night: saved.night }),
+              },
+              checkOnce: true,
+              mainOnly: true,
+            },
+          ],
+        }),
       })
 
       return true

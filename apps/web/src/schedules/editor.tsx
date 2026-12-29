@@ -42,8 +42,8 @@ const REPEAT = [
 const KINDS = [
   {
     value: 'reminder',
-    label: 'Remind me',
-    icon: 'bell',
+    label: 'Message the Titan',
+    icon: 'send',
   },
   {
     value: 'worker',
@@ -340,7 +340,7 @@ export function ScheduleEditor({
     const schedule = definition()
 
     if (!schedule) {
-      setError(previewError ?? (kind === 'worker' ? 'Enter a title, instructions and valid time' : 'Enter a reminder and valid time'))
+      setError(previewError ?? (kind === 'worker' ? 'Enter a title, instructions and valid time' : 'Enter a message and valid time'))
 
       return
     }
@@ -435,7 +435,7 @@ export function ScheduleEditor({
       ).toUpperCase()}${value.slice(1)}`,
     })),
   ]
-  const messageLabel = kind === 'worker' ? 'Instructions' : 'Remind me to…'
+  const messageLabel = kind === 'worker' ? 'Instructions' : 'Message to the Titan'
 
   return (
     <>

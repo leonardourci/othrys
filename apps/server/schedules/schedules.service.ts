@@ -1,4 +1,3 @@
-import { notify } from '#notifications/notifications.service.ts'
 import { loadTitan, titanExists } from '#store/store.ts'
 import { findProject } from '#projects/read.ts'
 import { TitanError } from '#store/errors.ts'
@@ -96,35 +95,6 @@ export function scheduleVisible({
   const owner = saved.schedule?.titanId
 
   return !owner || owner === titanId || !titanExists({ titanId: owner })
-}
-
-export function notifyScheduledReminder({
-  titanId,
-  id,
-  title,
-  body,
-  scheduleId,
-  dueAt,
-}: {
-  titanId: string
-  id: string
-  title: string
-  body: string
-  scheduleId: string
-  dueAt: string
-}) {
-  return notify({
-    titanId,
-    id,
-    title,
-    body,
-    dueAt,
-    source: 'reminder',
-    target: {
-      kind: 'schedule',
-      id: scheduleId,
-    },
-  })
 }
 
 export function schedulePage({
