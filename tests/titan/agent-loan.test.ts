@@ -1,4 +1,4 @@
-// Runs for: apps/server/titan, apps/server/connection/commands/titan-agent.ts
+// Runs for: apps/server/titan, apps/server/connection/commands/titan-agent.ts, apps/server/app/server-tick.ts
 // Holds: the agent Titan runs on, lent on the owner's word until a time.
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#store/event-log.ts'
