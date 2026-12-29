@@ -1,6 +1,6 @@
 // Runs for: apps/server/schedules, apps/server/tasks/reminder-scheduler.ts, apps/server/app/clock-jump.ts, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { appendLog } from '#store/log.ts'
@@ -1772,6 +1772,113 @@ test(
       status: 'due',
       late: false,
     })
+  },
+)
+
+test(
+  'a bell that already rang reads from an old log as before and becomes no schedule',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'rang',
+        '--title',
+        'Look after the rest',
+      ],
+    })
+    const { id } = await titan.task({ key: 'rang' })
+    const at = '2026-12-29T00:00:00.000Z'
+    const changes = [
+      {
+        id: 'bell-rang',
+        change: {
+          type: 'task.reminder',
+          data: {
+            before: null,
+            after: at,
+          },
+        },
+      },
+      {
+        id: 'bell-rang-due',
+        change: {
+          type: 'task.reminder-due',
+          data: {
+            reminder: 'bell-rang',
+            grouped: true,
+            message: {
+              action: 'send',
+              text: 'Reminder due',
+            },
+          },
+        },
+      },
+    ] as const
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => {
+            for (const {
+              id: event,
+              change,
+            } of changes) {
+              applyDecision({
+                writer,
+                decision: titanEvent({
+                  state: writer.state,
+                  cardId: id,
+                  meta: {
+                    id: event,
+                    at,
+                    actor: 'othrys',
+                  },
+                  change,
+                }),
+              })
+            }
+          },
+        })
+        const folder = join(
+          othrysHome(),
+          'titans',
+          titan.id,
+        )
+        const states = readdirSync(
+          folder,
+          {
+            recursive: true,
+            encoding: 'utf8',
+          },
+        ).filter(path => basename(path) === 'state.json')
+        expect(states.length).toBeGreaterThan(0)
+
+        for (const path of states) {
+          rmSync(join(
+            folder,
+            path,
+          ))
+        }
+      },
+    })
+    const { state } = loadTitan({ titanId: titan.id })
+    await moveSavedBells({
+      titanId: titan.id,
+      state,
+      now: Date.parse(CLOCK_AT),
+    })
+    expect(state.cards[id]!.reminder).toEqual({
+      id: 'bell-rang',
+      at,
+      dueAt: at,
+      dueEvent: 'bell-rang-due',
+    })
+    expect(readSchedules().some(({ schedule }) => schedule?.titanId === titan.id)).toBe(false)
   },
 )
 
