@@ -466,6 +466,13 @@ test(
     await expect(focused({
       item: otherMenu.getByRole(
         'menuitem',
+        { name: 'Hypnos summary' },
+      ),
+    })).resolves.toBe(true)
+    await page.keyboard.press('ArrowDown')
+    await expect(focused({
+      item: otherMenu.getByRole(
+        'menuitem',
         { name: /^harvest\b/ },
       ),
     })).resolves.toBe(true)
@@ -545,6 +552,7 @@ test(
     for (const step of [
       'Change icon',
       'Hypnos preferences',
+      'Hypnos summary',
       'Ideas',
       'ember',
     ]) {
