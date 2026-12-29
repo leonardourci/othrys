@@ -3787,7 +3787,7 @@ test(
 )
 
 test(
-  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone',
+  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone when the header overflows',
   async () => {
     const overflow = await Promise.all(Array.from(
       { length: OVERFLOW_TITANS },
@@ -3804,6 +3804,7 @@ test(
         })
       }
     })
+    const searches: string[] = []
     const key = 'discussed-proposal'
     const { titan } = await saveProposal({ key })
     const other = await app.titan()
@@ -3832,6 +3833,21 @@ test(
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest
+
+            if (request.name === 'oracle' && request.args?.[0]) {
+              searches.push(request.args[0])
+            }
+
+            server.send(message)
+          })
+        },
+      ),
       viewport: {
         width: 900,
         height: 900,
@@ -3865,6 +3881,11 @@ test(
       { name: 'Oracle' },
     )
     await search.fill(key)
+    await until({
+      what: 'the original full-text Oracle query to leave the page',
+      check: () => searches.length > 0,
+    })
+    expect(searches).toEqual([])
     await oracle.getByRole('option').first()
       .filter({ hasText: `Task ${key}` })
       .waitFor()
@@ -3879,6 +3900,7 @@ test(
     await page.keyboard.type(discussed)
     await expect.poll(() => composer.innerText()).toContain(discussed)
     expect(await waiting.innerText()).toBe(note)
+    expect(searches).toEqual([])
 
     const navigation = page.getByRole(
       'navigation',
