@@ -1,9 +1,10 @@
 // Runs for: apps/web/src/chat
 // Holds: in Chromium and WebKit, the selection bar handles touch and the pill handles mouse input at desktop and phone widths. The touch bar keeps the passage when the selection drops until a tap lands elsewhere. Opening a comment focuses its editor and places the caret inside, and its top line in the list of comments leads to its passage. Chromium also checks that adding and removing comments leaves the stylesheets unchanged, and removing one clears its highlight while preserving the remaining quote.
+import { appendRecords } from '../setup/transcripts.ts'
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { focusFromPill, nextFrames, openTitan } from '../setup/browser/page.ts'
 
 const LONG_PASSAGE = 'I will merge the PR once CI and deslop pass on the latest commit, Titan has checked the branch on a phone and a desktop in both themes, and the owner has tried the preview link and said go. After that the one-time cleanup runs'
 const REPLY = `${LONG_PASSAGE}: it marks 233 old instructions as read where there is proof they were read.`
@@ -802,6 +803,74 @@ for (const engine of ['chromium'] as const) {
     },
   )
 }
+
+test(
+  'the Comments window of a focused card is on top again after Settings, with what was typed',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'plan' })
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: 'Compare A with B.',
+        },
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: WIDE,
+      reducedMotion: true,
+    })
+    await focusFromPill({
+      page,
+      card: page.locator('[data-column] .card').filter({ hasText: 'Task plan' }),
+    })
+    const card = page.locator('[data-floating-card]:modal')
+    await card.getByText('Compare A with B.').click({ clickCount: 3 })
+    await card.getByRole(
+      'button',
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
+    ).click()
+    const inPlace = card.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+    await inPlace.fill('Take A')
+    await inPlace.press('ControlOrMeta+Enter')
+    await card.getByRole(
+      'button',
+      {
+        name: 'Comments · 1',
+        exact: true,
+      },
+    ).click()
+    const window = page.getByRole(
+      'dialog',
+      { name: 'Comments · 1' },
+    )
+    const inWindow = window.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+    await inWindow.fill('Take A now')
+    await page.keyboard.press('ControlOrMeta+,')
+    await page.getByRole(
+      'button',
+      { name: 'Close Settings' },
+    ).click()
+    await inWindow.click()
+    expect(await inWindow.textContent()).toBe('Take A now')
+    await inWindow.press('ControlOrMeta+Enter')
+    await window.waitFor({ state: 'detached' })
+    await expect.poll(() => inPlace.textContent()).toBe('Take A now')
+  },
+)
 
 test(
   'Command or Control with Enter finishes a comment: beside a reply the cursor goes on to the message box, in the Comments window it closes the window, and nothing is sent',
