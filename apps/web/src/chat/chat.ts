@@ -242,17 +242,12 @@ export function commentReply({
     return draft
   }
 
-  const links = new Set<string>()
   const sections = [...replies.values()].map(items => {
     const first = items[0]
     const summary = summaryComment({
       reference: first.reference,
       titanId,
     })
-
-    if (summary) {
-      links.add(summary.link)
-    }
 
     const command = summary ? undefined : messageLookupCommand({
       reference: first.reference,
@@ -278,11 +273,8 @@ export function commentReply({
     })).join('\n\n')}`
   })
 
-  if (draft.trim() || links.size) {
-    sections.push(MESSAGE_SECTION + [
-      ...links,
-      draft,
-    ].filter(Boolean).join('\n\n'))
+  if (draft.trim()) {
+    sections.push(`${MESSAGE_SECTION}${draft}`)
   }
 
   return sections.join('\n\n')

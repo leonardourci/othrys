@@ -476,7 +476,7 @@ export const TitanChat = memo(function TitanChat({
           readTraces={readTraces}
           focusComment={focusComment}
           clearFocus={() => setFocusComment(undefined)}
-          showChat={showChat}
+          showChat={hypnos.close}
           messages={{
             ...sharedMessages,
             assistantLabel: identity?.name || config.name || 'Titan',
@@ -550,7 +550,7 @@ export const TitanChat = memo(function TitanChat({
       <SkyComposer
         active={skyShown}
         titan={identity?.name ?? config.name}
-        notes={<DrawingNotes drafts={drafts} />}
+        notes={!skyShown && <DrawingNotes drafts={drafts} />}
       >
         {({ close }) => (
           <Composer
@@ -572,7 +572,7 @@ export const TitanChat = memo(function TitanChat({
                 return 'handled' as const
               }
 
-              if (showingHypnos) {
+              if (summaryShown) {
                 showChat()
               }
 

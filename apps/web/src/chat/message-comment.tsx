@@ -148,7 +148,7 @@ export function MessageComment({
       onMouseDown={event => {
         if (pressedIn({
           target: event.target,
-          part: '.comment-heading button',
+          part: '.comment-top-line',
         })) {
           event.preventDefault()
         }
