@@ -149,10 +149,17 @@ export function transcriptChat({
     end: index.oldestFirst.length,
     transcript: joined,
   })
-  const { claimed: copied } = messageCopies({
-    messages,
-    transcript: joined,
-  })
+  // A switch to another agent can leave a copy of the same message in each session.
+  const sessions = Map.groupBy(
+    joined,
+    ({ session }) => session,
+  )
+  const copied = new Set([...sessions.values()].flatMap(transcript => [
+    ...messageCopies({
+      messages,
+      transcript,
+    }).claimed,
+  ]))
   const visible = joined.filter(entry => {
     if (entry.kind === 'tool' || entry.kind === 'message' && entry.role.startsWith('assistant')) {
       return true
