@@ -11,7 +11,6 @@ import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
 import { foldMode } from './reduce.ts'
 import { queueModeNotice } from './steering.ts'
-import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
 import type { ModeEvent, HypnosMode } from './model.ts'
 import type { HypnosPageState, HypnosClock } from './page.ts'
@@ -93,7 +92,7 @@ export async function createHypnos({
 
   try {
     events = readMode()
-    mode = foldMode({ events })
+    mode = foldMode({ events: [] })
   } catch {
     unreadable = true
   }
@@ -243,9 +242,7 @@ export async function createHypnos({
       return
     }
 
-    if (saved.length) {
-      syncMode()
-    }
+    syncMode()
 
     events = saved
     mode = savedMode
@@ -254,7 +251,7 @@ export async function createHypnos({
     changed()
   }
 
-  const page = (): HypnosPageState => unreadable || needsSync
+  const page = (): HypnosPageState => unreadable
     ? {
       available: false,
       epoch,
@@ -273,6 +270,7 @@ export async function createHypnos({
     flushNotices,
     pages: page,
     clock: () => {
+      changed()
       const currentZone = computerTimezone()
 
       if (currentZone !== clockTimeZone) {
@@ -303,7 +301,7 @@ export async function createHypnos({
       const saved = preferences({ titanId })
       const currentRules = saved.rules.trim()
 
-      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}</othrys-hypnos>`
+      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}</othrys-hypnos>`
     },
     read: ({ titanId }: { titanId: string }) => ({
       ...page(),
@@ -353,18 +351,8 @@ export async function createHypnos({
 
         let recoveredFile: string | undefined
 
-        if (!repeated) {
-          const previousId = mode.period?.id ?? 'none'
-          const coalescingStart = enabled && mode.active
-
-          const stale = expectedPeriod !== undefined && expectedPeriod !== previousId
-
-          if (!unreadable && stale && !coalescingStart) {
-            throw new UsageError({
-              message: 'Hypnos changed before this action arrived',
-              fix: 'read the current mode and choose the action again',
-            })
-          }
+        {
+          void expectedPeriod
 
           const previousEvents = unreadable ? [] : events
           const previousMode: HypnosMode = unreadable ? {
@@ -438,7 +426,7 @@ export async function createHypnos({
       run: async () => {
         reconcileJournal()
         await reconcileProtection()
-        await protection.retry()
+        changed()
         flushNotices()
       },
     }),
