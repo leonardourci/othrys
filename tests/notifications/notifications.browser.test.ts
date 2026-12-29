@@ -1838,7 +1838,11 @@ test(
           expect(result.posted).toBe(0)
         }
 
-        expect(await clock.pending()).toEqual([])
+        // The pages opened here also report what was read before, and the worker may still be saving that.
+        await until({
+          what: 'every timer of the worker to be cleared',
+          check: async () => (await clock.pending()).length === 0,
+        })
       } finally {
         await clock.restore()
       }
