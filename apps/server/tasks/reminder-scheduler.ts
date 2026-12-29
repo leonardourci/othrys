@@ -1,3 +1,6 @@
+const LONGEST_TIMER_MS = 2 ** 31 - 1
+const RETRY_MS = 100
+
 export interface ReminderScheduler {
   now(): number
   schedule({
@@ -15,16 +18,27 @@ export const systemReminderScheduler: ReminderScheduler = {
     at,
     fire,
   }) => {
-    const timer = setTimeout(
-      fire,
-      Math.max(
-        100,
-        Math.min(
-          60_000,
-          at - Date.now(),
-        ),
-      ),
-    )
+    let timer: ReturnType<typeof setTimeout>
+
+    const wait = () => {
+      const remaining = at - Date.now()
+
+      if (remaining > LONGEST_TIMER_MS) {
+        timer = setTimeout(
+          wait,
+          LONGEST_TIMER_MS,
+        )
+
+        return
+      }
+
+      timer = setTimeout(
+        fire,
+        remaining > 0 ? remaining : RETRY_MS,
+      )
+    }
+
+    wait()
 
     return () => clearTimeout(timer)
   },
