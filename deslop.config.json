@@ -1,8 +1,7 @@
 {
   "commands": {
     "format": "pnpm lint:changed",
-    "vitals": "cd apps/vitals && if command -v cargo; then cargo fmt && cargo check --locked --all-targets; else echo 'No Rust on this computer: only GitHub compiles it'; fi",
-    "hook": "cd apps/hook && if command -v cargo; then cargo fmt && cargo check --locked --all-targets; else echo 'No Rust on this computer: only GitHub compiles it'; fi"
+    "vitals": "cd apps/vitals && if command -v cargo; then cargo fmt && cargo check --locked --all-targets; else echo 'No Rust on this computer: only GitHub compiles it'; fi"
   },
   "kinds": [
     {
@@ -187,11 +186,12 @@
       "match": [
         "apps/hook/**"
       ],
-      "commands": [
-        "hook"
-      ],
+      "commands": [],
       "checks": [
-        "Lint, build and tests"
+        "Lint, build and tests",
+        "Hook program on ubuntu-24.04",
+        "Hook program on macos-15-intel",
+        "Hook program on windows-2025"
       ],
       "instructions": [
         "project",
