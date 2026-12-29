@@ -1656,6 +1656,12 @@ test(
       body: '# First\nA note',
       id: 'first-save',
     }
+    expect((await titan.ownerRefused({
+      args: summaryArgs({
+        ...original,
+        source: '   ',
+      }),
+    })).code).toBe('VALIDATION_ERROR')
     await titan.owner({
       args: [
         'hypnos',
@@ -3453,6 +3459,106 @@ test(
     const read = await readAway({ titan })
     expect(read.warnings).toContainEqual(expect.stringContaining(id))
     expect(read.reports).toMatchObject([{ summary: 'Export checked' }])
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'a saved outcome invalidates the summary while the mounted Titan still has the old card',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Export',
+      ],
+    })
+    const { period } = await switchAway({
+      titan,
+      active: true,
+    })
+    const home = nativeHome()
+    const held = home.read({ titan: titan.id })
+    await until({
+      what: 'the start notice',
+      check: () => Object.hasOwn(
+        held.state.eventIds,
+        `hypnos:${period.id}:on:${titan.id}`,
+      ),
+    })
+    await backgroundStarted()
+    await hypnos().checkDue()
+    const original = await readAway({ titan })
+    expect(original.behind).toBe(false)
+
+    const eventId = randomUUID()
+    const { files } = home
+    const change = files.change
+    let duringWrite: Awaited<ReturnType<typeof readAway>> | undefined
+    const delayed = vi.spyOn(
+      files,
+      'change',
+    ).mockImplementation(async ({ decide }) => {
+      const saved = await change({ decide })
+
+      if (saved.some(receipt => receipt.id === eventId)) {
+        const before = hypnos().pages().revision
+        held.changed()
+        await until({
+          what: 'Hypnos to invalidate the open summary before the card catches up',
+          check: () => hypnos().pages().revision > before,
+        })
+        duringWrite = await readAway({ titan })
+        expect(held.state.cards[task]?.outcome).toBeUndefined()
+      }
+
+      return saved
+    })
+
+    try {
+      await titan.owner({
+        args: [
+          'outcome',
+          task,
+          'done',
+          '--note',
+          'Export delivered',
+          '--event-id',
+          eventId,
+        ],
+      })
+    } finally {
+      delayed.mockRestore()
+    }
+
+    const current = await readAway({ titan })
+    expect(duringWrite).toMatchObject({
+      source: current.source,
+      behind: true,
+      facts: [
+        {
+          taskId: task,
+          kind: 'outcome',
+          text: expect.stringContaining('Export delivered'),
+        },
+      ],
+    })
+    expect(current.source).not.toBe(original.source)
+    expect(current.behind).toBe(true)
+    await until({
+      what: 'the ordinary update for the outcome read during reload',
+      check: () => pendingSummaries({
+        titan,
+        period: period.id,
+      }).some(note => note.episode?.includes(current.source)),
+    })
     await switchAway({
       titan,
       active: false,
