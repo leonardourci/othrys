@@ -66,7 +66,7 @@ export const hypnosCommand = defineCommand({
   run: ({
     input,
     titanId,
-  }) => input.clock ? hypnos().clock() : hypnos().change({
+  }) => input.clock ? { ...hypnos().clock() } : hypnos().change({
     titanId,
     meta: meta({ values: input }),
     enabled: requestedMode({
