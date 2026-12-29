@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCovered } from '#web-shared/covered.tsx'
 import { log } from '#web-app/log.ts'
 import { connectionKind } from '#web-app/page-timing.ts'
-import { useScreenAwake } from './screen-awake.ts'
 import { TranscriptionError, download, failure, holdModel, transcribe, voiceStatus, type ModelHold } from './transcribe.ts'
 import type { VoiceStatus } from '#voice/model.ts'
 import { markUnfinished } from '#web-shared/unfinished.ts'
@@ -124,7 +123,6 @@ export function useVoiceInput<Saved>({
     phase,
     setPhase,
   ] = useState<VoicePhase>('idle')
-  useScreenAwake({ active: isCapturing({ phase }) || phase === 'transcribing' })
   const phaseRef = useRef<VoicePhase>('idle')
   const [owner] = useState(() => ({}))
   const attempt = useRef(0)
@@ -380,13 +378,6 @@ export function useVoiceInput<Saved>({
       const chunks: Blob[] = []
       recording.current = recorder
       recorder.ondataavailable = ({ data }) => chunks.push(data)
-
-      recorder.onerror = () => {
-        if (id === attempt.current) {
-          discard()
-          move({ to: 'failed' })
-        }
-      }
 
       recorder.onstop = () => {
         if (id !== attempt.current) {
