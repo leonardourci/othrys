@@ -70,10 +70,10 @@ export function SkyScene({
         <div>
           <h1><Icon name="hypnos-sign" size={ICON_SIZE.heading} />Hypnos</h1>
           <p>Since <time dateTime={since}>{sinceTime}</time></p>
-          <Button className="hypnos-away-label" onClick={openRules}><Icon name="arrow_right" size={ICON_SIZE.badge} />Away · All Titans</Button>
+          <Button className="hypnos-away-label" onClick={openRules}><Icon name="hypnos-away" size={ICON_SIZE.control} />Away · All Titans</Button>
           {openSummary && <Button className="hypnos-summary-link" onClick={openSummary}><Icon name="summary" size={ICON_SIZE.badge} />Summary</Button>}
         </div>
-        <Button className="hypnos-return" disabled={returning} onClick={returnFromAway}><Icon name="arrow_left" size={ICON_SIZE.inline} />{returning ? 'Checking…' : 'I’m back'}</Button>
+        <Button className="hypnos-return" disabled={returning} onClick={returnFromAway}><Icon name="hypnos-back" size={ICON_SIZE.control} />{returning ? 'Checking…' : 'I’m back'}</Button>
       </header>
       {tasks.length ? <ul className="hypnos-task-grid" aria-label="Running tasks">{tasks.map(task => <TaskStar key={`${task.titanId}:${task.id}`} task={task} open={openTask} />)}</ul>
         : <p className="hypnos-empty">Nothing is running</p>}
