@@ -75,25 +75,49 @@ const heardBy = ({
   text: string
 }) => sessions.find(session => session.received.some(received => received.includes(text)))
 
-const refuseWork = ({
-  text,
-  account = 'five_hour',
-}: {
-  text: string
-  account?: 'five_hour' | 'seven_day'
-}) => {
+const refuseWork = ({ text }: { text: string }) => {
   const refusal = app.claude.plan({
     titan: titan.id,
     match: ({ text: heard }) => heard.includes(text),
     hold: true,
     quota: {
       status: 'rejected',
-      rateLimitType: account,
+      rateLimitType: 'five_hour',
       resetsAt: EMPTY_UNTIL,
     },
   })
   onTestFinished(() => refusal.stop())
+
+  return refusal
 }
+
+const onOutside = ({ folder }: { folder: string }) => app.claude.sessions
+  .filter(session => session.cwd === folder && session.env.CLAUDE_CONFIG_DIR === outsideLogin)
+
+const setAccounts = ({ accounts }: { accounts: string[] }) => editSettings({
+  change: ({ document }) => {
+    document.titans[titan.id]!.accounts = accounts
+  },
+})
+
+const sendToWorker = ({
+  key,
+  text,
+  flags = [],
+}: {
+  key: string
+  text: string
+  flags?: string[]
+}) => titan.owner({
+  args: [
+    'send',
+    '--task',
+    key,
+    ...flags,
+    '--text',
+    text,
+  ],
+})
 
 test(
   'an account the owner picks for a Titan runs at once, also outside its accounts, and takes the message that waits for the empty one',
@@ -483,6 +507,164 @@ test(
     expect((await cardOf({ key: 'account-taken' })).settings).toMatchObject({
       model: 'opus',
       effort: 'high',
+    })
+  },
+)
+
+test(
+  'a worker’s pick outside the list stays with its message when that account refuses it',
+  async () => {
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({ key: 'refused-there' })
+    const refusal = refuseWork({ text: 'First on the new account' })
+    await sendToWorker({
+      key: 'refused-there',
+      text: 'First on the new account',
+      flags: [
+        '--account',
+        OUTSIDE,
+      ],
+    })
+    await until({
+      what: 'the picked account to refuse the message',
+      check: async () => loadTitan({ titanId: titan.id }).state.accountWaits?.[OUTSIDE]
+        && (await cardOf({ key: 'refused-there' })).sessionActivity !== 'working',
+    })
+    refusal.stop()
+    await sendToWorker({
+      key: 'refused-there',
+      text: 'Try there again',
+    })
+    await until({
+      what: 'the picked account to take the refused message a second time',
+      check: () => onOutside({ folder }).flatMap(session => session.received)
+        .filter(text => text.includes('First on the new account')).length === 2,
+    })
+    expect((await cardOf({ key: 'refused-there' })).agent?.account).toBe(OUTSIDE)
+    expect(app.claude.sessions.filter(session => session.cwd === folder
+      && session !== worker && session.env.CLAUDE_CONFIG_DIR !== outsideLogin)).toEqual([])
+  },
+)
+
+test(
+  'an account taken off the list never cuts the running turn, which also takes what the owner writes meanwhile',
+  async () => {
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({ key: 'mid-turn' })
+    const running = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Take your time'),
+      hold: true,
+    })
+    onTestFinished(() => running.release())
+    await sendToWorker({
+      key: 'mid-turn',
+      text: 'Take your time',
+    })
+    await until({
+      what: 'the worker to be at work',
+      check: async () => (await cardOf({ key: 'mid-turn' })).sessionActivity === 'working'
+        && worker.received.some(text => text.includes('Take your time')),
+    })
+    setAccounts({ accounts: [OUTSIDE] })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'mid-turn',
+        '--harness',
+        'claude',
+        '--account',
+        'claude:test',
+        '--text',
+        'This belongs to it',
+      ],
+    })
+    await until({
+      what: 'the message to be handed to the session at work',
+      check: async () => (await cardOf({ key: 'mid-turn' })).replies
+        ?.some(reply => reply.text === 'This belongs to it' && reply.worker?.session),
+    })
+    running.release()
+    await until({
+      what: 'the session at work to take the message',
+      check: () => worker.received.some(text => text.includes('This belongs to it')),
+    })
+    expect(onOutside({ folder })).toEqual([])
+  },
+)
+
+test(
+  'work that was stopped goes on with an account that is left when its own was taken off meanwhile',
+  async () => {
+    const { folder } = await titan.startTask({ key: 'stopped-work' })
+    const running = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Half of it'),
+      hold: true,
+    })
+    onTestFinished(() => running.release())
+    await sendToWorker({
+      key: 'stopped-work',
+      text: 'Half of it',
+    })
+    await until({
+      what: 'the worker to be at work',
+      check: async () => (await cardOf({ key: 'stopped-work' })).sessionActivity === 'working',
+    })
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        'stopped-work',
+      ],
+    })
+    setAccounts({ accounts: [OUTSIDE] })
+    await titan.owner({
+      args: [
+        'resume',
+        '--task',
+        'stopped-work',
+      ],
+    })
+    await until({
+      what: 'the account that is left to go on with the work',
+      check: () => heardBy({
+        sessions: onOutside({ folder }),
+        text: 'continue the work that was stopped',
+      }),
+    })
+  },
+)
+
+test(
+  'a worker moves to another account also when its folder belongs to another Titan by now',
+  async () => {
+    const other = await app.titan()
+    const { folder } = await titan.startTask({ key: 'folder-moved' })
+    editSettings({
+      change: ({ document }) => {
+        document.titans[other.id]!.folders = [folder]
+      },
+    })
+    await sendToWorker({
+      key: 'folder-moved',
+      text: 'Go on over there',
+      flags: [
+        '--account',
+        'codex:test',
+      ],
+    })
+    await until({
+      what: 'the picked account to take the worker in its folder',
+      check: () => heardBy({
+        sessions: app.codex.sessions.filter(session => session.cwd === folder),
+        text: 'Go on over there',
+      }),
     })
   },
 )
