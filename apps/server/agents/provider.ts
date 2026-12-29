@@ -95,6 +95,8 @@ export type HostedTool = {
   id: string
   running: boolean
 }
+export const THINKING_SIGNAL_MS = 30_000
+
 export type HostedThinking = {
   type: 'thinking'
   id: string
@@ -400,6 +402,7 @@ export interface TranscriptMessage {
   // Othrys wrote this input: it carried a worker header, as a worker's start prompt does.
   othrys?: boolean
   at?: string
+  refused?: true
   text: string
 }
 

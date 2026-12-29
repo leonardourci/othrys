@@ -1,5 +1,5 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/poleis, apps/server/workers
-// Holds: which account a start takes among those its polis allows, on answers of the real quota-axi in `setup/fixtures/quota-axi/`: the short window and the week, starts at the same moment, the only account of another polis, and an old or missing reading. `answerQuota` in `setup/quota.ts` gives a login one of those answers, moved to the present of the test's clock.
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/titan, apps/server/workers
+// Holds: which account a start takes among those its Titan allows, on answers of the real quota-axi in `setup/fixtures/quota-axi/`: the short window and the week, starts at the same moment, the only account of another Titan, and an old or missing reading. `answerQuota` in `setup/quota.ts` gives a login one of those answers, moved to the present of the test's clock.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
@@ -11,6 +11,7 @@ import { taskStateText } from '../setup/task-folder.ts'
 
 let othrys: Othrys
 let titan: Titan
+let office: Titan
 let accounts = 0
 
 beforeAll(async () => {
@@ -19,6 +20,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   titan = await othrys.titan()
+  office = await othrys.titan()
 })
 
 interface Login {
@@ -61,7 +63,7 @@ function login({ answer }: { answer?: QuotaAnswer } = {}): Login {
   }
 }
 
-function usePoleis({
+function shareAccounts({
   personal,
   work,
 }: {
@@ -70,42 +72,37 @@ function usePoleis({
 }): void {
   editSettings({
     change: ({ document }) => {
-      document.poleis = {
-        personal: {
-          folders: [titan.folder({ name: 'personal' })],
-          accounts: personal.map(({ name }) => name),
+      document.titans[titan.id]!.accounts = personal.map(({ name }) => name)
+      Object.assign(
+        document.titans[office.id]!,
+        {
+          name: 'Hades',
+          accounts: work ? [work.name] : [],
         },
-        ...work ? {
-          work: {
-            folders: [titan.folder({ name: 'work' })],
-            accounts: [work.name],
-          },
-        } : {},
-      }
-      document.titans[titan.id]!.polis = 'personal'
+      )
     },
   })
 }
 
 async function startAtWork({
   key,
-  polis = 'personal',
+  by = titan,
 }: {
   key: string
-  polis?: 'personal' | 'work'
+  by?: Titan
 }): Promise<{
   task: string
   account: string
   why: string
 }> {
-  const folder = titan.folder({ name: `${polis}/${key}` })
+  const folder = titan.folder({ name: `${by.id}/${key}` })
   const turn = othrys.claude.plan({
-    titan: titan.id,
+    titan: by.id,
     match: ({ text }) => text.includes(`Brief for ${key}`),
     hold: true,
   })
   onTestFinished(turn.release)
-  const { card } = await titan.owner({
+  const { card } = await by.owner({
     args: [
       'task',
       'create',
@@ -120,7 +117,7 @@ async function startAtWork({
       folder,
     ],
   })
-  const receipt = await titan.owner({
+  const receipt = await by.owner({
     args: [
       'task',
       'start',
@@ -129,7 +126,7 @@ async function startAtWork({
       'medium',
     ],
   })
-  const agent = await titan.agent({ cwd: folder })
+  const agent = await by.agent({ cwd: folder })
 
   return {
     task: card.id as string,
@@ -157,11 +154,11 @@ const unreadable = ({ folder }: Login) => writeFileSync(
 )
 
 test(
-  'an account without a five-hour window counts by its week, and the only account of another polis keeps its short window for that polis',
+  'an account without a five-hour window counts by its week, and the only account of another Titan keeps its short window for that Titan',
   async () => {
     const weekOnly = login({ answer: 'week-only' })
     const workOnly = login({ answer: 'five-hours-going' })
-    usePoleis({
+    shareAccounts({
       personal: [
         workOnly,
         weekOnly,
@@ -172,14 +169,35 @@ test(
     const personal = await startAtWork({ key: 'personal-task' })
     expect(personal.account).toBe(weekOnly.folder)
     expect(personal.why).toContain(`on ${weekOnly.name}: 98% of the week left, no agents there`)
-    expect(personal.why).toContain(`${workOnly.name}: 46% of the 5 hours left, no agents there, keeps room for polis work`)
+    expect(personal.why).toContain(`${workOnly.name}: 46% of the 5 hours left, no agents there, keeps room for Titan Hades`)
 
     const own = await startAtWork({
       key: 'work-task',
-      polis: 'work',
+      by: office,
     })
     expect(own.account).toBe(workOnly.folder)
     expect(taskStateText({ task: own.task })).not.toContain('warnings:')
+  },
+)
+
+test(
+  'a Titan without a list of accounts, which may use every one, also leaves room for the Titan that has only one',
+  async () => {
+    login({ answer: 'week-only' })
+    const workOnly = login({ answer: 'five-hours-going' })
+    shareAccounts({
+      personal: [],
+      work: workOnly,
+    })
+    editSettings({
+      change: ({ document }) => {
+        delete document.titans[titan.id]!.accounts
+      },
+    })
+
+    const personal = await startAtWork({ key: 'any-account' })
+    expect(personal.account).not.toBe(workOnly.folder)
+    expect(personal.why).toContain(`${workOnly.name}: 46% of the 5 hours left, no agents there, keeps room for Titan Hades`)
   },
 )
 
@@ -188,7 +206,7 @@ test(
   async () => {
     const most = login({ answer: 'week-only' })
     const less = login({ answer: 'even' })
-    usePoleis({
+    shareAccounts({
       personal: [
         less,
         most,
@@ -209,11 +227,11 @@ test(
 )
 
 test(
-  'what another polis cannot use before the reset goes to a few visitors first',
+  'what another Titan cannot use before the reset goes to a few visitors first',
   async () => {
     const own = login({ answer: 'week-only' })
     const workOnly = login({ answer: 'ends-soon' })
-    usePoleis({
+    shareAccounts({
       personal: [
         own,
         workOnly,
@@ -238,11 +256,11 @@ test(
 )
 
 test(
-  'work starts on an account kept for another polis when nothing else has quota, and the card says so',
+  'work starts on an account kept for another Titan when nothing else has quota, and the card says so',
   async () => {
     const spent = login({ answer: 'spent' })
     const workOnly = login({ answer: 'five-hours-going' })
-    usePoleis({
+    shareAccounts({
       personal: [
         spent,
         workOnly,
@@ -255,7 +273,7 @@ test(
     await until({
       what: 'the card to say whose account it took',
       check: () => taskStateText({ task: started.task })
-        .includes(`warnings: ${workOnly.name} keeps room for polis work; started anyway`),
+        .includes(`warnings: ${workOnly.name} keeps room for Titan Hades; started anyway`),
     })
   },
 )
@@ -267,7 +285,7 @@ test(
     const less = login({ answer: 'even' })
     const neverRead = login()
     unreadable(neverRead)
-    usePoleis({
+    shareAccounts({
       personal: [
         neverRead,
         less,
@@ -284,7 +302,7 @@ test(
     expect(next.why).toContain(`${most.name}: 98% of the week left, last good reading 0m old, 1 agent there`)
     expect(next.why).toContain(`${neverRead.name}: quota unknown`)
 
-    usePoleis({ personal: [neverRead] })
+    shareAccounts({ personal: [neverRead] })
     expect((await startAtWork({ key: 'never-read' })).account).toBe(neverRead.folder)
   },
 )
@@ -294,7 +312,7 @@ test(
   async () => {
     const less = login({ answer: 'even' })
     const most = login({ answer: 'week-only' })
-    usePoleis({
+    shareAccounts({
       personal: [
         less,
         most,
@@ -308,7 +326,7 @@ test(
         'list',
       ],
     })
-    expect(listed.polis.accounts).toEqual([
+    expect(listed.limit.accounts).toEqual([
       most.name,
       less.name,
     ])
@@ -351,5 +369,49 @@ test(
       left: 30,
       pace: 0.5,
     })
+  },
+)
+
+test(
+  'a task started from its card without an account takes the one with the most room, not the one Titan runs on',
+  async () => {
+    const busy = login({ answer: 'five-hours-going' })
+    const free = login({ answer: 'week-only' })
+    shareAccounts({ personal: [busy] })
+    expect((await titan.chat({ text: 'Begin on the busy one' })).env.CLAUDE_CONFIG_DIR).toBe(busy.folder)
+    shareAccounts({
+      personal: [
+        busy,
+        free,
+      ],
+    })
+    const folder = titan.folder({ name: 'from-its-card' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'From its card',
+        '--key',
+        'from-its-card',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'from-its-card',
+        '--harness',
+        'claude',
+        '--model',
+        'sonnet',
+        '--text',
+        'Begin here',
+      ],
+    })
+    expect((await titan.agent({ cwd: folder })).env.CLAUDE_CONFIG_DIR).toBe(free.folder)
   },
 )

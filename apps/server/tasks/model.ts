@@ -225,6 +225,9 @@ export interface Card {
   notes?: NoteRef[]
   // A lower rank sorts first; a card never moved ranks by its createdSeq.
   rank?: number
+  arranged?: boolean
+  // KEEP: The rank this version last saw. A different one means the version before reordered it.
+  rankSeen?: number
   revision: number
   createdSeq: number
   createdAt?: string

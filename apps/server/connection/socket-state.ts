@@ -10,17 +10,19 @@ import type { PageDispatchDocument, TitanDispatchPage } from '#accounts/page-dis
 import type { PageAccounts } from '#accounts/usage.service.ts'
 import type { NotificationPage } from '#notifications/model.ts'
 import type { SocketCursor } from './socket-history.ts'
+import type { SchedulePage } from '#schedules/schedules.service.ts'
 
 import type { ComposerDraft } from '#chat/drafts/model.ts'
 
 export interface TitanPage extends TitanDispatchPage {
+  schedules?: SchedulePage
   drafts: Record<string, ComposerDraft>
   state: PageState
   queue: TitanQueue
 }
 
 export interface HomePage {
-  hypnos?: Record<string, HypnosPageState>
+  hypnos?: HypnosPageState
   notifications?: NotificationPage
   titans: TitanSummary[]
   settings: {

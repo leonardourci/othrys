@@ -1,5 +1,3 @@
-import { sessionView } from '#web-app/session-view.ts'
-import { taskViewKey } from './task-view.ts'
 import { motionDuration, REDUCED_MOTION } from '#web-shared/motion.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -530,23 +528,6 @@ export function useTaskNavigation({
     }
   }
 
-  const openChat = async ({ id }: { id: string }) => {
-    if (!await open({ id })) {
-      return false
-    }
-
-    sessionView<'context' | 'activity' | 'chat'>({
-      key: taskViewKey({
-        titanId,
-        id,
-        field: 'tab',
-      }),
-      initial: 'context',
-    }).set('chat')
-
-    return true
-  }
-
   const revealTask = async ({
     id,
     pointer,
@@ -631,7 +612,6 @@ export function useTaskNavigation({
     clearSelection,
     open,
     revealTask,
-    openChat,
     close,
     openTitan,
     used,

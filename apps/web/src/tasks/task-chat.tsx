@@ -1,4 +1,3 @@
-import { useNightQuote } from '#web-hypnos/comment.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#chat/message-parts.ts'
@@ -159,11 +158,6 @@ export function TaskChat({
     commentsKey: `${delivery.key}:comments`,
     command,
     connected: connected && !!card.updatedAt,
-  })
-  useNightQuote({
-    titanId,
-    task: card.id,
-    drafts,
   })
   const draft = useDraftSnapshot({ drafts })
   const thread = useChatThread({

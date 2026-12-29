@@ -1,3 +1,5 @@
+import { schedulesChanged, watchSchedules } from '#schedules/changes.ts'
+import { createClockJumpCheck } from './clock-jump.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
@@ -47,13 +49,13 @@ import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
 import { addShellPath, missesAgentOfThisHome } from './shell-path.ts'
-import { createTitan, listTitans, settleNewTitans } from '#connection/server-titans.ts'
+import { createMovedTitans, createTitan, listTitans, settleNewTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
 import { titanIds, titansDir } from '#store/home-migration.ts'
 import { titanRemoval, upgradeCheck, localToken, titanIdentity, claimServer, infoPath, type ServerInfo } from './server-state.ts'
 import { serviceFile } from '#setup/service.ts'
-import { refreshRenamedSkills } from '#setup/skills.ts'
+import { refreshSkillLinks } from '#setup/skills.ts'
 import { refreshInstalledHooks } from '#setup/hooks.ts'
 import { runForRequest } from '#cli/api-run.ts'
 import { readBody } from '#connection/server-http.ts'
@@ -61,11 +63,11 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
-import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath, unreadSettings } from '#settings/file.ts'
+import { keepAgentsAtWork } from '#titan/agent-loan.ts'
+import { HAND_EDIT, onSettingsChange, readSettingsFile, resetSettingsReadCache, settingsPath, unreadSettings } from '#settings/file.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
-import { keepAgentsAtWork } from '#titan/kept-agent.ts'
-import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
+import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
 import { comingChanges } from '#upgrade/coming.ts'
@@ -79,13 +81,13 @@ import { titanExists, loadTitan } from '#store/store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
 import { splitArchive } from '#memory/archive.ts'
-import { isNightMemory } from '#hypnos/paths.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
+const CLOCK_CHECK_MS = 60_000
 const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
 const SHOW_WAIT_AFTER_MS = 1000
@@ -163,6 +165,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  clockCheckMs?: number
   accountCheckMs?: number
   calmAfterStartMs?: number
   upgradeCheckNow?(): number
@@ -208,7 +211,7 @@ export async function startServer({
     ensureDocumentsFolder()
 
     try {
-      refreshRenamedSkills()
+      refreshSkillLinks()
     } catch (error) {
       log({
         level: 'warn',
@@ -219,7 +222,6 @@ export async function startServer({
 
     resetSettingsReadCache()
     const renamed = migrateDevelopmentUpgradeChannel()
-    const poleisMigration = migratePoleis()
     const moved = await moveSettingsFile()
     const archiveSplit = splitArchive()
     const focusMigration = migrateFocusModeDefault()
@@ -230,7 +232,9 @@ export async function startServer({
     settingsLoaded()
 
     try {
-      refreshInstalledHooks()
+      if (!unreadSettings()) {
+        refreshInstalledHooks()
+      }
     } catch (error) {
       log({
         level: 'warn',
@@ -285,6 +289,7 @@ export async function startServer({
     }
 
     const finished = await finishSettingsMove()
+    await createMovedTitans()
 
     for (const name of notCopied) {
       log({
@@ -300,7 +305,6 @@ export async function startServer({
 
     for (const name of [
       renamed,
-      poleisMigration,
       moved,
       archiveSplit,
       focusMigration,
@@ -386,7 +390,6 @@ export async function startServer({
   const memory = watchMemory({ interval: CREATION_POLL_MS })
   const hypnos = await createHypnos({
     keepAwake: options.hypnosKeepAwake,
-    observationIntervalMs: RETRY_MS,
   })
   let home: HomePage = {
     hypnos: hypnos.pages(),
@@ -1364,10 +1367,15 @@ export async function startServer({
     return (await mount({ id })).url
   }
 
-  titanRemoval.replace = async ({ polis }) => {
+  titanRemoval.replace = async ({ titanId }) => {
+    const {
+      folders,
+      accounts,
+    } = readSettingsFile().document.titans[titanId] ?? {}
     const freshId = await createTitan({
       name: '',
-      polis,
+      folders,
+      accounts,
     })
     await open({ id: freshId })
 
@@ -1620,6 +1628,7 @@ export async function startServer({
     if (revision !== appliedRevision) {
       appliedRevision = revision
       openedNativeHome()?.applySettings()
+      hypnos.flushNotices()
       allowedHosts = settings.allowedHosts
       serverLogs.apply({ settings })
       served.forEach(m => m.settings())
@@ -1677,15 +1686,16 @@ export async function startServer({
     }),
   })
   const stopMemory = onMemoryChange({
-    changed: ({ files }) => {
-      if (files.some(file => isNightMemory({ file }))) {
-        hypnos.invalidate()
-      }
-
+    changed: () => {
       if (!closed) {
         publishHome()
       }
     },
+  })
+  const scheduleChanges = new AbortController()
+  watchSchedules({
+    changed: titansChanged,
+    closing: scheduleChanges.signal,
   })
   const stopHeat = onHeatChange({
     changed: () => {
@@ -1700,6 +1710,10 @@ export async function startServer({
       run: checkHeat,
     }),
     options.heatCheckMs ?? HEAT_CHECK_MS,
+  ).unref()
+  const clockCheck = setInterval(
+    createClockJumpCheck({ jumped: schedulesChanged }),
+    options.clockCheckMs ?? CLOCK_CHECK_MS,
   ).unref()
   const accountCheck = setInterval(
     () => background({
@@ -1773,7 +1787,9 @@ export async function startServer({
     stopAccounts()
     stopRunningOut()
     stopHeat()
+    scheduleChanges.abort()
     clearInterval(heat)
+    clearInterval(clockCheck)
     clearInterval(accountCheck)
     clearInterval(retry)
     clearInterval(upgradeTimer)

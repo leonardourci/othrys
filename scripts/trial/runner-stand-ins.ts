@@ -11,13 +11,11 @@ const TRIAL_ACCOUNT = 'codex:guarded-trial'
 export async function chooseStandIn({
   copy,
   titan,
-  polis,
   port,
   socket,
 }: {
   copy: string
   titan: string
-  polis: string
   port: number
   socket: string
 }): Promise<void> {
@@ -37,8 +35,8 @@ export async function chooseStandIn({
   const commands = [
     [
       'set',
-      '--polis',
-      polis,
+      '--accounts',
+      TRIAL_ACCOUNT,
     ],
     [
       'agent',
@@ -116,10 +114,7 @@ export async function chooseStandIn({
   }
 }
 
-export function prepareStandIns({ copy }: { copy: string }): {
-  titan: string
-  polis: string
-} {
+export function prepareStandIns({ copy }: { copy: string }): { titan: string } {
   const bin = join(
     copy,
     GUARD_FOLDER,
@@ -133,14 +128,10 @@ export function prepareStandIns({ copy }: { copy: string }): {
     return JSON.parse(readFileSync(
       identity,
       'utf8',
-    )) as {
-      titan: string
-      polis: string
-    }
+    )) as { titan: string }
   }
 
   const titan = 'guarded-trial'
-  const polis = 'guarded-trial'
   const account = TRIAL_ACCOUNT
   const accountFolder = join(
     copy,
@@ -247,11 +238,6 @@ exec '${process.execPath}' '${join(
     provider: 'codex',
     folder: accountFolder,
   }
-  document.poleis ??= {}
-  document.poleis[polis] = {
-    folders: [project],
-    accounts: [account],
-  }
   document.titans ??= {}
 
   if (existsSync(join(
@@ -262,10 +248,25 @@ exec '${process.execPath}' '${join(
     throw new Error('guarded-trial Titan already exists; make a fresh guarded copy')
   }
 
-  document.titans[titan] = {
-    polis,
-    helper: 'off',
+  const limits = {
+    folders: [project],
+    accounts: [account],
   }
+  document.titans[titan] = { helper: 'off' }
+
+  const moved = Object.values<{ folders?: string[] }>(document.titans)
+    .some(({ folders }) => folders)
+
+  if (document.poleis && !moved) {
+    document.poleis[titan] = limits
+    document.titans[titan].polis = titan
+  } else {
+    Object.assign(
+      document.titans[titan],
+      limits,
+    )
+  }
+
   document.dispatch = {
     ...document.dispatch,
     main: account,
@@ -295,14 +296,8 @@ exec '${process.execPath}' '${join(
   )
   writeFileSync(
     identity,
-    JSON.stringify({
-      titan,
-      polis,
-    }),
+    JSON.stringify({ titan }),
   )
 
-  return {
-    titan,
-    polis,
-  }
+  return { titan }
 }

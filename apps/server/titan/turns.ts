@@ -1,5 +1,4 @@
-import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
-import { ownerPolis } from '#memory/owner-polis.ts'
+import { hypnosContext, HYPNOS_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
 import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
@@ -17,7 +16,8 @@ import { titanDeliveryId } from '#messages/received.ts'
 import { pendingNotices } from './notices.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
-import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { agentChangeText } from './agent-change-text.ts'
+import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, runsDifferently, startsFromSummary, titanAgent } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
@@ -65,7 +65,7 @@ import { accountEnvironment } from '#accounts/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
-import { decidePolisWarning } from './polis-warning.ts'
+import { followAccountList } from './agent-loan.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#agents/provider.ts'
 import { providerIdOf } from '#agents/providers.ts'
@@ -282,9 +282,7 @@ export function createTitanTurns({
     const parts = memoryParts({ memory })
     parts.set(
       'hypnos',
-      nightContext({
-        polis: ownerPolis({ state }),
-      }),
+      hypnosContext({ titanId }),
     )
 
     if (onlyTasks) {
@@ -296,7 +294,7 @@ export function createTitanTurns({
         removedParts: new Map([
           [
             'hypnos',
-            NIGHT_CONTEXT_ENDED,
+            HYPNOS_CONTEXT_ENDED,
           ],
         ]),
         onlyTasks,
@@ -320,7 +318,7 @@ export function createTitanTurns({
       removedParts: new Map([
         [
           'hypnos',
-          NIGHT_CONTEXT_ENDED,
+          HYPNOS_CONTEXT_ENDED,
         ],
       ]),
       setup: setupDigest({ items }),
@@ -472,7 +470,6 @@ export function createTitanTurns({
     actor,
     id,
     release = false,
-    selected,
     carried = [],
     resumeSummary,
     wake = false,
@@ -516,7 +513,6 @@ export function createTitanTurns({
             actor,
             id,
             release,
-            selected,
             carried,
           },
         )
@@ -559,7 +555,6 @@ export function createTitanTurns({
             actor,
             route: 'titan',
             carried,
-            agent: selected,
           },
         })
       }
@@ -604,7 +599,6 @@ export function createTitanTurns({
         actor,
         id,
         release,
-        selected,
         carried,
       })
     }
@@ -618,23 +612,19 @@ export function createTitanTurns({
 
     const queuedState = loadTitan({ titanId }).state
 
-    const chooseAgent = () => {
-      const { state } = loadTitan({ titanId })
-
-      return withAccount({
-        state,
-        agent: selected ?? titanCandidate({
-          state,
-          dispatch: effectiveDispatch().dispatch,
-        }),
-      })
-    }
-
-    const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
+    const waitsForSignIns = choosesFirstAgent({ state: queuedState })
 
     if (!waitsForSignIns) {
       // KEEP: a message that no account can take is refused here, while its sender still waits for the answer.
-      chooseAgent()
+      const {
+        harness,
+        account,
+      } = titanAgent({ state: queuedState })
+      requireAccount({
+        effective: titanDispatch({ state: queuedState }),
+        harness,
+        prefer: account,
+      })
     }
 
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
@@ -655,7 +645,7 @@ export function createTitanTurns({
         await firstSignInsRead()
       }
 
-      const chosenAgent = chooseAgent()
+      const chosenAgent = titanAgent({ state: loadTitan({ titanId }).state })
 
       if (closing()) {
         return { state: 'queued' }
@@ -785,9 +775,6 @@ export function createTitanTurns({
       if (used && !settingsChanged) {
         requestedAgent.model = used.model
         requestedAgent.effort = used.effort
-      } else if (used?.harness === chosenAgent.harness && used.account !== chosenAgent.account) {
-        requestedAgent.model = chosenAgent.model ?? used.model
-        requestedAgent.effort = chosenAgent.effort ?? used.effort
       }
 
       const automaticYields = automatic && ownerInputWaiting({
@@ -1050,8 +1037,6 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const titanCard = writer.state.cards[TITAN_CARD]
-            const ranBefore = titanCard?.agent?.account
             applyDecision({
               writer,
               decision: decideSessionFacts({
@@ -1072,21 +1057,11 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const warning = decidePolisWarning({
-              state: writer.state,
+            followAccountList({
+              writer,
               titanId,
-              running: ref.account,
-              ranBefore,
-              deliveryId,
               at: meta.at,
             })
-
-            if (warning) {
-              applyDecision({
-                writer,
-                decision: warning,
-              })
-            }
 
             const current = titanConfig({
               state: writer.state,
@@ -1139,6 +1114,35 @@ export function createTitanTurns({
                   },
                 }),
               })
+
+              const changed = lastSaved && agentChangeText({
+                before: lastSaved,
+                after: requestedAgent,
+                accounts: effectiveDispatch().accounts,
+              })
+
+              if (changed) {
+                applyDecision({
+                  writer,
+                  decision: titanEvent({
+                    state: writer.state,
+                    cardId: TITAN_CARD,
+                    meta: {
+                      at: meta.at,
+                      actor: 'othrys',
+                    },
+                    change: {
+                      type: 'titan.message',
+                      data: {
+                        action: 'send',
+                        kind: 'divider',
+                        text: changed,
+                        titan: current.titan.id,
+                      },
+                    },
+                  }),
+                })
+              }
             }
 
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
@@ -1150,14 +1154,21 @@ export function createTitanTurns({
         })
         prepared = undefined
 
-        if (switched) {
-          const exceptions = switched.carried && switched.skipped.length ? `, except ${switched.skipped.join(', ')}` : ''
+        if (switched?.carried && switched.skipped.length) {
+          log({
+            operation: 'titan.carry-skipped',
+            titanId,
+            sessionId: sessionId({ agent: ref }),
+            status: switched.skipped.join(', '),
+          })
+        }
+
+        if (switched && !switched.carried) {
           await titanNotice({
             titanId,
             id: `switch:${id}`,
             at: at(),
-            text: switched.carried ? `Carried the previous agent's conversation into the new session${exceptions}.`
-              : `Could not carry the previous agent's conversation: ${switched.reason}. Starting fresh with available context.`,
+            text: `Could not carry the previous agent's conversation: ${switched.reason}. Starting fresh with available context.`,
           })
         }
 
@@ -1340,7 +1351,6 @@ export function createTitanTurns({
               ].filter(Boolean).join('\n'),
               original: original ?? text,
               id,
-              agent: requestedAgent,
               carried: listed,
               shown: {
                 notes: shownNotes.map(note => note.id),

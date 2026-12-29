@@ -57,12 +57,15 @@ import { liveTask } from '#tasks/select.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
-import { polisFor, polisHook, taskPolis } from '#poleis/poleis.service.ts'
+import { titanFileGuard } from '#titan/file-guard.ts'
+import { taskLimit } from '#titan/limit.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { polisBefore } from '#settings/poleis-move.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
-import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
+import { WAKE_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
@@ -158,7 +161,7 @@ export function createHost({
   queued = () => {},
   wakeDelay = WAKE_MS,
   wakeClock,
-  stallDelay = STALL_MS,
+  stallCheckDelay,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
   stopGrace,
@@ -194,7 +197,7 @@ export function createHost({
   queued?(): void
   wakeDelay?: number
   wakeClock?: ReminderScheduler
-  stallDelay?: number
+  stallCheckDelay?: number
   busyDelay?: number
   idleDelay?: number
   stopGrace?: number
@@ -667,7 +670,7 @@ export function createHost({
     }
   }
 
-  const agentPolis = ({
+  const openFolder = ({
     task,
     folder,
   }: {
@@ -676,14 +679,13 @@ export function createHost({
   }): string => {
     const state = loadTitan({ titanId }).state
     const card = task ? state.cards[task] : undefined
-    const limit = card ? taskPolis({
+
+    return card ? taskLimit({
       titanId,
       state,
       card,
       folder: folder ?? card.agent?.cwd,
-    }) : polisFor({ titanId })
-
-    return limit.polis
+    }).foreign?.folder ?? '' : ''
   }
 
   // Titan's own commands are recorded as its writes, so they never wake it; a worker's carry its task.
@@ -702,9 +704,13 @@ export function createHost({
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
-    OTHRYS_POLIS: agentPolis({
+    OTHRYS_OPEN_FOLDER: openFolder({
       task,
       folder,
+    }),
+    OTHRYS_POLIS: polisBefore({
+      document: readSettingsFile().document,
+      titanId,
     }),
     OTHRYS_AGENT: agentMark({ agent: task ?? titanId }),
     PATH: [
@@ -865,7 +871,7 @@ export function createHost({
                   tools: capabilities,
                 }),
               ].filter(Boolean).join('\n\n'),
-              toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
+              toolHooks: titanFileGuard({ titanId }),
               commandAgent: known === PROVIDERS.agent.provider
                 ? commandAgentOf({ env: options.env })
                 : undefined,
@@ -1187,7 +1193,7 @@ export function createHost({
   // A stall or an ended wait makes no event, so it is polled.
   const stalls = createStallChecks({
     titanId,
-    stallDelay,
+    stallCheckDelay,
     busyDelay,
     now: stallNow && (() => stallNow({ titanId })),
     live,
@@ -1196,14 +1202,14 @@ export function createHost({
   })
   const jobEnds = createJobEndChecks({
     titanId,
-    stallDelay,
+    stallCheckDelay,
     live,
     closing,
     send,
   })
   const reviewChecks = createReviewChecks({
     titanId,
-    stallDelay,
+    stallCheckDelay,
     live,
     closing,
     changed,

@@ -1,6 +1,7 @@
 import { claudeTools } from './claude-tools.ts'
 import { visibleText } from '#oracle/text.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
+import { THINKING_SIGNAL_MS } from './provider.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
 import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString, writtenOnResume } from './transcript-content.ts'
 import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs'
@@ -596,6 +597,7 @@ export function claudeProvider({
             trigger: 'manual' | 'auto'
           } | undefined
           const thinking = new Set<number>()
+          let thinkingShownAt = 0
 
           for await (const message of running) {
             if (message.type === 'system' && message.subtype === 'background_tasks_changed') {
@@ -796,6 +798,15 @@ export function claudeProvider({
                 }
               } else if (event.type === 'content_block_start' && event.content_block.type === 'thinking') {
                 thinking.add(event.index)
+                thinkingShownAt = Date.now()
+                yield {
+                  type: 'thinking' as const,
+                  id: `${messageId}:${event.index}`,
+                  running: true,
+                }
+              } else if (event.type === 'content_block_delta' && thinking.has(event.index)
+                && Date.now() - thinkingShownAt >= THINKING_SIGNAL_MS) {
+                thinkingShownAt = Date.now()
                 yield {
                   type: 'thinking' as const,
                   id: `${messageId}:${event.index}`,
@@ -1643,6 +1654,13 @@ export const readClaudeTranscript: TranscriptReader = ({
         block: blockOffset + block,
       })),
     })
+
+    if (entry.isApiErrorMessage === true) {
+      parsed.messages = parsed.messages.map(message => ({
+        ...message,
+        refused: true,
+      }))
+    }
   }
 
   for (const [

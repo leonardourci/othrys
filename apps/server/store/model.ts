@@ -63,7 +63,10 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'titan.task-order-migrated'
-    data: { ranks: Record<string, number> }
+    data: {
+      ranks: Record<string, number | null>
+      before?: Record<string, number | null>
+    }
   }
   | {
     type: 'session.observed'
@@ -593,6 +596,8 @@ export interface TitanState {
   pause?: import('#pauses/model.ts').Pause
   projectPauses?: Record<string, import('#pauses/model.ts').Pause>
   manualTaskOrder?: boolean
+  chosenOrder?: Record<string, true>
+  rankBaseline?: Record<string, number>
   changedAt?: string
   nativeTimes?: {
     seq: number

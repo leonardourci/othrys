@@ -34,7 +34,6 @@ export function Tabs({
   prefix,
   label,
   divider = true,
-  compact = false,
 }: {
   tabs: Tab[]
   selected: string
@@ -42,10 +41,8 @@ export function Tabs({
   prefix: string
   label: string
   divider?: boolean
-  compact?: boolean
 }) {
   const list = useRef<HTMLDivElement>(null)
-  const spacing = compact ? 'px-1 text-ui' : 'px-2'
 
   const move = ({ event }: { event: KeyboardEvent }) => {
     const step = STEPS[event.key]
@@ -86,7 +83,7 @@ export function Tabs({
             id: tab.id,
           })}
           tabIndex={tab.id === selected ? 0 : -1}
-          className={`tab -mb-px border-0 border-b-2 border-b-transparent bg-transparent py-0.75 whitespace-nowrap text-muted aria-selected:border-b-gold aria-selected:font-bold aria-selected:text-gold ${spacing}`}
+          className="tab -mb-px border-0 border-b-2 border-b-transparent bg-transparent px-2 py-0.75 whitespace-nowrap text-muted aria-selected:border-b-gold aria-selected:font-bold aria-selected:text-gold"
           onClick={event => {
             event.stopPropagation(); select({ id: tab.id })
           }}

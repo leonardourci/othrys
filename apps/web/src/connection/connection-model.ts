@@ -15,7 +15,8 @@ export interface Creation {
   from: string
   name: string
   icon?: string
-  polis?: string
+  folders?: string[]
+  accounts?: string[]
   refusal?: {
     message: string
     code: string
@@ -62,6 +63,7 @@ export interface Request {
   sent: boolean
   creation?: string
   saveId?: string
+  ownedByMessage?: boolean
   completion?: Promise<Receipt>
   checking?: boolean
   unconfirmed(): void

@@ -1,4 +1,5 @@
 import { leadingTask, type TurnTiming } from './chat-messages.ts'
+import { repeatsRefusal } from './refusal.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 
 export interface Turn {
@@ -38,7 +39,44 @@ export function foldTurns({
     const input = turn.input?.hidden ? undefined : turn.input
     let folded: ThreadEntry[] = []
 
+    const joinRefusal = ({
+      before,
+      entry,
+    }: {
+      before: ThreadEntry
+      entry: ThreadEntry
+    }) => {
+      const notes = steps.get(before.id)
+
+      if (notes) {
+        steps.delete(before.id)
+        steps.set(
+          entry.id,
+          notes,
+        )
+      }
+
+      entries[entries.length - 1] = {
+        ...entry,
+        refusals: (before.refusals ?? 0) + (entry.refusals ?? 0),
+      }
+    }
+
     const show = ({ entry }: { entry: ThreadEntry }) => {
+      const before = entries.at(-1)
+
+      if (before && !folded.length && !trailing.has(before.id) && repeatsRefusal({
+        before,
+        entry,
+      })) {
+        joinRefusal({
+          before,
+          entry,
+        })
+
+        return
+      }
+
       if (folded.length) {
         steps.set(
           entry.id,

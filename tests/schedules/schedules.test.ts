@@ -1,4 +1,4 @@
-// Runs for: apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
+// Runs for: apps/server/schedules, apps/server/tasks/reminder-scheduler.ts, apps/server/app/clock-jump.ts, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -8,11 +8,18 @@ import { othrysHome, privateDir } from '#store/storage.ts'
 import { startOthrys, openPage, operation, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { readSchedules } from '#schedules/read.ts'
 import { createScheduleClock, startScheduledWorker } from '#schedules/clock.ts'
+import { systemReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { recordSchedule, deleteSchedule } from '#schedules/files.ts'
+import { watchSchedules } from '#schedules/changes.ts'
 import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
+import { readEvents } from '#store/event-log.ts'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { workerLine } from '../setup/worker-log.ts'
+import type { ScheduleCalendar } from '#schedules/calendar.ts'
+import type { SchedulePage } from '#schedules/schedules.service.ts'
+import type { Schedule } from '#schedules/model.ts'
 import { useFakeClock } from '../setup/clock.ts'
 
 const SCHEDULE = '11111111-1111-4111-8111-111111111111'
@@ -38,10 +45,7 @@ const clock = {
     fire(): void
   }) => {
     const timer = {
-      at: Math.min(
-        at,
-        now + 60_000,
-      ),
+      at,
       fire,
     }
     timers.add(timer)
@@ -112,14 +116,22 @@ const save = ({
 })
 
 beforeAll(async () => {
-  app = await startOthrys({ reminderScheduler: clock })
+  app = await startOthrys({
+    reminderScheduler: clock,
+    clockCheckMs: 100,
+  })
   const titan = await app.titan()
   const root = join(
     othrysHome(),
     'schedules',
   )
   expect(existsSync(root)).toBe(false)
-  expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+  expect(await titan.owner({
+    args: [
+      'schedule',
+      '--full',
+    ],
+  })).toMatchObject({ schedules: [] })
   expect(existsSync(root)).toBe(false)
 })
 
@@ -151,7 +163,12 @@ test(
       othrysHome(),
       'schedules',
     )
-    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+    expect(await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({ schedules: [] })
     const folder = join(
       root,
       `2026-12-28-0300--${SCHEDULE}`,
@@ -279,7 +296,12 @@ test(
       ],
     })).toMatchObject(expected)
     const other = await app.titan()
-    expect(await other.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+    expect(await other.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({ schedules: [] })
     position = appendLog({
       path,
       after: position,
@@ -330,7 +352,12 @@ test(
         },
       ],
     })
-    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
+    expect(await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({ schedules: [] })
     expect(await titan.ownerRefused({
       args: [
         'schedule',
@@ -354,7 +381,12 @@ test(
         },
       ],
     })
-    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({
+    expect(await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })).toMatchObject({
       schedules: [
         {
           id: SCHEDULE,
@@ -433,7 +465,7 @@ test(
       'utf8',
     ))
     expect(cache.runs).toHaveLength(50)
-    expect(cache.position).toEqual(position)
+    expect(cache.technical.position).toEqual(position)
     await app.restart({ restored: titan })
     const older = await titan.owner({
       args: [
@@ -491,7 +523,12 @@ test(
       badPath,
       'utf8',
     )
-    const list = await titan.owner({ args: ['schedule'] })
+    const list = await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })
     expect(list.schedules).toEqual(expect.arrayContaining([
       expect.objectContaining({ id }),
       expect.objectContaining({
@@ -499,7 +536,12 @@ test(
         issue: expect.stringContaining('newer log version'),
       }),
     ]))
-    await titan.owner({ args: ['schedule'] })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })
     expect(readFileSync(
       badPath,
       'utf8',
@@ -508,6 +550,7 @@ test(
       othrysHome(),
       'logs',
     )
+    await flushLogs()
     const diagnostics = readdirSync(logs).filter(name => name.endsWith('.jsonl'))
       .flatMap(name => readFileSync(
         join(
@@ -604,8 +647,18 @@ test(
   },
 )
 
+const messages = ({
+  titan,
+  schedule,
+}: {
+  titan: Titan
+  schedule: string
+}) => readEvents({ titanId: titan.id }).flatMap(event => event.type === 'titan.wakes-observed'
+  ? event.data.items.filter(item => item.reason.kind === 'reminder due'
+    && item.reason.detail?.includes(schedule)) : [])
+
 test(
-  'reminders catch up once, keep their notification ID across restart, ring through pauses and retain failures',
+  'a message reaches its Titan once, also after a restart in the middle and while Titan is paused',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -625,26 +678,24 @@ test(
       dueAt: '2027-01-01T04:00:00.000Z',
       late: true,
       status: 'due',
-      notification: 'queued',
     })
-    const notifications = () => readNotifications()!.notices
-    expect(notifications()[first.id]).toMatchObject({
-      source: 'reminder',
-      target: {
-        kind: 'schedule',
-        id,
-      },
-      dueAt: first.dueAt,
-    })
+    expect(messages({
+      titan,
+      schedule: id,
+    })).toEqual([
+      expect.objectContaining({
+        mainOnly: true,
+        reason: {
+          kind: 'reminder due',
+          detail: expect.stringMatching(/^Read the guide\n.*late, due 2027-01-01T04:00:00/),
+        },
+      }),
+    ])
+    expect(readNotifications()?.notices[first.id]).toBeUndefined()
     await app.restart({
       restored: titan,
       whileStopped: async () => {
         const item = saved({ id })
-        const {
-          notification,
-          ...pending
-        } = first
-        expect(notification).toBe('queued')
         appendLog({
           path: join(
             item.folder,
@@ -655,7 +706,7 @@ test(
             {
               t: 'schedule.run',
               run: {
-                ...pending,
+                ...first,
                 status: 'pending',
               },
               by: 'daemon',
@@ -667,26 +718,10 @@ test(
       },
     })
     expect((await latest({ id })).id).toBe(first.id)
-    const matching = Object.values(notifications()).filter(notice => notice.target.id === id)
-    expect(matching).toHaveLength(1)
-    const failed = randomUUID()
-    await save({
+    expect(messages({
       titan,
-      id: failed,
-      when: {
-        kind: 'once',
-        at: '2027-01-01T04:31:00.000Z',
-      },
-      action: {
-        kind: 'reminder',
-        text: 'x'.repeat(1001),
-      },
-    })
-    advance({ at: '2027-01-01T04:31:00.000Z' })
-    expect(await latest({ id: failed })).toMatchObject({
-      status: 'failed',
-      detail: expect.any(String),
-    })
+      schedule: id,
+    })).toHaveLength(1)
     await titan.owner({ args: ['pause'] })
     advance({ at: '2027-01-01T10:30:00.000Z' })
     expect(await latest({
@@ -697,8 +732,11 @@ test(
       late: true,
       dueAt: '2027-01-01T10:00:00.000Z',
     })
+    expect(messages({
+      titan,
+      schedule: id,
+    })).toHaveLength(2)
     await titan.owner({ args: ['resume'] })
-    expect(saved({ id: failed }).runs).toHaveLength(1)
     await titan.owner({
       args: [
         'schedule',
@@ -711,6 +749,257 @@ test(
     advance({ at: '2027-01-02T10:30:00.000Z' })
     await app.restart({ restored: titan })
     expect(saved({ id }).runs).toHaveLength(2)
+  },
+)
+
+test.for([
+  {
+    what: 'an hour',
+    wait: HOUR,
+  },
+  {
+    what: 'ninety days',
+    wait: 90 * 24 * HOUR,
+  },
+])(
+  'a moment $what away is waited for with one timer that fires at that moment and never before',
+  ({ wait }) => {
+    vi.useRealTimers()
+    const time = useFakeClock({ now: CLOCK_AT })
+    let fired = 0
+    systemReminderScheduler.schedule({
+      at: Date.parse(CLOCK_AT) + wait,
+      fire: () => {
+        fired++
+      },
+    })
+    expect(vi.getTimerCount()).toBe(1)
+    time.advance({ ms: wait - 1 })
+    expect(fired).toBe(0)
+    expect(vi.getTimerCount()).toBe(1)
+    time.advance({ ms: 1 })
+    expect(fired).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+  },
+)
+
+test(
+  'cancelling a distant moment stops every later part of its wait',
+  () => {
+    vi.useRealTimers()
+    const time = useFakeClock({ now: CLOCK_AT })
+    const wait = 90 * 24 * HOUR
+    let fired = 0
+    const cancel = systemReminderScheduler.schedule({
+      at: Date.parse(CLOCK_AT) + wait,
+      fire: () => {
+        fired++
+      },
+    })
+    time.advance({ ms: wait / 2 })
+    cancel()
+    time.advance({ ms: wait })
+    expect(fired).toBe(0)
+  },
+)
+
+test(
+  'a computer clock that was set makes every Titan work out its schedules again',
+  async () => {
+    const closing = new AbortController()
+    onTestFinished(() => closing.abort())
+    let workedOut = 0
+    watchSchedules({
+      changed: () => {
+        workedOut++
+      },
+      closing: closing.signal,
+    })
+    date.set({ at: '2027-01-01T03:10:00.000Z' })
+    await until({
+      what: 'the set clock to be noticed',
+      check: () => workedOut > 0,
+    })
+  },
+)
+
+test(
+  'a message that cannot be queued is recorded as failed and holds back no later run',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 1,
+      },
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        const item = saved({ id })
+        const schedule = item.schedule!
+        recordSchedule({
+          saved: item,
+          actor: 'othrys',
+          now,
+          change: {
+            t: 'schedule.run',
+            run: {
+              id: RUN,
+              scheduleId: id,
+              dueAt: '2027-01-01T01:00:00.000Z',
+              recordedAt: '2027-01-01T01:00:00.000Z',
+              late: false,
+              status: 'pending',
+              generation: schedule.generation,
+              request: {
+                ...schedule,
+                titanId: 'removed-titan',
+              },
+            },
+          },
+        })
+      },
+    })
+    expect(await latest({ id })).toMatchObject({
+      id: RUN,
+      status: 'failed',
+      detail: expect.any(String),
+    })
+    advance({ at: '2027-01-01T02:00:00.000Z' })
+    expect(await latest({
+      id,
+      count: 2,
+    })).toMatchObject({
+      status: 'due',
+      dueAt: '2027-01-01T02:00:00.000Z',
+    })
+  },
+)
+
+test(
+  'a run log that cannot be read holds back no other schedule',
+  async () => {
+    const titan = await app.titan()
+    const broken = randomUUID()
+    const healthy = randomUUID()
+
+    for (const id of [
+      broken,
+      healthy,
+    ]) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'once',
+          at: id === broken ? '2027-01-01T09:00:00.000Z' : '2027-01-01T01:00:00.000Z',
+        },
+      })
+    }
+
+    recordSchedule({
+      saved: saved({ id: broken }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: RUN,
+          scheduleId: broken,
+          dueAt: CLOCK_AT,
+          recordedAt: CLOCK_AT,
+          late: false,
+          status: 'failed',
+          detail: 'No account was free',
+        },
+      },
+    })
+    writeFileSync(
+      join(
+        saved({ id: broken }).folder,
+        'runs',
+        `2027-01-01-0000--${RUN}`,
+        'run.log',
+      ),
+      '{"n":1,"v":999,"t":"later","at":"2027-01-01T00:00:00.000Z","by":"daemon","id":"later"}\n',
+    )
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    expect(await latest({ id: healthy })).toMatchObject({ status: 'due' })
+    expect(saved({ id: broken }).runs[0]).not.toHaveProperty('noticeQueued')
+  },
+)
+
+test(
+  'schedules due at the same moment all run while one of their starts hangs',
+  async () => {
+    const titan = await app.titan()
+    const at = '2027-01-01T01:00:00.000Z'
+    const ids = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ]
+
+    for (const id of ids) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'once',
+          at,
+        },
+        action: {
+          kind: 'worker',
+          instructions: 'Read the guide',
+          level: 'simple',
+        },
+      })
+    }
+
+    const hanging = Promise.withResolvers<void>()
+    const statuses = () => ids.map(id => saved({ id }).runs.at(-1)?.status)
+    let whileHanging: ReturnType<typeof statuses> = []
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        now = Date.parse(at)
+        date.set({ at })
+        const scheduled = createScheduleClock({
+          titanId: titan.id,
+          now: () => now,
+          changed: () => {},
+          closed: () => false,
+          startWorker: async ({ schedule }) => {
+            if (schedule.id === ids[0]) {
+              await hanging.promise
+            }
+          },
+        })
+        await scheduled.check()
+        await until({
+          what: 'the other two workers to start',
+          check: () => statuses().filter(status => status === 'started').length === 2,
+        })
+        whileHanging = statuses()
+        hanging.resolve()
+        await scheduled.running()
+      },
+    })
+    expect(whileHanging).toEqual([
+      'pending',
+      'started',
+      'started',
+    ])
+    expect(statuses()).toEqual([
+      'started',
+      'started',
+      'started',
+    ])
   },
 )
 
@@ -813,7 +1102,7 @@ test(
     })
     expect(ownerWait).toMatchObject({
       status: 'skipped',
-      detail: 'Previous run needs you',
+      detail: 'Previous run still needs you',
     })
     expect(ownerWait).not.toHaveProperty('taskId')
     await save({
@@ -937,6 +1226,368 @@ test(
       dueAt: '2027-11-10T14:00:00.000Z',
       localDate: '2027-11-10',
     })
+  },
+)
+
+test(
+  'a schedule with further days and times runs each of them once, two on one day and across a restart',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-04T13:00:00.000Z' })
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'weekdays',
+        firstDate: '2027-01-04',
+        time: '09:00',
+        days: [
+          1,
+          2,
+        ],
+        also: [
+          {
+            days: [1],
+            time: '17:00',
+          },
+          {
+            days: [6],
+            time: '11:00',
+          },
+        ],
+      },
+    })
+    const moments = [
+      '2027-01-04T14:00:00.000Z',
+      '2027-01-04T22:00:00.000Z',
+      '2027-01-05T14:00:00.000Z',
+      '2027-01-09T16:00:00.000Z',
+      '2027-01-11T14:00:00.000Z',
+    ]
+
+    for (const [
+      index,
+      at,
+    ] of moments.entries()) {
+      const { nextRun } = await titan.owner({
+        args: [
+          'schedule',
+          '--id',
+          id,
+        ],
+      })
+      expect(nextRun).toBe(at)
+      advance({ at })
+      expect(await latest({
+        id,
+        count: index + 1,
+      })).toMatchObject({
+        dueAt: at,
+        late: false,
+      })
+
+      if (index === 0) {
+        await app.restart({ restored: titan })
+      }
+    }
+  },
+)
+
+test(
+  'more than a day in hours is refused for a new time, while an entry saved with more keeps running and can be edited',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const interval = ({ hours }: { hours: number }) => ({
+      kind: 'interval',
+      firstAt: '2027-01-01T01:00:00.000Z',
+      hours,
+    })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--save',
+        JSON.stringify({
+          title: 'Too rare',
+          enabled: true,
+          when: interval({ hours: 25 }),
+          action: {
+            kind: 'reminder',
+            text: 'Read',
+          },
+        }),
+      ],
+    })).toMatchObject({ error: expect.stringContaining('24 hours') })
+    await save({
+      titan,
+      id,
+      when: interval({ hours: 24 }),
+    })
+    recordSchedule({
+      saved: saved({ id }),
+      actor: 'cli',
+      now,
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved({ id }).schedule!,
+          when: interval({ hours: 200 }) as Schedule['when'],
+        },
+      },
+    })
+    await save({
+      titan,
+      id,
+      title: 'Renamed',
+      when: interval({ hours: 200 }),
+    })
+    expect(saved({ id }).schedule).toMatchObject({
+      title: 'Renamed',
+      when: { hours: 200 },
+    })
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    expect(await latest({ id })).toMatchObject({ status: 'due' })
+  },
+)
+
+test(
+  'a span of days names what ran, also of a deleted schedule, and what can still run, and nothing outside it',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-04T13:00:00.000Z' })
+    const titan = await app.titan()
+    const daily = randomUUID()
+    const gone = randomUUID()
+    const off = randomUUID()
+    const lost = randomUUID()
+
+    for (const id of [
+      daily,
+      gone,
+    ]) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'daily',
+          firstDate: '2027-01-04',
+          time: '09:00',
+        },
+      })
+    }
+
+    await save({
+      titan,
+      id: off,
+      enabled: false,
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-04',
+        time: '09:00',
+      },
+    })
+    advance({ at: '2027-01-04T14:00:00.000Z' })
+    await latest({ id: daily })
+    await latest({ id: gone })
+    await save({
+      titan,
+      id: lost,
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-05',
+        time: '09:00',
+      },
+    })
+    recordSchedule({
+      saved: saved({ id: lost }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved({ id: lost }).schedule!,
+          titanId: 'removed-titan',
+        },
+      },
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        gone,
+        '--delete',
+      ],
+    })
+    const { calendar } = await titan.owner({
+      args: [
+        'schedule',
+        '--from',
+        '2027-01-04',
+        '--days',
+        '3',
+      ],
+    })
+    const own: string[] = [
+      daily,
+      gone,
+      off,
+      lost,
+    ]
+    const shown = calendar.filter((item: ScheduleCalendar[number]) => own.includes(item.entry.id))
+      .map((item: ScheduleCalendar[number]) => ({
+        id: item.entry.id,
+        deleted: item.deleted,
+        runs: item.runs.map(({
+          at,
+          run,
+        }) => [
+          at,
+          run?.status ?? 'expected',
+        ]),
+      }))
+    expect(shown).toHaveLength(2)
+    expect(shown).toEqual(expect.arrayContaining([
+      {
+        id: daily,
+        deleted: false,
+        runs: [
+          [
+            '2027-01-04T14:00:00.000Z',
+            'due',
+          ],
+          [
+            '2027-01-05T14:00:00.000Z',
+            'expected',
+          ],
+          [
+            '2027-01-06T14:00:00.000Z',
+            'expected',
+          ],
+        ],
+      },
+      {
+        id: gone,
+        deleted: true,
+        runs: [
+          [
+            '2027-01-04T14:00:00.000Z',
+            'due',
+          ],
+        ],
+      },
+    ]))
+
+    for (const args of [
+      [
+        '--from',
+        'monday',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--days',
+        '43',
+      ],
+      [
+        '--days',
+        '3',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--deleted',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--id',
+        daily,
+        '--delete',
+      ],
+    ]) {
+      expect(await titan.ownerRefused({
+        args: [
+          'schedule',
+          ...args,
+        ],
+      })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    }
+  },
+)
+
+test(
+  'the plain list names each schedule, its times and its next run, and a change answers with that schedule alone',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-01-04T13:00:00.000Z' })
+    const titan = await app.titan()
+    const id = randomUUID()
+    const list = () => titan.owner({ args: ['schedule'] })
+    expect(await list()).toMatchObject({ list: 'none: no schedules' })
+    const receipt = await save({
+      titan,
+      id,
+      title: 'Update the packages',
+      when: {
+        kind: 'weekdays',
+        firstDate: '2027-01-04',
+        time: '09:00',
+        days: [
+          1,
+          4,
+        ],
+        also: [
+          {
+            days: [6],
+            time: '11:00',
+          },
+        ],
+      },
+    })
+    expect(receipt).toMatchObject({
+      id,
+      nextRun: '2027-01-04T14:00:00.000Z',
+    })
+    expect(receipt).not.toHaveProperty('schedules')
+    const row = {
+      title: 'Update the packages',
+      when: 'Mon, Thu at 09:00; Sat at 11:00',
+      id,
+    }
+    expect((await list()).list).toEqual([
+      {
+        ...row,
+        next: '2027-01-04 09:00',
+      },
+    ])
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--enabled',
+        'off',
+      ],
+    })
+    expect((await list()).list).toEqual([
+      {
+        ...row,
+        next: 'off',
+      },
+    ])
   },
 )
 
@@ -1119,6 +1770,176 @@ test(
       count: 2,
     })).toMatchObject({ status: 'skipped' })
     expect(saved({ id }).activeRun?.taskId).toBe(first.taskId)
+  },
+)
+
+test(
+  'each run has a folder with its instructions, the journal keeps a short line and schedule.json reads as a file',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const instructions = 'Read the folder guide and list what is missing'
+    await save({
+      titan,
+      id,
+      title: 'Check the folder guide',
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 24,
+      },
+      action: {
+        kind: 'worker',
+        instructions,
+        level: 'simple',
+      },
+    })
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    const run = await latest({ id })
+    const { folder } = saved({ id })
+    const lines = ({ path }: { path: string }) => readFileSync(
+      join(
+        folder,
+        path,
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    const history = lines({ path: `runs/2027-01-01-0100--${run.id}/run.log` })
+    expect(history.map(line => line.run.status)).toEqual([
+      'pending',
+      'started',
+    ])
+    expect(history[0].run.request.action.instructions).toBe(instructions)
+    expect(history[1].run).not.toHaveProperty('request')
+    expect(history[1].run.taskId).toBe(run.taskId)
+    const journal = lines({ path: 'schedule.log' }).filter(line => line.t === 'schedule.run')
+    expect(journal.map(line => line.run.status)).toEqual([
+      'pending',
+      'started',
+    ])
+    expect(JSON.stringify(journal)).not.toContain(instructions)
+    const text = readFileSync(
+      join(
+        folder,
+        'schedule.json',
+      ),
+      'utf8',
+    )
+    const file = JSON.parse(text)
+    expect(text.split('\n')[1]).toBe('  "title": "Check the folder guide",')
+    expect(Object.keys(file).at(-1)).toBe('technical')
+    expect(file).toMatchObject({
+      nextRun: '2027-01-02T01:00:00.000Z',
+      action: { instructions },
+      runs: [
+        {
+          id: run.id,
+          status: 'started',
+          taskId: run.taskId,
+        },
+      ],
+    })
+  },
+)
+
+test.for([
+  { place: 'its run folder' },
+  { place: 'a journal from before run folders' },
+])(
+  'a run that waited across a restart keeps the instructions from $place, not later ones',
+  async ({ place }) => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const runId = randomUUID()
+    const first = 'Read the first edition'
+    await titan.owner({ args: ['pause'] })
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 24,
+      },
+      action: {
+        kind: 'worker',
+        instructions: first,
+        level: 'simple',
+      },
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        const item = saved({ id })
+        const schedule = item.schedule!
+        const run = {
+          id: runId,
+          scheduleId: id,
+          dueAt: '2027-01-01T01:00:00.000Z',
+          recordedAt: '2027-01-01T01:00:00.000Z',
+          late: false,
+          status: 'pending' as const,
+          taskId: `task-${randomUUID()}`,
+          request: schedule,
+          generation: schedule.generation,
+        }
+        now = Date.parse(run.dueAt)
+        date.set({ at: run.dueAt })
+
+        if (place === 'its run folder') {
+          recordSchedule({
+            saved: item,
+            actor: 'othrys',
+            now,
+            change: {
+              t: 'schedule.run',
+              run,
+            },
+          })
+        } else {
+          appendLog({
+            path: join(
+              item.folder,
+              'schedule.log',
+            ),
+            after: item.position,
+            entries: [
+              {
+                t: 'schedule.run',
+                run,
+                by: 'daemon',
+                at: run.recordedAt,
+                id: randomUUID(),
+              },
+            ],
+          })
+        }
+
+        recordSchedule({
+          saved: saved({ id }),
+          actor: 'cli',
+          now,
+          change: {
+            t: 'schedule.saved',
+            schedule: {
+              ...schedule,
+              action: {
+                kind: 'worker',
+                instructions: 'Read the second edition',
+                level: 'simple',
+              },
+            },
+          },
+        })
+      },
+    })
+    await titan.owner({ args: ['resume'] })
+    const run = await latest({ id })
+    expect(run.id).toBe(runId)
+    const card = loadTitan({ titanId: titan.id }).state.cards[run.taskId!]!
+    expect(card.brief).toBe(first)
   },
 )
 
@@ -1481,7 +2302,7 @@ test(
 )
 
 test(
-  'reminders ring during Titan and project pauses while scheduled workers wait',
+  'messages to a Titan are queued during Titan and project pauses while scheduled workers wait',
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'clock-project-pause' })
@@ -1523,10 +2344,11 @@ test(
       },
     })
     advance({ at: '2027-01-01T00:05:00.000Z' })
-    expect(await latest({ id: reminder })).toMatchObject({
-      status: 'due',
-      notification: 'queued',
-    })
+    expect(await latest({ id: reminder })).toMatchObject({ status: 'due' })
+    expect(messages({
+      titan,
+      schedule: reminder,
+    })).toHaveLength(1)
     expect(saved({ id: worker }).runs).toHaveLength(0)
     await titan.owner({ args: ['resume'] })
     expect(saved({ id: worker }).runs).toHaveLength(0)
@@ -1650,6 +2472,62 @@ test(
       ],
     })
     expect(saved({ id }).schedule!.titanId).toBe(other.id)
+  },
+)
+
+test(
+  'a change keeps the fields it leaves out, may repeat a move, and is refused for a deleted or foreign schedule',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'once',
+        at: CLOCK_AT,
+      },
+    })
+    const change = ({ fields }: { fields: object }) => [
+      'schedule',
+      '--id',
+      id,
+      '--change',
+      JSON.stringify(fields),
+    ]
+    const before = saved({ id }).schedule!
+    await titan.owner({ args: change({ fields: { title: 'Another name' } }) })
+    expect(saved({ id }).schedule).toEqual({
+      ...before,
+      title: 'Another name',
+    })
+    const moves = change({ fields: { titanId: other.id } })
+    await titan.owner({ args: moves })
+    const { position } = saved({ id })
+    await titan.owner({ args: moves })
+    expect(saved({ id }).position).toEqual(position)
+    expect(saved({ id }).schedule?.titanId).toBe(other.id)
+    expect(await titan.ownerRefused({
+      args: change({
+        fields: {
+          titanId: other.id,
+          title: 'Not mine to name',
+        },
+      }),
+    })).toMatchObject({ code: 'NOT_FOUND' })
+    await other.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--delete',
+      ],
+    })
+    expect(await other.ownerRefused({
+      args: change({ fields: { title: 'Too late' } }),
+    })).toMatchObject({ code: 'NOT_FOUND' })
+    expect(saved({ id })).toBeUndefined()
   },
 )
 
@@ -1800,5 +2678,329 @@ test(
       status: 'started',
       dueAt: '2027-01-01T03:00:00.000Z',
     })
+  },
+)
+
+test(
+  'a preview resolves the computer wall clock, clock gaps and travel without saving, and rejects invalid dates or fractional hours',
+  async () => {
+    const titan = await app.titan()
+    const preview = async ({
+      kind = 'once',
+      date,
+      time,
+      hours,
+      days,
+      refused = false,
+    }: {
+      kind?: string
+      date: string
+      time: string
+      hours?: number
+      days?: number[]
+      refused?: boolean
+    }) => titan[refused ? 'ownerRefused' : 'owner']({
+      args: [
+        'schedule',
+        '--preview',
+        JSON.stringify({
+          kind,
+          date,
+          time,
+          hours,
+          days,
+        }),
+      ],
+    })
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    expect(await preview({
+      date: '2027-03-14',
+      time: '02:30',
+    })).toMatchObject({
+      when: {
+        kind: 'once',
+        at: '2027-03-14T07:00:00.000Z',
+      },
+      timezone: 'America/New_York',
+    })
+    expect(await preview({
+      date: '2027-11-07',
+      time: '01:30',
+    })).toMatchObject({ when: { at: '2027-11-07T05:30:00.000Z' } })
+    expect(await preview({
+      kind: 'daily',
+      date: '2027-01-01',
+      time: '09:00',
+    })).toMatchObject({
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-01',
+        time: '09:00',
+      },
+      nextRun: '2027-01-01T14:00:00.000Z',
+    })
+    expect(await preview({
+      kind: 'weekdays',
+      date: '2027-01-01',
+      time: '09:00',
+      days: [6],
+    })).toMatchObject({ nextRun: '2027-01-02T14:00:00.000Z' })
+    expect(await preview({
+      kind: 'interval',
+      date: '2027-01-01',
+      time: '09:00',
+      hours: 4,
+    })).toMatchObject({
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T14:00:00.000Z',
+        hours: 4,
+      },
+      nextRun: '2027-01-01T14:00:00.000Z',
+    })
+    vi.stubEnv(
+      'TZ',
+      'Asia/Tokyo',
+    )
+    expect(await preview({
+      date: '2027-03-14',
+      time: '02:30',
+    })).toMatchObject({
+      when: { at: '2027-03-13T17:30:00.000Z' },
+      timezone: 'Asia/Tokyo',
+    })
+    expect(await preview({
+      refused: true,
+      date: '2027-02-30',
+      time: '09:00',
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await preview({
+      kind: 'interval',
+      date: '2027-03-14',
+      time: '09:00',
+      hours: 1.5,
+      refused: true,
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await preview({
+      kind: 'weekdays',
+      refused: true,
+      date: '2027-03-14',
+      time: '09:00',
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await preview({
+      refused: true,
+      date: '2020-01-01',
+      time: '09:00',
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--preview',
+        '{',
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        randomUUID(),
+        '--preview',
+        JSON.stringify({
+          kind: 'daily',
+          date: '2027-01-01',
+          time: '09:00',
+        }),
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(readSchedules().some(saved => saved.schedule?.titanId === titan.id)).toBe(false)
+  },
+)
+
+test(
+  'twenty schedules with fifty long-request runs keep page summaries below 128 KB and load history on demand',
+  async () => {
+    const titan = await app.titan()
+    const instructions = 'Review the guide and report findings. '.repeat(128)
+    const allRuns = []
+
+    for (let index = 0; index < 20; index++) {
+      const id = randomUUID()
+      await save({
+        titan,
+        id,
+        title: `Schedule ${index}`,
+        enabled: false,
+        when: {
+          kind: 'interval',
+          firstAt: CLOCK_AT,
+          hours: 1,
+        },
+        action: {
+          kind: 'worker',
+          instructions,
+        },
+      })
+      const item = saved({ id })
+      const runs = Array.from(
+        { length: 50 },
+        (
+          _,
+          runIndex,
+        ) => ({
+          id: randomUUID(),
+          scheduleId: id,
+          dueAt: new Date(now + (index * 50 + runIndex) * HOUR).toISOString(),
+          recordedAt: new Date(now + index * 50 + runIndex).toISOString(),
+          late: false,
+          status: 'skipped' as const,
+          detail: 'Previous run is still working',
+          request: item.schedule,
+        }),
+      )
+      allRuns.push(...runs)
+      appendLog({
+        path: join(
+          item.folder,
+          'schedule.log',
+        ),
+        after: item.position,
+        entries: runs.map(run => ({
+          t: 'schedule.run',
+          run,
+          by: 'daemon',
+          at: CLOCK_AT,
+          id: randomUUID(),
+        })),
+      })
+    }
+
+    let snapshot: SchedulePage | undefined
+    const page = await openPage({
+      port: app.port(),
+      titanId: titan.id,
+      home: true,
+      receive: ({ message }) => {
+        if (message.type === 'home.snapshot') {
+          snapshot = message.home.scopes[titan.id]?.schedules
+        }
+      },
+    })
+    onTestFinished(page.close)
+    await until({
+      what: 'schedule summaries in the initial page state',
+      check: () => snapshot,
+    })
+    const state = snapshot!
+    expect(Buffer.byteLength(JSON.stringify(state))).toBeLessThan(128_000)
+    expect(state.schedules).toHaveLength(20)
+    expect(state.schedules.every(entry => entry.runs.length === 1)).toBe(true)
+    expect(state.schedules.every(entry => entry.schedule?.action.kind === 'worker'
+      && entry.schedule.action.instructions === instructions)).toBe(true)
+    expect(state.recent.map(run => run.id)).toEqual(allRuns.slice(-5).reverse()
+      .map(run => run.id))
+    const summaries = [
+      ...state.recent,
+      ...state.schedules.flatMap(entry => entry.runs),
+    ]
+    expect(summaries.every(run => !Object.hasOwn(
+      run,
+      'request',
+    ))).toBe(true)
+    const first = state.schedules[0]!
+    expect(first.before).toBe(first.runs[0]!.id)
+    const older = await page.send({
+      name: 'schedule',
+      args: [
+        '--id',
+        first.id,
+        '--before',
+        first.before!,
+      ],
+    })
+    expect(older.type).toBe('receipt')
+
+    if (older.type !== 'receipt') {
+      throw new Error('The history request was refused')
+    }
+
+    const history = older.runs as typeof summaries
+    expect(history).toHaveLength(49)
+    expect(history.every(run => !Object.hasOwn(
+      run,
+      'request',
+    ))).toBe(true)
+    expect(history[0]!.id).toBe(allRuns.filter(run => run.scheduleId === first.id).at(-2)!.id)
+    expect(saved({ id: first.id }).runs[0]!.request?.action).toEqual({
+      kind: 'worker',
+      instructions,
+    })
+  },
+)
+
+test(
+  'Recent picks the five latest recordedAt among all cached runs when the clock moved back',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      enabled: false,
+      when: {
+        kind: 'interval',
+        firstAt: CLOCK_AT,
+        hours: 1,
+      },
+    })
+    const item = saved({ id })
+    const offsets = [
+      10,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]
+    const runs = offsets.map(offset => ({
+      id: randomUUID(),
+      scheduleId: id,
+      dueAt: CLOCK_AT,
+      recordedAt: new Date(now + offset * 1000).toISOString(),
+      late: false,
+      status: 'due' as const,
+      notification: 'queued' as const,
+    }))
+    appendLog({
+      path: join(
+        item.folder,
+        'schedule.log',
+      ),
+      after: item.position,
+      entries: runs.map(run => ({
+        t: 'schedule.run',
+        run,
+        by: 'daemon',
+        at: CLOCK_AT,
+        id: randomUUID(),
+      })),
+    })
+    const receipt = await titan.owner({
+      args: [
+        'schedule',
+        '--full',
+      ],
+    })
+    expect(receipt.recent.map((run: { id: string }) => run.id)).toEqual([
+      runs[0]!,
+      runs[6]!,
+      runs[5]!,
+      runs[4]!,
+      runs[3]!,
+    ].map(run => run.id))
+    expect(receipt.schedules[0].runs.map((run: { id: string }) => run.id)).toEqual([runs[6]!.id])
   },
 )

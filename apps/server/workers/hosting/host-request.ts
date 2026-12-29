@@ -1,5 +1,5 @@
 import { inform, withCommandNotices } from '#cli/command-notices.ts'
-import { taskPolis } from '#poleis/poleis.service.ts'
+import { startLimit } from '#titan/limit.ts'
 import { requireCopyAvailable } from '#projects/copy-lease.ts'
 import { toolNames } from '#agents/tools.ts'
 import type { Host, UsageInputs } from './host-types.ts'
@@ -223,7 +223,12 @@ async function hostRequestUnlocked({
       let dispatch = validateChoice({
         value: body.dispatch,
         config: effectiveDispatch(),
-        limit: taskPolis({
+        limit: startLimit({
+          replacement: field({
+            body,
+            name: 'replacement',
+            optional: true,
+          }),
           titanId: host.titanId,
           state: current,
           card: findCard({

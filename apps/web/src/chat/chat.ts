@@ -1,4 +1,4 @@
-import { NOTE_METADATA, NOTE_REPLY_HINT, noteLink } from '#chat/note-reference.ts'
+import { NOTE_METADATA } from '#chat/note-reference.ts'
 import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
 import { messageLookupCommand } from '#chat/message-reference.ts'
 import { taskMention } from '#chat/mentions.ts'
@@ -153,7 +153,7 @@ const quotedComment = ({
     offset: comment.offset,
   }
 
-  return `${COMMENT_HEADING}${number}\n${NOTE_METADATA}${JSON.stringify(metadata)}\n${noteLink(comment)}\n${quoted}\n\n${words}`
+  return `${COMMENT_HEADING}${number}\n${NOTE_METADATA}${JSON.stringify(metadata)}\n${quoted}\n\n${words}`
 }
 
 export function orderedComments({ comments }: { comments: ChatComment[] }) {
@@ -240,10 +240,7 @@ export function commentReply({
     return draft
   }
 
-  const sections = [...replies.values()].map((
-    items,
-    section,
-  ) => {
+  const sections = [...replies.values()].map(items => {
     const first = items[0]
     const command = messageLookupCommand({
       reference: first.reference,
@@ -255,12 +252,10 @@ export function commentReply({
     const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
     const heading = first.drawing ? drawingSection({
       ...first.drawing,
-      selectors: items.map(({ drawing }) => drawing?.selector ?? ''),
+      places: items.flatMap(({ drawing }) => drawing ?? []),
     }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
 
-    const hint = section === 0 ? `\n\n${NOTE_REPLY_HINT}` : ''
-
-    return `${heading}${hint}\n\n${items.map((
+    return `${heading}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({

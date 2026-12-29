@@ -103,6 +103,16 @@ export const injectedInstructions = ({
   provider?: string
 }) => provider === 'codex' && ownMessage({ entry }) && /^# AGENTS\.md instructions(?: for [^\n]*)?\s*(?:<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>\s*)?$/.test(entry.text.trim())
 
+// KEEP: Sessions carried to Pi before 2026-12-29 hold the earlier agent's tool calls and results as text.
+export const copiedToolText = ({
+  entry,
+  provider,
+}: {
+  entry: ThreadEntry
+  provider?: string
+}) => provider === 'pi' && entry.kind === 'message'
+  && /^\[tool (?:call \S+: |result: )[\s\S]*\]$/.test(entry.text.trim())
+
 export const normalizedMessageText = ({ text }: { text: string }) => text.trim().replace(
   /\s+/g,
   ' ',
@@ -506,13 +516,12 @@ export function titanMessages({
     }
   }
 
-  if (receipts) {
-    messageReceipts({
-      owned,
-      copyTimes,
-      waiting,
-    })
-  }
+  messageReceipts({
+    owned,
+    copyTimes,
+    waiting,
+    inferDelivery: receipts,
+  })
 
   return [
     ...recorded,
@@ -524,6 +533,7 @@ export function messageReceipts({
   owned,
   copyTimes = new Map<TitanMessage, string>(),
   waiting,
+  inferDelivery = true,
 }: {
   owned: {
     message: TitanMessage
@@ -531,6 +541,7 @@ export function messageReceipts({
   }[]
   copyTimes?: Map<TitanMessage, string>
   waiting?: string
+  inferDelivery?: boolean
 }) {
   // Titan takes the owner's messages in order, so one sent before a received message no longer waits; with no
   // recorded time, it shows no receipt.
@@ -548,6 +559,10 @@ export function messageReceipts({
     message,
     entry,
   } of newestFirst) {
+    if (!inferDelivery && !message.failure && !message.stopped) {
+      continue
+    }
+
     entry.sent = message.at
 
     if (serverCommandText({ text: message.text })) {

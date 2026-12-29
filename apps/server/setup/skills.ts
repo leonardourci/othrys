@@ -404,7 +404,29 @@ function ownedLegacyCliLinks({
   }).filter(link => link.owned)
 }
 
-export function refreshRenamedSkills({
+function linkShippedSkillsMissingFromInstalledFolders({
+  userHome,
+  claudeConfigDir,
+}: SkillLocation) {
+  const links = skillLinks({
+    userHome,
+    claudeConfigDir,
+  })
+  const folders = links.filter(link => link.name === CLI_SKILL && link.status === 'ready')
+    .map(link => dirname(link.path))
+
+  for (const link of links) {
+    if (link.status === 'missing' && folders.includes(dirname(link.path))) {
+      symlinkSync(
+        link.source,
+        link.path,
+        'dir',
+      )
+    }
+  }
+}
+
+export function refreshSkillLinks({
   userHome,
   claudeConfigDir,
 }: SkillLocation = {}) {
@@ -444,6 +466,11 @@ export function refreshRenamedSkills({
       )
     }
   }
+
+  linkShippedSkillsMissingFromInstalledFolders({
+    userHome,
+    claudeConfigDir,
+  })
 }
 
 export function skillStatus({

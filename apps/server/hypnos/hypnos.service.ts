@@ -1,105 +1,55 @@
-import { loadTitan } from '#store/store.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { othrysHome } from '#store/paths.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { UsageError } from '#cli/define-command.ts'
-import { TitanError } from '#store/errors.ts'
 import { background } from '#app/background.ts'
-import { appendNight, readNights, type NightReadIssue } from './files.ts'
-import { nightWorkspace, saveNightRules } from './workspace.ts'
-import { createNightRecovery } from './recovery.ts'
-import { nightRecipients, queueNightNotice } from './steering.ts'
-import type { Night, SavedNight } from './model.ts'
-import type { KeepAwakeHost } from './keep-awake.ts'
-import { createNightRuntime } from './runtime.ts'
-import { reportSubject } from './subject.ts'
-import { saveRecord, type RecordContent } from './records.ts'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import { computerTimezone } from '#schedules/timing.ts'
 import { readSettingsFile } from '#settings/file.ts'
-import { readSettings } from '#settings/store.ts'
-import { nightPage, type HypnosPage, type HypnosPageState } from './page.ts'
-import { nightCatchUp } from './catch-up.ts'
-import { markOpened, readOpened, OPENED_WARNING } from './opened.ts'
-import { saveNightMilestones } from './milestones.ts'
+import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
+import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
+import { foldMode } from './reduce.ts'
+import { queueModeNotice } from './steering.ts'
+import { HYPNOS_FIXED_RULES } from './rules.ts'
+import { readSkyCoordinates } from './sky-zone.ts'
+import type { ModeEvent, HypnosMode } from './model.ts'
+import type { HypnosPageState, HypnosClock } from './page.ts'
 
-export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
-
-const MAX_TIMER_MS = 2_147_483_647
+export const HYPNOS_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is off. Ordinary instructions apply.</othrys-hypnos>'
 const running = new Map<string, HypnosService>()
-
+type ModeReceipt = HypnosPageState & {
+  rulesFile: string
+  rules: string
+  rulesError?: string
+  recoveredFile?: string
+}
 interface HypnosService {
-  invalidate(): void
-  pages(): Record<string, HypnosPageState>
-  page({ polis }: { polis: string }): HypnosPage
+  flushNotices(): void
+  pages(): HypnosPageState
+  clock(): HypnosClock
   subscribe({ changed }: { changed(): void }): () => void
-  context({
-    polis,
-  }: {
-    polis: string
-  }): string
+  context({ titanId }: { titanId: string }): string
+  read({ titanId }: { titanId: string }): ModeReceipt
   change({
-    polis,
     titanId,
     meta,
-    start,
-    end,
-    wakeAt,
-    note,
+    enabled,
     rules,
-    applyRules,
-  }: NightChange): Promise<Record<string, unknown>>
-  report({
-    meta,
-    content,
-    titanId,
-    task,
-    nightId,
-  }: NightReport): Promise<Record<string, unknown>>
-  catchUp({
-    titanId,
-    task,
-    nightId,
-    opened,
-    meta,
-  }: NightSelection & {
-    opened?: boolean
+    expectedPeriod,
+  }: {
+    titanId: string
     meta: Meta
-  }): Promise<Record<string, unknown>>
+    enabled?: boolean
+    rules?: string
+    expectedPeriod?: string
+  }): Promise<ModeReceipt>
   checkDue(): Promise<void>
   close(): Promise<void>
 }
 
-interface NightSelection {
-  titanId: string
-  task?: string
-  nightId?: string
-}
-interface NightReport extends NightSelection {
-  meta: Meta
-  content: RecordContent
-}
-
-interface NightChange {
-  titanId: string
-  polis: string
-  meta: Meta
-  start?: boolean
-  end?: boolean
-  wakeAt?: string
-  note?: string
-  rules?: string
-  applyRules?: boolean
-  expectedNight?: string
-}
-
-export function nightContext({
-  polis,
-}: {
-  polis: string
-}): string {
-  return running.get(othrysHome())?.context({
-    polis,
-  }) ?? ''
+export function hypnosContext({ titanId }: { titanId: string }): string {
+  return running.get(othrysHome())?.context({ titanId }) ?? ''
 }
 
 export function hypnos(): HypnosService {
@@ -115,25 +65,12 @@ export function hypnos(): HypnosService {
   return service
 }
 
-function unreadable({ issues }: { issues: NightReadIssue[] }): TitanError {
-  return new TitanError({
-    message: `Cannot read the saved night in ${issues.map(issue => issue.path).join(', ')}; its log was left unchanged`,
-    code: 'VALIDATION_ERROR',
-  })
-}
-
 export async function createHypnos({
   keepAwake,
-  observationIntervalMs,
 }: {
   keepAwake?: KeepAwakeHost
-  observationIntervalMs: number
 }): Promise<HypnosService> {
   const home = othrysHome()
-  const {
-    nights,
-    issues,
-  } = readNights()
   const epoch = randomUUID()
   let revision = 0
   const listeners = new Set<() => void>()
@@ -146,214 +83,37 @@ export async function createHypnos({
     }
   }
 
-  const runtime = createNightRuntime({
-    restored: nights.filter(saved => !saved.night.endedAt).map(saved => saved.night),
-    host: keepAwake,
-    changed,
-    observationIntervalMs,
-  })
-  let timer: NodeJS.Timeout | undefined
+  let events: ModeEvent[] = []
+  let mode: HypnosMode = {
+    active: false,
+    period: null,
+  }
+  let unreadable = false
+  let needsSync = false
+
+  try {
+    events = readMode()
+    mode = foldMode({ events })
+  } catch {
+    unreadable = true
+  }
+
   let closed = false
   let changes = Promise.resolve()
-  const deliveries = new Map<string, Promise<void>>()
-  const milestoneDeliveries = new Map<string, Promise<void>>()
-  const publishedMilestones = new Set<string>()
-
-  const recovery = createNightRecovery({
-    nights,
-    issues,
+  let leased: string | undefined
+  const pendingNotices = new Map<string, Promise<void>>()
+  const sentNotices = new Set<string>()
+  const protection = createKeepAwake({
+    ...keepAwake,
+    changed,
   })
-  const workspaceIssues = recovery.relevant
-  const latest = ({ workspaceId }: { workspaceId?: string }) =>
-    nights.findLast(saved => saved.night.workspaceId === workspaceId)
-  const reconcile = ({
-    freshNightId,
-    retryProtection,
-  }: {
-    freshNightId?: string
-    retryProtection?: boolean
-  } = {}) => runtime.reconcile({
-    nights: nights.filter(saved => latest({ workspaceId: saved.night.workspaceId }) === saved
-      && !workspaceIssues({ workspaceId: saved.night.workspaceId }).length)
-      .map(saved => saved.night),
-    freshNightId,
-    retryProtection,
-    recoveredWorkspaces: recovery.endedWorkspaces().filter(workspaceId =>
-      !latest({ workspaceId }) && !workspaceIssues({ workspaceId }).length),
-  })
-  const transition = ({ saved }: { saved: SavedNight }) =>
-    saved.events.findLast(event => event.type === 'started' || event.type === 'ended' || event.type === 'instructions' || event.type === 'wake-changed')!
-
-  const flushMilestones = () => {
-    if (closed) {
-      return
-    }
-
-    for (const saved of nights) {
-      const recipients = new Set(saved.events.flatMap(event => event.recipients))
-      recipients.add(saved.night.titanId)
-
-      for (const titanId of recipients) {
-        const phase = saved.night.endedAt ? 'end' : 'start'
-        const key = `${saved.night.id}:${phase}:${titanId}`
-
-        if (publishedMilestones.has(key) || milestoneDeliveries.has(key)) {
-          continue
-        }
-
-        let finished!: () => void
-        const pending = new Promise<void>(resolve => finished = resolve)
-        milestoneDeliveries.set(
-          key,
-          pending,
-        )
-        background({
-          name: 'hypnos.milestones',
-          context: { titanId },
-          run: async () => {
-            try {
-              if (!closed) {
-                const savedMarkers = await saveNightMilestones({
-                  saved,
-                  titanId,
-                })
-
-                if (savedMarkers) {
-                  publishedMilestones.add(key)
-                }
-              }
-            } finally {
-              milestoneDeliveries.delete(key)
-              finished()
-            }
-          },
-        })
-      }
-    }
-  }
-
-  const flushNotices = () => {
-    flushMilestones()
-
-    if (closed) {
-      return
-    }
-
-    for (const saved of nights) {
-      if (latest({ workspaceId: saved.night.workspaceId }) !== saved) {
-        continue
-      }
-
-      if (workspaceIssues({ workspaceId: saved.night.workspaceId }).length) {
-        continue
-      }
-
-      const event = transition({ saved })
-
-      for (const titanId of event.recipients) {
-        const key = `${event.id}:${titanId}`
-        const queued = saved.events.some(receipt => receipt.type === 'notice-queued' && receipt.transition === event.id && receipt.titanId === titanId)
-
-        if (queued || deliveries.has(key)) {
-          continue
-        }
-
-        let finished!: () => void
-        const pending = new Promise<void>(resolve => finished = resolve)
-        deliveries.set(
-          key,
-          pending,
-        )
-        background({
-          name: 'hypnos.steering',
-          context: { titanId },
-          run: async () => {
-            try {
-              if (closed) {
-                return
-              }
-
-              await queueNightNotice({
-                saved,
-                transition: event.id,
-                titanId,
-                current: () => latest({ workspaceId: saved.night.workspaceId }) === saved
-                  && transition({ saved }).id === event.id,
-              })
-            } finally {
-              deliveries.delete(key)
-              finished()
-            }
-          },
-        })
-      }
-    }
-  }
-
-  const expire = () => {
-    const now = new Date().toISOString()
-    let ended = false
-
-    for (const saved of nights) {
-      const errors = workspaceIssues({ workspaceId: saved.night.workspaceId })
-
-      const latestNight = latest({ workspaceId: saved.night.workspaceId }) === saved
-
-      if (!latestNight || saved.night.endedAt || saved.night.wakeAt > now || errors.length) {
-        continue
-      }
-
-      appendNight({
-        saved,
-        event: {
-          v: 1,
-          id: `${saved.night.id}:wake`,
-          type: 'ended',
-          at: now,
-          recipients: nightRecipients({ workspaceId: saved.night.workspaceId }),
-          titanId: saved.night.titanId,
-          actor: 'othrys',
-          reason: 'wake time',
-        },
-      })
-      ended = true
-    }
-
-    return ended
-  }
-
-  const arm = () => {
-    clearTimeout(timer)
-    const next = nights.filter(saved => latest({ workspaceId: saved.night.workspaceId }) === saved
-      && !saved.night.endedAt
-      && !workspaceIssues({ workspaceId: saved.night.workspaceId }).length)
-      .map(saved => Date.parse(saved.night.wakeAt))
-
-    if (closed || !next.length) {
-      return
-    }
-
-    timer = setTimeout(
-      () => background({
-        name: 'hypnos.wake',
-        run: () => service.checkDue(),
-      }),
-      Math.min(
-        MAX_TIMER_MS,
-        Math.max(
-          0,
-          Math.min(...next) - Date.now(),
-        ),
-      ),
-    ).unref()
-  }
 
   const serialize = <T>({ run }: { run(): T | Promise<T> }): Promise<T> => {
     const result = changes.then(() => {
       if (closed) {
         throw new UsageError({
           message: 'Hypnos is stopping',
-          fix: 'retry once Othrys is ready',
+          fix: 'try again once Othrys is ready',
         })
       }
 
@@ -367,575 +127,344 @@ export async function createHypnos({
     return result
   }
 
-  const selectNight = ({
-    titanId,
-    task,
-    nightId,
-  }: NightSelection) => {
-    const subject = reportSubject({
-      titanId,
-      task,
-    })
-    const workspace = nightId ? undefined : nightWorkspace({ polis: subject.polis })
+  const reconcileProtection = async () => {
+    const activeId = !unreadable && !needsSync && mode.active ? mode.period.id : undefined
 
-    if (!nightId) {
-      const errors = workspaceIssues({ workspaceId: workspace?.id })
-
-      if (errors.length) {
-        throw unreadable({ issues: errors })
-      }
+    if (leased && leased !== activeId) {
+      await protection.release({ periodId: leased })
+      leased = undefined
     }
 
-    const saved = nightId
-      ? nights.find(candidate => candidate.night.id === nightId)
-      : latest({ workspaceId: workspace?.id })
-
-    if (!saved) {
-      throw new UsageError({
-        message: 'No saved night matches this report',
-        fix: 'pass --night with a saved night ID, or start a night in the task’s workspace',
-      })
-    }
-
-    return {
-      saved,
-      subject,
+    if (activeId && leased !== activeId) {
+      await protection.acquire({ periodId: activeId })
+      leased = activeId
     }
   }
 
-  const readRules = new Map<string, string>()
-  let cachedPages: Record<string, HypnosPageState> = {}
-  let cachedWork = ''
-  let cachedRevision = -1
-  const service: HypnosService = {
-    invalidate: changed,
-    subscribe: ({ changed }) => {
-      listeners.add(changed)
+  const flushNotices = () => {
+    const period = mode.period
 
-      return () => {
-        listeners.delete(changed)
-      }
-    },
-    page: ({ polis }) => {
-      const workspace = nightWorkspace({ polis })
-      const errors = workspaceIssues({ workspaceId: workspace.id })
+    if (closed || unreadable || needsSync || !period) {
+      return
+    }
 
-      if (errors.length) {
-        throw unreadable({ issues: errors })
+    const active = mode.active
+
+    for (const titanId of Object.keys(readSettingsFile().document.titans)) {
+      const key = `${period.id}:${active}:${titanId}`
+
+      if (sentNotices.has(key) || pendingNotices.has(key)) {
+        continue
       }
 
-      const night = latest({ workspaceId: workspace.id })?.night
-
-      const opened = night ? readOpened({ night }) : null
-      const page = nightPage({
-        polis,
-        workspace,
-        night,
-        unopenedNight: night?.endedAt && !opened?.openedAt ? night.id : null,
-        epoch,
-        revision,
-        facts: runtime.view({
-          night,
-          workspaceId: workspace.id,
-        }),
-      })
-      const provisional = `polis:${polis}`
-      const key = workspace.id ?? provisional
-      const previousRules = readRules.get(key) ?? readRules.get(provisional)
-
-      if (workspace.id) {
-        readRules.delete(provisional)
-      }
-
-      readRules.set(
+      let finished!: () => void
+      pendingNotices.set(
         key,
-        page.rulesRevision,
+        new Promise<void>(resolve => finished = resolve),
       )
-
-      if (previousRules !== undefined && previousRules !== page.rulesRevision) {
-        changed()
-
-        return {
-          ...page,
-          revision,
-        }
-      }
-
-      return page
-    },
-    pages: () => {
-      const sources = Object.keys(readSettingsFile().document.titans).map(titanId => {
-        try {
-          return [
-            titanId,
-            loadTitan({ titanId }).state.seq,
-          ]
-        } catch {
-          return [
-            titanId,
-            null,
-          ]
-        }
-      })
-      const workRevision = JSON.stringify([
-        readSettings().revision,
-        sources,
-      ])
-
-      if (cachedRevision === revision && cachedWork === workRevision) {
-        return cachedPages
-      }
-
-      const workspaces = new Map<string, HypnosPageState>()
-      const pages: Record<string, HypnosPageState> = {}
-
-      for (const [
-        titanId,
-        titan,
-      ] of Object.entries(readSettingsFile().document.titans)) {
-        const polis = titan.polis ?? DEFAULT_POLIS
-        let page = workspaces.get(polis)
-
-        if (!page) {
+      background({
+        name: 'hypnos.steering',
+        context: { titanId },
+        run: async () => {
           try {
-            page = {
-              ...service.page({ polis }),
-              workRevision,
-            }
-          } catch (error) {
-            page = {
-              available: false,
-              polis,
-              error: error instanceof Error ? error.message : String(error),
-            }
-          }
-
-          workspaces.set(
-            polis,
-            page,
-          )
-        }
-
-        pages[titanId] = page
-      }
-
-      cachedPages = pages
-      cachedRevision = revision
-      cachedWork = workRevision
-
-      return cachedPages
-    },
-    report: ({
-      meta,
-      content,
-      ...selection
-    }) => serialize({
-      run: () => {
-        const {
-          saved,
-          subject,
-        } = selectNight(selection)
-
-        const receipt = saveRecord({
-          night: saved.night,
-          taskId: subject.taskId,
-          titanId: subject.titanId,
-          meta,
-          content,
-        })
-
-        if (!receipt.duplicate) {
-          changed()
-        }
-
-        return receipt
-      },
-    }),
-    catchUp: async ({
-      titanId,
-      task,
-      nightId,
-      opened = false,
-      meta,
-    }) => {
-      const snapshot = await serialize({
-        run: () => {
-          const { saved } = selectNight({
-            titanId,
-            task,
-            nightId,
-          })
-
-          if (opened && !saved.night.endedAt) {
-            throw new UsageError({
-              message: 'This night is still active',
-              fix: 'end the night before marking its catch-up opened',
+            const queued = await queueModeNotice({
+              period,
+              active,
+              titanId,
+              current: () => !closed && mode.period?.id === period.id && mode.active === active,
             })
-          }
 
-          return structuredClone(saved)
+            if (queued) {
+              sentNotices.add(key)
+            }
+          } finally {
+            pendingNotices.delete(key)
+            finished()
+          }
         },
       })
+    }
+  }
 
-      const projected = await nightCatchUp({
-        saved: snapshot,
-        now: new Date().toISOString(),
-      })
-      const caught = {
-        ...projected,
-        coverage: runtime.view({
-          night: snapshot.night,
-          workspaceId: snapshot.night.workspaceId,
-        }),
-      }
+  const preferenceFailures = new Map<string, string>()
+  let clockTimeZone = computerTimezone()
+  let clockCoordinates = readSkyCoordinates({ timeZone: clockTimeZone })
 
-      if (!opened) {
-        return caught
-      }
+  const preferences = ({ titanId }: { titanId: string }) => {
+    try {
+      const rules = readRules({ titanId })
+      preferenceFailures.delete(titanId)
 
-      const receipt = await serialize({
-        run: () => {
-          const receipt = markOpened({
-            night: snapshot.night,
-            titanId,
-            meta,
-          })
-
-          if (receipt.changed) {
-            changed()
-          }
-
-          return receipt
-        },
-      })
-
-      return {
-        ...caught,
-        openedAt: receipt.openedAt,
-        warnings: [
-          ...new Set([
-            ...caught.warnings.filter(warning => warning !== OPENED_WARNING),
-            ...receipt.warnings,
-          ]),
-        ],
-      }
-    },
-    context: ({
-      polis,
-    }) => {
-      const unreadableNotice = '<othrys-hypnos>The saved Hypnos state for this workspace is unreadable. Do not assume that its night has ended or invent its instructions; report the saved-night error.</othrys-hypnos>'
-      let id: string | undefined
-
-      try {
-        ({ id } = nightWorkspace({ polis }))
-      } catch (error) {
-        if (error instanceof TitanError) {
-          return unreadableNotice
-        }
-
+      return { rules }
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('code' in error)) {
         throw error
       }
 
-      if (workspaceIssues({ workspaceId: id }).length) {
-        return unreadableNotice
+      const code = String(error.code)
+
+      if (preferenceFailures.get(titanId) !== code) {
+        preferenceFailures.set(
+          titanId,
+          code,
+        )
+        log({
+          level: 'warn',
+          operation: 'hypnos.preferences',
+          name: 'read',
+          titanId,
+          error,
+        })
       }
 
-      const night = latest({ workspaceId: id })?.night
+      return {
+        rules: '',
+        rulesError: `Preferences could not be read from ${rulesFile({ titanId })}. Do not assume any missing preferences.`,
+      }
+    }
+  }
 
-      if (!night || night.endedAt) {
+  const reconcileJournal = () => {
+    if (!needsSync) {
+      return
+    }
+
+    let saved: ModeEvent[]
+    let savedMode: HypnosMode
+
+    try {
+      saved = readMode()
+      savedMode = foldMode({ events: saved })
+    } catch {
+      unreadable = true
+      needsSync = false
+      changed()
+
+      return
+    }
+
+    if (saved.length) {
+      syncMode()
+    }
+
+    events = saved
+    mode = savedMode
+    unreadable = false
+    needsSync = false
+    changed()
+  }
+
+  const page = (): HypnosPageState => unreadable || needsSync
+    ? {
+      available: false,
+      epoch,
+      revision,
+      error: needsSync ? 'The Hypnos switch could not be confirmed on disk. Retry the same action.' : 'The saved Hypnos switch is unreadable. Turn Hypnos on or off to set it again; its damaged log will be kept.',
+    }
+    : {
+      available: true,
+      epoch,
+      revision,
+      ...mode,
+      timeZone: computerTimezone(),
+      keepAwake: protection.state(),
+    }
+  const service: HypnosService = {
+    flushNotices,
+    pages: page,
+    clock: () => {
+      const currentZone = computerTimezone()
+
+      if (currentZone !== clockTimeZone) {
+        clockCoordinates = readSkyCoordinates({ timeZone: currentZone })
+        clockTimeZone = currentZone
+      }
+
+      return {
+        now: Date.now(),
+        timeZone: clockTimeZone,
+        coordinates: clockCoordinates,
+      }
+    },
+    subscribe: ({ changed }: { changed(): void }) => {
+      listeners.add(changed)
+
+      return () => listeners.delete(changed)
+    },
+    context: ({ titanId }: { titanId: string }): string => {
+      if (unreadable || needsSync) {
+        return '<othrys-hypnos>The saved Hypnos switch is unreadable. Do not assume its mode or invent preferences; report the saved-switch error.</othrys-hypnos>'
+      }
+
+      if (!mode.active) {
         return ''
       }
 
-      return `<othrys-hypnos night="${night.id}" instructions="${night.instructionVersion}">\nHypnos is active until ${night.wakeAt}. These instructions apply only to this night, above ordinary remembered preferences. They grant no new authority.\nRecord decisions with othrys hypnos --night ${night.id} --decision "what" --why "why" --effect "owner effect" --alternatives "options and trade-offs" --event-id <stable-id>. Record results with --night ${night.id} --result "what is done or its state" --proof "link or evidence" --state open --event-id <stable-id>; use --state done only when done. Missing fields are saved and named in the receipt. Use --task for another task; late reports keep this --night ID.\nWorkspace night rules:\n${night.rules}\n${night.note ? `Tonight only, taking precedence:\n${night.note}\n` : ''}</othrys-hypnos>`
+      const saved = preferences({ titanId })
+      const currentRules = saved.rules.trim()
+
+      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}</othrys-hypnos>`
     },
-    checkDue: () => {
-      if (closed) {
-        return Promise.resolve()
-      }
-
-      const next = changes.then(async () => {
-        const expired = expire()
-        const runtimeChanged = await reconcile({ retryProtection: true })
-        arm()
-        flushNotices()
-
-        if (expired || runtimeChanged) {
-          changed()
-        }
-      })
-      changes = next.catch(() => undefined)
-
-      return next
-    },
+    read: ({ titanId }: { titanId: string }) => ({
+      ...page(),
+      rulesFile: rulesFile({ titanId }),
+      ...preferences({ titanId }),
+    }),
     change: ({
-      polis,
       titanId,
       meta,
-      start,
-      end,
-      wakeAt,
-      note,
+      enabled,
       rules,
-      applyRules,
-      expectedNight,
-    }) => {
-      const result = changes.then(async () => {
-        if (closed) {
-          throw new UsageError({
-            message: 'Hypnos is stopping',
-            fix: 'retry once Othrys is ready',
-          })
-        }
-
-        let workspace = nightWorkspace({ polis })
-        const repeatedRecovery = recovery.repeated({ id: meta.id })
-        const repeatedNight = meta.id
-          ? nights.find(candidate =>
-            candidate.events.some(event => event.id === meta.id))
-          : undefined
-        const currentNight = latest({ workspaceId: workspace.id })?.night
-        const alreadyRunning = currentNight !== undefined
-          && !currentNight.endedAt
-          && currentNight.wakeAt > new Date().toISOString()
-        const actionSeen = repeatedRecovery || repeatedNight
-
-        const joinsActiveNight = start && alreadyRunning
-        const differentNight = expectedNight !== undefined && expectedNight !== (currentNight?.id ?? 'none')
-
-        if (!actionSeen && differentNight && !joinsActiveNight) {
-          throw new UsageError({
-            message: 'This workspace has a different night now',
-            fix: 'read Tonight again before changing this night',
-          })
-        }
-
-        const changesWake = wakeAt !== undefined && !start
-        const wake = wakeAt ? Date.parse(wakeAt) : NaN
-
-        const invalidWake = !Number.isFinite(wake) || wake <= Date.now()
-        const startsNight = start && !alreadyRunning
-
-        if (!actionSeen && (startsNight || changesWake) && invalidWake) {
-          throw new UsageError({
-            message: 'A night needs a future wake moment',
-            fix: 'give --wake-at as a date and time with an explicit timezone',
-          })
-        }
-
-        if (!actionSeen && startsNight && !workspace.rules.trim()) {
-          throw new UsageError({
-            message: 'No saved night rules for this workspace',
-            fix: 'write its Markdown night rules before starting Hypnos',
-          })
-        }
-
-        const pendingErrors = workspaceIssues({ workspaceId: workspace.id })
-
-        if (!actionSeen && !workspace.id && (start || end && pendingErrors.length > 0)) {
-          workspace = nightWorkspace({
-            polis,
-            create: true,
-          })
-        }
-
-        const errors = workspaceIssues({ workspaceId: workspace.id })
-        const cleared = (start || end) && !actionSeen ? recovery.clear({
-          workspaceId: workspace.id,
-          meta,
-        }) : false
-
-        if (errors.length && !cleared) {
-          throw unreadable({ issues: errors })
-        }
-
-        const expired = expire()
-        const changesNight = start || end || applyRules
-        const editsText = wakeAt !== undefined || note !== undefined || rules !== undefined
-
-        const ordinaryRead = !changesNight && !editsText && !expired
-
-        if (ordinaryRead && !runtime.hasFailedHolds()) {
-          return service.page({ polis })
-        }
-
+      expectedPeriod,
+    }) => serialize({
+      run: async () => {
         if (rules !== undefined) {
-          saveNightRules({
-            polis,
+          saveRules({
+            titanId,
             text: rules,
           })
+
+          return service.read({ titanId })
         }
 
-        const updated = nightWorkspace({ polis })
-        let saved = latest({ workspaceId: updated.id })
-        const repeated = repeatedNight
-        const repeatedWorkspace = repeated?.night.workspaceId ?? repeatedRecovery?.workspaceId
+        if (enabled === undefined) {
+          return service.read({ titanId })
+        }
 
-        if (actionSeen && repeatedWorkspace !== updated.id) {
+        reconcileJournal()
+        const repeated = meta.id && events.find(event => event.id === meta.id)
+
+        if (repeated && repeated.on !== enabled) {
           throw new UsageError({
-            message: 'This action ID belongs to another workspace',
-            fix: 'use a different action ID',
+            message: 'This action ID has different Hypnos content',
+            fix: 'use its original action, or a new action ID',
           })
         }
 
-        const active = saved && !saved.night.endedAt ? saved : undefined
-        const id = meta.id ?? randomUUID()
-        let freshNightId: string | undefined
+        if (repeated) {
+          try {
+            syncMode()
+          } catch (error) {
+            needsSync = true
+            changed()
+            throw error
+          }
+        }
 
-        if (!actionSeen && start && !active) {
-          const workspaceId = nightWorkspace({
-            polis,
-            create: true,
-          }).id!
-          const nightId = randomUUID()
-          const at = new Date().toISOString()
-          const night: Night = {
-            id: nightId,
-            folder: `${at.slice(
-              0,
-              10,
-            )}-${at.slice(
-              11,
-              16,
-            ).replace(
-              ':',
-              '',
-            )}--${nightId}`,
-            order: (nights.at(-1)?.night.order ?? 0) + 1,
-            workspaceId,
-            titanId,
+        let recoveredFile: string | undefined
+
+        if (!repeated) {
+          const previousId = mode.period?.id ?? 'none'
+          const coalescingStart = enabled && mode.active
+
+          const stale = expectedPeriod !== undefined && expectedPeriod !== previousId
+
+          if (!unreadable && stale && !coalescingStart) {
+            throw new UsageError({
+              message: 'Hypnos changed before this action arrived',
+              fix: 'read the current mode and choose the action again',
+            })
+          }
+
+          const previousEvents = unreadable ? [] : events
+          const previousMode: HypnosMode = unreadable ? {
+            active: false,
+            period: null,
+          } : mode
+          let periodId = previousMode.period?.id ?? null
+
+          if (enabled && !previousMode.active) {
+            periodId = randomUUID()
+          }
+
+          const event: ModeEvent = {
+            v: 1,
+            id: meta.id ?? randomUUID(),
+            at: new Date().toISOString(),
             actor: meta.actor,
-            startedAt: at,
-            wakeAt: new Date(wake).toISOString(),
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            rules: updated.rules,
-            note: note ?? '',
-            instructionVersion: 1,
+            titanId,
+            on: enabled,
+            periodId,
           }
-          saved = {
-            night,
-            events: [],
+          const next = foldMode({
+            events: [
+              ...previousEvents,
+              event,
+            ],
+          })
+
+          try {
+            if (unreadable) {
+              recoveredFile = `${modeFile()}.unreadable-${randomUUID()}`
+              replaceDamagedMode({
+                event,
+                backup: recoveredFile,
+              })
+            } else {
+              appendMode({ event })
+            }
+          } catch (error) {
+            needsSync = true
+            changed()
+            throw error
           }
-          appendNight({
-            saved,
-            event: {
-              v: 1,
-              id,
-              at,
-              recipients: nightRecipients({ workspaceId: night.workspaceId }),
-              type: 'started',
-              night,
-            },
-          })
-          nights.push(saved)
-          freshNightId = nightId
-        } else if (!actionSeen && active && end) {
-          appendNight({
-            saved: active,
-            event: {
-              v: 1,
-              id,
-              at: meta.at,
-              recipients: nightRecipients({ workspaceId: active.night.workspaceId }),
-              type: 'ended',
-              reason: 'explicit wake',
-              titanId,
-              actor: meta.actor,
-            },
-          })
-        } else if (!actionSeen && active && changesWake) {
-          appendNight({
-            saved: active,
-            event: {
-              v: 1,
-              id,
-              at: meta.at,
-              recipients: nightRecipients({ workspaceId: active.night.workspaceId }),
-              type: 'wake-changed',
-              wakeAt: new Date(wake).toISOString(),
-              titanId,
-              actor: meta.actor,
-            },
-          })
-        } else if (!actionSeen && active && (applyRules || !start && note !== undefined)) {
-          appendNight({
-            saved: active,
-            event: {
-              v: 1,
-              id,
-              at: meta.at,
-              recipients: nightRecipients({ workspaceId: active.night.workspaceId }),
-              type: 'instructions',
-              rules: applyRules ? updated.rules : active.night.rules,
-              note: note ?? active.night.note,
-            },
-          })
-        } else if (!actionSeen && saved && (start || end)) {
-          appendNight({
-            saved,
-            event: {
-              v: 1,
-              id,
-              at: meta.at,
-              recipients: [],
-              type: 'coalesced',
-              action: start ? 'start' : 'end',
-              titanId,
-              actor: meta.actor,
-            },
-          })
-        } else if (!actionSeen && end && cleared) {
-          const workspaceId = nightWorkspace({
-            polis,
-            create: true,
-          }).id!
-          recovery.end({
-            workspaceId,
-            meta,
-          })
-        } else if (!actionSeen && (end || applyRules || changesWake || note !== undefined)) {
-          throw new UsageError({
-            message: 'This workspace has no active night',
-            fix: 'start Hypnos before changing tonight’s instructions',
-          })
+
+          const visibleChange = unreadable || !isDeepStrictEqual(
+            next,
+            mode,
+          )
+          events = [
+            ...previousEvents,
+            event,
+          ]
+          mode = next
+          unreadable = false
+
+          if (visibleChange) {
+            changed()
+          }
         }
 
-        const holdsChanged = await reconcile({ freshNightId })
-        arm()
+        await reconcileProtection()
         flushNotices()
 
-        if (!ordinaryRead || holdsChanged) {
-          changed()
+        return {
+          ...service.read({ titanId }),
+          recoveredFile,
         }
+      },
+    }),
+    checkDue: () => serialize({
+      run: async () => {
+        reconcileJournal()
+        await reconcileProtection()
+        await protection.retry()
+        flushNotices()
+      },
+    }),
+    close: async () => {
+      if (closed) {
+        return
+      }
 
-        return service.page({ polis })
+      changes = changes.then(() => {
+        closed = true
       })
-      changes = result.then(
-        () => undefined,
-        () => undefined,
-      )
-
-      return result
-    },
-    async close() {
-      closed = true
-      clearTimeout(timer)
       await changes
-      await runtime.close()
-      await Promise.all([
-        ...deliveries.values(),
-        ...milestoneDeliveries.values(),
-      ])
-      running.delete(home)
+      await protection.close()
+      await Promise.all(pendingNotices.values())
+
+      if (running.get(home) === service) {
+        running.delete(home)
+      }
     },
   }
   running.set(
     home,
     service,
   )
-  expire()
-  await reconcile()
-  arm()
-  flushMilestones()
+  await reconcileProtection()
+  flushNotices()
 
   return service
 }

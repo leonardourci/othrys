@@ -1,0 +1,66 @@
+import type { SkyTime } from '#hypnos/sky-time.ts'
+import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
+import { clock } from '#web-shared/time.ts'
+import { PaperCelestial, PaperClouds, PaperWater, SkyStars } from './sky-art.tsx'
+import type { SkyTask } from './sky-tasks.ts'
+
+function TaskStar({
+  task,
+  open,
+}: {
+  task: SkyTask
+  open({ task }: { task: SkyTask }): void
+}) {
+  return (
+    <li className="hypnos-task">
+      <Button className="hypnos-task-button" aria-label={`Open task ${task.title}; ${task.state}; ${task.titan}`} onClick={() => open({ task })}>
+        <span className="hypnos-task-point" aria-hidden="true" />
+        <span className="hypnos-task-title">{task.title}</span>
+        <span className="hypnos-task-state"><Icon name={task.icon} size={ICON_SIZE.badge} />{task.titan} · {task.state}</span>
+      </Button>
+    </li>
+  )
+}
+
+export function SkyScene({
+  appearance,
+  since,
+  timeZone,
+  tasks,
+  returning,
+  returnFromAway,
+  openTask,
+}: {
+  appearance?: SkyTime
+  since: string
+  timeZone: string
+  tasks: readonly SkyTask[]
+  returning: boolean
+  returnFromAway(): void
+  openTask({ task }: { task: SkyTask }): void
+}) {
+  const sinceTime = clock({
+    at: since,
+    timezone: timeZone,
+  })
+
+  return (
+    <section className="hypnos-scene" data-sky={appearance?.phase} aria-label="Hypnos">
+      {appearance && <SkyStars />}
+      {appearance && <PaperClouds />}
+      {appearance && <PaperCelestial appearance={appearance} />}
+      <PaperWater />
+      <header className="hypnos-sky-heading">
+        <div>
+          <h1><Icon name="hypnos-sign" size={ICON_SIZE.heading} />Hypnos</h1>
+          <p>Since <time dateTime={since}>{sinceTime}</time></p>
+          <p className="hypnos-away-label"><Icon name="hypnos-away" size={ICON_SIZE.control} />Away · All Titans</p>
+        </div>
+        <Button className="hypnos-return" disabled={returning} onClick={returnFromAway}><Icon name="hypnos-back" size={ICON_SIZE.control} />{returning ? 'Checking…' : 'I’m back'}</Button>
+      </header>
+      {tasks.length ? <ul className="hypnos-task-grid" aria-label="Running tasks">{tasks.map(task => <TaskStar key={`${task.titanId}:${task.id}`} task={task} open={openTask} />)}</ul>
+        : <p className="hypnos-empty">Nothing is running</p>}
+    </section>
+  )
+}

@@ -1,4 +1,4 @@
-// Runs for: apps/desktop, apps/mobile, apps/server/cli/version.ts, apps/server/upgrade, scripts/desktop
+// Runs for: apps/desktop, apps/mobile, apps/server/cli/version.ts, apps/server/upgrade, scripts/desktop, scripts/mobile
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
@@ -7,6 +7,96 @@ import { join } from 'node:path'
 import { startOthrys } from '../setup/othrys.ts'
 import { androidVersionCode } from '../../scripts/mobile/android-version.ts'
 import { publishAndroidUpdate } from '../../scripts/mobile/refresh-android.ts'
+
+test(
+  'a trial APK build refuses publication before checking tools or starting a build',
+  () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        'scripts/mobile/build-android.ts',
+        '--trial',
+        '--publish',
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: '',
+          OTHRYS_ANDROID_KEYSTORE: '/nonexistent-debug.keystore',
+        },
+      },
+    )
+    expect(result.status).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toBe('Usage: pnpm shell:android [--tests] [--trial | --publish]\n')
+  },
+)
+
+test.each([
+  {
+    flags: [],
+    server: 'https://trial.example/',
+    message: 'Usage:',
+  },
+  {
+    flags: ['--trial'],
+    server: 'http://trial.example/',
+    message: 'OTHRYS_ANDROID_TRIAL_SERVER must be',
+  },
+  {
+    flags: ['--trial'],
+    server: 'https://localhost/',
+    message: 'OTHRYS_ANDROID_TRIAL_SERVER must be',
+  },
+  {
+    flags: ['--trial'],
+    server: 'https://user:password@trial.example/',
+    message: 'OTHRYS_ANDROID_TRIAL_SERVER must be',
+  },
+  {
+    flags: ['--trial'],
+    server: 'https://trial.example/?secret=made-up',
+    message: 'OTHRYS_ANDROID_TRIAL_SERVER must be',
+  },
+  {
+    flags: ['--trial'],
+    server: 'https://trial.example/#fragment',
+    message: 'OTHRYS_ANDROID_TRIAL_SERVER must be',
+  },
+  {
+    flags: ['--trial'],
+    server: 'not-an-address',
+    message: 'OTHRYS_ANDROID_TRIAL_SERVER must be',
+  },
+])(
+  'a trial address refuses invalid build input before checking tools: $server with $flags',
+  ({
+    flags,
+    server,
+    message,
+  }) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        'scripts/mobile/build-android.ts',
+        ...flags,
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: '',
+          OTHRYS_ANDROID_TRIAL_SERVER: server,
+        },
+      },
+    )
+    expect(result.status).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain(message)
+    expect(result.stderr).not.toContain(server)
+  },
+)
 
 test(
   'Android updates keep a published download valid when the manifest changes',

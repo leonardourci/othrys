@@ -1,10 +1,10 @@
 import { mergeThreadPages } from './thread-history.ts'
 import type { TitanState } from '#store/model.ts'
-import type { ThreadPage } from './transcripts-read.ts'
+import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from './message-parts.ts'
 import { titanConversation } from './conversation.ts'
-import { injectedInstructions, messageReceipts, ownMessage, withoutQuietLine } from './chat-messages.ts'
+import { copiedToolText, injectedInstructions, messageReceipts, ownMessage, withoutQuietLine } from './chat-messages.ts'
 import { titanChatQueue } from '#messages/chat-queue.ts'
 import { othrysRunsTitan } from '#titan/titan.ts'
 
@@ -24,16 +24,25 @@ export function titanThreadView({
   const provider = ({ session }: { session?: string }) => (session === undefined
     ? undefined
     : state.sessions?.[session]?.agent.provider) ?? card?.agent?.provider
-  const entries = page.entries.map(entry => injectedInstructions({
-    entry,
-    provider: provider({ session: entry.session }),
-  }) ? {
-      ...entry,
-      hidden: true,
-      text: '',
-    } : entry)
-  const transcript = joinMessageParts({ entries })
   const messages = page.messages ?? []
+  const sent = new Set(messages.map(message => message.id))
+
+  const neverSaid = ({ entry }: { entry: ThreadEntry }) => {
+    const written = {
+      entry,
+      provider: provider({ session: entry.session }),
+    }
+
+    return injectedInstructions(written)
+      || copiedToolText(written) && !sent.has(entry.reference ?? entry.id)
+  }
+
+  const entries = page.entries.map(entry => neverSaid({ entry }) ? {
+    ...entry,
+    hidden: true,
+    text: '',
+  } : entry)
+  const transcript = joinMessageParts({ entries })
   const {
     working,
     held,
@@ -41,7 +50,7 @@ export function titanThreadView({
 
   const receipts = othrysRunsTitan({ state })
 
-  if (page.logged && receipts) {
+  if (page.logged) {
     const byId = new Map(messages.map(message => [
       message.id,
       message,
@@ -58,6 +67,7 @@ export function titanThreadView({
     })
     messageReceipts({
       owned,
+      inferDelivery: receipts,
       waiting: working ? 'Titan is in the middle of a step' : undefined,
     })
   }

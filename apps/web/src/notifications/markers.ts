@@ -66,30 +66,37 @@ function database(): Promise<IDBDatabase> {
   return opened
 }
 
-export async function notificationSeen({ id }: { id: string }): Promise<boolean> {
+async function marker({ id }: { id: string }): Promise<{ shown?: boolean } | undefined> {
   return withMarkerDeadline({
     run: async () => {
       const db = await database()
 
-      return new Promise<boolean>((
+      return new Promise<{ shown?: boolean } | undefined>((
         resolve,
         reject,
       ) => {
         const request = db.transaction(STORE).objectStore(STORE)
-          .getKey(id)
-        request.onsuccess = () => resolve(request.result !== undefined)
+          .get(id)
+        request.onsuccess = () => resolve(request.result)
         request.onerror = () => reject(request.error)
       })
     },
   })
 }
 
+export const notificationSeen = async ({ id }: { id: string }) =>
+  (await marker({ id })) !== undefined
+export const notificationShown = async ({ id }: { id: string }) =>
+  (await marker({ id }))?.shown === true
+
 export async function rememberNotification({
   id,
   now,
+  shown = false,
 }: {
   id: string
   now: number
+  shown?: boolean
 }): Promise<void> {
   return withMarkerDeadline({
     run: async () => {
@@ -104,9 +111,11 @@ export async function rememberNotification({
           'readwrite',
         )
         const store = transaction.objectStore(STORE)
-        store.put({
+        const previous = store.get(id)
+        previous.onsuccess = () => store.put({
           id,
           at: now,
+          shown: shown || previous.result?.shown === true,
         })
         const expired = store.index('at').openCursor(IDBKeyRange.upperBound(
           now - NOTIFICATION_MARKER_TTL_MS,
@@ -117,7 +126,11 @@ export async function rememberNotification({
           const cursor = expired.result
 
           if (cursor) {
-            cursor.delete(); cursor.continue()
+            if (cursor.primaryKey !== id) {
+              cursor.delete()
+            }
+
+            cursor.continue()
           }
         }
 

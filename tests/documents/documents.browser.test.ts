@@ -1,18 +1,18 @@
-// Runs for: apps/server/documents, apps/server/drawings, apps/web/src/chat, apps/web/src/drawings, apps/web/src/memory, apps/web/src/poleis
-// Holds: which polis a document belongs to, by its header, by the task that names it or to none; the list that loads while scrolling; the search through all of them and its field; a document's picture, its link to another document and a change to its text; an HTML document as its page in a locked frame, readable before it is packed and packed again only after a change, and its text; a document's path in a chat as a link that opens it; and a drawing in the list, which opens on its task.
+// Runs for: apps/server/documents, apps/server/drawings, apps/web/src/chat, apps/web/src/drawings, apps/web/src/memory, apps/web/src/titan
+// Holds: which Titan a document belongs to, by its header, by the task that names it or to none; the list that loads while scrolling; the search through all of them and its field; a document's picture, its link to another document and a change to its text; an HTML document as its page in a locked frame, readable before it is packed and packed again only after a change, and its text; a document's path in a chat as a link that opens it; and a drawing in the list, which opens on its task.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Locator } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
-import { memoryPath, saveMemory } from '#memory/files.ts'
+import { memoryPath, saveMemory, titanArchiveFile } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
 import { localToken } from '#app/server-state.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { taskFolder } from '../setup/task-folder.ts'
-import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { editSettings } from '../setup/settings-file.ts'
 import { holdSends, openTitan } from '../setup/browser/page.ts'
 
 const PIXEL = Buffer.from(
@@ -67,47 +67,21 @@ const headed = ({
   text?: string
 }) => `---\ntitle: ${title}\nkind: notes\ntitan: ${titan}\ndate: ${date}\n---\n\n${text}\n`
 
-const inPoleis = async () => {
-  const kept = savedSettings().poleis
-  const mine = await othrys.titan()
-  const theirs = await othrys.titan()
-  onTestFinished(() => editSettings({
-    change: ({ document }) => {
-      document.poleis = kept
-      delete document.titans[mine.id]!.polis
-      delete document.titans[theirs.id]!.polis
-    },
-  }))
-  editSettings({
-    change: ({ document }) => {
-      document.poleis = Object.fromEntries([
-        'mine',
-        'theirs',
-      ].map(name => [
-        name,
-        {
-          folders: [],
-          accounts: ['claude:test'],
-        },
-      ]))
-      document.titans[mine.id]!.polis = 'mine'
-      document.titans[theirs.id]!.polis = 'theirs'
-    },
-  })
+const nameOf = ({ titan }: { titan: Pick<Titan, 'id'> }) =>
+  othrys.home().titans.find(({ id }) => id === titan.id)!.name
 
-  return {
-    mine,
-    theirs,
-  }
-}
+const twoTitans = async () => ({
+  mine: await othrys.titan(),
+  theirs: await othrys.titan(),
+})
 
 test(
-  'a document belongs to the polis its header names, else to the one of the task that names it, else to no polis, also after either changes, and nothing outside the folder opens',
+  'a document belongs to the Titan its header names, else to the one of the task that names it, else to nobody, also after either changes, and nothing outside the folder opens',
   async () => {
     const {
       mine,
       theirs,
-    } = await inPoleis()
+    } = await twoTitans()
     removeScratch({
       path: join(
         othrysHome(),
@@ -150,14 +124,14 @@ test(
         '--no-start',
       ],
     })
-    const titles = async ({ polis }: { polis: string }) => (await documents({
+    const titles = async ({ titan }: { titan: string }) => (await documents({
       args: [
         'list',
-        polis,
+        titan,
         '0',
       ],
     }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
-    expect(await titles({ polis: 'theirs' })).toEqual([])
+    expect(await titles({ titan: theirs.id })).toEqual([])
     await theirs.owner({
       args: [
         'outcome',
@@ -167,15 +141,15 @@ test(
         `Written down in ${named}`,
       ],
     })
-    expect(await titles({ polis: 'mine' })).toEqual(['Headed'])
-    expect(await titles({ polis: 'theirs' })).toEqual(['Named by a task'])
-    expect(await titles({ polis: '' })).toContain('Loose')
+    expect(await titles({ titan: mine.id })).toEqual(['Headed'])
+    expect(await titles({ titan: theirs.id })).toEqual(['Named by a task'])
+    expect(await titles({ titan: '' })).toContain('Loose')
 
     write({
       file: 'belongs/bold.md',
       content: '---\ntitle: **Plan** for the shop\n---\n\n# Plan for the shop\n',
     })
-    expect(await titles({ polis: '' })).toContain('Plan for the shop')
+    expect(await titles({ titan: '' })).toContain('Plan for the shop')
 
     write({
       file: 'belongs/drawing/parts/part.md',
@@ -189,7 +163,7 @@ test(
       file: 'belongs/drawing/parts/deep.md',
       content: '---\ntitle: Written deep down\n---\n',
     })
-    const shared = await titles({ polis: '' })
+    const shared = await titles({ titan: '' })
     expect(shared).toContain('Written deep down')
     expect(shared).not.toContain('Part of a drawing')
     expect(shared).not.toContain('Copy in a drawing')
@@ -197,10 +171,9 @@ test(
     editSettings({
       change: ({ document }) => {
         document.projects['Shared App'] = {
-          titans: [],
-          poleis: [
-            'mine',
-            'theirs',
+          titans: [
+            mine.id,
+            theirs.id,
           ],
         }
       },
@@ -214,8 +187,8 @@ test(
       file: 'belongs/both.md',
       content: '---\ntitle: For both\nproject: Shared App\ndate: 2026-10-30\n---\n',
     })
-    expect(await titles({ polis: 'mine' })).toContain('For both')
-    expect(await titles({ polis: 'theirs' })).toContain('For both')
+    expect(await titles({ titan: mine.id })).toContain('For both')
+    expect(await titles({ titan: theirs.id })).toContain('For both')
     rmSync(ofBoth)
 
     const longAgo = new Date('2026-01-01T00:00:00.000Z')
@@ -224,7 +197,7 @@ test(
       longAgo,
       longAgo,
     )
-    expect(await titles({ polis: 'mine' })).toEqual(['Headed'])
+    expect(await titles({ titan: mine.id })).toEqual(['Headed'])
     write({
       file: 'belongs/later.md',
       content: headed({
@@ -241,7 +214,7 @@ test(
         date: '2026-11-01',
       }),
     })
-    expect(await titles({ polis: 'mine' })).toEqual([
+    expect(await titles({ titan: mine.id })).toEqual([
       'Written later',
       'Headed',
       'Claimed',
@@ -249,7 +222,7 @@ test(
     expect(await documents({
       args: [
         'list',
-        'mine',
+        mine.id,
         '-1',
       ],
     })).toMatchObject({ type: 'error' })
@@ -273,9 +246,9 @@ test(
 )
 
 test(
-  'a polis shows its archive, and its documents open newest first, load as they scroll, and one shows its picture, leads to another and saves what is typed',
+  'a Titan shows its archive, and its documents open newest first, load as they scroll, and one shows its picture, leads to another and saves what is typed',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
 
     for (let index = 0; index < MORE_THAN_A_PAGE; index++) {
       write({
@@ -314,7 +287,7 @@ test(
         text: '![A screen](shot.png)\n\nSee [the other one](other.md) [the page](page.html) and [a broken address](%E0%A4.md).',
       }),
     })
-    const archive = 'archive/mine.md'
+    const archive = titanArchiveFile({ titanId: mine.id })
     saveMemory({
       file: archive,
       text: '# Archive\n',
@@ -324,11 +297,11 @@ test(
       port: othrys.port(),
       titanId: mine.id,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
     const card = page.getByRole(
       'region',
       {
-        name: 'mine',
+        name: nameOf({ titan: mine }),
         exact: true,
       },
     )
@@ -342,7 +315,7 @@ test(
     ).click()
     const list = page.getByRole(
       'dialog',
-      { name: 'Documents of mine' },
+      { name: `Documents of ${nameOf({ titan: mine })}` },
     )
     const rows = list.getByRole('listitem')
     await rows.first().getByText('The newest')
@@ -412,7 +385,7 @@ test(
 test(
   'the address of an HTML document opens that one only and is locked in',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     write({
       file: 'locked/one.html',
       content: '<title>Page one</title><p>The first</p>',
@@ -468,7 +441,7 @@ test(
 test(
   'a page takes in its sibling picture even when PATH has no external tools',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     vi.stubEnv(
       'PATH',
       mkdtempSync(join(
@@ -516,7 +489,7 @@ test(
 test(
   'a page with a module beside it gets a new packed address when a module that one imports changes',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     write({
       file: 'modules/main.mjs',
       content: 'import { word } from "./dep.mjs"; document.body.append(word)',
@@ -792,9 +765,9 @@ test.each([
 )
 
 test(
-  'words find every document of the polis by title, Titan, project, date and text, in any order, without accents and written together, titles first',
+  'words find every document of the Titan by title, Titan, project, date and text, in any order, without accents and written together, titles first',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     editSettings({
       change: ({ document }) => {
         document.titans[mine.id]!.name = 'Atalanta'
@@ -862,7 +835,7 @@ test(
       name: 'documents',
       args: [
         'list',
-        'mine',
+        mine.id,
         String(after),
         query,
       ],
@@ -955,11 +928,12 @@ const openDocuments = async ({
     titanId,
     ...options,
   })
-  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
+  const name = nameOf({ titan: { id: titanId } })
   await page.getByRole(
     'region',
     {
-      name: 'mine',
+      name,
       exact: true,
     },
   ).getByRole(
@@ -969,7 +943,7 @@ const openDocuments = async ({
     .click()
   const list = page.getByRole(
     'dialog',
-    { name: 'Documents of mine' },
+    { name: `Documents of ${name}` },
   )
   await list.getByRole('listitem').first()
     .waitFor()
@@ -989,7 +963,7 @@ const openDocuments = async ({
 test(
   'the search field keeps the last list pale until the answer, opens a hit with arrows and Enter, and Escape empties it first',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
 
     for (const [
       index,
@@ -1059,7 +1033,7 @@ test(
 test(
   'on a touch screen the search field waits for a tap',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     write({
       file: 'touch/one.md',
       content: headed({
@@ -1086,7 +1060,7 @@ test(
 test(
   'a found title and its line read the same as without the search, whatever the order of the words and also when two words share letters',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     write({
       file: 'marked/person.md',
       content: headed({
@@ -1163,7 +1137,7 @@ test.for([
     viewport,
     touch,
   }) => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     const source = `<!--\n${headed({
       title: 'A page',
       titan: mine.id,
@@ -1243,7 +1217,7 @@ test.for([
 test(
   'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, also when that page gets its size late, and is packed again only after a change',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     const picture = write({
       file: 'long/dot.png',
       content: PIXEL,
@@ -1394,7 +1368,7 @@ test(
 test(
   'a page scrolled at the moment it has loaded stays there',
   async () => {
-    const { mine } = await inPoleis()
+    const { mine } = await twoTitans()
     write({
       file: 'scrolled/page.html',
       content: `<!--\n${headed({
@@ -1430,8 +1404,8 @@ test(
   },
 )
 
-async function polisWithDrawing({ title }: { title: string }) {
-  const { mine } = await inPoleis()
+async function titanWithDrawing({ title }: { title: string }) {
+  const { mine } = await twoTitans()
   await mine.owner({
     args: [
       'task',
@@ -1482,39 +1456,36 @@ async function polisWithDrawing({ title }: { title: string }) {
 }
 
 test(
-  'a drawing stands once in the Documents of its polis and is found by the words of its newest version',
+  'a drawing stands once in the Documents of its Titan and is found by the words of its newest version',
   async () => {
-    const mine = await polisWithDrawing({ title: 'Three ways to sort' })
+    const mine = await titanWithDrawing({ title: 'Three ways to sort' })
     const commands = await mine.page()
     const found = async ({
-      polis,
+      titan = mine,
       query,
     }: {
-      polis: string
+      titan?: Titan
       query: string
     }) => (await commands.send({
       name: 'documents',
       args: [
         'list',
-        polis,
+        titan.id,
         '0',
         query,
       ],
     }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
     expect(await found({
-      polis: 'mine',
       query: 'three ways',
     })).toEqual(['Three ways to sort'])
     expect(await found({
-      polis: 'mine',
       query: 'birch shelf',
     })).toEqual(['Three ways to sort'])
     expect(await found({
-      polis: 'mine',
       query: 'walnut',
     })).toEqual([])
     expect(await found({
-      polis: 'theirs',
+      titan: await othrys.titan(),
       query: 'birch',
     })).toEqual([])
     commands.close()
@@ -1524,7 +1495,7 @@ test(
 test(
   'a drawing found in the Documents names its task and opens on it',
   async () => {
-    const mine = await polisWithDrawing({ title: 'Two shop windows' })
+    const mine = await titanWithDrawing({ title: 'Two shop windows' })
     const {
       page,
       list,

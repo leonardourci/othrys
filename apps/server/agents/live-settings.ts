@@ -101,7 +101,12 @@ export function createLiveSettings({
         record({
           writer,
           agent: card.agent,
-          input: { settings: { [setting]: value } },
+          input: {
+            settings: {
+              ...card.settings,
+              [setting]: value,
+            },
+          },
           actor,
         })
 

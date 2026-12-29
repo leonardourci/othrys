@@ -1,3 +1,4 @@
+import { schedulePage } from '#schedules/schedules.service.ts'
 import { migrateTaskOrder } from '#tasks/order-migration.ts'
 import type { TitanState } from '#store/model.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
@@ -70,7 +71,7 @@ export interface TitanMountOptions {
   spawnPi?: SpawnPi
   runner?(): Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'> | undefined
   wakeDelay?: number
-  stallDelay?: number
+  stallCheckDelay?: number
   busyDelay?: number
   idleDelay?: number
   compactionDelay?: number
@@ -109,7 +110,7 @@ export async function mountOwnedTitan({
     spawnPi,
     runner,
     wakeDelay,
-    stallDelay,
+    stallCheckDelay,
     busyDelay,
     idleDelay,
     compactionDelay,
@@ -444,7 +445,7 @@ export async function mountOwnedTitan({
       runner,
       wakeDelay,
       wakeClock: reminderScheduler,
-      stallDelay,
+      stallCheckDelay,
       busyDelay,
       idleDelay,
       stopGrace,
@@ -936,6 +937,10 @@ export async function mountOwnedTitan({
       url,
       socket: ingest && socketPath({ titanId }),
       view: () => ({
+        schedules: schedulePage({
+          titanId,
+          now: Date.now(),
+        }),
         drafts: readDrafts({ titanId }),
         ...dispatchView({ state }),
         state: pageCopy(),

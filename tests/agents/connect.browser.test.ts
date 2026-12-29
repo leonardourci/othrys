@@ -438,7 +438,7 @@ test(
       { exact: true },
     ).count()).toBe(0)
     expect(await accounts.getByText(/Messages wait for the turn to finish/).count()).toBe(0)
-    expect(await accounts.getByText(/Protecting other poleis/).count()).toBe(0)
+    expect(await accounts.getByText(/Protecting other Titans/).count()).toBe(0)
     expect(await connected.getByText(
       'Ready',
       { exact: true },
@@ -482,7 +482,7 @@ test(
       { exact: true },
     )
       .count()).toBe(0)
-    expect(await page.locator('.account-model-menu').getByText('Protecting other poleis’ files relies on the agent following its instructions.')
+    expect(await page.locator('.account-model-menu').getByText('Protecting other Titans’ files relies on the agent following its instructions.')
       .count()).toBe(0)
     await models.getByRole(
       'option',
@@ -562,7 +562,7 @@ test(
         expect(boxes[index - 1]!.x + boxes[index - 1]!.width).toBeLessThanOrEqual(boxes[index]!.x)
       }
 
-      expect(await picker.locator('.agent-settings-model').evaluate(element => ({
+      expect(await picker.locator('.account-model-label > span').evaluate(element => ({
         overflow: getComputedStyle(element).textOverflow,
         nowrap: getComputedStyle(element).whiteSpace,
         clipped: element.scrollWidth > element.clientWidth,
@@ -600,16 +600,13 @@ test(
 
     editSettings({
       change: ({ document }) => {
-        document.poleis = {
-          personal: {
-            folders: [],
+        Object.values(document.titans).forEach(titan => Object.assign(
+          titan,
+          {
+            folders: ['~/projects'],
             accounts: ['agent:opencode'],
           },
-          other: {
-            folders: [],
-            accounts: ['agent:opencode'],
-          },
-        }
+        ))
       },
     })
     await page.setViewportSize({
@@ -634,7 +631,7 @@ test(
     )
       .click()
     await page.locator('.account-model-menu').getByText(
-      'Protecting other poleis’ files relies on the agent following its instructions.',
+      'Protecting other Titans’ files relies on the agent following its instructions.',
       { exact: true },
     )
       .waitFor()
@@ -963,7 +960,7 @@ test(
         expect(await effort.innerText()).toMatch(/medium/i)
       }
 
-      const model = picker.locator('.agent-settings-model').or(picker.locator('.account-model-label > span'))
+      const model = picker.locator('.account-model-label > span')
       expect(await model.evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis')
       const attachment = workspace.getByRole(
         'button',

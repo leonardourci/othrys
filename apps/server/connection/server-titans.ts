@@ -11,6 +11,7 @@ import { withAsyncRegistryLock } from '#store/storage.ts'
 import { pickName } from '#titan/titan-names.ts'
 import { otherTitanNames } from '#titan/taken-names.ts'
 import { inListOrder } from './titan-list-order.ts'
+import { newTitansOfMove } from '#settings/poleis-move.ts'
 
 export interface TitanProjectSummary {
   name: string
@@ -20,7 +21,6 @@ export interface TitanProjectSummary {
 }
 export interface TitanSummary {
   needsYou?: number
-  polis?: string
   creationAttempt?: string
   identity?: string
   id: string
@@ -83,12 +83,14 @@ export async function createTitan({
   name,
   icon,
   attempt,
-  polis,
+  folders = [],
+  accounts,
 }: {
   name: string
   icon?: string
   attempt?: string
-  polis?: string
+  folders?: string[]
+  accounts?: string[]
 }): Promise<string> {
   return withAsyncRegistryLock({
     fn: async () => {
@@ -142,10 +144,17 @@ export async function createTitan({
         )
       }
 
-      if (polis) {
+      if (folders.length) {
         args.push(
-          '--polis',
-          polis,
+          '--folders',
+          folders.join(','),
+        )
+      }
+
+      if (accounts) {
+        args.push(
+          '--accounts',
+          accounts.join(','),
         )
       }
 
@@ -197,6 +206,24 @@ export async function editTitan({
   }
 
   await commands.titan(args)
+}
+
+export async function createMovedTitans(): Promise<void> {
+  const made = new Set(titanIds({ includeRemoved: true }))
+
+  for (const [
+    id,
+    { name },
+  ] of newTitansOfMove().filter(([id]) => !made.has(id))) {
+    await commands.titan([
+      'create',
+      id,
+      '--name',
+      name ?? id,
+      '--actor',
+      'othrys',
+    ])
+  }
 }
 
 export async function settleNewTitans(): Promise<void> {

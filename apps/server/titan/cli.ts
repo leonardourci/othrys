@@ -1,4 +1,4 @@
-import { POLIS_NAME, ownerPolis } from '#memory/owner-polis.ts'
+import { isLimitFlag, limitChange, saveTitanLimits } from './limit-edit.ts'
 import { projectsFor } from '#projects/read.ts'
 import { inform } from '#cli/command-notices.ts'
 import { removeTitanCommand } from './remove.ts'
@@ -87,7 +87,10 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     options: {
       ...WRITE,
       name: { type: 'string' },
-      'polis': { type: 'string' },
+      folders: { type: 'string' },
+      accounts: { type: 'string' },
+      add: { type: 'string' },
+      drop: { type: 'string' },
       icon: { type: 'string' },
       position: { type: 'string' },
       identity: { type: 'string' },
@@ -169,12 +172,12 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     delete titan.helper
     const shared = readSettings({ titanId: id }).settings
     const projects = projectsFor({ state })
+    const ownLimits = readSettingsFile().document.titans[id] ?? {}
 
     return {
-      titan: {
-        ...titan,
-        polis: ownerPolis({ state }),
-      },
+      titan,
+      folders: ownLimits.folders ?? [],
+      accounts: ownLimits.accounts ?? 'every registered account',
       settings: {
         doneAfterHours: shared.doneAfterHours,
         reviewMinutes: shared.reviewMinutes,
@@ -201,8 +204,9 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     titanId: id,
   })
   const titanFlags = Object.keys(values).some(flag => values[flag] !== undefined
-    && !SETTING_FLAGS.includes(flag) && !(flag in WRITE))
-  const onlySettings = shared !== undefined && action === 'set' && !titanFlags
+    && !SETTING_FLAGS.includes(flag) && !isLimitFlag({ flag }) && !(flag in WRITE))
+  const limits = limitChange({ values })
+  const onlySettings = (shared !== undefined || limits !== undefined) && action === 'set' && !titanFlags
 
   if (shared) {
     checkSettings({
@@ -221,6 +225,14 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
     })
   }
 
+  const savedLimits = limits && saveTitanLimits({
+    titanId: id,
+    change: limits,
+    meta: onlySettings ? m : {
+      ...m,
+      ifRevision: undefined,
+    },
+  })
   let decided: TitanConfig | undefined
   const committed = onlySettings ? undefined : await commit({
     titanId: id,
@@ -265,13 +277,6 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
       }
     },
     decide: ({ state }) => {
-      if (values.polis !== undefined && !POLIS_NAME.test(String(values.polis))) {
-        throw new TitanError({
-          message: 'Invalid polis name',
-          code: 'VALIDATION_ERROR',
-        })
-      }
-
       const current = titanConfig({
         state,
         id,
@@ -306,7 +311,7 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
       const followsAgentsOfThisComputer = onTemplate()
 
       if (!state.config && !state.cards[TITAN_CARD] && !followsAgentsOfThisComputer) {
-        titan.agent = newTitanAgent({ polis: values.polis as string | undefined })
+        titan.agent = newTitanAgent({ titanId: id })
       }
 
       const command = values.command === undefined ? current.command : String(values.command).trim()
@@ -318,10 +323,6 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         id,
         name: String(values.name ?? named?.name ?? current.name),
         titan,
-      }
-
-      if (values.polis !== undefined) {
-        data.polis = String(values.polis)
       }
 
       if (named) {
@@ -420,7 +421,10 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
   }
 
   if (!shared) {
-    return committed!
+    return {
+      ...savedLimits,
+      ...committed,
+    }
   }
 
   const saved = await saveSettings({

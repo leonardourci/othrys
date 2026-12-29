@@ -1,9 +1,8 @@
 // Identity icons: game-icons.net silhouettes (CC BY 3.0), plus a few drawn for Othrys, for Titans, the default columns
 // and some composer controls.
 // Plain data, so Node tests can read it; icon.tsx loads the files. Settings › About credits every author listed here.
-import { POLIS_ICONS } from '#poleis/looks.ts'
 
-type IdentityKind = 'titan' | 'column' | 'control' | 'polis'
+type IdentityKind = 'titan' | 'column' | 'control'
 
 export interface IdentityIcon {
   id: string
@@ -27,9 +26,37 @@ const OTHRYS_LICENSE = 'Apache-2.0'
 const OTHRYS_SOURCE = 'https://github.com/leonardourci/othrys/blob/main/apps/web/src/shared/ui/icons/identity'
 const OWN_BOX = 24
 
-export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`
-
-const NAMED_ICONS: IdentityIcon[] = [
+export const IDENTITY_ICONS: IdentityIcon[] = [
+  {
+    id: 'hypnos-sign',
+    label: 'Hypnos',
+    file: 'hypnos.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
+  {
+    id: 'hypnos-away',
+    label: 'Away',
+    file: 'hypnos-away.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos-away.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
+  {
+    id: 'hypnos-back',
+    label: 'I’m back',
+    file: 'hypnos-back.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos-back.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
   {
     id: 'cronus',
     label: 'Cronus',
@@ -455,39 +482,6 @@ const NAMED_ICONS: IdentityIcon[] = [
     kind: 'control',
     box: OWN_BOX,
   },
-]
-
-const POLIS_BORROWED: Record<string, string> = { owl: 'athena' }
-
-const polisIcon = ({ icon }: { icon: string }): IdentityIcon => {
-  const id = polisIconId({ icon })
-  const label = icon[0]!.toUpperCase() + icon.slice(1)
-  const borrowed = NAMED_ICONS.find(named => named.id === POLIS_BORROWED[icon])
-
-  if (borrowed) {
-    return {
-      ...borrowed,
-      id,
-      label,
-      kind: 'polis',
-    }
-  }
-
-  return {
-    id,
-    label,
-    file: `${id}.svg`,
-    author: OTHRYS_AUTHOR,
-    license: OTHRYS_LICENSE,
-    source: `${OTHRYS_SOURCE}/${id}.svg`,
-    kind: 'polis',
-    box: OWN_BOX,
-  }
-}
-
-export const IDENTITY_ICONS: IdentityIcon[] = [
-  ...NAMED_ICONS,
-  ...POLIS_ICONS.map(icon => polisIcon({ icon })),
 ]
 
 export const identityIcon = ({ id }: { id: string }) => IDENTITY_ICONS.find(icon => icon.id === id)

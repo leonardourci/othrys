@@ -8,20 +8,18 @@ export const decideChatLine = ({
   text,
   task,
   quotaAccount,
-  at = new Date().toISOString(),
 }: {
   state: TitanState
   id: string
   text: string
   task?: string
   quotaAccount?: string
-  at?: string
 }): Decision => titanEvent({
   state,
   cardId: TITAN_CARD,
   meta: {
     actor: 'othrys',
-    at,
+    at: new Date().toISOString(),
     id,
   },
   change: {

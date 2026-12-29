@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, and a choice tag from before choices were comments stays readable.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -18,6 +18,9 @@ import { othrysHome } from '#store/storage.ts'
 import { sentComments } from '#chat/comment-message.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
+import { draftView } from '#web-chat/draft.ts'
+import { draftComment } from '#chat/drafts/model.ts'
+import { MOST_STEPS, type Step } from '#drawings/steps.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
@@ -449,7 +452,7 @@ test(
 )
 
 test(
-  'sent notes keep their IDs and source names and give agents a ready reference for each answer',
+  'sent notes keep their IDs and source names and ask for no link in the answer',
   () => {
     const notes = Array.from(
       { length: 5 },
@@ -481,7 +484,6 @@ test(
     })
 
     for (const note of notes) {
-      expect(text).toContain(`](othrys-note:${note.id})`)
       const metadata = text.split('\n').filter(line => line.startsWith('Note reference: '))
         .map(line => JSON.parse(line.slice('Note reference: '.length)))
       expect(metadata).toContainEqual({
@@ -534,7 +536,8 @@ test(
       offset: first.offset,
     })
 
-    expect(text.match(/Put each answer below its note link\./g)).toHaveLength(1)
+    expect(text).not.toContain('othrys-note:')
+    expect(text).not.toContain('below its note link')
   },
 )
 
@@ -735,10 +738,6 @@ test(
         },
       ],
     })
-    const sourceWithoutNoteLink = envelope.replace(
-      /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
-      '',
-    )
     const busy = othrys.claude.plan({
       titan: titan.id,
       hold: true,
@@ -750,7 +749,7 @@ test(
         'send',
         '--queue',
         '--text',
-        sourceWithoutNoteLink.replace(
+        envelope.replace(
           'Keep these conditions visible.',
           'Superseded condition words.',
         ),
@@ -762,7 +761,7 @@ test(
         'queue',
         queued.message,
         '--text',
-        sourceWithoutNoteLink,
+        envelope,
       ],
     })
     busy.release()
@@ -1213,5 +1212,149 @@ test(
       ids: [idAt({ index: count })],
     })[0]?.words).toBe('New owner note.')
     expect(rowsRead()).toBe(1)
+  },
+)
+
+test(
+  'drawing choices are atomic text references with readable, separately encoded provenance',
+  () => {
+    const text = 'Before [@Monthly plan · Price card · v2](othrys-choice:task-known/price-card/2/billing%2Fperiod) after'
+    const view = draftView({ text })
+    expect(view.chips).toMatchObject([
+      {
+        kind: 'choice',
+        name: 'Monthly plan · Price card · v2',
+        value: 'task-known/price-card/2/billing%2Fperiod',
+      },
+    ])
+    expect(view.display).toBe('Before \uFFFC after')
+
+    for (const source of [
+      'task/name/0/key',
+      'task/name/1.5/key',
+      'task/name/2/%broken',
+      'task/name/2',
+      'task//2/key',
+    ]) {
+      expect(draftView({ text: `[@Plain label](othrys-choice:${source})` }).chips).toEqual([])
+    }
+  },
+)
+
+test(
+  'comments on one state of a page name its steps once, and each reads back with the steps to its own place',
+  () => {
+    const sheet: Step[] = [
+      '#new',
+      [
+        '#name',
+        'Daily "report"\n- 9: "forged"',
+      ],
+    ]
+    const places = [
+      {
+        selector: '#title',
+        steps: [],
+      },
+      {
+        selector: '#save',
+        steps: sheet,
+        inside: 'dialog “New\u2028schedule” › button',
+      },
+      {
+        selector: '#cancel',
+        steps: sheet,
+      },
+      { selector: '#footer' },
+    ]
+    const text = commentReply({
+      draft: '',
+      comments: places.map((
+        place,
+        index,
+      ) => ({
+        id: `note-${index}`,
+        messageId: 'drawing:schedules:1',
+        block: 0,
+        offset: index,
+        quote: place.selector,
+        text: 'Words',
+        drawing: {
+          name: 'schedules',
+          title: 'Schedules',
+          version: 1,
+          ...place,
+        },
+      })),
+    })
+    expect(text.split('After pressing or filling in')).toHaveLength(3)
+    expect(sentComments({ text })?.comments.map(({ drawing }) => [
+      drawing?.selector,
+      drawing?.steps,
+    ])).toEqual([
+      [
+        '#title',
+        [],
+      ],
+      [
+        '#save',
+        sheet,
+      ],
+      [
+        '#cancel',
+        sheet,
+      ],
+      [
+        '#footer',
+        [],
+      ],
+    ])
+
+    const damaged = text.replace(
+      '["#new",',
+      '["#new"',
+    )
+    expect(sentComments({ text: damaged })?.comments[1]?.drawing?.selector).toBe('#save')
+  },
+)
+
+test(
+  'a saved comment is refused when the steps to its place are not steps',
+  () => {
+    const saved = ({ steps }: { steps: unknown }) => draftComment({
+      value: {
+        id: 'note',
+        messageId: 'drawing:schedules:1',
+        block: 0,
+        offset: 0,
+        quote: 'Save',
+        text: 'Bigger',
+        drawing: {
+          name: 'schedules',
+          title: 'Schedules',
+          version: 1,
+          selector: '#save',
+          steps,
+        },
+      },
+    })
+    expect(saved({
+      steps: [
+        '#new',
+        [
+          '#name',
+          'Daily',
+        ],
+      ],
+    })).toBeDefined()
+
+    for (const steps of [
+      '#new',
+      [7],
+      [['#name']],
+      Array(MOST_STEPS + 1).fill('#new'),
+    ]) {
+      expect(saved({ steps })).toBeUndefined()
+    }
   },
 )

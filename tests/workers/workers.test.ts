@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/poleis, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, skills
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/titan, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, skills
 // Holds: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 import { taskFolder, taskStateText } from '../setup/task-folder.ts'
 import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
@@ -1439,6 +1439,22 @@ else {
     await until({
       what: 'the resumed outside session to receive its message',
       check: () => resumed.received.some(text => text.includes('Resume the saved outside work')),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'present-outside',
+        '--harness',
+        'claude',
+        '--text',
+        'And this from its card',
+      ],
+    })
+    await until({
+      what: 'the same session to take the message from its card',
+      check: () => othrys.claude.sessions.some(session => session.id === resumed.id
+        && session.received.some(text => text.includes('And this from its card'))),
     })
   },
 )
@@ -5581,7 +5597,7 @@ test(
 )
 
 test(
-  'a polis blocks every account outside it, and the card says which allowed login was skipped',
+  'a Titan blocks every account it does not list, and the card says which allowed login was skipped',
   async () => {
     const titan = await othrys.titan()
     const spent = join(
@@ -5858,7 +5874,7 @@ test(
 )
 
 test(
-  'a start whose account the polis stopped allowing while its quota was being read is refused at launch',
+  'a start whose account the Titan stopped allowing while its quota was being read is refused at launch',
   async () => {
     const titan = await othrys.titan()
     const login = join(
@@ -5962,7 +5978,7 @@ test(
 )
 
 test(
-  'a model with no named account starts only on an account of the polis, and starts nothing when the polis has none for it',
+  'a model with no named account starts only on an account of its Titan, and starts nothing when the Titan has none for it',
   async () => {
     const titan = await othrys.titan()
     const work = mkdtempSync(join(

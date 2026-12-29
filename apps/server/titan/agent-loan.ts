@@ -1,51 +1,26 @@
-import { accountOut } from '#accounts/account-waits.ts'
-import { effectiveDispatch, type Candidate } from '#accounts/dispatch-config.ts'
+import { harnessAccount } from '#accounts/account-choice.ts'
+import { accountOut, tryAgainNow } from '#accounts/account-waits.ts'
+import type { Candidate } from '#accounts/dispatch-config.ts'
 import { quotaResetTime } from '#accounts/quota-state.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { decideChatLine } from '#chat/chat-line.ts'
 import type { Meta } from '#cli/command-meta.ts'
-import { polisFor, requireInPolis } from '#poleis/poleis.service.ts'
+import { allowsAccount, titanLimit } from './limit.ts'
 import { applyDecision } from '#store/decision.ts'
-import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
-import { loadTitan } from '#store/store.ts'
+import { background } from '#app/background.ts'
+import type { SettingsChange } from '#settings/file.ts'
+import { titanIds } from '#store/home-migration.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { agentLastUsed, titanCandidate, withAccount } from './agent-choice.ts'
+import { agentLastUsed, titanAgent } from './agent-choice.ts'
+import { accountLeftText, withPick } from './agent-to-run.ts'
 import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { TitanAgentLoan, TitanIdentity } from './model.ts'
 import { titanEvent } from './titan.ts'
 
 const QUOTE_LENGTH = 120
-
-const withoutUnset = ({ agent }: { agent: Candidate }): Candidate =>
-  Object.fromEntries(Object.entries(agent).filter(([
-    , value,
-  ]) => value !== undefined)) as unknown as Candidate
-
-export function presentAgent({ state }: { state: TitanState }): Candidate {
-  const chosen = withAccount({
-    state,
-    agent: titanCandidate({
-      state,
-      dispatch: effectiveDispatch().dispatch,
-    }),
-  })
-  const used = agentLastUsed({ state })
-
-  if (used?.harness !== chosen.harness) {
-    return withoutUnset({ agent: chosen })
-  }
-
-  return withoutUnset({
-    agent: {
-      ...chosen,
-      model: chosen.model ?? used.model,
-      effort: chosen.effort ?? used.effort,
-    },
-  })
-}
 
 function agentWords({ agent }: { agent: AgentConfig }): string {
   const settings = [
@@ -123,94 +98,101 @@ function saveIdentity({
   }
 }
 
+function pickedAccount({
+  state,
+  agent,
+}: {
+  state: TitanState
+  agent: Candidate
+}): string | undefined {
+  const { harness } = agent
+  const effective = titanDispatch({ state })
+  const account = agent.account ?? harnessAccount({
+    effective,
+    harness,
+  }) ?? harnessAccount({
+    effective: {
+      ...effective,
+      limit: undefined,
+    },
+    harness,
+  })
+  requireAccount({
+    effective,
+    harness,
+    prefer: account,
+  })
+
+  return account
+}
+
 export async function chooseTitanAgent({
   titanId,
-  chosen,
+  pick,
   meta,
   loan: asked,
 }: {
   titanId: string
-  chosen: Candidate
+  pick: Candidate
   meta: Meta
   loan?: Pick<TitanAgentLoan, 'until' | 'ask'>
 }): Promise<{ stateSeq: number }> {
-  const { state } = loadTitan({ titanId })
-
-  if (chosen.account) {
-    requireInPolis({
-      limit: polisFor({ titanId }),
-      account: chosen.account,
-    })
-  }
-
-  const account = requireAccount({
-    effective: titanDispatch({ state }),
-    harness: chosen.harness,
-    prefer: chosen.account,
-  }).name
-
   return await withWriter({
     titanId,
     fn: ({ writer }) => {
+      const { state } = writer
+
       if (meta.id && Object.hasOwn(
-        writer.state.eventIds,
+        state.eventIds,
         meta.id,
       )) {
-        return { stateSeq: writer.state.seq }
+        return { stateSeq: state.seq }
       }
 
       const {
         loan: running,
         ...titan
       } = titanConfig({
-        state: writer.state,
+        state,
         id: titanId,
       }).titan
-
-      if (asked) {
-        const agent = withoutUnset({
-          agent: {
-            ...chosen,
-            account,
-          },
-        })
-        const loan: TitanAgentLoan = {
-          ...asked,
-          earlier: running?.earlier ?? presentAgent({ state: writer.state }),
-        }
-        saveIdentity({
-          writer,
-          titanId,
-          meta,
-          titan: {
-            ...titan,
-            agent,
-            loan,
-          },
-          line: loanWords({
-            agent,
-            loan,
-          }),
-        })
-
-        return { stateSeq: writer.state.seq }
+      const present = titanAgent({ state })
+      const agent = withPick({
+        present,
+        pick,
+      })
+      const account = pickedAccount({
+        state,
+        agent,
+      })
+      const next: TitanIdentity = {
+        ...titan,
+        agent,
       }
 
-      const before = titan.agent ?? writer.state.titanAgent
-      let agent = chosen
+      if (account !== undefined) {
+        agent.account = account
+        tryAgainNow({ account })
+      }
 
-      if (before?.harness === chosen.harness
-        && (before.account ?? withAccount({
-          agent: before,
-          state: writer.state,
-        }).account) !== account) {
-        agent = {
-          ...before,
-          ...chosen,
-        }
+      const isOneOff = account !== undefined && !allowsAccount({
+        limit: titanLimit({ titanId }),
+        account,
+      })
 
-        if (chosen.account === undefined) {
-          delete agent.account
+      if (isOneOff) {
+        next.oneOffs = [
+          ...new Set([
+            ...titan.oneOffs ?? [],
+            account,
+          ]),
+        ]
+      }
+
+      if (asked) {
+        next.loan = {
+          ...asked,
+          earlier: running?.earlier ?? present,
         }
       }
 
@@ -218,10 +200,11 @@ export async function chooseTitanAgent({
         writer,
         titanId,
         meta,
-        titan: {
-          ...titan,
+        titan: next,
+        line: next.loan && loanWords({
           agent,
-        },
+          loan: next.loan,
+        }),
       })
 
       return { stateSeq: writer.state.seq }
@@ -229,31 +212,103 @@ export async function chooseTitanAgent({
   })
 }
 
-function refusesWork({
-  agent,
-  state,
-}: {
-  agent: AgentConfig
-  state: TitanState
-}): boolean {
-  try {
-    const { account } = withAccount({
-      agent,
-      state,
-    })
+export function keepAgentsAtWork({
+  before,
+  after,
+  actor,
+  at,
+}: SettingsChange): void {
+  const savesFirstRules = !before.dispatch && after.dispatch !== undefined
+  const rulesChooseForTitans = after.dispatch?.rules?.titan !== undefined
 
-    return account !== undefined && accountOut({
-      account,
-      model: agent.model,
-    })
-  } catch (error) {
-    if (error instanceof TitanError) {
-      return true
-    }
-
-    throw error
+  if (!savesFirstRules || rulesChooseForTitans) {
+    return
   }
+
+  background({
+    name: 'keep agents at work',
+    run: () => Promise.all(titanIds().map(titanId => withWriter({
+      titanId,
+      fn: ({ writer }) => {
+        const agent = agentLastUsed({ state: writer.state })
+        const { titan } = titanConfig({
+          state: writer.state,
+          id: titanId,
+        })
+
+        if (agent && !titan.agent) {
+          saveIdentity({
+            writer,
+            titanId,
+            meta: {
+              actor,
+              at,
+            },
+            titan: {
+              ...titan,
+              agent,
+            },
+          })
+        }
+      },
+    }))),
+  })
 }
+
+export function followAccountList({
+  writer,
+  titanId,
+  at,
+}: {
+  writer: Writer
+  titanId: string
+  at: string
+}): void {
+  const { state } = writer
+  const { titan } = titanConfig({
+    state,
+    id: titanId,
+  })
+  const limit = titanLimit({ titanId })
+  const agent = titanAgent({ state })
+  const left = titan.agent?.account
+  const moves = left !== undefined && left !== agent.account
+  const oneOffs = titan.oneOffs?.filter(account => !(moves && account === left) && !allowsAccount({
+    limit,
+    account,
+  }))
+
+  if (!moves && oneOffs?.length === titan.oneOffs?.length) {
+    return
+  }
+
+  saveIdentity({
+    writer,
+    titanId,
+    meta: {
+      at,
+      actor: 'othrys',
+    },
+    titan: {
+      ...titan,
+      agent: moves ? agent : titan.agent,
+      oneOffs: oneOffs?.length ? oneOffs : undefined,
+    },
+    line: moves ? accountLeftText({
+      who: 'Titan',
+      account: agentWords({ agent }),
+      left,
+    }) : undefined,
+  })
+}
+
+const refusesWork = ({
+  account,
+  model,
+}: AgentConfig): boolean => account !== undefined && accountOut({
+  account,
+  model,
+})
 
 function endLoan({
   writer,
@@ -357,10 +412,7 @@ export async function endDueLoan({
         actor: 'othrys',
       }
 
-      if (!refusesWork({
-        agent: loan.earlier,
-        state: writer.state,
-      })) {
+      if (!refusesWork(loan.earlier)) {
         endLoan({
           writer,
           titanId,
@@ -374,7 +426,7 @@ export async function endDueLoan({
         return
       }
 
-      const present = agentWords({ agent: presentAgent({ state: writer.state }) })
+      const present = agentWords({ agent: titanAgent({ state: writer.state }) })
       const earlier = agentWords({ agent: loan.earlier })
       saveIdentity({
         writer,

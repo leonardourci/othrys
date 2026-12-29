@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli, apps/server/cli/version-name.ts, apps/server/poleis
+// Runs for: apps/server/cli, apps/server/cli/version-name.ts, apps/server/titan
 import { taskFolder } from '../setup/task-folder.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -525,7 +525,7 @@ describe(
         }))
         expect(simple).toMatchObject({
           pick: 'claude:test haiku effort low',
-          skipped: ['codex: no account in polis shared'],
+          skipped: [expect.stringMatching(/^codex: no account of Titan /)],
         })
       },
     )
@@ -537,7 +537,7 @@ describe(
         onTestFinished(() => editSettings({
           change: ({ document }) => {
             document.dispatch.levels = original.dispatch.levels
-            delete document.poleis
+            Object.values(document.titans).forEach(titan => delete titan.accounts)
           },
         }))
         editSettings({
@@ -554,12 +554,7 @@ describe(
               ],
             }
             delete document.dispatch.levels!.premium
-            document.poleis = {
-              shared: {
-                folders: [],
-                accounts: ['claude:test'],
-              },
-            }
+            Object.values(document.titans).forEach(titan => titan.accounts = ['claude:test'])
           },
         })
 
@@ -575,23 +570,23 @@ describe(
           description: expect.stringContaining('well-defined implementation'),
           effort: 'max',
           models: [
-            expect.stringMatching(/^1\. codex\/harness default model on the polis's account with the most quota; takes \w.*; codex: max not offered, uses xhigh$/),
-            '2. claude/claude-opus-5-5 on the polis\'s account with the most quota; takes low, medium, high, xhigh, max',
+            expect.stringMatching(/^1\. codex\/harness default model on the Titan's account with the most quota; takes \w.*; codex: max not offered, uses xhigh$/),
+            '2. claude/claude-opus-5-5 on the Titan\'s account with the most quota; takes low, medium, high, xhigh, max',
           ],
           efforts: [
             'xhigh',
             'max',
           ],
           starts: '2. claude-opus-5-5 on claude:test, effort max',
-          skipped: ['codex: no account in polis shared'],
+          skipped: [expect.stringMatching(/^codex: no account of Titan /)],
         })
         expect(levels.premium).toMatchObject({
           description: 'Only when you ask for it. The strongest models, for work where a mistake costs the most.',
           effort: 'xhigh',
           'models from': 'Othrys defaults',
           models: [
-            expect.stringMatching(/^1\. claude\/fable on the polis's account with the most quota; takes /),
-            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the polis's account with the most quota; takes /),
+            expect.stringMatching(/^1\. claude\/fable on the Titan's account with the most quota; takes /),
+            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the Titan's account with the most quota; takes /),
           ],
           efforts: [
             'xhigh',
@@ -621,7 +616,7 @@ describe(
 
         editSettings({
           change: ({ document }) => {
-            document.poleis!.shared!.accounts = ['codex:test']
+            Object.values(document.titans).forEach(titan => titan.accounts = ['codex:test'])
           },
         })
         const lower = parsed(await run({

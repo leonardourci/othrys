@@ -107,10 +107,10 @@ export function createKeepAwake({
 
   return {
     state: (): KeepAwakeState => ({ ...state }),
-    acquire: ({ nightId }: { nightId: string }): Promise<KeepAwakeState> => serialize({
+    acquire: ({ periodId }: { periodId: string }): Promise<KeepAwakeState> => serialize({
       run: async () => {
         const alreadyLeased = leases.size > 0
-        leases.add(nightId)
+        leases.add(periodId)
 
         if (alreadyLeased) {
           return { ...state }
@@ -138,9 +138,9 @@ export function createKeepAwake({
         }
       },
     }),
-    release: ({ nightId }: { nightId: string }): Promise<void> => serialize({
+    release: ({ periodId }: { periodId: string }): Promise<void> => serialize({
       run: async () => {
-        leases.delete(nightId)
+        leases.delete(periodId)
 
         if (!leases.size) {
           await stop()

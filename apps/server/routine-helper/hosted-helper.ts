@@ -1,12 +1,12 @@
 import { accountOut, quietTryDue } from '#accounts/account-waits.ts'
-import { inPolis } from '#poleis/poleis.service.ts'
+import { allowsAccount } from '#titan/limit.ts'
 import type { Host } from '#workers/hosting/host-types.ts'
 import type { TitanState } from '#store/model.ts'
 import { pendingWakeItems } from '#titan/wake-items.ts'
 import { loadTitan } from '#store/store.ts'
-import { harnessAccounts } from '#accounts/account-choice.ts'
+import { harnessAccounts, runsOwnLogin } from '#accounts/account-choice.ts'
 import type { trackChildren } from '#agents/children.ts'
-import { requireAccount, runsOwnLogin, titanDispatch } from '#accounts/titan-dispatch.ts'
+import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { accountEnv, accountEnvironment } from '#accounts/dispatch.ts'
 import { defaultLogin, loginFolder, type EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import type { AgentConfig } from '#workers/model.ts'
@@ -78,8 +78,8 @@ export function createHostedHelper({
     if (candidate.account !== undefined) {
       const registered = effective.accounts[candidate.account]?.provider === candidate.harness
 
-      return registered && inPolis({
-        limit: effective.polis,
+      return registered && allowsAccount({
+        limit: effective.limit,
         account: candidate.account,
       })
     }

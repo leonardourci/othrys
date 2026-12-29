@@ -592,7 +592,7 @@ test(
     expect(labels({ query: 'rechecks' })).toContain('Recheck interval')
     const folderMatches = labels({ query: 'folder' })
     expect(folderMatches).toContain('Models')
-    expect(folderMatches).toContain('Poleis')
+    expect(folderMatches).toContain('Titans')
     expect(folderMatches).not.toContain('Logging')
     expect(searchSettings({ query: 'bigger interface' })).toMatchObject([
       {

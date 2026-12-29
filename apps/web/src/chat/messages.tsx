@@ -3,9 +3,7 @@ import { NoteReferencesProvider } from './note-references.tsx'
 import { removableMessage } from './message-queue.ts'
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
-import { isPolisWarning } from '#titan/polis-warning-text.ts'
-import { POLIS_WARNING_ICON } from './chat-line.tsx'
-import { NightChatLine } from '#web-hypnos/chat-line.tsx'
+import { ChatLine } from './chat-line.tsx'
 import type { TurnActions } from '#chat/conversation.ts'
 import type { Catalog } from '#chat/transcripts-catalog.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
@@ -46,6 +44,7 @@ import {
 import type { OthrysLookup } from './othrys-action.ts'
 import { MessageText } from './streaming.tsx'
 import { progressRows } from './progress-rows.ts'
+import { RefusalRow } from './refusal-row.tsx'
 import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -162,7 +161,10 @@ function SentPlaceButton({
     <InlineButton
       className="mb-1 block border-l-2 border-gold-line pl-2.5 text-left text-muted hover:text-ink"
       aria-label={`Show ${quote} in the drawing`}
-      onClick={() => show({ place })}
+      onClick={() => show({
+        place,
+        words: quote,
+      })}
     >{quote}
     </InlineButton>
   ) : <RichText text={`> ${quote}`} />
@@ -243,8 +245,9 @@ const MessageRow = memo(function MessageRow({
   const retryMessage = canRetry && entry.unsent !== undefined && !entry.checking && !entry.sending
   const removeMessage = canRemove && removableMessage({ entry })
   const sentAt = entry.sent ?? entry.at
-  const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
-  const polisWarning = entry.role === 'Othrys' && isPolisWarning({ text: entry.text })
+  const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued && !entry.refusals
+  const refusal = entry.refusals
+    ? <RefusalRow entry={entry} refusals={entry.refusals} /> : undefined
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
   const sentComments = ownMessage({ entry }) ? commentReplySummary({ text: entry.text }) : undefined
 
@@ -264,12 +267,7 @@ const MessageRow = memo(function MessageRow({
   }
 
   return entry.kind === 'divider' ? (
-    <NightChatLine
-      id={entry.id}
-      text={entry.text}
-      at={entry.at}
-      commit={entry.commit}
-    />
+    <ChatLine text={entry.text} at={entry.at} commit={entry.commit} />
   ) : (
     <>
       {fold?.notes.length ? (
@@ -300,10 +298,7 @@ const MessageRow = memo(function MessageRow({
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />
         )}
-        {polisWarning && (
-          <span className="float-left mt-0.5 mr-1.5"><Icon name={POLIS_WARNING_ICON} size={ICON_SIZE.inline} /></span>
-        )}
-        {inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
+        {refusal ?? inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
           <ChatMessageText
             catalog={ownMessage({ entry }) ? catalog : undefined}
             colors={labelColors}
@@ -932,7 +927,10 @@ export function Messages({
         open={({ note }) => {
           const place = note.drawing
 
-          return place && showPlace ? () => showPlace({ place }) : undefined
+          return place && showPlace ? () => showPlace({
+            place,
+            words: note.quote,
+          }) : undefined
         }}
       >
         <div

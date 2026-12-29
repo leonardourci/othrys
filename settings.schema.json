@@ -6,9 +6,9 @@
   "additionalProperties": true,
   "x-sections": [
     {
-      "id": "poleis",
-      "label": "Poleis and projects",
-      "icon": "polis-temple"
+      "id": "titans",
+      "label": "Titans and projects",
+      "icon": "titan"
     },
     {
       "id": "models",
@@ -58,12 +58,12 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Each polis with its Titans, projects, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.",
-      "title": "Poleis",
+      "description": "Each Titan with its projects, folders, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.",
+      "title": "Titans",
       "x-page": {
-        "section": "poleis",
+        "section": "titans",
         "order": 0,
-        "icon": "polis-temple",
+        "icon": "titan",
         "widget": "titan-list",
         "keywords": [
           "titan",
@@ -166,7 +166,7 @@
     },
     "notifications": {
       "type": "object",
-      "description": "Your reminders and what agents send you, also when Othrys is closed.",
+      "description": "What agents send you, also when Othrys is closed.",
       "title": "Notifications on this device",
       "x-page": {
         "section": "access",
@@ -1026,11 +1026,32 @@
               "mnemosyne"
             ]
           },
-          "polis": {
-            "type": "string",
-            "description": "The polis whose memory file the Titan reads, memory/poleis/<polis>.md.",
-            "minLength": 1,
-            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          "folders": {
+            "type": "array",
+            "description": "The folders this Titan works in, absolute or under ~. Each covers everything inside it, and a folder may stand at more than one Titan. A task does not start in a folder that only other Titans have, and their agents’ files stay closed to this one’s.",
+            "items": {
+              "type": "string",
+              "pattern": "^(\\/|~$|~\\/)"
+            },
+            "uniqueItems": true,
+            "affects": [
+              "where this Titan’s workers may start, and which files its agents may open"
+            ]
+          },
+          "accounts": {
+            "type": "array",
+            "description": "The accounts this Titan and its workers may use. Leave it out for every registered account; an empty list starts nothing. Their order means nothing.",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
+            },
+            "uniqueItems": true,
+            "affects": [
+              "which accounts this Titan’s workers may start on"
+            ],
+            "requires": [
+              "accounts.<account> registered, for each account it names"
+            ]
           },
           "command": {
             "type": "string",
@@ -1174,7 +1195,7 @@
             ],
             "title": "Recheck interval",
             "x-page": {
-              "section": "poleis",
+              "section": "titans",
               "order": 12,
               "icon": "reminder",
               "widget": "review-minutes",
@@ -1364,60 +1385,6 @@
         }
       }
     },
-    "poleis": {
-      "type": "object",
-      "description": "Each polis by name, the same name as in titans.<id>.polis and memory/poleis/<polis>.md. A task’s folder decides its polis, and a folder no polis lists uses the polis of its Titan. With no poleis at all, every registered account may be used anywhere.",
-      "propertyNames": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
-      },
-      "additionalProperties": {
-        "type": "object",
-        "description": "One polis",
-        "additionalProperties": true,
-        "required": [
-          "folders",
-          "accounts"
-        ],
-        "properties": {
-          "folders": {
-            "type": "array",
-            "description": "Folders of the polis, absolute or under ~. Each covers everything inside it, and a folder belongs to one polis.",
-            "items": {
-              "type": "string",
-              "pattern": "^(\\/|~$|~\\/)"
-            },
-            "uniqueItems": true
-          },
-          "accounts": {
-            "type": "array",
-            "description": "The accounts agents in the polis may use, each registered under accounts. Their order means nothing.",
-            "minItems": 1,
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9:._-]{0,79}$"
-            },
-            "uniqueItems": true
-          },
-          "icon": {
-            "type": "string",
-            "description": "The icon the page shows for the polis: temple, walls, harbour, column, theatre, amphora, trireme, lighthouse, acropolis, stoa, lyre, owl. Leave it out for none.",
-            "minLength": 1
-          },
-          "color": {
-            "type": "string",
-            "description": "The color the page shows for the polis: teal, violet, rose, slate.",
-            "minLength": 1
-          }
-        }
-      },
-      "affects": [
-        "which accounts new workers may start on"
-      ],
-      "requires": [
-        "accounts.<account> registered, for each account a polis names"
-      ]
-    },
     "projects": {
       "type": "object",
       "description": "The projects by name, the same name as each one’s memory file, projects/<name>/memory.md.",
@@ -1463,21 +1430,6 @@
             "default": [],
             "affects": [
               "which Titans’ rows, memory lists and task pickers show the project"
-            ]
-          },
-          "poleis": {
-            "type": "array",
-            "description": "The poleis the project is attached to. A task runs in the polis of its Titan when that one is listed, in the only one listed when it is not, and otherwise in its Titan’s polis with a warning. Leave it out to let the project’s folder decide. A task that has started stays in its polis.",
-            "items": {
-              "type": "string",
-              "description": "A polis, as in poleis.<name>",
-              "minLength": 1,
-              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
-            },
-            "uniqueItems": true,
-            "affects": [
-              "which accounts new workers of the project may start on",
-              "which agents may open its folder and its memory"
             ]
           },
           "landing": {

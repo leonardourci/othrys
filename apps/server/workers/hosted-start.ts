@@ -369,7 +369,6 @@ export function createWorkerStarts({
             titanId,
             task: target.id,
             prompt,
-            folder: cwd,
           }),
           turnEnd: () => reportReminder({
             task: target.id,
@@ -639,6 +638,7 @@ export function createWorkerStarts({
                 route: 'othrys',
                 worker: {
                   agent: queued.worker.agent,
+                  once: queued.worker.once,
                   session: sessionKey,
                 },
               },
@@ -655,6 +655,7 @@ export function createWorkerStarts({
               harness: dispatch.provider,
               account: dispatch.account,
             },
+            once: dispatch.once,
             meta,
           })
         }

@@ -1,10 +1,13 @@
 // Runs for: apps/server/deslop, apps/server/github, apps/server/messages, apps/server/tasks/delivery, apps/server/tasks/state-file.ts, apps/server/workers
 // Holds: what Othrys reads from deslop's run and review files: the lines in a task's state.md, the notice when a merged version was not reviewed, and the message that wakes the worker when a review ends, also when its process died while Othrys was down. The files have the shape that deslop wrote in real runs.
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { createReviewReader, taskReviews } from '#deslop/task-reviews.ts'
+import type { Card } from '#tasks/model.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { deslopRun, endedProcess } from '../setup/deslop.ts'
@@ -41,7 +44,7 @@ beforeAll(async () => {
     process.env,
     fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
-  othrys = await startOthrys({ stallDelay: 1000 })
+  othrys = await startOthrys({ stallCheckDelay: 250 })
 })
 
 const pullRequest = ({
@@ -1485,5 +1488,38 @@ test(
       what: 'the second worker to be told about deslop',
       check: () => briefOf({ task: card.id }).includes('Othrys wakes you when it passes, asks something, fails or stops'),
     })
+  },
+)
+
+test(
+  'the server goes on with other work while it reads the reviews of a task',
+  async () => {
+    const task = `task-${randomUUID()}`
+    const { id: run } = deslopRun({
+      checkout: join(
+        tempFolderPath({ task }),
+        'checkout',
+      ),
+      branch: 'read-beside-other-work',
+      kind: 'passed',
+    })
+    const card = { id: task } as Card
+    const reader = createReviewReader()
+    await taskReviews({
+      card,
+      reader,
+    })
+    let otherWorkRan = false
+    setImmediate(() => {
+      otherWorkRan = true
+    })
+
+    const reviews = await taskReviews({
+      card,
+      reader,
+    })
+
+    expect(reviews.map(review => review.run)).toEqual([run])
+    expect(otherWorkRan).toBe(true)
   },
 )

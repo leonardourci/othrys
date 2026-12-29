@@ -1,4 +1,3 @@
-import { withNightMilestones, nightMilestoneMessages } from '#hypnos/chat-milestones.ts'
 import type { SavedNote } from './note-reference.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { knownProvider } from '#agents/providers.ts'
@@ -94,6 +93,8 @@ export interface ThreadEntry {
   output?: string
   summary?: ToolCall
   results?: string[]
+  // KEEP: How often in a row the provider refused the request; the text is its last answer.
+  refusals?: number
 }
 export interface ThreadPage {
   notes?: Record<string, SavedNote>
@@ -382,6 +383,10 @@ function transcriptEntries({
 
     if (message.othrys) {
       entry.othrys = true
+    }
+
+    if (message.refused) {
+      entry.refusals = 1
     }
 
     if (parsed.inputUuid) {
@@ -1280,17 +1285,12 @@ function readThreadPage(
       }),
     })
 
-    const nightMarkers = nightMilestoneMessages({
-      messages: index.oldestFirst,
-      titanId,
-    })
-    const nightMarkerIds = new Set(nightMarkers.map(message => message.id))
-    const firstAt = logged.lines.find(line => !nightMarkerIds.has(line.id))?.at
+    const firstAt = logged.lines[0]?.at
     const nextAt = logCursor === undefined ? undefined : readChat({
       titanId,
       after: logCursor - 1,
       limit: 1,
-    }).lines.find(line => !nightMarkerIds.has(line.id))?.at
+    }).lines[0]?.at
 
     if (thinking) {
       let from: number | undefined
@@ -1318,16 +1318,6 @@ function readThreadPage(
       })
       result.entries.push(...thoughts)
     }
-
-    result.entries = withNightMilestones({
-      entries: result.entries,
-      messages: nightMarkers,
-      from: firstAt,
-      to: nextAt,
-      oldest: logged.older === undefined,
-      latest: logCursor === undefined,
-    })
-    result.entries.forEach(entry => loggedMessages.add(entry.id))
 
     result.messages = index.oldestFirst.filter(message => loggedMessages.has(message.id))
       .map(message => current.get(message.id) ?? message)

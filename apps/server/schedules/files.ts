@@ -9,7 +9,9 @@ import { taskFolderName } from '#store/task-index.ts'
 import { TitanError } from '#store/errors.ts'
 import { ownerActor } from '#titan/actors.ts'
 import { requireScheduleAvailable } from './schedules.service.ts'
-import { reduceSchedule, scheduleSchema, type Schedule, type ScheduleChange } from './model.ts'
+import { reduceSchedule, scheduleSchema, summarizeScheduleRun, type Schedule, type ScheduleChange } from './model.ts'
+import { appendRun } from './run-folders.ts'
+import { MOST_HOURS } from './names.ts'
 import { readSchedules, readScheduleFolder, saveScheduleSnapshot, RECENT_RUNS, type SavedSchedule } from './read.ts'
 
 export function scheduleById({ id }: { id: string }): SavedSchedule {
@@ -63,6 +65,16 @@ export function recordSchedule({
     by = 'owner'
   }
 
+  const fact = {
+    at: new Date(now).toISOString(),
+    by,
+    actor,
+    id: randomUUID(),
+  }
+  const recorded: ScheduleChange = change.t === 'schedule.run' ? {
+    ...change,
+    run: summarizeScheduleRun({ run: change.run }),
+  } : change
   const position = appendLog({
     path: join(
       saved.folder,
@@ -71,17 +83,23 @@ export function recordSchedule({
     after: saved.position,
     entries: [
       {
-        ...change,
-        at: new Date(now).toISOString(),
-        by,
-        actor,
-        id: randomUUID(),
+        ...recorded,
+        ...fact,
       },
     ],
   })
+
+  if (change.t === 'schedule.run') {
+    appendRun({
+      folder: saved.folder,
+      run: change.run,
+      fact,
+    })
+  }
+
   const state = reduceSchedule({
     state: saved,
-    change,
+    change: recorded,
   })
   const next = {
     ...saved,
@@ -89,7 +107,10 @@ export function recordSchedule({
     runs: state.runs.slice(-RECENT_RUNS),
     position,
   }
-  saveScheduleSnapshot({ saved: next })
+  saveScheduleSnapshot({
+    saved: next,
+    now,
+  })
   schedulesChanged()
 
   return next
@@ -130,6 +151,13 @@ export function saveSchedule({
     schedule.when,
   )
   requireScheduleAvailable({ schedule })
+
+  if (!sameTime && schedule.when.kind === 'interval' && schedule.when.hours > MOST_HOURS) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: `Choose at most ${MOST_HOURS} hours between two runs, or weekdays`,
+    })
+  }
 
   if ((!preserveTime || !sameTime) && schedule.when.kind === 'once'
     && Date.parse(schedule.when.at) < now) {

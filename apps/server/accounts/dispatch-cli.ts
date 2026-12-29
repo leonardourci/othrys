@@ -437,13 +437,13 @@ async function accountCommand({ args }: { args: string[] }): Promise<Output> {
     propose,
     summary: `Account ${action} ${key}`,
   })
-  const { poleis } = readSettingsFile().document
-  const unlisted = action === 'set' && poleis
-    && !Object.values(poleis).some(({ accounts }) => accounts.includes(key))
+  const { titans } = readSettingsFile().document
+  const unlisted = action === 'set'
+    && !Object.values(titans).some(({ accounts }) => !accounts || accounts.includes(key))
 
   return unlisted ? {
     ...receipt,
-    help: [`No polis lists ${key}, so no agent uses it yet; add it to poleis.<name>.accounts in settings.json`],
+    help: [`No Titan lists ${key}, so no agent uses it yet; add it to titans.<id>.accounts in settings.json`],
   } : receipt
 }
 

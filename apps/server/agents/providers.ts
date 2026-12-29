@@ -12,6 +12,7 @@ export const PROVIDERS = {
   },
   claude: {
     routineHelper: true,
+    showsThinking: true,
     command: 'claude',
     transport: 'claude-sdk',
     install: 'https://code.claude.com/docs/en/overview',
@@ -56,6 +57,7 @@ export const PROVIDERS = {
   },
   pi: {
     withoutPlanWindows: true,
+    showsThinking: true,
     command: 'pi',
     transport: 'pi-rpc',
     install: 'https://pi.dev/',
@@ -80,6 +82,8 @@ export type ProviderId = (typeof PROVIDERS)[Harness]['provider']
 export const HARNESSES = Object.keys(PROVIDERS) as Harness[]
 export const supportsRoutineHelper = ({ harness }: { harness: Harness }) =>
   'routineHelper' in PROVIDERS[harness]
+export const showsThinking = ({ provider }: { provider?: string }) =>
+  Object.values(PROVIDERS).some(known => known.provider === provider && 'showsThinking' in known)
 export const DEFAULT_HARNESS: Harness = 'claude'
 export const DEFAULT_PROVIDER = PROVIDERS[DEFAULT_HARNESS].provider
 

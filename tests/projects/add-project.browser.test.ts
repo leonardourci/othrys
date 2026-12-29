@@ -1,4 +1,4 @@
-// Runs for: apps/server/projects, apps/web/src/poleis, apps/web/src/projects
+// Runs for: apps/server/projects, apps/web/src/titan, apps/web/src/projects
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

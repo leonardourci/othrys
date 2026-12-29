@@ -1,3 +1,4 @@
+import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
@@ -20,7 +21,7 @@ import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
 import { useChatDrafts } from '#web-chat/chat-drafts.ts'
-import { HypnosWindow } from '#web-hypnos/window.tsx'
+import { useHypnosView } from '#web-hypnos/view.tsx'
 import { TitanComposerSources } from '#web-chat/composer-sources.tsx'
 import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
@@ -34,9 +35,8 @@ import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
 import { AddProjectWindow } from '#web-projects/add-project-window.tsx'
-import { POLEIS_SECTION } from '#web-settings/section-route.ts'
 import type { useSettingsPage } from '#web-settings/app-settings.tsx'
-import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
+import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
@@ -63,14 +63,12 @@ import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,u
 import { useTitan } from '#web-connection/connection.ts'
 import { useTitanEdits } from '#web-titan/titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { PolisBar, titanWaiting } from '#web-poleis/polis-bar.tsx'
-import { polisAnchor } from '#web-poleis/polis-section.tsx'
+import { TitanBar, titanWaiting } from '#web-titan/titan-bar.tsx'
 import { OtherTitanMenu } from '#web-titan/titan-menu.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
-import { NewMenu } from './new-menu.tsx'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import { NewTitanMenu } from '#web-titan/new-titan.tsx'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
@@ -99,6 +97,8 @@ export function TitanView({
   preview: SortMove | null
   settings: Pick<ReturnType<typeof useSettingsPage>, 'open' | 'openSection' | 'close' | 'search'>
 }) {
+  const hypnosView = useHypnosView()
+  const skyShown = active && hypnosView.shown
   const {
     state,
     command,
@@ -150,6 +150,8 @@ export function TitanView({
   const page = navigation.page
 
   const setPage = ({ page }: { page: string }) => {
+    hypnosView.close()
+
     if (page === navigation.page) {
       return
     }
@@ -197,6 +199,10 @@ export function TitanView({
   const [
     addsProject,
     setAddsProject,
+  ] = useState(false)
+  const [
+    schedulesShown,
+    setSchedulesShown,
   ] = useState(false)
 
   const openPage = ({ page: nextPage }: { page: 'titan' | 'settings' }) => {
@@ -269,7 +275,6 @@ export function TitanView({
     clearSelection,
     open,
     revealTask,
-    openChat: openTaskChat,
     close,
     used,
     typed,
@@ -279,7 +284,10 @@ export function TitanView({
     command,
     connected,
     notify,
-    opening: cancelProjectReveal,
+    opening: () => {
+      hypnosView.close()
+      cancelProjectReveal()
+    },
     view: {
       ...pageView,
       page: 'titan',
@@ -304,7 +312,6 @@ export function TitanView({
   })
   const shared = useSharedSettings()
   const touch = useTouch()
-  const poleis = usePoleis()
   const [
     startingView,
     setStartingView,
@@ -423,8 +430,8 @@ export function TitanView({
         key: ({ item }) => item.id,
       }),
     })) : orderedColumns
-  const titanFolded = view.workspace.collapsed && !phone
-  const chatFolded = view.workspace.chatCollapsed && !phone
+  const titanFolded = view.workspace.collapsed && !phone && !skyShown
+  const chatFolded = view.workspace.chatCollapsed && !phone && !skyShown
   const requestedProject = columnRequest
     ? state.projects?.find(project => project.path === columnRequest.id)
     : undefined
@@ -607,6 +614,7 @@ export function TitanView({
   }
 
   const revealProject = ({ id }: { id: string }) => {
+    hypnosView.close()
     cancelOpen()
     projectReveal.current?.abort()
     setColumnRequest({
@@ -636,6 +644,8 @@ export function TitanView({
         return
       }
 
+      hypnosView.close()
+
       if (target.addProject) {
         requestProject()
       }
@@ -644,22 +654,13 @@ export function TitanView({
         selectProject({ path: target.path })
       }
 
-      if (target.chat && !target.id) {
-        clearSelection()
-        showChat()
-      }
-
       if (target.id) {
-        if (target.chat) {
-          return openTaskChat({ id: target.id })
-        } else if (target.discuss) {
+        if (target.discuss) {
           discussTaskById({ id: target.id })
         } else {
           revealTask({ id: target.id })
         }
       }
-
-      return true
     },
   }))
 
@@ -1153,6 +1154,7 @@ export function TitanView({
       <div
         ref={setLayer}
         className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 data-[collapsed=true]:border-r max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
+        data-hypnos-view={skyShown || undefined}
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1166,11 +1168,12 @@ export function TitanView({
         <Panel
           shown={active}
           phone={phone}
-          hidden={nav.hidden}
+          hidden={skyShown ? false : nav.hidden}
           reveal={nav.toggle}
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
+          schedules={<SchedulesButton open={() => setSchedulesShown(true)} />}
           news={(
             <WhatsNew
               status={upgrade}
@@ -1231,7 +1234,7 @@ export function TitanView({
             </ProfileSurface>
           )}
           bar={({ navigation: navigationSheet }) => (
-            <PolisBar
+            <TitanBar
               surface={navigation.titanId}
               menu={({ titan: item }) => item.id === navigation.titanId ? titanMenu : (
                 <OtherTitanMenu
@@ -1251,7 +1254,6 @@ export function TitanView({
                 icon,
               })}
               titans={edits.titans}
-              poleis={poleis}
               selected={page === 'settings' ? undefined : navigation.titanId}
               navigation={navigationSheet}
               open={({ titan: id }) => {
@@ -1262,15 +1264,9 @@ export function TitanView({
                 <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
               )}
               stopped={phone && paused}
-              openSettings={({ polis }) => settings.openSection({
-                id: POLEIS_SECTION,
-                anchor: polisAnchor({ polis }),
-              })}
               create={(
-                <NewMenu
+                <NewTitanMenu
                   titans={edits.titans}
-                  poleis={poleis}
-                  polis={shownTitan?.polis ?? DEFAULT_POLIS}
                   connected={connected}
                   command={command}
                   createTitan={titan.createTitan}
@@ -1279,6 +1275,18 @@ export function TitanView({
               )}
             />
           )}
+        />
+        <Schedules
+          titanId={navigation.titanId}
+          commandFor={titan.commandFor}
+          connected={connected}
+          active={active && !covered}
+          shown={schedulesShown}
+          show={() => setSchedulesShown(true)}
+          hide={() => setSchedulesShown(false)}
+          projects={state.projects}
+          titans={navigation.titans}
+          openTask={oracleTarget}
         />
         {stopQuestion}
         {addsProject && (
@@ -1513,14 +1521,6 @@ export function TitanView({
           document.body,
         )}
       </div>
-      <HypnosWindow
-        titanName={state.config?.name ?? navigation.titanId}
-        titanId={navigation.titanId}
-        command={command}
-        connected={connected}
-        notify={notify}
-        navigate={navigatePage}
-      />
     </TitanComposerSources>
 
   )

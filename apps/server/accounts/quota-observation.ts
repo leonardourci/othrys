@@ -7,10 +7,10 @@ import type { Card } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { queuedTitanMessages } from '#messages/queue/state.ts'
-import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { accountUsers } from './account-users.ts'
 import { endAccountTry, observeAccountQuota } from './account-waits.ts'
-import { effectiveDispatch, type Candidate } from './dispatch-config.ts'
+import type { Candidate } from './dispatch-config.ts'
 import { accountWait, quotaReason, quotaWaitId, runsOutNote, quotaResetTime, type AccountWait } from './quota-state.ts'
 import type { HostedQuota } from '#agents/provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
@@ -204,17 +204,7 @@ export async function recordQuotaObservation({
 }
 
 export function titanAgentInUse({ state }: { state: TitanState }): Candidate | undefined {
-  if (!titanNeedsAccount({ state })) {
-    return undefined
-  }
-
-  return withAccount({
-    state,
-    agent: titanCandidate({
-      state,
-      dispatch: effectiveDispatch().dispatch,
-    }),
-  })
+  return titanNeedsAccount({ state }) ? titanAgent({ state }) : undefined
 }
 
 function quotaCards({
@@ -245,7 +235,7 @@ function quotaCards({
 }
 
 function quotaNotices({ state }: { state: TitanState }) {
-  const titanAgent = titanAgentInUse({ state })
+  const inUse = titanAgentInUse({ state })
 
   return Object.entries(state.accountWaits ?? {}).flatMap(([
     account,
@@ -271,11 +261,11 @@ function quotaNotices({ state }: { state: TitanState }) {
       account,
     })
     const cards = users.filter(card => workerWaitsForAccount({ card }))
-    const selectedWait = titanAgent?.account === account
+    const selectedWait = inUse?.account === account
       ? accountWait({
         waits:state.accountWaits,
         account,
-        model:titanAgent.model,
+        model:inUse.model,
       }) : undefined
 
     if (selectedWait) {

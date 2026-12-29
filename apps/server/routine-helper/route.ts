@@ -1,6 +1,6 @@
-import { inPolis } from '#poleis/poleis.service.ts'
+import { allowsAccount } from '#titan/limit.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
-import { titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
 import { titanDispatch } from '#accounts/titan-dispatch.ts'
 import { loginFolder, type EffectiveDispatch } from '#accounts/dispatch-config.ts'
@@ -86,8 +86,8 @@ function firstModel({
       return []
     }
 
-    const chosen = model.account !== undefined && inPolis({
-      limit: effective.polis,
+    const chosen = model.account !== undefined && allowsAccount({
+      limit: effective.limit,
       account: model.account,
     }) ? [model.account] : []
     const names = model.account === undefined ? harnessAccounts({
@@ -154,10 +154,7 @@ export function helperAgent({
     })
   }
 
-  const { harness } = titanCandidate({
-    state,
-    dispatch: effective.dispatch,
-  })
+  const { harness } = titanAgent({ state })
 
   if (!supportsRoutineHelper({ harness })) {
     return undefined

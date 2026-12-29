@@ -13,6 +13,7 @@ export interface TitanIdentity {
   agent?: AgentConfig
   // KEEP: Versions before 2026-12-27 keep this field and never end the loan.
   loan?: TitanAgentLoan
+  oneOffs?: string[]
   id: string
   name: string
   session?: string
@@ -22,7 +23,6 @@ export interface TitanConfig {
   removed?: boolean
   removing?: boolean
   removalWork?: Record<string, string>
-  polis?: string
   helper?: AgentConfig | false
   id: string
   name: string

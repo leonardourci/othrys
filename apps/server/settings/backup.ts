@@ -3,11 +3,11 @@ import { resolve } from 'node:path'
 import { guard, meta, parse, required, WRITE } from '#cli/cli-support.ts'
 import { requestCwd } from '#cli/request-context.ts'
 import { installedVersion } from '#cli/version.ts'
-import { memoryFiles, readMemory, renamedPolisFiles, saveMemory } from '#memory/files.ts'
-import type { OldSettings } from '#poleis/poleis.service.ts'
+import { memoryFiles, readMemory, saveMemory } from '#memory/files.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { TitanError } from '#store/errors.ts'
 import { readSettingsFile, settingsReplacement, updateSettingsFile } from './file.ts'
+import { movedMemories } from './poleis-move.ts'
 
 interface Bundle {
   othrys: string
@@ -146,21 +146,12 @@ export const restoreSettings = guard({
       document,
     } = settingsReplacement({ value: bundle.settings })
     const current = new Set(memoryFiles().map(({ file }) => file))
-    const renamed = renamedPolisFiles({
-      before: (bundle.settings as OldSettings).titans,
-      after: document.titans,
-    }).flatMap(({
-      from,
-      to,
-    }) => bundle.memory[from] === undefined ? [] : [
-      [
-        to,
-        bundle.memory[from],
-      ] as const,
-    ])
     const memory = Object.entries({
       ...bundle.memory,
-      ...Object.fromEntries(renamed),
+      ...movedMemories({
+        titans: document.titans,
+        read: ({ file }) => bundle.memory[file] ?? '',
+      }),
     })
     const existingText = new Map(memory.map(([file]) => [
       file,

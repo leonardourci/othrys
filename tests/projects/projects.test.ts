@@ -32,7 +32,7 @@ import type { Link } from '#tasks/delivery/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 import { githubApi } from '#github/api.ts'
 import { pullRequestMergeOutcome } from '#github/merge-evidence.ts'
-import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
+import { columnOf, savedSettings } from '../setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { closeNativeHomes, nativeHome } from '#store/native-home.ts'
 import { settleDone } from '#projects/copies.ts'
@@ -5194,27 +5194,11 @@ execFileSync(process.execPath, ${JSON.stringify([
 )
 
 test(
-  'only Titans of one polis choose a keeper for a project they share, and keeping it leaves the Titans of other poleis theirs',
+  'Titans that share a project choose a keeper for it, and keeping it takes it off the others',
   async () => {
     const first = await othrys.titan()
     const second = await othrys.titan()
-    const elsewhere = await othrys.titan()
-    editSettings({
-      change: ({ document }) => {
-        const polis = {
-          folders: [],
-          accounts: ['claude:test'],
-        }
-        document.poleis = {
-          mine: polis,
-          theirs: polis,
-        }
-        document.titans[first.id]!.polis = 'mine'
-        document.titans[second.id]!.polis = 'mine'
-        document.titans[elsewhere.id]!.polis = 'theirs'
-      },
-    })
-    const path = first.folder({ name: 'shared-between-poleis' })
+    const path = first.folder({ name: 'shared-between-titans' })
     const add = async ({ titan }: { titan: Titan }) => JSON.stringify((await titan.owner({
       args: [
         'project',
@@ -5238,17 +5222,14 @@ test(
     }
 
     await add({ titan: first })
-    expect(await add({ titan: elsewhere })).not.toContain('is also attached to Titan')
     expect(await keeperItem({ titan: first })).toBeUndefined()
 
     const warning = await add({ titan: second })
     expect(warning).toContain(`is also attached to Titan ${first.id}`)
-    expect(warning).not.toContain(elsewhere.id)
     expect(await keeperItem({ titan: first })).toBe(`repository ${path} is attached to Titans ${[
       first.id,
       second.id,
     ].sort().join(', ')}`)
-    expect(await keeperItem({ titan: elsewhere })).toBeUndefined()
 
     await first.owner({
       args: [
@@ -5257,10 +5238,7 @@ test(
         path,
       ],
     })
-    expect(savedSettings().projects['shared-between-poleis']!.titans).toEqual([
-      first.id,
-      elsewhere.id,
-    ])
+    expect(savedSettings().projects['shared-between-titans']!.titans).toEqual([first.id])
     expect(await keeperItem({ titan: first })).toBeUndefined()
   },
 )

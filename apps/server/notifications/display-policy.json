@@ -1,0 +1,5 @@
+{
+  "lateAfterMs": 300000,
+  "latePrefix": "Late, due ",
+  "markerTtlMs": 2592000000
+}

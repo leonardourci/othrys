@@ -3,7 +3,7 @@ import { readableTitans } from '#store/home-migration.ts'
 import { applyDecision } from '#store/decision.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
-import { inPolis, polisFor } from '#poleis/poleis.service.ts'
+import { allowsAccount, titanLimit } from '#titan/limit.ts'
 import type { Card } from '#tasks/model.ts'
 import { decideChatLine } from '#chat/chat-line.ts'
 import { keptUsages, readAccount, USAGE_MS, type AccountUsage, type QuotaWindow } from './usage.service.ts'
@@ -90,9 +90,9 @@ async function roomElsewhere({
   titanId: string
   account: string
 }): Promise<OtherAccount[]> {
-  const limit = polisFor({ titanId })
+  const limit = titanLimit({ titanId })
   const others = Object.keys(effectiveDispatch().accounts).filter(name => name !== account)
-  const names = others.filter(name => inPolis({
+  const names = others.filter(name => allowsAccount({
     limit,
     account: name,
   }))
@@ -150,7 +150,7 @@ function moveWords({
   const [card] = cards
 
   if (!best || !card) {
-    return 'No other account of this polis has room.'
+    return 'No other account of this Titan has room.'
   }
 
   const room = others.map(({

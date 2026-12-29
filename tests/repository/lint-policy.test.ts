@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/shared, apps/web/src/notifications, apps/server/notifications
+// Runs for: apps/web/src/shared, apps/web/src/notifications, apps/server/notifications, scripts/eslint
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +7,7 @@ import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
 test(
-  'only the Node watcher assignment and cloned React handlers keep positional signatures',
+  'external Node and React handlers keep positional signatures, including shared chips',
   async () => {
     const eslint = new ESLint()
     const cases = [
@@ -43,6 +43,10 @@ test(
         source: 'const props = { onFocus: event => event.target }',
         errors: 1,
       },
+      {
+        source: 'const choice = <Chip onMouseDown={event => event.preventDefault()} />',
+        errors: 0,
+      },
     ]
 
     for (const {
@@ -51,7 +55,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'tests/signature-policy.ts' },
+        { filePath: 'tests/signature-policy.tsx' },
       )
       expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)
@@ -320,6 +324,63 @@ test(
   },
 )
 
+test(
+  'only the shared home puts something in a Titan\'s updates or changes the list',
+  async () => {
+    const eslint = new ESLint()
+    const elsewhere = 'apps/server/schedules/notices.ts'
+    const cases = [
+      {
+        source: "writer.append({ event: { type: 'titan.wakes-observed', data } })",
+        filePath: elsewhere,
+        errors: 1,
+      },
+      {
+        source: 'state.contextNotes = [...notes, note]',
+        filePath: elsewhere,
+        errors: 1,
+      },
+      {
+        source: 'state.contextNotes.push(note)',
+        filePath: 'apps/server/messages/send-cli.ts',
+        errors: 1,
+      },
+      {
+        source: "const heard = event.type === 'titan.wakes-observed'",
+        filePath: elsewhere,
+        errors: 0,
+      },
+      {
+        source: 'const pending = state.contextNotes?.filter(note => note.report)',
+        filePath: elsewhere,
+        errors: 0,
+      },
+      {
+        source: "const change = { type: 'titan.wakes-observed', data }",
+        filePath: 'apps/server/titan/queue-updates.ts',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      filePath,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath },
+      )
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.message.includes('one updates queue'))
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
 const REJECTED_IN_TESTS = [
   "rmSync(join(process.env.OTHRYS_HOME!, 'titans'), { recursive: true })",
   "rmSync(join(othrysHome(), 'usage'), { recursive: true, force: true })",
@@ -562,5 +623,17 @@ test(
       { filePath: 'apps/web/src/notifications/worker.ts' },
     )
     expect(unsupported.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')).toHaveLength(1)
+
+    for (const filePath of [
+      'apps/web/src/app/native-push-probe.ts',
+      'apps/web/src/notifications/browser.android.ts',
+    ]) {
+      const results = await eslint.lintText(
+        'window.othrysNotifications.postMessage("made-up request");',
+        { filePath },
+      )
+      const rejected = results.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')
+      expect(rejected).toHaveLength(filePath.includes('browser.android') ? 0 : 1)
+    }
   },
 )

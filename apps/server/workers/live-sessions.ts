@@ -1,4 +1,3 @@
-import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
@@ -753,7 +752,6 @@ export function createLiveSessions({
                   route: card.id === TITAN_CARD ? 'titan' : 'direct',
                   accepted: card.id === TITAN_CARD,
                   carried: item.carried,
-                  agent: item.agent,
                 },
               })
               entry.carried.delete(inputId)
@@ -1004,6 +1002,8 @@ export function createLiveSessions({
       let catchingUp = entry.held !== undefined
 
       for await (const received of entry.session.run({ input: input() })) {
+        entry.heardAt = Date.now()
+
         // KEEP: What the turn's end wrote is in the logs by the time the next event is read.
         if (endedTurn) {
           entry.session.saved?.({ turn: endedTurn })
@@ -1527,10 +1527,13 @@ export function createLiveSessions({
         if (typeof activity !== 'string' && activity.type === 'thinking') {
           const wasThinking = entry.thinking.size > 0
 
-          if (activity.running) {
-            entry.thinking.add(activity.id)
-          } else {
+          if (!activity.running) {
             entry.thinking.delete(activity.id)
+          } else if (!entry.thinking.has(activity.id)) {
+            entry.thinking.set(
+              activity.id,
+              Date.now(),
+            )
           }
 
           if (wasThinking !== (entry.thinking.size > 0)) {
@@ -1903,14 +1906,6 @@ export function createLiveSessions({
 
     const key = sessionId({ agent: card.agent })
 
-    if (!live.has(key)) {
-      requireWorkerInPolis({
-        titanId,
-        state: loadTitan({ titanId }).state,
-        card,
-      })
-    }
-
     for (const [
       previousKey,
       previous,
@@ -1971,7 +1966,7 @@ export function createLiveSessions({
       task: card.id,
       generation: card.steeringGeneration,
       session,
-      thinking: new Set(),
+      thinking: new Map(),
       tools: new Map(),
       toolNames: new Map(),
     }

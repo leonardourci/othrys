@@ -115,19 +115,21 @@ export function useChatScroll() {
   const keepPlace = () => {
     const element = scroller.current
 
-    if (element) {
-      const remaining = remainingBelow({ element })
-      const shrankToEnd = element.scrollHeight < contentHeight.current
-        && remaining <= END_ROUNDING_TOLERANCE_PX
-      contentHeight.current = element.scrollHeight
+    if (!element?.getClientRects().length) {
+      return
+    }
 
-      if (follow.following() && !shrankToEnd && follow.movedUp({ top: element.scrollTop })) {
-        follow.scrolled({
-          top: element.scrollTop,
-          remaining,
-          programmatic: false,
-        })
-      }
+    const remaining = remainingBelow({ element })
+    const shrankToEnd = element.scrollHeight < contentHeight.current
+      && remaining <= END_ROUNDING_TOLERANCE_PX
+    contentHeight.current = element.scrollHeight
+
+    if (follow.following() && !shrankToEnd && follow.movedUp({ top: element.scrollTop })) {
+      follow.scrolled({
+        top: element.scrollTop,
+        remaining,
+        programmatic: false,
+      })
     }
 
     if (!follow.following() || selectionOrFocusInside.current) {

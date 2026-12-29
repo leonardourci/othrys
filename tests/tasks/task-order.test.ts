@@ -2,11 +2,12 @@
 import { emptyTitan } from '#store/empty-titan.ts'
 import { withWriter } from '#store/writer.ts'
 import { base } from '#cli/command-meta.ts'
-import { compareTasks } from '#tasks/order.ts'
+import { compareTasks, shownTasks } from '#tasks/order.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
+import { readEvents } from '#store/event-log.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { legacyTaskRanks, migrateTaskOrder } from '#tasks/order-migration.ts'
 import { projectColumns, taskRollup } from '#web-tasks/project-view.ts'
@@ -381,6 +382,7 @@ test(
       'done',
     ])
     const upgraded = loadTitan({ titanId: titan.id }).state
+    expect(upgraded.cards[upgraded.keys['child-done']!]!.arranged).toBeUndefined()
     const children = taskRollup({
       state: upgraded,
       card: upgraded.cards[familyId]!,
@@ -419,5 +421,541 @@ test(
       'root-tie-second',
       'root-tie-first',
     ])
+  },
+)
+
+test(
+  'a list nobody dragged follows state, and the first drag keeps that list in hand order',
+  async () => {
+    const titan = await othrys.titan()
+
+    const order = () => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return projectColumns({
+        state,
+        cards: Object.values(state.cards).filter(card => !isManagedTask({ card })),
+        actions: {},
+        order: [],
+      })[0]!.cards.map(card => card.key)
+    }
+
+    const create = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        key,
+        '--title',
+        key,
+        '--no-start',
+      ],
+    })
+
+    for (const key of [
+      'review',
+      'idle',
+      'finished',
+    ]) {
+      await create({ key })
+    }
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'needs-you: Please review',
+    })
+    expect(order()).toEqual([
+      'review',
+      'idle',
+      'finished',
+    ])
+    await workerLine({
+      titan,
+      key: 'idle',
+      line: 'waiting: owner: your answer',
+    })
+    expect(order()).toEqual([
+      'idle',
+      'review',
+      'finished',
+    ])
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'arrange',
+        'finished',
+        '--before',
+        'nobody',
+      ],
+    })).code).toBe('CONFLICT')
+    const drag = [
+      'task',
+      'arrange',
+      'finished',
+      '--before',
+      'review',
+      '--event-id',
+      'first-drag',
+    ]
+    await titan.owner({ args: drag })
+    await titan.owner({ args: drag })
+    const undo = [
+      'undo',
+      'first-drag',
+      '--event-id',
+      'undo-drag',
+    ]
+    await titan.owner({ args: undo })
+    await titan.owner({ args: undo })
+    expect(order()).toEqual([
+      'idle',
+      'review',
+      'finished',
+    ])
+    expect((await titan.ownerRefused({
+      args: [
+        'undo',
+        'first-drag',
+      ],
+    })).code).toBe('CONFLICT')
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'finished',
+        '--before',
+        'review',
+      ],
+    })
+    expect(order()).toEqual([
+      'idle',
+      'finished',
+      'review',
+    ])
+
+    const rank = async ({ key }: { key: string }) => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return state.cards[(await titan.task({ key })).id]!.rank!
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'review',
+        '--before',
+        'finished',
+      ],
+    })
+    expect(await rank({ key: 'review' })).toBeGreaterThan(await rank({ key: 'idle' }))
+    expect(await rank({ key: 'review' })).toBeLessThan(await rank({ key: 'finished' }))
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'review',
+      ],
+    })
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'note: Looked at it',
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'idle',
+        'done',
+      ],
+    })
+    await create({ key: 'new' })
+    await othrys.restart({ restored: titan })
+    expect(order()).toEqual([
+      'new',
+      'idle',
+      'finished',
+      'review',
+    ])
+  },
+)
+
+test(
+  'moving a sub-task out of its parent does not turn a state-sorted list into a hand-ordered one',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const args of [
+      [
+        '--key',
+        'review',
+      ],
+      [
+        '--key',
+        'finished',
+      ],
+      [
+        '--key',
+        'part',
+        '--parent',
+        'review',
+      ],
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          ...args,
+          '--title',
+          args[1]!,
+          '--no-start',
+        ],
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'needs-you: Please review',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'parent',
+        'part',
+        'none',
+      ],
+    })
+    const state = loadTitan({ titanId: titan.id }).state
+    const columns = projectColumns({
+      state,
+      cards: Object.values(state.cards).filter(card => !isManagedTask({ card })),
+      actions: {},
+      order: [],
+    })
+    expect(columns[0]!.cards.map(card => card.key)).toEqual([
+      'review',
+      'part',
+      'finished',
+    ])
+  },
+)
+
+test(
+  'upgrading keeps lists dragged before in their order, and sorts the rest by state',
+  async () => {
+    const titan = await othrys.titan()
+
+    const create = async ({ args }: { args: string[] }) => titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        args[1]!,
+        '--no-start',
+        ...args,
+      ],
+    })
+
+    for (const key of [
+      'review',
+      'idle',
+      'last',
+    ]) {
+      await create({
+        args: [
+          '--key',
+          key,
+        ],
+      })
+    }
+
+    for (const key of [
+      'first',
+      'second',
+    ]) {
+      await create({
+        args: [
+          '--key',
+          key,
+          '--parent',
+          'idle',
+        ],
+      })
+    }
+
+    for (const key of [
+      'review',
+      'second',
+    ]) {
+      await workerLine({
+        titan,
+        key,
+        line: 'needs-you: Please review',
+      })
+    }
+
+    const idOf = async ({ key }: { key: string }) => (await titan.task({ key })).id
+    const first = await idOf({ key: 'first' })
+    // A drag as the version before saved it: one rank on the dragged card, and no mark on it.
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        writer.append({
+          event: {
+            ...base({
+              state: writer.state,
+              cardId: first,
+              meta: {
+                actor: 'web',
+                at: '2099-01-05T10:00:00.000Z',
+              },
+            }),
+            type: 'task.edited',
+            data: {
+              key: 'first',
+              rank: -100,
+              before: { rank: writer.state.cards[first]!.rank ?? null },
+            },
+          },
+        })
+      },
+    })
+    await nativeHome().files.changeTitan({
+      titan: titan.id,
+      decide: () => [
+        {
+          by: 'daemon',
+          t: 'config',
+          id: 'drag-history-fixture',
+          at: '2026-01-05T10:00:00.000Z',
+          change: [
+            'rankBaseline',
+            'chosenOrder',
+          ].map(field => ({
+            path: [
+              'fields',
+              field,
+            ],
+            remove: true,
+          })),
+        },
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    const state = loadTitan({ titanId: titan.id }).state
+    const shown = ({ parent }: { parent?: string }) => shownTasks({
+      state,
+      cards: Object.values(state.cards).filter(card => !isManagedTask({ card })
+        && card.parentId === parent),
+    }).map(card => card.key)
+
+    const read = readEvents({ titanId: titan.id }).findLast(event => event.actor === 'drag-history')
+    expect(read?.type === 'titan.task-order-migrated' && read.data.ranks).toEqual({ [first]: -100 })
+    expect(shown({})).toEqual([
+      'idle',
+      'review',
+      'last',
+    ])
+    expect(shown({ parent: await idOf({ key: 'idle' }) })).toEqual([
+      'first',
+      'second',
+    ])
+  },
+)
+
+test(
+  'upgrading keeps a list placed by create --before or by an old move out of a parent',
+  async () => {
+    const titan = await othrys.titan()
+
+    const create = async ({
+      key,
+      extra = [],
+    }: {
+      key: string
+      extra?: string[]
+    }) => titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        key,
+        '--title',
+        key,
+        '--no-start',
+        ...extra,
+      ],
+    })
+
+    await create({ key: 'oldest' })
+    await create({ key: 'middle' })
+    await create({
+      key: 'between',
+      extra: [
+        '--before',
+        'oldest',
+      ],
+    })
+
+    const card = async ({ key }: { key: string }) => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return state.cards[(await titan.task({ key })).id]!
+    }
+
+    expect((await card({ key: 'between' })).arranged).toBe(true)
+    await create({ key: 'parent' })
+    await create({
+      key: 'child',
+      extra: [
+        '--parent',
+        'parent',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'parent',
+        'child',
+        'none',
+        '--before',
+        'oldest',
+      ],
+    })
+    expect((await card({ key: 'child' })).arranged).toBe(true)
+  },
+)
+
+test(
+  'pinning a list saved order keeps its ranks and can be undone',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const key of [
+      'review',
+      'idle',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          key,
+          '--title',
+          key,
+          '--no-start',
+        ],
+      })
+    }
+
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'needs-you: Please review',
+    })
+
+    const order = () => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return shownTasks({
+        state,
+        cards: Object.values(state.cards).filter(card => !isManagedTask({ card })),
+      }).map(card => card.key)
+    }
+
+    expect(order()).toEqual([
+      'review',
+      'idle',
+    ])
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'idle',
+        '--saved',
+        '--event-id',
+        'pin',
+      ],
+    })
+    expect(order()).toEqual([
+      'idle',
+      'review',
+    ])
+    await titan.owner({
+      args: [
+        'undo',
+        'pin',
+      ],
+    })
+    expect(order()).toEqual([
+      'review',
+      'idle',
+    ])
+  },
+)
+
+test(
+  'a drag made by the version before, after a rollback, is kept at the next start',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const key of [
+      'review',
+      'idle',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          key,
+          '--title',
+          key,
+          '--no-start',
+        ],
+      })
+    }
+
+    const id = (await titan.task({ key: 'idle' })).id
+    await nativeHome().files.changeTask({
+      titan: titan.id,
+      task: id,
+      decide: () => [
+        {
+          by: 'daemon',
+          t: 'config',
+          id: 'rollback-drag-fixture',
+          at: '2026-01-05T10:00:00.000Z',
+          change: [
+            {
+              path: [
+                'card',
+                'rank',
+              ],
+              value: -100,
+            },
+          ],
+        },
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    const state = loadTitan({ titanId: titan.id }).state
+    expect(state.chosenOrder?.[id]).toBe(true)
   },
 )

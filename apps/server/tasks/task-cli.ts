@@ -5,7 +5,7 @@ import type { AgentConfig } from '#workers/model.ts'
 import { queueCardInput, validateCardInput } from '#workers/card-input.ts'
 import { HARNESSES, knownHarness } from '#agents/providers.ts'
 import { reorderTask } from './reorder.ts'
-import { taskRank } from './order.ts'
+import { taskRank, joinsHandOrder } from './order.ts'
 import { toolsCommand } from '#agents/tools-cli.ts'
 import { MESSAGE_LOOKUP_OPTIONS, messageLookup } from '#chat/message-lookup-cli.ts'
 import { localTaskCommand, validateLocalTaskFlags } from './plans-cli.ts'
@@ -47,6 +47,7 @@ import { readEvents, scanEventFacts } from '#store/event-log.ts'
 import { taskReadiness } from './dependencies.ts'
 import { readThread } from '#chat/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { ownerActor } from '#titan/actors.ts'
 import { moveTask } from './move.ts'
 import { requireStopAuthority } from '#workers/stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
@@ -86,6 +87,7 @@ export const TASK_OPTIONS: Options = {
   note: { type: 'string' },
   limit: { type: 'string' },
   before: { type: 'string' },
+  saved: { type: 'boolean' },
   from: { type: 'string' },
   to: { type: 'string' },
   behind: { type: 'string' },
@@ -218,7 +220,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     validateCardInput({
       text: createText,
       agent: creatingWorker,
-      actor: m.actor,
     })
   }
 
@@ -253,7 +254,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         titanId,
         task: card.id,
         text: createText,
-        agent: creatingWorker,
+        pick: creatingWorker,
         meta: {
           ...m,
           id: `${m.id ?? card.id}:worker`,
@@ -414,6 +415,14 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       })
     }
 
+    if (!ownerActor({ actor: m.actor })) {
+      inform({
+        audience: 'agent',
+        reason: 'Message sent from a card by an agent',
+        clear: 'othrys send --task <task> --text "<message>"',
+      })
+    }
+
     return await queueCardInput({
       titanId,
       task: required({
@@ -424,10 +433,11 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         value: values.text as string | undefined,
         what: '--text',
       }),
-      agent: {
+      pick: {
         harness,
         ...startOverride({ values }),
       },
+      once: values.once === true,
       meta: m,
       afterTurn: values.queue === true,
     })
@@ -964,6 +974,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       meta: m,
       intent: {
         type: 'task.edited',
+        accepts: ['titan.task-order-migrated'],
         card: ref,
         arrangement: true,
       },
@@ -971,6 +982,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         state,
         ref,
         before: values.before as string | undefined,
+        saved: values.saved as boolean | undefined,
         meta: m,
       }),
     })
@@ -1018,12 +1030,17 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
           })
         }
 
-        const rank = parent === 'none' ? taskRank({
+        const detached = {
+          ...task,
+          parentId: undefined,
+        }
+        const placed = parent === 'none' && (values.before !== undefined || joinsHandOrder({
           state,
-          card: {
-            ...task,
-            parentId: undefined,
-          },
+          card: detached,
+        }))
+        const rank = placed ? taskRank({
+          state,
+          card: detached,
           before: values.before as string | undefined,
         }) : undefined
 

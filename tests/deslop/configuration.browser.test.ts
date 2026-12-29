@@ -1,4 +1,4 @@
-// Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts, apps/web/src/deslop, apps/web/src/poleis, apps/web/src/settings/json-changes.ts, apps/web/src/settings/json-field.tsx
+// Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts, apps/web/src/deslop, apps/web/src/titan, apps/web/src/settings/json-changes.ts, apps/web/src/settings/json-field.tsx
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -57,7 +57,7 @@ const openProject = async ({
   page: Page
   name: string
 }) => {
-  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
   await page.getByRole(
     'button',
     { name: `Open ${name}` },

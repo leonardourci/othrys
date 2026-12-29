@@ -178,12 +178,14 @@ export function TaskReference({
   id,
   children,
   savedLabel,
+  icon,
   openTask,
   className = '',
 }: {
   id: string
   children?: ReactNode
   savedLabel?: string
+  icon?: string
   openTask?: OpenTask
   className?: string
 }) {
@@ -200,6 +202,10 @@ export function TaskReference({
   const savedTitle = savedLabels ? savedLabel : undefined
   const label = savedTitle ?? reference?.title ?? children ?? 'Unavailable task'
   const state = reference?.state ?? 'Unavailable'
+  const icons = icon ? [icon] : [
+    'task-card',
+    taskStateIcon({ kind: reference?.kind }),
+  ]
 
   if (!context && !open) {
     return children
@@ -216,10 +222,7 @@ export function TaskReference({
     >
       <span className="task-reference-space">{CHIP_SPACE}</span>
       <ReferenceBadge
-        icons={[
-          'task-card',
-          taskStateIcon({ kind: reference?.kind }),
-        ]}
+        icons={icons}
         className={`column-${reference?.column ?? 'custom'}`}
         data-kind="task"
       ><span className="task-reference-title">{label}</span>

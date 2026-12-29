@@ -1,5 +1,5 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/oracle, apps/web/src/tasks
-// Holds: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/oracle, apps/web/src/tasks
+// Holds: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start and outside delivery keep their reason on the message and leave the real task state in its pill; outside Titan refusals survive Retry and reload without inferred receipts; later in-place turns follow live lifecycle facts. Refused turns show their reason once, later turns clear stale failures, and Oracle preserves status on tasks with a retention deadline.
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { readEvents } from '#store/event-log.ts'
 import type { Card } from '#tasks/model.ts'
@@ -622,10 +622,14 @@ test(
     })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
     sends.release()
-    await showsStatus({
-      card,
-      label: 'The copy command of live-badges failed: no copy',
-    })
+    await card.getByRole('alert').filter({ hasText: 'The copy command of live-badges failed: no copy' })
+      .waitFor()
+    await expect.poll(() => page.getByText(
+      'The copy command of live-badges failed: no copy',
+      { exact: false },
+    ).count()).toBe(1)
+    await card.locator('.agent-activity[aria-label="Not started"]').waitFor()
+    await workerStatus({ card }).waitFor({ state: 'detached' })
     expect((await titan.task({ key: 'live-badges' })).agent).toBeUndefined()
   },
 )
@@ -717,7 +721,7 @@ test(
 )
 
 test(
-  'a refused turn replaces the pending Titan and worker badges with its error',
+  'a refused turn keeps its reason on the message and leaves the Titan and worker state accurate',
   async () => {
     const titan = await othrys.titan()
     const owner = await titan.page()
@@ -767,7 +771,9 @@ test(
       text: 'Refuse Titan badge turn',
     })
     const refusal = /refused this turn/
-    await titanStatus.filter({ hasText: refusal }).waitFor()
+    await chat.getByRole('alert').filter({ hasText: refusal })
+      .waitFor()
+    await expect.poll(() => page.getByText(refusal).count()).toBe(1)
     sends.hold()
     await recordBadges({
       page,
@@ -783,9 +789,11 @@ test(
       task: 'Waiting for Codex…',
     })
     sends.release()
-    await workerStatus({ card }).filter({ hasText: refusal })
+    await card.getByRole('alert').filter({ hasText: refusal })
       .waitFor()
-    await card.locator('.agent-activity[aria-label*="refused this turn"]').waitFor()
+    await expect.poll(() => page.getByText(refusal).count()).toBe(2)
+    await card.locator('.agent-activity[aria-label="Stopped"]').waitFor()
+    await workerStatus({ card }).waitFor({ state: 'detached' })
     expect(await page.locator('.chat-running-status .working-dots').count()).toBe(0)
 
     const resumed = othrys.codex.plan({
@@ -835,21 +843,13 @@ test(
   },
 )
 
-test(
-  'an exited outside worker shows its delivery error on the pill and chat',
-  async () => {
+test.each([
+  { target: 'worker' },
+  { target: 'Titan' },
+])(
+  'an outside $target keeps its refusal on the message and preserves its native state',
+  async ({ target }) => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'outside-refusal',
-        '--title',
-        'Exited outside session',
-      ],
-    })
     await titan.owner({
       args: [
         'push',
@@ -873,28 +873,131 @@ test(
         },
       }),
     })
+
+    if (target === 'worker') {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          'outside-refusal',
+          '--title',
+          'Exited outside session',
+        ],
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'attach',
+          'outside-refusal',
+          '--session',
+          'claude-code:exited-outside-session',
+        ],
+      })
+      const outside = await titan.task({ key: 'outside-refusal' })
+      const {
+        page,
+        card,
+      } = await openChat({
+        titanId: titan.id,
+        taskId: outside.id,
+      })
+      await sendToWorker({
+        card,
+        text: 'Try the outside route',
+      })
+      await card.getByRole('alert').filter({ hasText: 'process exited' })
+        .waitFor()
+      await expect.poll(() => page.getByText(
+        'process exited',
+        { exact: false },
+      ).count()).toBe(1)
+      await showsStatus({
+        card,
+        label: 'Idle',
+      })
+      expect(await card.locator('.working-dots').count()).toBe(0)
+
+      return
+    }
+
     await titan.owner({
       args: [
-        'task',
-        'attach',
-        'outside-refusal',
+        'titan',
+        'set',
         '--session',
         'claude-code:exited-outside-session',
       ],
     })
-    const outside = await titan.task({ key: 'outside-refusal' })
-    const { card } = await openChat({
+    const page = await openTitan({
+      port: othrys.port(),
       titanId: titan.id,
-      taskId: outside.id,
     })
-    await sendToWorker({
-      card,
-      text: 'Try the outside route',
+    const chat = titanChatOf({
+      page,
+      titanId: titan.id,
     })
-    await card.locator('.agent-activity[aria-label*="process exited"]').waitFor()
-    await workerStatus({ card }).filter({ hasText: 'process exited' })
+    await sendToTitan({
+      chat,
+      text: 'Try the outside Titan route',
+    })
+    const reason = 'This Titan already has an outside agent. Continue it in its own harness.'
+    await chat.getByRole('alert').filter({ hasText: reason })
       .waitFor()
-    expect(await card.locator('.working-dots').count()).toBe(0)
+    await expect.poll(() => page.getByText(
+      reason,
+      { exact: false },
+    ).count()).toBe(1)
+    await chat.getByLabel(
+      'Titan status',
+      { exact: true },
+    ).waitFor({ state: 'detached' })
+    await chat.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the outside Titan retry to record a second refusal',
+      check: () => readEvents({ titanId: titan.id }).filter(event => event.type === 'titan.input' && event.data.state === 'failed').length === 2,
+    })
+    await chat.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    await expect.poll(() => page.getByText(
+      reason,
+      { exact: false },
+    ).count()).toBe(1)
+    await page.reload()
+    await chat.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    await chat.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).waitFor()
+    await expect.poll(() => page.getByText(
+      reason,
+      { exact: false },
+    ).count()).toBe(1)
+    await chat.getByLabel(
+      'Titan status',
+      { exact: true },
+    ).waitFor({ state: 'detached' })
   },
 )
 

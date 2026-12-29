@@ -1,4 +1,4 @@
-// Runs for: apps/server/settings, apps/web/src/poleis, apps/web/src/settings
+// Runs for: apps/server/settings, apps/web/src/titan, apps/web/src/settings
 // Holds: Settings keeps its own address through a reload, marks no Titan open, takes old Titan addresses and closes back to the Titan it was opened from. A Titan's window changes only that Titan's settings. Removing a Titan asks first with focus on Cancel and returns to its window when cancelled, names the card whose work has not landed and opens it, and stays in Settings.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,7 +43,7 @@ const openTitanWindow = async ({
   await page.getByRole(
     'region',
     {
-      name: 'Poleis and projects',
+      name: 'Titans and projects',
       exact: true,
     },
   ).getByRole(
@@ -278,7 +278,7 @@ test(
       'navigation',
       { name: 'Settings sections' },
     ).getByText(
-      'Poleis and projects',
+      'Titans and projects',
       { exact: true },
     )
       .click()

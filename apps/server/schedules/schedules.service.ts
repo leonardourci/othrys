@@ -1,14 +1,17 @@
-import { notify } from '#notifications/notifications.service.ts'
 import { loadTitan, titanExists } from '#store/store.ts'
 import { findProject } from '#projects/read.ts'
 import { TitanError } from '#store/errors.ts'
-import { readSchedules, RECENT_RUNS, type SavedSchedule } from './read.ts'
-import { scheduleTiming } from './timing.ts'
-import type { Schedule } from './model.ts'
+import { readSchedules, type SavedSchedule } from './read.ts'
+import { computerTimezone, scheduleTiming } from './timing.ts'
+import { TITAN_REMOVED } from './names.ts'
+import { listedWords } from './words.ts'
+import { summarizeScheduleRun, type Schedule } from './model.ts'
+
+const PAGE_RECENT_RUNS = 5
 
 export function scheduleUnavailable({ schedule }: { schedule: Schedule }): string | undefined {
   if (!titanExists({ titanId: schedule.titanId })) {
-    return 'Titan was removed'
+    return TITAN_REMOVED
   }
 
   if (schedule.action.kind !== 'worker' || !schedule.action.project) {
@@ -58,12 +61,12 @@ export function scheduleView({
 }) {
   const schedule = saved.schedule
   const issue = saved.issue ?? (schedule && scheduleUnavailable({ schedule }))
-  const timing = schedule?.enabled && !issue ? scheduleTiming({
+  const timing = schedule?.enabled && !issue && !saved.deleted ? scheduleTiming({
     schedule,
     runs: saved.runs,
     now,
   }) : {}
-  const runs = saved.runs.slice(-RECENT_RUNS).reverse()
+  const runs = saved.runs.slice(-1).map(run => summarizeScheduleRun({ run }))
 
   return {
     id: saved.id,
@@ -71,26 +74,16 @@ export function scheduleView({
     issue,
     runs,
     nextRun: timing.due?.at ?? timing.next?.at,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    before: runs.length === RECENT_RUNS ? runs.at(-1)?.id : undefined,
+    timezone: computerTimezone(),
+    before: saved.runs.length > 1 ? runs[0]?.id : undefined,
   }
 }
 
-export function scheduleList({
-  titanId,
-  now,
-}: {
-  titanId: string
-  now: number
-}) {
+function visibleSchedules({ titanId }: { titanId: string }) {
   return readSchedules().filter(saved => scheduleVisible({
     saved,
     titanId,
   }))
-    .map(saved => scheduleView({
-      saved,
-      now,
-    }))
 }
 
 export function scheduleVisible({
@@ -105,31 +98,69 @@ export function scheduleVisible({
   return !owner || owner === titanId || !titanExists({ titanId: owner })
 }
 
-export function notifyScheduledReminder({
+export function deletedSchedules({
   titanId,
-  id,
-  title,
-  body,
-  scheduleId,
-  dueAt,
+  now,
 }: {
   titanId: string
-  id: string
-  title: string
-  body: string
-  scheduleId: string
-  dueAt: string
+  now: number
 }) {
-  return notify({
-    titanId,
-    id,
-    title,
-    body,
-    dueAt,
-    source: 'reminder',
-    target: {
-      kind: 'schedule',
-      id: scheduleId,
-    },
-  })
+  return readSchedules({ deleted: true })
+    .filter(saved => saved.deleted && saved.schedule?.titanId === titanId)
+    .map(saved => scheduleView({
+      saved,
+      now,
+    }))
 }
+
+export function scheduleList({
+  titanId,
+  now,
+}: {
+  titanId: string
+  now: number
+}) {
+  const list = visibleSchedules({ titanId }).map(saved => listedWords({
+    entry: scheduleView({
+      saved,
+      now,
+    }),
+  }))
+
+  return {
+    timezone: computerTimezone(),
+    list: list.length ? list : 'none: no schedules',
+  }
+}
+
+export function schedulePage({
+  titanId,
+  now,
+}: {
+  titanId: string
+  now: number
+}) {
+  const saved = visibleSchedules({ titanId })
+  const recent = saved.flatMap(entry => entry.runs)
+    .sort((
+      left,
+      right,
+    ) => right.recordedAt.localeCompare(left.recordedAt))
+    .slice(
+      0,
+      PAGE_RECENT_RUNS,
+    )
+    .map(run => summarizeScheduleRun({ run }))
+
+  return {
+    schedules: saved.map(entry => scheduleView({
+      saved: entry,
+      now,
+    })),
+    recent,
+    timezone: computerTimezone(),
+  }
+}
+
+export type SchedulePage = ReturnType<typeof schedulePage>
+export type ScheduleView = ReturnType<typeof scheduleView>

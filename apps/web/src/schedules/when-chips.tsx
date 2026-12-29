@@ -1,0 +1,471 @@
+import type { Schedule } from '#schedules/model.ts'
+import { MOST_HOURS } from '#schedules/names.ts'
+import { Input } from '#web-shared/ui/controls.tsx'
+import { AddChip } from '#web-shared/ui/chip.tsx'
+import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
+import { Calendar, TimeList } from '#web-shared/ui/date-time.tsx'
+import { dayName, formatClockTime, localFields, nextDay, wallPassed, WEEKDAYS } from '#web-shared/time.ts'
+import { daysText, intervalText } from './format.ts'
+
+const EVERY_DAY = WEEKDAYS.map((
+  _,
+  day,
+) => day)
+const ADDED_TIME = '11:00'
+
+interface Slot {
+  days: number[]
+  time: string
+}
+
+export interface WhenDraft {
+  repeat: 'once' | 'days' | 'interval'
+  date: string
+  time: string
+  hours: string
+  slots: Slot[]
+}
+
+interface WhenChipsProps {
+  draft: WhenDraft
+  timezone: string
+  change({ patch }: { patch: Partial<WhenDraft> }): void
+  // The owner is done with one change: a panel closed, or a time was added or removed.
+  commit(): void
+}
+
+export function draftOf({
+  when,
+  timezone,
+  start,
+}: {
+  when?: Schedule['when']
+  timezone: string
+  start: {
+    date: string
+    time: string
+  }
+}): WhenDraft {
+  const startingAt = ({
+    date,
+    time,
+  }: {
+    date: string
+    time: string
+  }): WhenDraft => ({
+    repeat: 'once',
+    date,
+    time,
+    hours: '1',
+    slots: [
+      {
+        days: EVERY_DAY,
+        time,
+      },
+    ],
+  })
+
+  switch (when?.kind) {
+    case undefined: return startingAt(start)
+    case 'once': return startingAt(localFields({
+      at: when.at,
+      timezone,
+    }))
+    case 'interval': return {
+      ...startingAt(localFields({
+        at: when.firstAt,
+        timezone,
+      })),
+      repeat: 'interval',
+      hours: String(when.hours),
+    }
+    case 'daily': return {
+      ...startingAt({
+        date: when.firstDate,
+        time: when.time,
+      }),
+      repeat: 'days',
+    }
+    case 'weekdays': return {
+      ...startingAt({
+        date: when.firstDate,
+        time: when.time,
+      }),
+      repeat: 'days',
+      slots: [
+        {
+          days: when.days,
+          time: when.time,
+        },
+        ...when.also ?? [],
+      ],
+    }
+  }
+}
+
+// The time stays; the day starts over, because only "Once" shows it.
+function repeating({
+  draft,
+  repeat,
+  timezone,
+}: {
+  draft: WhenDraft
+  repeat: WhenDraft['repeat']
+  timezone: string
+}): Partial<WhenDraft> {
+  if (repeat === draft.repeat) {
+    return {}
+  }
+
+  const [
+    first,
+    ...others
+  ] = draft.slots
+  const time = draft.repeat === 'days' ? first!.time : draft.time
+  const now = Date.now()
+  const { date: today } = localFields({
+    at: new Date(now).toISOString(),
+    timezone,
+  })
+  const passed = wallPassed({
+    date: today,
+    time,
+    now,
+    timezone,
+  })
+
+  return {
+    repeat,
+    time,
+    date: repeat === 'once' && passed ? nextDay({ date: today }) : today,
+    slots: [
+      {
+        ...first!,
+        time,
+      },
+      ...others,
+    ],
+  }
+}
+
+export function previewOf({ draft }: { draft: WhenDraft }) {
+  const {
+    repeat,
+    date,
+    time,
+    hours,
+    slots,
+  } = draft
+
+  if (repeat === 'once') {
+    return {
+      kind: 'once',
+      date,
+      time,
+    }
+  }
+
+  if (repeat === 'interval') {
+    return {
+      kind: 'interval',
+      date,
+      time,
+      hours: Number(hours),
+    }
+  }
+
+  const [
+    first,
+    ...also
+  ] = slots
+  const everyDay = !also.length && first!.days.length === WEEKDAYS.length
+
+  if (everyDay) {
+    return {
+      kind: 'daily',
+      date,
+      time: first!.time,
+    }
+  }
+
+  return {
+    kind: 'weekdays',
+    date,
+    ...first!,
+    ...also.length ? { also } : {},
+  }
+}
+
+const atMost = ({ hours }: { hours: string }) =>
+  Number(hours) > MOST_HOURS ? String(MOST_HOURS) : hours
+
+function RepeatChip({
+  draft,
+  timezone,
+  change,
+  commit,
+}: WhenChipsProps) {
+  const hours = Number(draft.hours)
+  const repeated = ({ repeat }: { repeat: WhenDraft['repeat'] }) => repeating({
+    draft,
+    repeat,
+    timezone,
+  })
+  const texts = {
+    once: 'Once',
+    days: 'Every',
+    interval: intervalText({ hours }),
+  }
+
+  return (
+    <ChipPicker
+      label="Repeat"
+      icon="repeat"
+      text={texts[draft.repeat]}
+      closed={commit}
+    >
+      {({ close }) => (
+        <>
+          <ChipOptions
+            label="Repeat"
+            chosen={[draft.repeat]}
+            options={[
+              {
+                value: 'once',
+                label: 'Once',
+              },
+              {
+                value: 'days',
+                label: 'Every chosen day',
+              },
+            ]}
+            choose={({ value }) => {
+              change({ patch: repeated({ repeat: value as WhenDraft['repeat'] }) })
+              close()
+            }}
+          />
+          <label className={`flex items-center gap-2 rounded-md px-1.75 py-0.5 ${draft.repeat === 'interval' ? 'bg-gold-wash' : ''}`}>
+            Every
+            <Input
+              aria-label="Hours between runs"
+              className="w-12 text-center"
+              inputMode="numeric"
+              value={draft.hours}
+              onFocus={event => event.target.select()}
+              onChange={event => change({
+                patch: {
+                  ...repeated({ repeat: 'interval' }),
+                  hours: atMost({ hours: event.target.value }),
+                },
+              })}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  change({ patch: repeated({ repeat: 'interval' }) })
+                  close()
+                }
+              }}
+            />
+            {hours === 1 ? 'hour' : 'hours'}
+          </label>
+        </>
+      )}
+    </ChipPicker>
+  )
+}
+
+function SlotChip({
+  slot,
+  timezone,
+  change,
+  commit,
+  remove,
+}: {
+  slot: Slot
+  timezone: string
+  change({ slot }: { slot: Slot }): void
+  commit(): void
+  remove?(): void
+}) {
+  const toggled = ({ day }: { day: number }) => {
+    const days = slot.days.includes(day) ? slot.days.filter(chosen => chosen !== day) : [
+      ...slot.days,
+      day,
+    ].sort()
+
+    return days.length ? days : slot.days
+  }
+
+  return (
+    <ChipPicker
+      label="Days and time"
+      icon="calendar"
+      text={`${daysText({ days: slot.days })} ${formatClockTime({ time: slot.time })}`}
+      remove={remove}
+      closed={commit}
+    >
+      {({ close }) => (
+        <div className="flex gap-1.25">
+          <ChipOptions
+            label="Days"
+            chosen={slot.days.map(String)}
+            options={WEEKDAYS.map((
+              label,
+              day,
+            ) => ({
+              value: String(day),
+              label,
+            }))}
+            choose={({ value }) => change({
+              slot: {
+                ...slot,
+                days: toggled({ day: Number(value) }),
+              },
+            })}
+          />
+          <TimeList
+            value={slot.time}
+            timezone={timezone}
+            change={({
+              value,
+              done,
+            }) => {
+              change({
+                slot: {
+                  ...slot,
+                  time: value,
+                },
+              })
+
+              if (done) {
+                close()
+              }
+            }}
+          />
+        </div>
+      )}
+    </ChipPicker>
+  )
+}
+
+function StartChip({
+  draft,
+  timezone,
+  change,
+  commit,
+}: WhenChipsProps) {
+  const time = formatClockTime({ time: draft.time })
+  const day = dayName({
+    date: draft.date,
+    timezone,
+  })
+  const once = draft.repeat === 'once'
+
+  return (
+    <ChipPicker
+      label={once ? 'Date and time' : 'First run'}
+      icon={once ? 'calendar' : 'reminder'}
+      text={once ? `${day} ${time}` : `from ${time}`}
+      closed={commit}
+    >
+      {({ close }) => (
+        <div className="flex gap-1.25">
+          {once && (
+            <Calendar
+              value={draft.date}
+              change={({ value }) => change({ patch: { date: value } })}
+            />
+          )}
+          <TimeList
+            value={draft.time}
+            timezone={timezone}
+            change={({
+              value,
+              done,
+            }) => {
+              change({ patch: { time: value } })
+
+              if (done) {
+                close()
+              }
+            }}
+          />
+        </div>
+      )}
+    </ChipPicker>
+  )
+}
+
+export function WhenChips({
+  draft,
+  timezone,
+  change,
+  commit,
+}: WhenChipsProps) {
+  const { slots } = draft
+  const time = {
+    draft,
+    timezone,
+    change,
+    commit,
+  }
+
+  return (
+    <>
+      <RepeatChip {...time} />
+      {draft.repeat !== 'days' && <StartChip {...time} />}
+      {draft.repeat === 'days' && slots.map((
+        slot,
+        index,
+      ) => (
+        <SlotChip
+          key={index}
+          slot={slot}
+          timezone={timezone}
+          change={({ slot }) => change({
+            patch: {
+              slots: slots.map((
+                saved,
+                at,
+              ) => at === index ? slot : saved),
+            },
+          })}
+          commit={commit}
+          remove={slots.length > 1 ? () => {
+            change({
+              patch: {
+                slots: slots.filter((
+                  _,
+                  at,
+                ) => at !== index),
+              },
+            })
+            commit()
+          } : undefined}
+        />
+      ))}
+      {draft.repeat === 'days' && (
+        <AddChip
+          aria-label="Add another time"
+          title="Add another time"
+          onClick={() => {
+            const taken = slots.flatMap(slot => slot.days)
+            const free = EVERY_DAY.filter(day => !taken.includes(day))
+            change({
+              patch: {
+                slots: [
+                  ...slots,
+                  {
+                    days: free.length ? free : EVERY_DAY,
+                    time: ADDED_TIME,
+                  },
+                ],
+              },
+            })
+            commit()
+          }}
+        />
+      )}
+    </>
+  )
+}

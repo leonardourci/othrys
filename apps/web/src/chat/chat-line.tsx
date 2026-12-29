@@ -2,7 +2,6 @@ import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
 import { upgradeMilestoneIcon } from '#upgrade/model.ts'
 import { namedVersions } from '#cli/version-name.ts'
 import { isHeatLine } from '#machines/heat-text.ts'
-import { isPolisWarning } from '#titan/polis-warning-text.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { clock, fullTime, withDeviceTimes } from '#web-shared/time.ts'
@@ -14,14 +13,9 @@ import { splitAccountUsers } from '#accounts/account-users.ts'
 import { cloneElement, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { TouchLineDetail } from './chat-line-touch.tsx'
 
-export const POLIS_WARNING_ICON = 'warning'
 const HEAT_ICON = 'temperature'
 
 function milestoneIconName({ text }: { text: string }) {
-  if (isPolisWarning({ text })) {
-    return POLIS_WARNING_ICON
-  }
-
   if (isHeatLine({ text })) {
     return HEAT_ICON
   }
@@ -125,36 +119,28 @@ export function ChatLine({
   text,
   at,
   commit,
-  action,
-  icon,
 }: {
   text: string
   at?: string
   commit?: string
-  action?(): void
-  icon?: string
 }) {
   const written = withDeviceTimes({ text: namedVersions({ text }) })
   const limit = splitAccountUsers({ text: written })
   const heatAt = isHeatLine({ text }) ? at : undefined
-  const normalText = action
-    ? <Button className="min-h-0 border-0 p-0 text-meta text-muted hover:underline" onClick={action}>{written}</Button>
-    : <MilestoneText text={written} commit={commit} />
-  const interactive = heatAt !== undefined || action !== undefined
   const shown = limit ? `${limit.before}${limit.users}${limit.after}` : written
 
   return (
     <div
       className="chat-divider mx-0 my-2.5 flex items-center gap-2.5 text-meta text-muted before:flex-1 before:border-t before:border-line before:content-empty after:flex-1 after:border-t after:border-line after:content-empty"
-      role={interactive ? undefined : 'separator'}
-      aria-label={interactive ? undefined : shown}
+      role={heatAt === undefined ? 'separator' : undefined}
+      aria-label={heatAt === undefined ? shown : undefined}
     >
-      {icon ? <Icon name={icon} size={ICON_SIZE.inline} /> : <MilestoneIcon text={text} />}
+      <MilestoneIcon text={text} />
       <span className="text-center">
         {limit
           ? <>{limit.before}<AccountUsers users={limit.users} tasks={limit.tasks} />{limit.after}</>
           : heatAt === undefined
-            ? normalText
+            ? <MilestoneText text={shown} commit={commit} />
             : <HeatText text={shown} at={heatAt} />}
         {at && <>{' ·\u00a0'}<LineTime at={at} /></>}
       </span>

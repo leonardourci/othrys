@@ -75,6 +75,18 @@ const RAW_CAFFEINATE_RESTRICTION = {
   message: `Hold idle sleep through createKeepAwake; only ${KEEP_AWAKE_MAC} starts its owned inhibitor.`,
 }
 
+const QUEUE_UPDATES = 'apps/server/titan/queue-updates.ts'
+const UPDATES_QUEUE = [
+  QUEUE_UPDATES,
+  'apps/server/titan/wake-items.ts',
+  'apps/server/titan/wake-observations.ts',
+  'apps/server/titan/context-notes.ts',
+]
+const SECOND_UPDATES_QUEUE_RESTRICTION = {
+  selector: ':matches(ObjectExpression > Property[key.name="type"][value.value="titan.wakes-observed"], AssignmentExpression[left.property.name="contextNotes"], CallExpression[callee.property.name=/^(?:push|unshift|splice)$/][callee.object.property.name="contextNotes"])',
+  message: `A Titan has one updates queue: put an item in it through queueUpdates in ${QUEUE_UPDATES}.`,
+}
+
 const FLUSH = 'apps/server/store/flush.ts'
 const LOCAL_REQUEST = 'apps/server/connection/local-request.ts'
 const RAW_HTTP_RESTRICTION = {
@@ -202,6 +214,10 @@ const CLIPBOARD_RESTRICTION = {
   message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
 }
 const NOTIFICATION_BROWSER = 'apps/web/src/notifications/browser.ts'
+const NATIVE_NOTIFICATION_RESTRICTION = {
+  property: 'othrysNotifications',
+  message: 'Use the device notification adapter in #web-notifications/browser.ts; the Android bridge belongs in browser.android.ts.',
+}
 const NOTIFICATION_RESTRICTIONS = [
   {
     object: 'navigator',
@@ -660,6 +676,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
@@ -673,6 +690,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
         RAW_HTTP_RESTRICTION,
@@ -685,6 +703,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
         RAW_HTTP_RESTRICTION,
@@ -697,6 +716,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_HTTP_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
@@ -709,6 +729,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...HOT_PATH_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
@@ -723,9 +744,23 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
+        SECOND_UPDATES_QUEUE_RESTRICTION,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: UPDATES_QUEUE,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
+        RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -811,6 +846,21 @@ export default tseslint.config(
         'error',
         CLIPBOARD_RESTRICTION,
         ...NOTIFICATION_RESTRICTIONS,
+        NATIVE_NOTIFICATION_RESTRICTION,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [
+      'apps/web/src/notifications/browser.android.ts',
+      'apps/web/src/shared/platform.ts',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        ...NOTIFICATION_RESTRICTIONS,
         PROMISE_RESTRICTION,
       ],
     },
@@ -830,6 +880,26 @@ export default tseslint.config(
     rules: {
       'no-restricted-properties': [
         'error',
+        ...NOTIFICATION_RESTRICTIONS,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [
+      'apps/web/src/hypnos/**/*.{ts,tsx}',
+      'apps/web/src/schedules/**/*.{ts,tsx}',
+      'apps/web/src/shared/ui/date-time.tsx',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Intl',
+          property: 'DateTimeFormat',
+          message: 'Read and show clock times through #web-shared/time.ts.',
+        },
+        CLIPBOARD_RESTRICTION,
         ...NOTIFICATION_RESTRICTIONS,
         PROMISE_RESTRICTION,
       ],

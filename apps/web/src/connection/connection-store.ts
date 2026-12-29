@@ -1,3 +1,4 @@
+import { receiveSchedules } from '#web-schedules/resource.ts'
 import { receiveNotifications } from '#web-notifications/resource.ts'
 import { notificationPagePath } from '#notifications/browser-contract.ts'
 import { receiveDrafts } from '#web-chat/chat-drafts.ts'
@@ -5,7 +6,6 @@ import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
 import type { TitanState } from '#store/model.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { emptyTitan } from '#store/empty-titan.ts'
 import { saveEventId,savedReply,type SaveCommand } from '#connection/save-receipts.ts'
 import type { ServerMessage } from '#connection/server-transport.ts'
@@ -241,6 +241,7 @@ export function createTitanConnection() {
         name,
         args,
         onChecking,
+        ownedByMessage,
       }) => {
         if (name === 'page') {
           scope.page = args
@@ -282,6 +283,7 @@ export function createTitanConnection() {
           name,
           args,
           onChecking,
+          ownedByMessage,
         })
       },
     }
@@ -481,6 +483,7 @@ export function createTitanConnection() {
       actions: scope.actions,
       pendingTurns: pendingTurns({
         resource: scope.turns,
+        readThread: scope.threads.read,
         titanStatus: resource.confirmed.titanStatus,
         offline: unreachable(),
       }),
@@ -495,7 +498,6 @@ export function createTitanConnection() {
           return preview ? {
             ...titan,
             name: preview.name,
-            polis: preview.polis ?? DEFAULT_POLIS,
           } : titan
         }),
       },
@@ -846,6 +848,7 @@ export function createTitanConnection() {
       intents: scope.turns.snapshot().intents,
       pending: pendingTurns({
         resource: scope.turns,
+        readThread: scope.threads.read,
         titanStatus: state.titanStatus,
       }),
     })
@@ -903,7 +906,6 @@ export function createTitanConnection() {
             settings: {
               ...withDefaults({ stored: home.settings.settings }),
               titans: home.settings.settings.titans,
-              poleis: home.settings.settings.poleis,
               projects: home.settings.settings.projects,
             },
             revision: home.settings.revision,
@@ -922,6 +924,14 @@ export function createTitanConnection() {
           page,
         ] of Object.entries(home.scopes)) {
           const scope = scopeFor({ id })
+
+          if (page.schedules && page.schedules !== previous?.scopes[id]?.schedules) {
+            receiveSchedules({
+              titanId: id,
+              page: page.schedules,
+            })
+          }
+
           receiveDrafts({
             titanId: id,
             drafts: page.drafts,
@@ -1035,14 +1045,18 @@ export function createTitanConnection() {
       if (!scope.restoredSaves) {
         for (const saved of readSavedCommands({ titanId: scope.identity })) {
           if (!requests.has(saved.id)) {
+            const isMessage = saved.name === 'titan'
             void command({
               scope,
               name: saved.name,
               args: saved.args,
               savedId: saved.id,
+              ownedByMessage: isMessage,
             }).catch((error: Error) => {
-              scope.error = error.message
-              publish()
+              if (!isMessage) {
+                scope.error = error.message
+                publish()
+              }
             })
           }
         }
