@@ -38,6 +38,7 @@ A line never holds a prompt, a message, a task's title, a credential, a request 
 | `source` | `server` or `web`, the page |
 | `operation` | what happened |
 | `name` | which one: the command, the tool, the kind of message. `debug performance` groups by `operation` and `name` |
+| `exitCode`, `code` | on a command: how it ended, and the error code when it was refused, such as `NOT_FOUND` |
 | `ms`, `startedAt` | how long the action took, and `at` minus that |
 | `pid`, `rss` | on server lines, the process and its memory. Detailed lines leave `rss` out |
 | `tab` | on page lines, the browser tab |

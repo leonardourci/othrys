@@ -19,7 +19,7 @@ import { runner } from '#runner/cli.ts'
 import { debug, logs } from '#diagnostics/cli.ts'
 import { changelog } from '#changelog/cli.ts'
 import { voice } from '#voice/cli.ts'
-import { readInput, recordExitCode, requestInvocation } from './request-context.ts'
+import { readInput, recordErrorCode, recordExitCode, requestInvocation } from './request-context.ts'
 import { home } from './home.ts'
 import { installedVersion, shownVersion } from './version.ts'
 import { withCommandNotices } from './command-notices.ts'
@@ -643,6 +643,7 @@ export async function runCli({
     const message = error instanceof Error ? error.message : String(error)
     const exitCode = code === 'VALIDATION_ERROR' ? 2 : 1
     recordExitCode({ code: exitCode })
+    recordErrorCode({ code })
 
     if (error instanceof UsageError) {
       stderr.write(json ? `${JSON.stringify({

@@ -1993,6 +1993,12 @@ test(
       name: 'Back to Schedules',
     }).click()
     expect(await tab({ name: 'Calendar' }).getAttribute('aria-selected')).toBe('true')
+    expect(await span({ name: 'Day' }).getAttribute('aria-checked')).toBe('true')
+    expect(await page.getByRole(
+      'heading',
+      { name: 'tomorrow' },
+    ).count()).toBe(1)
+    await span({ name: 'Week' }).click()
     await until({
       what: 'the past run in the week',
       check: async () => await button({

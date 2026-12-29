@@ -213,6 +213,18 @@ test(
     await titan.owner({
       args: ['history'],
     })
+    expect((await othrysCommand({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--task',
+        'task-that-is-not-there',
+        '--text',
+        'private-owner-message',
+      ],
+      env: process.env,
+    })).status).toBe(1)
     await fetch(`http://127.0.0.1:${othrys.port()}/health?token=private-request-value`)
     await flushLogs()
     const sampleStart = lines().length
@@ -338,6 +350,13 @@ test(
     ]))
     const command = recorded.filter(line => line.operation === 'command.cli'
       && line.name === 'titan' && line.titanId === titan.id).at(-1)
+    expect(command).not.toHaveProperty('code')
+    expect(recorded).toContainEqual(expect.objectContaining({
+      operation: 'command.cli',
+      name: 'send',
+      exitCode: 1,
+      code: 'NOT_FOUND',
+    }))
     expect(command.requestId).toEqual(expect.any(String))
     expect(recorded).toContainEqual(expect.objectContaining({
       operation: 'http.request',
