@@ -29,7 +29,13 @@ export function whenWords({ when }: Pick<Schedule, 'when'>): string {
     }
     case 'interval': return when.hours === 1 ? 'every hour' : `every ${when.hours} hours`
     case 'daily': return `every day at ${when.time}`
-    case 'weekdays': return `${when.days.map(day => DAYS[day]).join(', ')} at ${when.time}`
+    case 'weekdays': return [
+      when,
+      ...when.also ?? [],
+    ].map(({
+      days,
+      time,
+    }) => `${days.map(day => DAYS[day]).join(', ')} at ${time}`).join('; ')
   }
 }
 

@@ -5,6 +5,14 @@ export const HOUR_MS = 60 * 60_000
 const MINUTE_PRECISION = -1
 const moment = z.iso.datetime({ offset: true })
 const localTime = z.iso.time({ precision: MINUTE_PRECISION })
+export const weekdays = z.array(z.number().int()
+  .min(0)
+  .max(6)).min(1)
+  .max(7)
+export const weekdayTimes = z.array(z.object({
+  days: weekdays,
+  time: localTime,
+})).min(1)
 const agent = z.object({
   harness: z.enum(HARNESSES),
   account: z.string().min(1)
@@ -47,10 +55,8 @@ const when = z.discriminatedUnion(
       kind: z.literal('weekdays'),
       firstDate: z.iso.date(),
       time: localTime,
-      days: z.array(z.number().int()
-        .min(0)
-        .max(6)).min(1)
-        .max(7),
+      days: weekdays,
+      also: weekdayTimes.optional(),
     }),
   ],
 )
@@ -92,6 +98,7 @@ export const scheduleRunSchema = z.object({
   late: z.boolean(),
   generation: z.uuid().optional(),
   localDate: z.iso.date().optional(),
+  localTime: localTime.optional(),
   taskId: z.string().min(1)
     .optional(),
   notification: z.enum([

@@ -3,7 +3,7 @@ import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { requestEnv } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
 import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
-import { schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
+import { deletedSchedules, schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { tellScheduleChange } from '#schedules/notices.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
@@ -36,6 +36,10 @@ export const scheduleCommand = defineCommand({
     delete: {
       type: 'boolean',
       description: 'Delete this schedule, preserving its journal.',
+    },
+    deleted: {
+      type: 'boolean',
+      description: 'List the deleted schedules, whose files stay.',
     },
     'move-to': {
       type: 'string',
@@ -96,6 +100,15 @@ export const scheduleCommand = defineCommand({
         input: definition,
         now,
       })
+    }
+
+    if (input.deleted) {
+      return {
+        deleted: deletedSchedules({
+          titanId,
+          now,
+        }),
+      }
     }
 
     if (input.id === undefined) {
