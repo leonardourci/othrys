@@ -292,6 +292,19 @@ const shellOf = ({
   return focused ? FOCUS_SHELL : FLOATING_SHELL
 }
 
+// After Settings, a window inside the card opens before the card does and would stay behind it.
+function raiseWhatIsOpenInside({ card }: { card: HTMLElement }) {
+  for (const popover of card.querySelectorAll<HTMLElement>(':popover-open')) {
+    popover.hidePopover()
+    popover.showPopover()
+  }
+
+  for (const dialog of card.querySelectorAll<HTMLDialogElement>('dialog:modal')) {
+    dialog.close()
+    dialog.showModal()
+  }
+}
+
 // The same element floats or is the modal, so its chat, its texts and a drawing stay as they are when that changes.
 function useModal({
   modal,
@@ -325,22 +338,14 @@ function useModal({
       }
 
       element.showModal()
-
-      // After Settings, a window inside the card opens before the card does and would stay behind it.
-      for (const inner of element.querySelectorAll<HTMLDialogElement>('dialog:modal')) {
-        inner.close()
-        inner.showModal()
-      }
-
       // Left alone, the browser moves the focus to the first control inside.
-      if (!element.querySelector('dialog:modal')) {
-        element.focus({ preventScroll: true })
-      }
+      element.focus({ preventScroll: true })
 
       if (focused instanceof HTMLElement && element.contains(focused)) {
         focused.focus({ preventScroll: true })
       }
 
+      raiseWhatIsOpenInside({ card: element })
       useModalCard.setState(
         element,
         true,
