@@ -1,4 +1,5 @@
 """Three scripted agents work in three covered windows while a person types in the front one. No AI model takes part."""
+import socket; socket.getfqdn = lambda *a: 'localhost'  # its lookup makes the Mac ask about the local network
 import base64, http.server, json, os, pathlib, queue, re, subprocess, threading, time, traceback
 
 OUT, HERE = pathlib.Path(os.environ['OUT']), pathlib.Path(__file__).parent
@@ -57,11 +58,15 @@ class Agent:
             time.sleep(.5)
         raise RuntimeError(f'no window {words}')
     def see(self, target, file=None):
+        if file: (OUT / f'{file}.txt').write_text(self.call('get_window_state', {**target, 'tree_format': 'markdown', 'include_screenshot': False})[1])
         s, text, pictures, _ = self.call('get_window_state', {**target, 'tree_format': 'elements', 'include_screenshot': bool(file)})
-        if file: (OUT / f'{file}.txt').write_text(text); [(OUT / f'{file}.png').write_bytes(p) for p in pictures]
+        if file: [(OUT / f'{file}.png').write_bytes(p) for p in pictures]
         return s.get('elements', [])
     def find(self, target, names, roles):
-        items = self.see(target)
+        for again in range(6):
+            items = [e for e in self.see(target) if 'statictext' not in str(e.get('role', '')).lower()]  # a label is not its field
+            if items: break
+            time.sleep(.5)
         for same in (lambda a, b: a == b, lambda a, b: a in b):
             for name in names:
                 for e in items:
@@ -73,11 +78,11 @@ class Agent:
 def place(app, x, y, w, h):
     return script(f'tell application "System Events" to tell process "{app}"\nset position of window 1 to {{{x}, {y}}}\nset size of window 1 to {{{w}, {h}}}\nend tell')
 
-sh(['defaults', 'write', 'com.apple.dock', 'autohide', '-bool', 'true']); sh(['killall', 'Dock'])
+sh(['defaults', 'write', 'com.apple.TextEdit', 'NSFixedPitchFontSize', '-int', '19']); sh(['defaults', 'write', 'com.apple.TextEdit', 'NSFixedPitchFont', 'Menlo-Regular']); sh(['defaults', 'write', 'com.apple.dock', 'autohide', '-bool', 'true']); sh(['killall', 'Dock'])
 notes = pathlib.Path.home() / 'My notes.txt'; notes.write_text('')
 subprocess.Popen(['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', f'--user-data-dir=/tmp/chrome-{time.time_ns()}', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--force-renderer-accessibility', URL + 'book'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(6); sh(['open', '-a', 'Calculator']); time.sleep(2); sh(['open', '-a', 'Safari', URL + 'lamps']); time.sleep(6)
-note('places', place('Google Chrome', 14, 40, 560, 500), place('Calculator', 770, 44, 230, 330), place('Safari', 520, 400, 490, 340))
+note('places', place('Google Chrome', 14, 40, 560, 500), place('Calculator', 742, 44, 230, 330), place('Safari', 520, 400, 490, 340))
 sh(['open', '-a', 'TextEdit', str(notes)]); time.sleep(3)
 note('place', place('TextEdit', 300, 330, 470, 260)); script('tell application "TextEdit" to activate')
 sh(['open', '-n', '-g', '/Applications/CuaDriver.app', '--args', 'serve', '--no-automation-prompts'])
@@ -95,9 +100,9 @@ def person():
     sh(['osascript', '-e', f'tell application "System Events"\nrepeat with c in characters of "{TYPED}"\nkeystroke (c as text)\ndelay 0.13\nend repeat\nend tell'], 90)
 def book():
     for label, value in (('Name', 'Ada Example'), ('Guests', '3'), ('Day', 'Friday')):
-        where = booker.find(form, [label], 'field|entry|text$')
+        where = booker.find(form, [label], 'field|entry|text')
         booker.call('click', {**form, **where}); time.sleep(.4)
-        booker.call('type_text', {**form, **booker.find(form, [label], 'field|entry|text$'), 'text': value, 'delay_ms': 60}); time.sleep(1)
+        booker.call('type_text', {**form, **booker.find(form, [label], 'field|entry|text'), 'text': value, 'delay_ms': 60}); time.sleep(1)
     booker.click(form, ['Book a table'])
 def count():
     time.sleep(1)
@@ -126,7 +131,7 @@ watching = False; note('=== all done'); after = mouse()
 shown = counter.see(calculator, 'sees-calculator-after'); booker.see(form, 'sees-form-after'); lighter.see(lamps, 'sees-lamps-after')
 script('tell application "TextEdit" to save document 1'); time.sleep(1)
 results.update({'front app, every sample': {f: fronts.count(f) for f in set(fronts)}, 'mouse before': before, 'mouse after': after, 'typed text arrived whole': notes.read_text().strip() == TYPED, 'typed text': notes.read_text(),
-    'pages received': came, 'calculator shows': [e.get('value') or e.get('label') for e in shown if re.search('text', str(e.get('role', '')), re.I)]})
+    'pages received': came, 'calculator shows': [e.get('value') or e.get('label') or str(e)[:120] for e in shown if re.search('text', str(e.get('role', '')), re.I)]})
 (OUT / 'results.json').write_text(json.dumps(results, indent=1, default=str)); note(json.dumps(results, default=str))
 try: film.wait(60)
 except subprocess.TimeoutExpired: film.kill()
