@@ -5,7 +5,6 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { MenuOption } from '#web-shared/ui/menu-option.tsx'
 import {
   AccountModelLabel,
-  accountName,
   MenuHead,
   providerFor,
   SelectionMenu,
@@ -281,6 +280,7 @@ function SettingsMenu({
   provider,
   selection,
   modelLabel,
+  accountText,
   choices,
   fast,
   close,
@@ -288,6 +288,7 @@ function SettingsMenu({
   provider: Provider
   selection: Selection
   modelLabel: string
+  accountText: string
   choices: SettingChoice[]
   fast?: FastSetting
   close(): void
@@ -329,10 +330,7 @@ function SettingsMenu({
       <SettingsMenuRow
         icon={provider.icon}
         name="Model"
-        value={`${modelLabel} · ${accountName({
-          account: selection.account,
-          effective: selection.effective,
-        })}`}
+        value={`${modelLabel} · ${accountText}`}
         drills
         current={left === 'model'}
         disabled={!selection.connected}
@@ -369,6 +367,7 @@ export function AgentSettingsMenu({
   label,
   selection,
   modelLabel,
+  accountText,
   choices,
   fast,
   disabled,
@@ -377,6 +376,7 @@ export function AgentSettingsMenu({
   label: string
   selection: Selection
   modelLabel: string
+  accountText: string
   choices: SettingChoice[]
   fast?: FastSetting
   disabled: boolean
@@ -385,13 +385,9 @@ export function AgentSettingsMenu({
   const provider = providerFor({ harness: selection.agent.harness })
   const effort = choices.find(choice => choice.field === 'effort')
   const fastText = fast && `Fast ${fast.on ? 'on' : 'off'}`
-  const account = accountName({
-    account: selection.account,
-    effective: selection.effective,
-  })
   const summary = [
     selection.agent.harness === 'agent' ? undefined : provider.label,
-    account,
+    accountText,
     modelLabel,
     ...choices.map(choice => `${choice.title} ${valueLabel({ choice })}`),
     fastText,
@@ -406,7 +402,7 @@ export function AgentSettingsMenu({
       trigger={(
         <>
           <Icon name={provider.icon} size={iconSize} />
-          <span className="min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={account} /></span>
+          <span className="min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={accountText} /></span>
           {effort && (
             <Icon
               name={choiceIcon({ choice: effort })}
@@ -422,6 +418,7 @@ export function AgentSettingsMenu({
           provider={provider}
           selection={selection}
           modelLabel={modelLabel}
+          accountText={accountText}
           choices={choices}
           fast={fast}
           close={close}

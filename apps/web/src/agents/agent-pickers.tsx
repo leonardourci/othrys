@@ -8,9 +8,10 @@ import { ICON_SIZE, hasIcon, Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { PickerField, PickerShell, useModels, type CellMark } from './agent-picker.tsx'
 import { modelOptions } from '#web-accounts/model-options.ts'
-import { AccountModelPicker, type Selection } from '#web-accounts/account-model-picker.tsx'
+import { AccountModelPicker, accountName, type Selection } from '#web-accounts/account-model-picker.tsx'
 import { AgentSettingsMenu, choiceIcon, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
 import { resolvedAccount, useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
+import { runOrder } from '#web-accounts/run-order.ts'
 import { saveSharedSettings, useSharedSettings } from '#web-settings/shared-settings.ts'
 
 const PICKERS_CLASS = 'titan-agent-pickers flex min-w-0 flex-1 flex-wrap items-center gap-0.5 in-[.settings-page]:gap-(--settings-column-gap) data-folded:relative in-[.settings-page]:[&_.fast-toggle]:w-(--agent-control-h) [&_.picker-field]:block [&_.picker-field]:min-w-0 [&_.picker-field]:text-meta [&_.picker-field>span]:hidden [&_.select]:min-w-0 [&_.select-menu]:absolute [&_.select-menu]:top-auto [&_.select-menu]:bottom-control-menu [&_.select>.button]:min-h-6.5 [&_.select>.button]:gap-0.75 [&_.select>.button]:border-0 [&_.select>.button]:bg-transparent [&_.select>.button]:px-1.25 [&_.select>.button]:py-0.5 [&_.select>.button]:text-meta [&_.select>.button]:text-muted [&_.select>.button>svg:not(:last-child)]:text-ink in-[.settings-page]:[&_:is(.select>.button,.account-model-picker>.button,.fast-toggle)]:min-h-(--agent-control-h) in-[.settings-page]:[&_:is(.select>.button,.account-model-picker>.button,.fast-toggle)]:text-ui [&_:is(.select>.button,.account-model-picker>.button,.fast-toggle):is(:hover,:focus-visible):not(:disabled)]:bg-hover [&[data-folded]>.agent-pickers-row]:pointer-events-none [&[data-folded]>.agent-pickers-row]:invisible [&[data-folded]>.agent-pickers-row]:absolute'
@@ -35,6 +36,7 @@ export function AgentPickers({
   fastNote,
   lastUsed,
   foldable = false,
+  notStarted = false,
 }: {
   agent: AgentConfig
   lastUsed?: AgentConfig
@@ -54,6 +56,7 @@ export function AgentPickers({
   fastNote?: string
   // Folds into one settings button when the row is too narrow for every picker, as in the composer.
   foldable?: boolean
+  notStarted?: boolean
 }) {
   const controls = harnessControls({
     provider: providerIdOf({ harness: agent.harness }),
@@ -169,13 +172,21 @@ export function AgentPickers({
 
   const modelLabel = picker.options.find(option => option.value === picker.value)?.label ?? agent.model ?? 'Model'
   const locked = !connected || disabled
+  const startChoosesAccount = notStarted && runOrder({
+    effective,
+    candidate: agent,
+  }).length > 1
+  const accountText = startChoosesAccount ? 'Chosen at start' : accountName({
+    account,
+    effective,
+  })
   const selection: Selection | undefined = effective && {
     lastUsed,
     agent: {
       ...agent,
       model: picker.value,
     },
-    account,
+    account: startChoosesAccount ? undefined : account,
     effective,
     command,
     connected,
@@ -261,6 +272,7 @@ export function AgentPickers({
             {...selection}
             label={selectionLabel}
             modelLabel={modelLabel}
+            accountText={accountText}
             disabled={locked}
             invalid={marks?.model?.invalid}
             describedBy={describedBy}
@@ -326,6 +338,7 @@ export function AgentPickers({
           label={label}
           selection={selection}
           modelLabel={modelLabel}
+          accountText={accountText}
           choices={choices}
           fast={fast}
           disabled={locked}
