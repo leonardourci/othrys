@@ -115,7 +115,7 @@ export function createServerTick({
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
   let scheduled = false
-  let bellsMoved = false
+  let bellMove: Promise<void> | undefined
   let pass: Promise<void> | undefined
   let spoolDirty = true
   let spoolDrainDueAt = 0
@@ -142,16 +142,23 @@ export function createServerTick({
       let repliesPending = false
 
       try {
-        if (!bellsMoved) {
-          bellsMoved = true
+        if (!bellMove) {
+          const completion = Promise.withResolvers<void>()
+          bellMove = completion.promise
           background({
             name: 'move card bells',
             context: { titanId },
-            run: () => moveSavedBells({
-              titanId,
-              state: state(),
-              now: reminderScheduler.now(),
-            }),
+            run: async () => {
+              try {
+                await moveSavedBells({
+                  titanId,
+                  state: state(),
+                  now: reminderScheduler.now(),
+                })
+              } finally {
+                completion.resolve()
+              }
+            },
           })
         }
 
@@ -623,6 +630,7 @@ export function createServerTick({
       'work queue': queueRun,
       'reply checks': replyRun,
       notifications: notificationRun,
+      'card bells': bellMove,
       schedules: scheduleClock.running(),
       'pull request checks': followRun,
       'pull request discovery': discoveryRun,
