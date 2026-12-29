@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Command } from '#web-connection/connection.ts'
+import type { Command, Receipt } from '#web-connection/connection.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'
 import { CommandFailure, type PendingIntent } from '#web-shared/pending-intents.ts'
@@ -9,9 +9,20 @@ interface RulesState {
   rulesError?: string
 }
 
-type EditOutcome = 'saved' | CommandFailure['outcome']
+export type EditOutcome = 'saved' | CommandFailure['outcome']
 
 const resources = new Map<string, ReturnType<typeof createRules>>()
+
+function readRules({ receipt }: { receipt: Receipt }): RulesState | undefined {
+  if (typeof receipt.rules !== 'string') {
+    return
+  }
+
+  return {
+    rules: receipt.rules,
+    rulesError: typeof receipt.rulesError === 'string' ? receipt.rulesError : undefined,
+  }
+}
 
 function createRules({ scope }: { scope: string }) {
   return createSettingsResource<RulesState, { rules: string }>({
@@ -27,10 +38,7 @@ function createRules({ scope }: { scope: string }) {
       state,
       patch,
     }) => !state.rulesError && state.rules === patch.rules,
-    read: ({ receipt }) => typeof receipt.rules === 'string' ? {
-      rules: receipt.rules,
-      rulesError: typeof receipt.rulesError === 'string' ? receipt.rulesError : undefined,
-    } : undefined,
+    read: readRules,
   })
 }
 
@@ -55,6 +63,9 @@ function preferenceLines({ text }: { text: string }): string[] {
       .filter(Boolean)),
   ]
 }
+
+const savingRules = ({ intents }: { intents: PendingIntent<unknown>[] }) =>
+  intents.some(intent => intent.stage !== 'confirmed' && intent.stage !== 'refused')
 
 const unconfirmed = ({ intents }: { intents: PendingIntent<unknown>[] }) =>
   intents.some(intent => intent.stage === 'unknown')
@@ -163,9 +174,49 @@ export function useHypnosRules({
     }
   }
 
+  const verify = async ({
+    reviewed,
+    finish,
+  }: {
+    reviewed: string
+    finish(): Promise<EditOutcome> | undefined
+  }) => {
+    if (resource.snapshot().view?.rules !== reviewed) {
+      return false
+    }
+
+    const saving = finish()
+    const expected = resource.snapshot().view?.rules
+
+    if (saving && await saving !== 'saved') {
+      return false
+    }
+
+    const receipt = await command({
+      name: 'hypnos',
+      args: [],
+    })
+    const saved = readRules({ receipt })
+
+    if (!saved || saved.rulesError || saved.rules !== expected) {
+      await refresh()
+
+      return false
+    }
+
+    const current = resource.snapshot()
+
+    return !savingRules(current) && current.confirmed?.rules === expected
+  }
+
+  const text = snapshot.view?.rules ?? ''
+
   return {
     loaded: !!snapshot.view,
-    lines: preferenceLines({ text: snapshot.view?.rules ?? '' }),
+    saving: savingRules(snapshot),
+    verify,
+    text,
+    lines: preferenceLines({ text }),
     error: snapshot.error || snapshot.view?.rulesError,
     readOnly: !!snapshot.view?.rulesError || unconfirmed({ intents: snapshot.intents }),
     intents: snapshot.intents,

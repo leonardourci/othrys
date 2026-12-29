@@ -64,6 +64,17 @@ export function useHypnosPresentation({
 
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
+
+  const closeRulesAfterNavigatingAway = () =>
+    setRulesTitan(current => onTitanPage && current === titanId ? current : undefined)
+
+  useEffect(
+    closeRulesAfterNavigatingAway,
+    [
+      titanId,
+      onTitanPage,
+    ],
+  )
   const summary = onTitanPage ? new URLSearchParams(connection.navigation.search).get('hypnos') : null
   const pendingReturn = useRef<symbol>(undefined)
   useLayoutEffect(
@@ -118,6 +129,12 @@ export function useHypnosPresentation({
     showTitanPage({ id: titanId })
   }
 
+  const returning = intents.some(intent => ![
+    'accepted',
+    'confirmed',
+    'refused',
+  ].includes(intent.stage))
+
   const actions = useStableActions({
     actions: {
       open,
@@ -134,18 +151,25 @@ export function useHypnosPresentation({
       },
       closeRules: () => setRulesTitan(undefined),
       dismissError: () => setDismissedError(message),
-      switchMode: ({ enabled }: { enabled: boolean }) => {
+      switchMode: ({ enabled: next }: { enabled: boolean }) => {
+        const reviewing = connection.connected && onTitanPage && rulesTitan === titanId
+
+        if (returning || next === enabled || (next && !reviewing)) {
+          return
+        }
+
+        setRulesTitan(undefined)
         const intent = Symbol()
         pendingReturn.current = intent
         const origin = location.href
 
-        if (enabled) {
+        if (next) {
           open()
         }
 
         void changeHypnos({
           command: connection.command,
-          enabled,
+          enabled: next,
         }).then(period => {
           if (period && pendingReturn.current === intent && origin === location.href) {
             openSummary({
@@ -172,11 +196,6 @@ export function useHypnosPresentation({
   const since = view?.available ? view.period?.startedAt ?? '' : ''
   const error = message === dismissedError ? '' : message
   const supported = view !== null
-  const returning = intents.some(intent => ![
-    'accepted',
-    'confirmed',
-    'refused',
-  ].includes(intent.stage))
 
   const workspaces = summary ? connection.workspaces : undefined
 

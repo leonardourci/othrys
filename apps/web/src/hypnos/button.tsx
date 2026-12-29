@@ -12,7 +12,7 @@ export function HypnosButton() {
     <IconButton
       label={view.enabled ? 'Open Hypnos' : 'Hypnos'}
       icon="hypnos"
-      onClick={() => view.enabled ? view.open() : view.switchMode({ enabled: true })}
+      onClick={() => view.enabled ? view.open() : view.openRules({ titanId: view.titanId })}
     />
   )
 }
