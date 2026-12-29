@@ -1275,3 +1275,253 @@ test.each([
     }
   },
 )
+
+function periodFolder({
+  titanId,
+  periodId,
+}: {
+  titanId: string
+  periodId: string
+}) {
+  const folder = join(
+    othrysHome(),
+    'hypnos',
+    titanId,
+  )
+  const name = readdirSync(folder).find(entry => entry.endsWith(`--${periodId}`))
+
+  if (!name) {
+    throw new Error(`No saved content for period ${periodId}`)
+  }
+
+  return join(
+    folder,
+    name,
+  )
+}
+
+test(
+  'a worker decision keeps its original author, task and preferences on retry, including after a move and restart',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const { worker } = await titan.startTask({ key: 'review-terms' })
+    const { id } = await titan.task({ key: 'review-terms' })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Check the contract',
+      ],
+    })
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const args = [
+      'hypnos',
+      '--decision',
+      'Hold the release',
+      '--why',
+      'Missing approval',
+      '--basis',
+      'Owner, message 42',
+      '--effect',
+      'No deployment',
+      '--alternatives',
+      'Shipping now risks a rollback',
+      '--event-id',
+      'terms-hold',
+    ]
+    const agent = titan.as({ session: worker })
+    const first = await agent.run({ args })
+    expect(first.record).toMatchObject({
+      taskId: id,
+      actor: `worker:${id}`,
+      titanId: titan.id,
+      periodId: period.id,
+      preferences: 'Check the contract',
+      basis: 'Owner, message 42',
+      effect: 'No deployment',
+      why: 'Missing approval',
+      alternatives: 'Shipping now risks a rollback',
+    })
+    expect(first.gaps).toEqual([])
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Ask before shipping',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        id,
+        '--to-titan',
+        other.id,
+      ],
+    })
+    await app.restart({ restored: titan })
+    const retry = await agent.run({ args })
+    expect(retry.duplicate).toBe(true)
+    expect(retry.record).toEqual(first.record)
+    await agent.refused({ args: args.map(value => value === 'Owner, message 42' ? 'My choice' : value) })
+    const late = await titan.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Terms reviewed',
+        '--task',
+        id,
+      ],
+    })
+    expect(late.record.taskId).toBe(id)
+    expect(late.gaps).toEqual(expect.arrayContaining([
+      'proof',
+      'state',
+    ]))
+    const path = join(
+      periodFolder({
+        titanId: titan.id,
+        periodId: period.id,
+      }),
+      'records.log',
+    )
+    expect(readFileSync(
+      path,
+      'utf8',
+    ).trim()
+      .split('\n')).toHaveLength(2)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'sparse reports preserve damaged lines and an incomplete tail, and explicit late reports stay in the selected period',
+  async () => {
+    const titan = await app.titan()
+    const { period } = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const sparse = await titan.owner({
+      args: [
+        'hypnos',
+        '--decision',
+        'Try the fallback',
+      ],
+    })
+    expect(sparse.record.taskId).toBe('$titan')
+    expect(sparse.gaps).toEqual(expect.arrayContaining([
+      'basis',
+      'why',
+      'effect',
+      'alternatives',
+    ]))
+    const folder = periodFolder({
+      titanId: titan.id,
+      periodId: period.id,
+    })
+    const path = join(
+      folder,
+      'records.log',
+    )
+    expect(readdirSync(folder)).toEqual(['records.log'])
+    const damaged = Buffer.concat([
+      readFileSync(path),
+      Buffer.from('invalid\n{"torn":'),
+      Buffer.from([0xff]),
+    ])
+    writeFileSync(
+      path,
+      damaged,
+    )
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    const result = [
+      'hypnos',
+      '--result',
+      'Recovered',
+      '--state',
+      'done',
+      '--proof',
+      'Receipt 40',
+      '--event-id',
+      'fallback-result',
+    ]
+    const latest = await titan.owner({ args: result })
+    expect(latest.record.periodId).toBe(period.id)
+    expect(latest.warnings).toHaveLength(2)
+    expect(latest.gaps).toEqual([])
+    const next = await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const late = await titan.owner({
+      args: [
+        ...result,
+        '--period',
+        period.id,
+      ],
+    })
+    expect(late.duplicate).toBe(true)
+    const added = await titan.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Verified',
+        '--period',
+        period.id,
+      ],
+    })
+    expect(added.record.periodId).toBe(period.id)
+    const saved = readFileSync(path)
+    expect(saved.subarray(
+      0,
+      damaged.length,
+    )).toEqual(damaged)
+    const appended = saved.subarray(damaged.length).toString()
+      .split('\n')
+    expect(appended[0]).toBe('')
+    expect(appended.slice(
+      1,
+      -1,
+    ).map(line => JSON.parse(line))).toEqual([
+      latest.record,
+      added.record,
+    ])
+    expect(readdirSync(dirname(folder)).some(entry => entry.includes(next.period.id))).toBe(false)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--result',
+        'Unassigned',
+        '--period',
+        'missing',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
