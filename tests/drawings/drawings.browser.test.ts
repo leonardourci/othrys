@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment brings that place back, and a choice in a page is a comment on its question that a newer pick replaces and only the owner sends.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1238,6 +1238,105 @@ test.for([
         && !text.includes('forged')),
     })
     await expect.poll(() => comments.count()).toBe(0)
+  },
+)
+
+test(
+  'the composer shortcut in an open drawing goes to the composer of its task, and a page cannot take the focus by itself',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<label>Name <input></label>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    const composer = card.getByRole(
+      'textbox',
+      { name: 'Message worker' },
+    )
+    const field = inside.getByRole('textbox')
+    const width = ({ name }: { name: string }) => view.getByRole(
+      'radio',
+      { name },
+    )
+
+    const composerHasFocus = () => composer.evaluate(element => element === document.activeElement)
+
+    const shortcutFocusesComposer = async () => {
+      await page.keyboard.press('ControlOrMeta+l')
+      await expect.poll(composerHasFocus).toBe(true)
+    }
+
+    await composer.fill('Half a')
+    await field.click()
+    await page.keyboard.type('Leo')
+    await shortcutFocusesComposer()
+    await page.keyboard.type(' thought')
+    expect(await composer.innerText()).toBe('Half a thought')
+    expect(await field.inputValue()).toBe('Leo')
+
+    await field.click()
+    await page.keyboard.press('Alt+KeyC')
+    await pageIsIn({
+      inside,
+      mode: 'Comment',
+    })
+    await shortcutFocusesComposer()
+
+    await width({ name: 'Phone' }).click()
+    await shortcutFocusesComposer()
+    await page.keyboard.press('Alt+KeyC')
+    await pageIsIn({
+      inside,
+      mode: 'Play',
+    })
+    await field.click()
+    await shortcutFocusesComposer()
+
+    await width({ name: 'Computer' }).focus()
+    await inside.locator('html').evaluate(() => {
+      parent.postMessage(
+        { othrysComposer: true },
+        '*',
+      )
+      const { othrys } = window as unknown as {
+        othrys: {
+          queueChoice({
+            key,
+            text,
+          }: Record<'key' | 'text', string>): void
+        }
+      }
+      othrys.queueChoice({
+        key: 'paint',
+        text: 'Blue',
+      })
+    })
+    await card.locator('.comment-card').filter({ hasText: 'Blue' })
+      .waitFor()
+    expect(await composerHasFocus()).toBe(false)
+
+    await page.setViewportSize(PHONE)
+    await card.getByRole(
+      'button',
+      { name: 'Close chat' },
+    ).click()
+    await composer.waitFor({ state: 'hidden' })
+    await field.click()
+    await shortcutFocusesComposer()
+    expect(await composer.isVisible()).toBe(true)
   },
 )
 

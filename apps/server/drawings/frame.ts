@@ -7,7 +7,8 @@ export const IN_THE_PAGE = `<script>
 (() => {
   const tell = message => parent.postMessage(message, '*')
   const cut = (text, length) => (text ?? '').replace(/\\s+/g, ' ').trim().slice(0, length).trim()
-  let commenting = false, repeating = false, marks = [], steps = [], pressed, asked
+  const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
+  let commenting = false, hasComposer = false, repeating = false, marks = [], steps = [], pressed, asked
   const commented = new Map()
 
   const layer = document.createElement('div')
@@ -145,6 +146,14 @@ export const IN_THE_PAGE = `<script>
       if (!event.repeat) tell({ othrysToggle: true })
       return
     }
+    // The same keys as 'focus-composer' there.
+    const command = APPLE_PLATFORM ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+    const focusesComposer = event.key.toLowerCase() === 'l' && command && !event.altKey && !event.shiftKey && !event.isComposing
+    if (hasComposer && focusesComposer) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return tell({ othrysComposer: true })
+    }
     if (event.key === 'Escape' && !event.defaultPrevented) return tell({ othrysEscape: true })
     if (!commenting || !['Enter', ' '].includes(event.key) || document.activeElement === document.body) return
     swallow(event)
@@ -272,6 +281,7 @@ export const IN_THE_PAGE = `<script>
     const base = source === parent && data?.othrys
     if (!base) return
     commenting = base.commenting === true
+    hasComposer = base.hasComposer === true
     marks = base.marks ?? []
     near.hidden = true
     document.documentElement.style.colorScheme = base.scheme
