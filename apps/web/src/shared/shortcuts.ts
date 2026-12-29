@@ -13,6 +13,7 @@ const SHORTCUTS = {
     key: 's',
     modifier: 'command-or-control',
   },
+  // KEEP: A drawing has its own listener for these keys, in apps/server/drawings/frame.ts.
   'focus-composer': {
     key: 'l',
     modifier: 'command',
