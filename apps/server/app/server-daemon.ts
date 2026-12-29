@@ -23,7 +23,7 @@ import { othrysHome } from '#store/paths.ts'
 import { upgradeOldFormat } from '#store/format-backup.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
-import { daysFilled, fillRanDays } from '#tasks/times.ts'
+import { fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from '#store/json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
@@ -150,6 +150,40 @@ async function sayNoBackup({ error }: { error: Error }): Promise<void> {
       })
     }
   }
+}
+
+export function watchFactChanges({
+  changed,
+  titansChanged,
+  closing,
+}: {
+  changed({
+    titanId,
+    at,
+  }: {
+    titanId?: string
+    at?: string
+  }): void
+  titansChanged(): void
+  closing: AbortSignal
+}) {
+  const home = nativeHome()
+  watchTaskRuns({
+    home,
+    changed,
+    closing,
+  })
+  watchSchedules({
+    changed: () => {
+      if (othrysHome() !== home.path) {
+        return
+      }
+
+      titansChanged()
+      changed({})
+    },
+    closing,
+  })
 }
 
 export async function startServer({
@@ -1701,21 +1735,9 @@ export async function startServer({
     },
   })
   const factChanges = new AbortController()
-  const servedHome = nativeHome()
-  watchTaskRuns({
-    home: servedHome,
+  watchFactChanges({
     changed: hypnos.factsChanged,
-    closing: factChanges.signal,
-  })
-  watchSchedules({
-    changed: () => {
-      if (othrysHome() !== servedHome.path) {
-        return
-      }
-
-      titansChanged()
-      hypnos.factsChanged({})
-    },
+    titansChanged,
     closing: factChanges.signal,
   })
   const stopHeat = onHeatChange({
@@ -1998,7 +2020,7 @@ export async function startServer({
   })
 
   const startOver = Promise.withResolvers<void>()
-  fillRanDays({
+  const taskDaysReady = fillRanDays({
     startOver: startOver.promise,
     calmMs: options.calmAfterStartMs ?? CALM_AFTER_START_MS,
     stopped: () => closed,
@@ -2006,7 +2028,7 @@ export async function startServer({
   background({
     name: 'hypnos.steering',
     run: async () => {
-      await daysFilled()
+      await taskDaysReady
       hypnos.activityFilled()
     },
   })
