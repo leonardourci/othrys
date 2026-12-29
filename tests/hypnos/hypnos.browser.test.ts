@@ -2166,7 +2166,8 @@ test(
     await page.getByRole('dialog').getByRole(
       'button',
       { name: 'Show in chat' },
-    ).click()
+    )
+      .click()
     await chat.waitFor()
     await expect.poll(() => isFocused({ field: editor })).toBe(true)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
