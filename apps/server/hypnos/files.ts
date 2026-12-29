@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { appendJournal } from '#store/journal.ts'
-import { privateDir, replaceFile } from '#store/storage.ts'
+import { privateDir, replaceFile, writeDurably, syncDirectory } from '#store/storage.ts'
 import { modeEventSchema, type ModeEvent } from './model.ts'
 import { hypnosDir } from './paths.ts'
 
@@ -71,5 +71,24 @@ export function saveRules({
   replaceFile({
     path: rulesFile({ titanId }),
     text,
+  })
+}
+
+export function replaceDamagedMode({
+  event,
+  backup,
+}: {
+  event: ModeEvent
+  backup: string
+}): void {
+  writeDurably({
+    path: backup,
+    data: readFileSync(modeFile()),
+    flag: 'w',
+  })
+  syncDirectory({ dir: dirname(modeFile()) })
+  replaceFile({
+    path: modeFile(),
+    text: `${JSON.stringify(event)}\n`,
   })
 }

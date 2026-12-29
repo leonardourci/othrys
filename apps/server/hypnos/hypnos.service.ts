@@ -1,30 +1,31 @@
+import { log } from '#diagnostics/diagnostics.ts'
 import { randomUUID } from 'node:crypto'
-import { renameSync } from 'node:fs'
 import { othrysHome } from '#store/paths.ts'
-import { syncDirectory } from '#store/storage.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { UsageError } from '#cli/define-command.ts'
 import { background } from '#app/background.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
-import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules } from './files.ts'
+import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode } from './files.ts'
 import { foldMode } from './reduce.ts'
-import { hypnosDir } from './paths.ts'
 import { queueModeNotice } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
 import type { ModeEvent, HypnosMode } from './model.ts'
-import type { HypnosPageState } from './page.ts'
+import type { HypnosPageState, HypnosClock } from './page.ts'
 
 export const HYPNOS_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is off. Ordinary instructions apply.</othrys-hypnos>'
 const running = new Map<string, HypnosService>()
 type ModeReceipt = HypnosPageState & {
   rulesFile: string
   rules: string
+  rulesError?: string
+  recoveredFile?: string
 }
 interface HypnosService {
   invalidate(): void
   pages(): HypnosPageState
+  clock(): HypnosClock
   subscribe({ changed }: { changed(): void }): () => void
   context({ titanId }: { titanId: string }): string
   read({ titanId }: { titanId: string }): ModeReceipt
@@ -33,11 +34,13 @@ interface HypnosService {
     meta,
     enabled,
     rules,
+    expectedPeriod,
   }: {
     titanId: string
     meta: Meta
     enabled?: boolean
     rules?: string
+    expectedPeriod?: string
   }): Promise<ModeReceipt>
   checkDue(): Promise<void>
   close(): Promise<void>
@@ -97,7 +100,7 @@ export async function createHypnos({
   let closed = false
   let changes = Promise.resolve()
   let leased: string | undefined
-  const pendingNotices = new Set<string>()
+  const pendingNotices = new Map<string, Promise<void>>()
   const sentNotices = new Set<string>()
   const protection = createKeepAwake({
     ...keepAwake,
@@ -153,7 +156,11 @@ export async function createHypnos({
         continue
       }
 
-      pendingNotices.add(key)
+      let finished!: () => void
+      pendingNotices.set(
+        key,
+        new Promise<void>(resolve => finished = resolve),
+      )
       background({
         name: 'hypnos.steering',
         context: { titanId },
@@ -171,9 +178,48 @@ export async function createHypnos({
             }
           } finally {
             pendingNotices.delete(key)
+            finished()
           }
         },
       })
+    }
+  }
+
+  const preferenceFailures = new Map<string, string>()
+  let clockTimeZone = timeZone
+  let clockCoordinates = coordinates
+
+  const preferences = ({ titanId }: { titanId: string }) => {
+    try {
+      const rules = readRules({ titanId })
+      preferenceFailures.delete(titanId)
+
+      return { rules }
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('code' in error)) {
+        throw error
+      }
+
+      const code = String(error.code)
+
+      if (preferenceFailures.get(titanId) !== code) {
+        preferenceFailures.set(
+          titanId,
+          code,
+        )
+        log({
+          level: 'warn',
+          operation: 'hypnos.preferences',
+          name: 'read',
+          titanId,
+          error,
+        })
+      }
+
+      return {
+        rules: '',
+        rulesError: `Preferences could not be read from ${rulesFile({ titanId })}. Do not assume any missing preferences.`,
+      }
     }
   }
 
@@ -196,6 +242,20 @@ export async function createHypnos({
   const service: HypnosService = {
     invalidate: flushNotices,
     pages: page,
+    clock: () => {
+      const currentZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+      if (currentZone !== clockTimeZone) {
+        clockCoordinates = readSkyCoordinates({ timeZone: currentZone })
+        clockTimeZone = currentZone
+      }
+
+      return {
+        now: Date.now(),
+        timeZone: clockTimeZone,
+        coordinates: clockCoordinates,
+      }
+    },
     subscribe: ({ changed }: { changed(): void }) => {
       listeners.add(changed)
 
@@ -210,25 +270,28 @@ export async function createHypnos({
         return ''
       }
 
-      const preferences = readRules({ titanId }).trim()
+      const saved = preferences({ titanId })
+      const currentRules = saved.rules.trim()
 
-      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${preferences ? `Preferences for this Titan:\n${preferences}\n` : ''}</othrys-hypnos>`
+      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}</othrys-hypnos>`
     },
     read: ({ titanId }: { titanId: string }) => ({
       ...page(),
       rulesFile: rulesFile({ titanId }),
-      rules: readRules({ titanId }),
+      ...preferences({ titanId }),
     }),
     change: ({
       titanId,
       meta,
       enabled,
       rules,
+      expectedPeriod,
     }: {
       titanId: string
       meta: Meta
       enabled?: boolean
       rules?: string
+      expectedPeriod?: string
     }) => serialize({
       run: async () => {
         if (rules !== undefined) {
@@ -253,22 +316,32 @@ export async function createHypnos({
           })
         }
 
+        let recoveredFile: string | undefined
+
         if (!repeated) {
-          if (unreadable) {
-            renameSync(
-              modeFile(),
-              `${modeFile()}.unreadable-${randomUUID()}`,
-            )
-            syncDirectory({ dir: hypnosDir() })
-            events = []
-            mode = {
-              active: false,
-              period: null,
-            }
-            unreadable = false
+          const previousId = mode.period?.id ?? 'none'
+          const coalescingStart = enabled && mode.active
+
+          const stale = expectedPeriod !== undefined && expectedPeriod !== previousId
+
+          if (!unreadable && stale && !coalescingStart) {
+            throw new UsageError({
+              message: 'Hypnos changed before this action arrived',
+              fix: 'read the current mode and choose the action again',
+            })
           }
 
-          const periodId = enabled && !mode.active ? randomUUID() : mode.period?.id ?? null
+          const previousEvents = unreadable ? [] : events
+          const previousMode: HypnosMode = unreadable ? {
+            active: false,
+            period: null,
+          } : mode
+          let periodId = previousMode.period?.id ?? null
+
+          if (enabled && !previousMode.active) {
+            periodId = randomUUID()
+          }
+
           const event: ModeEvent = {
             v: 1,
             id: meta.id ?? randomUUID(),
@@ -280,20 +353,44 @@ export async function createHypnos({
           }
           const next = foldMode({
             events: [
-              ...events,
+              ...previousEvents,
               event,
             ],
           })
-          appendMode({ event })
-          events.push(event)
+
+          if (unreadable) {
+            recoveredFile = `${modeFile()}.unreadable-${randomUUID()}`
+            replaceDamagedMode({
+              event,
+              backup: recoveredFile,
+            })
+          } else {
+            appendMode({ event })
+          }
+
+          const modeChanged = next.active !== mode.active
+          const periodChanged = next.period?.id !== mode.period?.id
+          const endingChanged = next.period?.endedAt !== mode.period?.endedAt
+          const visibleChange = unreadable || modeChanged || periodChanged || endingChanged
+          events = [
+            ...previousEvents,
+            event,
+          ]
           mode = next
-          changed()
+          unreadable = false
+
+          if (visibleChange) {
+            changed()
+          }
         }
 
         await reconcileProtection()
         flushNotices()
 
-        return service.read({ titanId })
+        return {
+          ...service.read({ titanId }),
+          recoveredFile,
+        }
       },
     }),
     checkDue: () => serialize({
@@ -311,6 +408,7 @@ export async function createHypnos({
       await changes
       closed = true
       await protection.close()
+      await Promise.all(pendingNotices.values())
 
       if (running.get(home) === service) {
         running.delete(home)

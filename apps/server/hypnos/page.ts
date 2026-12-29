@@ -18,3 +18,9 @@ export type HypnosPageState = HypnosPage | {
   revision: number
   error: string
 }
+
+export interface HypnosClock {
+  now: number
+  timeZone: string
+  coordinates?: SkyCoordinates
+}
