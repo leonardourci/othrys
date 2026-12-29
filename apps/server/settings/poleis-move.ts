@@ -18,9 +18,7 @@ import { agentAccounts, readSettingsFile, settingsChangesPath, settingsPath, typ
 import { issuesText, schemaIssues } from './schema-check.ts'
 import type { SettingSchema } from './schema.ts'
 
-// Before a Titan held its own folders and accounts, a polis held them for its Titans. Its keys stay in settings.json and
-// its files in memory/ untouched, because the version before still reads them after a way back. Nothing here reads them
-// again once a Titan has folders of its own.
+// KEEP: the polis keys stay in settings.json and its files in memory/ untouched, because the version before still reads them after a way back.
 const DEFAULT_POLIS = 'shared'
 
 interface Polis {
@@ -94,7 +92,7 @@ const accountsOf = ({ document }: { document: OldSettings }): Record<string, Acc
   ...agentAccounts({ document: { global: document.global ?? {} } }),
 })
 
-// The version before refuses settings whose polis names an account that is no longer registered.
+// KEEP: the version before refuses settings whose polis names an account that is no longer registered.
 export const withoutAccounts = ({
   document,
   gone,
@@ -205,7 +203,6 @@ const hasOrders = ({ document }: { document: OldSettings }) => {
     || (hasLists && Object.keys(accountsOf({ document })).length > 0)
 }
 
-// Before 0.6 a list of accounts per project and per Titan said what a start could use.
 function accountsFromOrders({
   document,
   titanId,
@@ -248,7 +245,7 @@ const holds = ({
   path: realFolder({ path }),
 }))
 
-// A project could be shared with a polis whose folders do not hold it.
+// KEEP: a project could be shared with a polis whose folders do not hold it.
 function foldersOf({
   document,
   polis,
@@ -380,7 +377,6 @@ const copyPath = () => join(
   BEFORE_TITANS_FILE,
 )
 
-// Titans the move added for a polis that had none.
 export function newTitansOfMove(): [string, TitanSettings][] {
   if (!existsSync(copyPath())) {
     return []
@@ -432,7 +428,6 @@ function joined({
   ].filter(Boolean).join('\n\n')}\n`
 }
 
-// The memories a Titan takes over from its polis, by file name. `read` tells a memory as it is now.
 export function movedMemories({
   titans = {},
   read,
@@ -554,7 +549,7 @@ function keepCopy({ settings }: { settings: unknown }): void {
   })
 }
 
-// The settings are written last: until then a start does the whole move again and finds what it already joined.
+// KEEP: the settings are written last, so a start after a stop in the middle does the move again and finds what it already joined.
 export function movePoleisToTitans({ text }: { text: string }): string {
   const before = JSON.parse(text) as OldSettings
   const after = withTitanLimits({ document: before })

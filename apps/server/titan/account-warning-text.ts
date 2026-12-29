@@ -1,4 +1,4 @@
-// Older chats say it with the group of Titans the account was outside of.
+// KEEP: older chats say it with the group of Titans the account was outside of.
 const ACCOUNT_WARNING = /^Titan runs on \S+, because \S+ is (outside polis \S+|not one of .+’s accounts)$/
 
 export const accountWarningText = ({
