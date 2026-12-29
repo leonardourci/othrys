@@ -1,14 +1,17 @@
 // Runs for: apps/web/src/schedules, apps/web/src/shared/ui/date-time.tsx, apps/web/src/shared/ui/chip-picker.tsx, apps/web/src/shared/time.ts, apps/web/src/hypnos, apps/web/src/shared/shortcuts.ts, apps/web/src/app, apps/web/src/connection/connection-requests.ts, apps/web/src/connection/connection-store.ts, apps/web/src/titan/titan-bar.tsx, apps/web/src/tasks/task-reference.tsx, apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/connection, apps/server/app/server.ts, apps/server/app/server-daemon.ts
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { focusFromPill, nextFrames, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
+import { removeScratch } from '../setup/scratch.ts'
 import { workerLine } from '../setup/worker-log.ts'
-import { deleteSchedule, recordSchedule } from '#schedules/files.ts'
+import { recordSchedule } from '#schedules/files.ts'
 import { readSchedules } from '#schedules/read.ts'
 import type { Schedule, ScheduleRun } from '#schedules/model.ts'
+import { othrysHome } from '#store/paths.ts'
 
 const AT = '2027-01-01T12:00:00.000Z'
 const ZONE = 'America/New_York'
@@ -24,6 +27,15 @@ let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
 })
+// KEEP: The page draws every Titan and schedule of the server, so those of earlier tests must be gone.
+beforeEach(() => app.restart({
+  whileStopped: () => removeScratch({
+    path: join(
+      othrysHome(),
+      'schedules',
+    ),
+  }),
+}))
 
 const saved = ({ id }: { id: string }) =>
   readSchedules({ deleted: true }).find(row => row.id === id)!
@@ -59,11 +71,6 @@ async function seed({
       }),
     ],
   })
-  onTestFinished(() => deleteSchedule({
-    id,
-    actor: 'test',
-    now: Date.parse(AT),
-  }))
 
   return id
 }
