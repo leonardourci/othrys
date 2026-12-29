@@ -326,7 +326,15 @@ export function noteRoom({
   const roomIsNew = !current.hasRoom.has(account)
   current.hasRoom.add(account)
 
-  if (roomIsNew && current.waits[account]) {
+  if (roomIsNew) {
+    tryAgainNow({ account })
+  }
+}
+
+export function tryAgainNow({ account }: { account: string }): void {
+  const current = accounts()
+
+  if (current.waits[account]) {
     current.tryNow.add(account)
     announce({ current })
   }

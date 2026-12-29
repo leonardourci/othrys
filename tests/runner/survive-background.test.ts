@@ -16,7 +16,7 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startWithRunnerAgents({
     idleDelay: IDLE_MS,
-    stallDelay: 200,
+    stallCheckDelay: 50,
     keepHelperOff: false,
   })
   editSettings({

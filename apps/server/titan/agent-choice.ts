@@ -3,13 +3,14 @@ import type { TitanState } from '#store/model.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { modelOption, type ModelOption } from '#agents/provider.ts'
 import { titanLimit } from './limit.ts'
-import { harnessAccount, harnessAccounts } from '#accounts/account-choice.ts'
-import { effectiveDispatch, onTemplate, type TitanDispatch, type Candidate } from '#accounts/dispatch-config.ts'
-import { defaultsWithRunningAgentFirstUntilSaved, limitedDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
+import { harnessAccount } from '#accounts/account-choice.ts'
+import { effectiveDispatch, onTemplate, type Candidate } from '#accounts/dispatch-config.ts'
+import { limitedDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
-import { DEFAULT_HARNESS, HARNESSES, harnessOf } from '#agents/providers.ts'
+import { harnessOf } from '#agents/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { readSettingsFile } from '#settings/file.ts'
+import { agentToRun } from './agent-to-run.ts'
 import { TITAN_CARD } from './identity.ts'
 import { defaultsForTitan } from './titan-defaults.ts'
 
@@ -44,25 +45,11 @@ export function agentLastUsed({ state }: { state: TitanState }): AgentConfig | u
   }
 }
 
-// The agent that receives Titan's messages: Titan's chosen agent, its dispatch rule, the default rule, the harness Titan runs on now, then Claude.
-export function titanCandidate({
-  state,
-  dispatch,
-}: {
-  state: Partial<Pick<TitanState, 'config' | 'cards'>>
-  dispatch: TitanDispatch
-}): Candidate {
-  const running = state.cards?.[TITAN_CARD]?.agent
-  const harness = running ? harnessOf({ provider: running.provider }) : DEFAULT_HARNESS
-
-  const stored = startsWithMissingAgent({ state }) ? undefined : state.config?.titan.agent
-
-  return stored ?? dispatch.rules?.titan?.candidates[0]
-    ?? defaultsWithRunningAgentFirstUntilSaved({
-      dispatch,
-      running,
-    })[0] ?? { harness }
-}
+export const titanAgent = ({ state }: { state: TitanState }): Candidate => agentToRun({
+  titan: startsWithMissingAgent({ state }) ? undefined : state.config?.titan,
+  used: agentLastUsed({ state }),
+  effective: titanDispatch({ state }),
+})
 
 // KEEP: Othrys 0.6.0 stored Claude Code for every new Titan, also on a computer without it.
 export function startsWithMissingAgent({
@@ -92,37 +79,22 @@ export function hasChosenAgent({ state }: { state: TitanState }): boolean {
 export function newTitanAgent({ titanId }: { titanId: string }): Candidate {
   const effective = limitedDispatch({ limit: titanLimit({ titanId }) })
   const {
-    harness: preferred,
+    harness,
     account,
     fast,
-  } = titanCandidate({
-    state: {},
-    dispatch: effective.dispatch,
-  })
-  const staffed = HARNESSES.filter(name => harnessAccounts({
-    effective,
-    harness: name,
-  }).length)
-  const keepsPreferred = effective.fallback || staffed.includes(preferred)
-  const harness = keepsPreferred ? preferred : staffed[0] ?? preferred
-  const startingAccount = harnessAccount({
-    effective,
-    harness,
-    prefer: harness === preferred ? account : undefined,
-  })
-
-  const registeredAccount = effective.fallback && harness !== 'agent' ? undefined : startingAccount
+  } = agentToRun({ effective })
   const agent: Candidate = {
     harness,
     ...defaultsForTitan({
       defaults: readSettingsFile().document.global.titanDefaults,
       harness,
-      account: startingAccount,
+      account,
     }),
   }
+  const registered = !effective.fallback || harness === 'agent'
 
-  if (registeredAccount !== undefined) {
-    agent.account = registeredAccount
+  if (account !== undefined && registered) {
+    agent.account = account
   }
 
   if (fast !== undefined) {
@@ -130,23 +102,6 @@ export function newTitanAgent({ titanId }: { titanId: string }): Candidate {
   }
 
   return agent
-}
-
-export function withAccount({
-  agent,
-  state,
-}: {
-  agent: Candidate
-  state: Pick<TitanState, 'cards' | 'config'>
-}): Candidate {
-  return {
-    ...agent,
-    account: harnessAccount({
-      effective: titanDispatch({ state }),
-      harness: agent.harness,
-      prefer: agent.account,
-    }),
-  }
 }
 
 // An agent choice as session settings; its harness and account choose the session rather than configure it.

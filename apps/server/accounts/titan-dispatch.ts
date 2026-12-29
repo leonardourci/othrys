@@ -1,9 +1,9 @@
 import type { TitanState } from '#store/model.ts'
-import { allowsAccount, onlyAccountOf, outsideTitan, titanLimit, type TitanLimit } from '#titan/limit.ts'
+import { onlyAccountOf, outsideTitan, titanLimit, type TitanLimit } from '#titan/limit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { DEFAULT_TITAN } from '#store/home-migration.ts'
-import { harnessAccount } from './account-choice.ts'
+import { harnessAccount, runsOwnLogin } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
 import { fallbackAccount, HARNESSES, harnessOf } from '#agents/providers.ts'
@@ -99,7 +99,7 @@ export function limitedDispatch({
   }
 }
 
-export function defaultsWithRunningAgentFirstUntilSaved({
+function defaultsWithRunningAgentFirstUntilSaved({
   dispatch,
   running,
 }: {
@@ -151,18 +151,6 @@ export function titanDispatch({
   }
 }
 
-export const runsOwnLogin = ({
-  effective,
-  harness,
-}: {
-  effective: EffectiveDispatch
-  harness: Harness
-}): boolean => !Object.values(effective.accounts).some(account => account.provider === harness)
-  && allowsAccount({
-    limit: effective.limit,
-    account: fallbackAccount({ provider: harness }),
-  })
-
 export function requireAccount({
   effective,
   harness,
@@ -186,7 +174,7 @@ export function requireAccount({
     harness,
   })
 
-  if (name === undefined && limit && !ownLogin) {
+  if (name === undefined && prefer === undefined && limit && !ownLogin) {
     throw outsideTitan({
       limit,
       what: `every ${harness} account`,

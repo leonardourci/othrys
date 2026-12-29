@@ -11,7 +11,7 @@ import { liveTask } from '#tasks/select.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { titanConfig } from '#titan/config.ts'
-import { titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { titanEvent, titanDelivery } from '#titan/titan.ts'
 import { mentionContext } from '#chat/mentions.ts'
 import { resolveSkillReferences } from '#chat/skill-invocation.ts'
@@ -23,7 +23,6 @@ import { failTitanInput } from './received.ts'
 import { isCommand } from '#messages/queue/state.ts'
 import { agentRequest } from '#cli/request-context.ts'
 import { accountOut } from '#accounts/account-waits.ts'
-import { withAccount } from '#titan/agent-choice.ts'
 
 export async function titanSend({
   values,
@@ -54,8 +53,6 @@ export async function titanSend({
     })
   }
 
-  // Read before the Titan writer, so the shared registry lock is never taken inside it.
-  const effective = effectiveDispatch()
   const result = await commit({
     titanId,
     meta: m,
@@ -91,13 +88,9 @@ export async function titanSend({
           value: values.text as string | undefined,
           what: '--text',
         })
-      const provider = titanCandidate({
-        state,
-        dispatch: effective.dispatch,
-      }).harness
       const text = resolveSkillReferences({
         text: entered,
-        provider,
+        provider: titanAgent({ state }).harness,
       })
       const context = mentionContext({
         state,
@@ -202,13 +195,7 @@ export async function titanSend({
 
   try {
     const state = loadTitan({ titanId }).state
-    const chosen = withAccount({
-      state,
-      agent: titanCandidate({
-        state,
-        dispatch: effective.dispatch,
-      }),
-    })
+    const chosen = titanAgent({ state })
     const refused = chosen.account !== undefined && accountOut({
       account: chosen.account,
       model: chosen.model,
@@ -366,13 +353,11 @@ export async function sendWorker({
   task,
   text,
   values,
-  replaceWaitingAgent,
 }: {
   titanId: string
   task: string
   text: string
   values: Record<string, string | boolean | undefined>
-  replaceWaitingAgent: boolean
 }) {
   const card = findCard({
     state: loadTitan({ titanId }).state,
@@ -397,15 +382,15 @@ export async function sendWorker({
     titanId,
     task,
     text,
-    agent: {
+    pick: {
       ...override,
       harness,
     },
+    once: values.once === true,
     meta: {
       ...m,
       id: values['idempotency-key'] as string | undefined,
     },
     afterTurn: values.queue === true,
-    replaceWaitingAgent,
   })
 }

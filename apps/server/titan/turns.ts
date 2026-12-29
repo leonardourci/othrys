@@ -16,7 +16,7 @@ import { titanDeliveryId } from '#messages/received.ts'
 import { pendingNotices } from './notices.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
-import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, runsDifferently, startsFromSummary, titanAgent } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
@@ -61,10 +61,10 @@ import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { markQuotaWaiting } from '#accounts/quota-observation.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
-import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
+import { loginFolder } from '#accounts/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
-import { decideAccountWarning } from './account-warning.ts'
+import { followAccountList } from './agent-loan.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#agents/provider.ts'
 import { providerIdOf } from '#agents/providers.ts'
@@ -469,7 +469,6 @@ export function createTitanTurns({
     actor,
     id,
     release = false,
-    selected,
     carried = [],
     resumeSummary,
     wake = false,
@@ -513,7 +512,6 @@ export function createTitanTurns({
             actor,
             id,
             release,
-            selected,
             carried,
           },
         )
@@ -556,7 +554,6 @@ export function createTitanTurns({
             actor,
             route: 'titan',
             carried,
-            agent: selected,
           },
         })
       }
@@ -601,7 +598,6 @@ export function createTitanTurns({
         actor,
         id,
         release,
-        selected,
         carried,
       })
     }
@@ -615,23 +611,19 @@ export function createTitanTurns({
 
     const queuedState = loadTitan({ titanId }).state
 
-    const chooseAgent = () => {
-      const { state } = loadTitan({ titanId })
-
-      return withAccount({
-        state,
-        agent: selected ?? titanCandidate({
-          state,
-          dispatch: effectiveDispatch().dispatch,
-        }),
-      })
-    }
-
-    const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
+    const waitsForSignIns = choosesFirstAgent({ state: queuedState })
 
     if (!waitsForSignIns) {
       // KEEP: a message that no account can take is refused here, while its sender still waits for the answer.
-      chooseAgent()
+      const {
+        harness,
+        account,
+      } = titanAgent({ state: queuedState })
+      requireAccount({
+        effective: titanDispatch({ state: queuedState }),
+        harness,
+        prefer: account,
+      })
     }
 
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
@@ -652,7 +644,7 @@ export function createTitanTurns({
         await firstSignInsRead()
       }
 
-      const chosenAgent = chooseAgent()
+      const chosenAgent = titanAgent({ state: loadTitan({ titanId }).state })
 
       if (closing()) {
         return { state: 'queued' }
@@ -782,9 +774,6 @@ export function createTitanTurns({
       if (used && !settingsChanged) {
         requestedAgent.model = used.model
         requestedAgent.effort = used.effort
-      } else if (used?.harness === chosenAgent.harness && used.account !== chosenAgent.account) {
-        requestedAgent.model = chosenAgent.model ?? used.model
-        requestedAgent.effort = chosenAgent.effort ?? used.effort
       }
 
       const automaticYields = automatic && ownerInputWaiting({
@@ -1047,8 +1036,6 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const titanCard = writer.state.cards[TITAN_CARD]
-            const ranBefore = titanCard?.agent?.account
             applyDecision({
               writer,
               decision: decideSessionFacts({
@@ -1069,21 +1056,11 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const warning = decideAccountWarning({
-              state: writer.state,
+            followAccountList({
+              writer,
               titanId,
-              running: ref.account,
-              ranBefore,
-              deliveryId,
               at: meta.at,
             })
-
-            if (warning) {
-              applyDecision({
-                writer,
-                decision: warning,
-              })
-            }
 
             const current = titanConfig({
               state: writer.state,
@@ -1337,7 +1314,6 @@ export function createTitanTurns({
               ].filter(Boolean).join('\n'),
               original: original ?? text,
               id,
-              agent: requestedAgent,
               carried: listed,
               shown: {
                 notes: shownNotes.map(note => note.id),

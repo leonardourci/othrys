@@ -346,7 +346,7 @@ export interface OthrysOptions {
   codexConfig?: Record<string, unknown>
   upgradeRoot?: string
   restart?(): void | Promise<void>
-  stallDelay?: number
+  stallCheckDelay?: number
   idleDelay?: number
   stallNow?({ titanId }: { titanId: string }): number
   upgradeCheckNow?(): number
@@ -372,7 +372,7 @@ export async function startOthrys({
   codexConfig,
   upgradeRoot,
   restart,
-  stallDelay,
+  stallCheckDelay,
   idleDelay,
   stallNow,
   upgradeCheckNow,
@@ -443,7 +443,7 @@ export async function startOthrys({
         'no-upgrade-folder',
       ),
       restart,
-      stallDelay,
+      stallCheckDelay,
       idleDelay,
       stallNow,
       upgradeCheckNow,

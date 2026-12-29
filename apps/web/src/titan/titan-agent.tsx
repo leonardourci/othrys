@@ -1,5 +1,6 @@
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 import type { TitanState } from '#store/model.ts'
+import { agentToRun } from '#titan/agent-to-run.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { AgentPickers } from '#web-agents/agent-pickers.tsx'
 import type { Command } from '#web-connection/connection.ts'
@@ -23,8 +24,11 @@ export function TitanAgent({
     command,
     connected,
   })
-  const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
-  const agent = state.config?.titan.agent ?? rule ?? state.titanAgent
+  const agent = effective ? agentToRun({
+    titan: state.config?.titan,
+    used: state.titanAgent,
+    effective,
+  }) : state.titanAgent
 
   const hasAgent = discovery.value?.agents.some(found => found.installation === 'found' && found.connection === 'connected')
 

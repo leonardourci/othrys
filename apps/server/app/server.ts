@@ -71,7 +71,7 @@ export interface TitanMountOptions {
   spawnPi?: SpawnPi
   runner?(): Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'> | undefined
   wakeDelay?: number
-  stallDelay?: number
+  stallCheckDelay?: number
   busyDelay?: number
   idleDelay?: number
   compactionDelay?: number
@@ -110,7 +110,7 @@ export async function mountOwnedTitan({
     spawnPi,
     runner,
     wakeDelay,
-    stallDelay,
+    stallCheckDelay,
     busyDelay,
     idleDelay,
     compactionDelay,
@@ -445,7 +445,7 @@ export async function mountOwnedTitan({
       runner,
       wakeDelay,
       wakeClock: reminderScheduler,
-      stallDelay,
+      stallCheckDelay,
       busyDelay,
       idleDelay,
       stopGrace,
