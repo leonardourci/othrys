@@ -148,7 +148,7 @@ function useFitLevel({
       // KEEP: halves the range, because React stops after 50 updates in a row and one level per render passes that.
       setFit({
         key,
-        level: low < high ? Math.floor((low + high) / 2) : high,
+        level: Math.floor((low + high) / 2),
         fewest: low,
         enough: high,
       })
