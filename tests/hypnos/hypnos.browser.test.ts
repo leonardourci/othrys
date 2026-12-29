@@ -951,6 +951,70 @@ test.each([
 )
 
 test(
+  'a connection lost while checking preferences leaves Away off until the owner starts again',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Publish the weekly digest\n',
+      ],
+    })
+    let dropsNextRead = false
+    let starts = 0
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest
+
+            if (request.name === 'hypnos' && request.args?.includes('--start')) {
+              starts++
+            }
+
+            if (dropsNextRead && request.name === 'hypnos' && request.args?.length === 0) {
+              dropsNextRead = false
+              void socket.close()
+
+              return
+            }
+
+            server.send(message)
+          })
+        },
+      ),
+    })
+    await moon({ page }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Publish the weekly digest' },
+    ).waitFor()
+    const start = startButton({ page })
+    dropsNextRead = true
+    await start.click()
+    await dialog.getByRole('alert').filter({ hasText: 'Send interrupted' })
+      .waitFor()
+    await until({
+      what: 'Start Hypnos to be available after reconnecting',
+      check: () => start.isEnabled(),
+    })
+    expect(starts).toBe(0)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    await start.click()
+    await until({
+      what: 'the start confirmed after reconnecting',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).active,
+    })
+  },
+)
+
+test(
   'a check left behind by closing preferences keeps the search typed after reopening',
   async () => {
     const titan = await app.titan()
