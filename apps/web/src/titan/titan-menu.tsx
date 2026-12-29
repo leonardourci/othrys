@@ -115,6 +115,7 @@ export function TitanMenu({
       </Button>
       <div className="border-t border-line" />
       <HypnosRulesMenuItem titanId={titan.id} />
+      {children}
       <Button
         role="menuitem"
         tabIndex={-1}
@@ -125,7 +126,6 @@ export function TitanMenu({
         <Icon name="summary" size={ICON_SIZE.inline} />
         <span>Hypnos summary</span>
       </Button>
-      {children}
     </ContextMenu>
   )
 }
