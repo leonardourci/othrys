@@ -111,7 +111,7 @@ export function TitanMenu({
         <span>Change icon</span>
       </Button>
       <div className="border-t border-line" />
-      <HypnosRulesMenuItem titanId={titan.id} close={close} />
+      <HypnosRulesMenuItem titanId={titan.id} />
       {children}
     </ContextMenu>
   )

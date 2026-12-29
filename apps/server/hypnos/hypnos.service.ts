@@ -323,22 +323,24 @@ export async function createHypnos({
     }) => serialize({
       run: async () => {
         if (rules !== undefined) {
-          const current = readRules({ titanId })
+          if (expectedRules !== undefined) {
+            const current = readRules({ titanId })
 
-          if (expectedRules !== undefined && current !== expectedRules && current !== rules) {
-            throw new TitanError({
-              code: 'REVISION_CONFLICT',
-              message: 'These Hypnos preferences changed while you were editing',
-              help: ['Read the latest preferences and try the change again.'],
-            })
+            if (current !== expectedRules && current !== rules) {
+              throw new TitanError({
+                code: 'REVISION_CONFLICT',
+                message: 'These Hypnos preferences changed while you were editing',
+                help: ['Read the latest preferences and try the change again.'],
+              })
+            }
           }
 
-          saveRules({
-            titanId,
-            text: rules,
-          })
-
-          if (current !== rules) {
+          try {
+            saveRules({
+              titanId,
+              text: rules,
+            })
+          } finally {
             changed()
           }
 

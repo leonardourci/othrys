@@ -2,13 +2,14 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { installationScope } from '#web-shared/installation.ts'
-import { useStableActions } from '#web-shared/stable.ts'
-import { CommandFailure } from '#web-shared/pending-intents.ts'
+import { CommandFailure, type PendingIntent } from '#web-shared/pending-intents.ts'
 
 interface RulesState {
   rules: string
   rulesError?: string
 }
+
+type EditOutcome = 'saved' | CommandFailure['outcome']
 
 const resources = new Map<string, ReturnType<typeof createRules>>()
 
@@ -25,7 +26,7 @@ function createRules({ scope }: { scope: string }) {
     represented: ({
       state,
       patch,
-    }) => state.rules === patch.rules,
+    }) => !state.rulesError && state.rules === patch.rules,
     read: ({ receipt }) => typeof receipt.rules === 'string' ? {
       rules: receipt.rules,
       rulesError: typeof receipt.rulesError === 'string' ? receipt.rulesError : undefined,
@@ -55,6 +56,9 @@ function preferenceLines({ text }: { text: string }): string[] {
   ]
 }
 
+const unconfirmed = ({ intents }: { intents: PendingIntent<unknown>[] }) =>
+  intents.some(intent => intent.stage === 'unknown')
+
 export function useHypnosRules({
   titanId,
   command,
@@ -67,13 +71,12 @@ export function useHypnosRules({
   revision?: number
 }) {
   const resource = rulesResource({ titanId })
-  const requests = useStableActions({ actions: { command } })
   const snapshot = useSyncExternalStore(
     resource.subscribe,
     resource.snapshot,
   )
   const refresh = () => resource.refresh({
-    command: requests.command,
+    command,
     name: 'hypnos',
     args: [],
   })
@@ -86,7 +89,7 @@ export function useHypnosRules({
     },
     [
       resource,
-      requests,
+      command,
       connected,
       revision,
     ],
@@ -98,11 +101,11 @@ export function useHypnosRules({
   }: {
     before?: string
     text?: string
-  }) => {
+  }): Promise<EditOutcome> => {
     const current = resource.snapshot().view
 
     if (!current || current.rulesError) {
-      return
+      return 'refused'
     }
 
     const lines = preferenceLines({ text: current.rules })
@@ -122,27 +125,18 @@ export function useHypnosRules({
     const unique = [...new Set(next)]
     const rules = unique.length ? `${unique.join('\n')}\n` : ''
 
-    const guarded: Command = ({
-      name,
-      args,
-      ...request
-    }) => {
-      if (resource.snapshot().intents.some(intent => intent.stage === 'unknown')) {
+    const guarded: Command = ({ ...request }) => {
+      if (unconfirmed({ intents: resource.snapshot().intents })) {
         return Promise.reject(new CommandFailure({
           code: 'UNCONFIRMED',
           message: 'Wait for the previous preference edit to be confirmed.',
         }))
       }
 
-      return requests.command({
-        name,
-        args,
-        ...request,
-      })
+      return command(request)
     }
 
     guarded.retain = command.retain
-    guarded.titanId = command.titanId
 
     try {
       await resource.write({
@@ -158,9 +152,16 @@ export function useHypnosRules({
         targets: ['rules'],
         serial: 'rules',
       })
+
+      return 'saved'
     } catch (error) {
+      if (!(error instanceof CommandFailure)) {
+        throw error
+      }
+
       await refresh()
-      throw error
+
+      return error.outcome
     }
   }
 
@@ -168,7 +169,7 @@ export function useHypnosRules({
     loaded: !!snapshot.view,
     lines: preferenceLines({ text: snapshot.view?.rules ?? '' }),
     error: snapshot.error || snapshot.view?.rulesError,
-    readOnly: !!snapshot.view?.rulesError || snapshot.intents.some(intent => intent.stage === 'unknown'),
+    readOnly: !!snapshot.view?.rulesError || unconfirmed({ intents: snapshot.intents }),
     intents: snapshot.intents,
     edit,
   }

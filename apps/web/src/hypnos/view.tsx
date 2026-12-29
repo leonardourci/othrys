@@ -68,25 +68,26 @@ export function useHypnosPresentation({
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
 
+  const showTitanPage = ({ id }: { id: string }) => {
+    if (onTitanPage && id === titanId) {
+      return
+    }
+
+    void connection.navigate({ url: `/titan/${encodeURIComponent(id)}/` })
+      .catch((error: Error) => notify({ text: error.message }))
+  }
+
   const open = () => {
     setShown(true)
-
-    if (!onTitanPage) {
-      void connection.navigate({ url: `/titan/${encodeURIComponent(titanId)}/` })
-        .catch((error: Error) => notify({ text: error.message }))
-    }
+    showTitanPage({ id: titanId })
   }
 
   const actions = useStableActions({
     actions: {
       open,
-      openRules: ({ titanId = connection.navigation.titanId }: { titanId?: string } = {}) => {
+      openRules: ({ titanId }: { titanId: string }) => {
         setRulesTitan(titanId)
-
-        if (!onTitanPage || titanId !== connection.navigation.titanId) {
-          void connection.navigate({ url: `/titan/${encodeURIComponent(titanId)}/` })
-            .catch((error: Error) => notify({ text: error.message }))
-        }
+        showTitanPage({ id: titanId })
       },
       closeRules: () => setRulesTitan(undefined),
       dismissError: () => setDismissedError(message),

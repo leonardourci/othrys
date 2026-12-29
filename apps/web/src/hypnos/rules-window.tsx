@@ -29,6 +29,8 @@ interface Draft {
   before?: string
 }
 
+const holdsNewText = ({ draft }: { draft: Draft }) => draft.text.trim() !== (draft.before ?? '')
+
 function PreferenceField({
   draft,
   change,
@@ -99,19 +101,15 @@ function RulesEditor({
   connection,
   draft,
   changeDraft,
+  restoreDraft,
   close,
 }: {
   titanId: string
   title: string
   connection: RulesConnection
   draft?: Draft
-  changeDraft({
-    draft,
-    onlyIfEmpty,
-  }: {
-    draft?: Draft
-    onlyIfEmpty?: boolean
-  }): void
+  changeDraft({ draft }: { draft?: Draft }): void
+  restoreDraft({ draft }: { draft: Draft }): void
   close(): void
 }) {
   const mode = useHypnos()
@@ -135,6 +133,14 @@ function RulesEditor({
     query: search.query,
   }).map(match => match.row.item.title)
 
+  const save = async ({ draft }: { draft: Draft }) => {
+    const outcome = await rules.edit(draft)
+
+    if (outcome === 'refused') {
+      restoreDraft({ draft })
+    }
+  }
+
   const finish = () => {
     if (!draft || !editable || finished.current === draft) {
       return
@@ -147,22 +153,21 @@ function RulesEditor({
     ).trim()
     changeDraft({})
 
-    if (!text) {
+    if (!text || text === draft.before) {
       return
     }
 
-    void rules.edit({
-      before: draft.before,
-      text,
-    }).catch(() => {
-      changeDraft({
-        draft: {
-          ...draft,
-          text,
-        },
-        onlyIfEmpty: true,
-      })
+    void save({
+      draft: {
+        ...draft,
+        text,
+      },
     })
+  }
+
+  const startDraft = ({ draft }: { draft: Draft }) => {
+    finish()
+    changeDraft({ draft })
   }
 
   return (
@@ -195,9 +200,7 @@ function RulesEditor({
                     icon={selected ? 'check' : undefined}
                     aria-pressed={selected}
                     disabled={!editable}
-                    onClick={() => {
-                      void rules.edit(selected ? { before: rule } : { text: rule }).catch(() => {})
-                    }}
+                    onClick={() => void rules.edit(selected ? { before: rule } : { text: rule })}
                   >{rule}
                   </ChipButton>
                 )
@@ -210,13 +213,13 @@ function RulesEditor({
                   icon="check"
                   remove={editable ? {
                     label: `Remove ${rule}`,
-                    run: () => void rules.edit({ before: rule }).catch(() => {}),
+                    run: () => void rules.edit({ before: rule }),
                   } : undefined}
                 >
                   <ChipTrigger
                     disabled={!editable}
                     aria-label={`Edit ${rule}`}
-                    onClick={() => changeDraft({
+                    onClick={() => startDraft({
                       draft: {
                         before: rule,
                         text: rule,
@@ -227,7 +230,7 @@ function RulesEditor({
                 </Chip>
               )
             })}
-            <AddChip aria-label="Add preference" disabled={!editable} onClick={() => changeDraft({ draft: { text: '' } })} />
+            <AddChip aria-label="Add preference" disabled={!editable} onClick={() => startDraft({ draft: { text: '' } })} />
           </ChipList>
           {draft && (
             <div className="mt-3"><PreferenceField
@@ -254,9 +257,9 @@ export function HypnosRulesWindow({
 }) {
   const view = useHypnosView()
   const [
-    drafts,
-    setDrafts,
-  ] = useState<Record<string, Draft | undefined>>({})
+    draft,
+    setDraft,
+  ] = useState<Draft>()
 
   if (view.rulesTitan !== titanId) {
     return null
@@ -266,36 +269,19 @@ export function HypnosRulesWindow({
 
   return (
     <RulesEditor
-      key={titanId}
       titanId={titanId}
       title={`${identity?.name ?? titanId} · Hypnos`}
       connection={connection}
-      draft={drafts[titanId]}
-      changeDraft={({
-        draft,
-        onlyIfEmpty,
-      }) => setDrafts(current => {
-        if (onlyIfEmpty && current[titanId]) {
-          return current
-        }
-
-        return {
-          ...current,
-          [titanId]: draft,
-        }
-      })}
+      draft={draft}
+      changeDraft={({ draft }) => setDraft(draft)}
+      restoreDraft={({ draft: refused }) => setDraft(current =>
+        current && holdsNewText({ draft: current }) ? current : refused)}
       close={view.closeRules}
     />
   )
 }
 
-export function HypnosRulesMenuItem({
-  titanId,
-  close,
-}: {
-  titanId: string
-  close(): void
-}) {
+export function HypnosRulesMenuItem({ titanId }: { titanId: string }) {
   const view = useHypnosView()
 
   return (
@@ -304,10 +290,7 @@ export function HypnosRulesMenuItem({
       tabIndex={-1}
       variant="menu-choice"
       className="w-full flex-none"
-      onClick={() => {
-        close()
-        view.openRules({ titanId })
-      }}
+      onClick={() => view.openRules({ titanId })}
     ><Icon name="hypnos-sign" size={ICON_SIZE.inline} /><span>Hypnos preferences</span>
     </Button>
   )

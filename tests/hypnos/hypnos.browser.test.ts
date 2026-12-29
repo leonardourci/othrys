@@ -6,6 +6,7 @@ import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { nextFrames, openTitan, placeWindow } from '../setup/browser/page.ts'
+import type { Page } from 'playwright-core'
 
 vi.mock(
   'web-push',
@@ -40,6 +41,48 @@ beforeEach(async () => {
   })
 })
 
+interface HeldWrite {
+  release?(): void
+}
+
+const holdFirstPreferenceWrite = ({
+  page,
+  held,
+}: {
+  page: Page
+  held: HeldWrite
+}) => page.routeWebSocket(
+  /\/ws(\?|$)/,
+  socket => {
+    const server = socket.connectToServer()
+    socket.onMessage(message => {
+      const request = JSON.parse(String(message)) as {
+        name?: string
+        args?: string[]
+      }
+
+      if (!held.release && request.name === 'hypnos' && request.args?.includes('--rules')) {
+        held.release = () => server.send(message)
+      } else {
+        server.send(message)
+      }
+    })
+  },
+)
+
+const openPreferences = async ({ page }: { page: Page }) => {
+  await page.getByRole(
+    'navigation',
+    { name: 'Titan navigation' },
+  )
+    .locator('[aria-current="page"]')
+    .click({ button: 'right' })
+  await page.getByRole(
+    'menuitem',
+    { name: 'Hypnos preferences' },
+  ).click()
+}
+
 test(
   'preference chips update immediately, keep their controls and belong only to their Titan',
   async () => {
@@ -53,46 +96,17 @@ test(
         `${original}\n`,
       ],
     })
-    let release: (() => void) | undefined
+    const held: HeldWrite = {}
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
-      beforeLoad: async ({ page }) => {
-        await page.routeWebSocket(
-          /\/ws(\?|$)/,
-          socket => {
-            const server = socket.connectToServer()
-            socket.onMessage(message => {
-              const request = JSON.parse(String(message)) as {
-                name?: string
-                args?: string[]
-              }
-
-              if (!release && request.name === 'hypnos' && request.args?.includes('--rules')) {
-                release = () => server.send(message)
-              } else {
-                server.send(message)
-              }
-            })
-          },
-        )
-      },
+      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
+        page,
+        held,
+      }),
     })
 
-    const openRules = async () => {
-      await page.getByRole(
-        'navigation',
-        { name: 'Titan navigation' },
-      )
-        .locator('[aria-current="page"]')
-        .click({ button: 'right' })
-      await page.getByRole(
-        'menuitem',
-        { name: 'Hypnos preferences' },
-      ).click()
-    }
-
-    await openRules()
+    await openPreferences({ page })
     const dialog = page.getByRole('dialog')
     const fixed = dialog.getByRole(
       'group',
@@ -123,10 +137,10 @@ test(
     expect(await merge.getAttribute('aria-pressed')).toBe('true')
     await until({
       what: 'the held preference write',
-      check: () => release,
+      check: () => held.release,
     })
     expect((await titan.owner({ args: ['hypnos'] })).rules).not.toContain('Merge when checks pass')
-    release!()
+    held.release!()
     await until({
       what: 'the preference to be saved',
       check: async () => (await titan.owner({ args: ['hypnos'] })).rules.includes('Merge when checks pass'),
@@ -178,16 +192,66 @@ test(
     ).click()
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${other.id}/`)
-    await openRules()
-    expect(await page.getByRole('dialog').getByRole(
+    await openPreferences({ page })
+    await until({
+      what: 'the other Titan’s preferences to load',
+      check: () => merge.isEnabled(),
+    })
+    expect(await merge.getAttribute('aria-pressed')).toBe('false')
+    expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
+  },
+)
+
+test(
+  'a refused preference returns into a blank field opened after it',
+  async () => {
+    const titan = await app.titan()
+    const held: HeldWrite = {}
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
+        page,
+        held,
+      }),
+    })
+    await openPreferences({ page })
+    const dialog = page.getByRole('dialog')
+    const add = dialog.getByRole(
       'button',
       {
-        name: 'Merge when checks pass',
+        name: 'Add preference',
         exact: true,
       },
     )
-      .getAttribute('aria-pressed')).toBe('false')
-    expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
+    const field = dialog.getByRole(
+      'textbox',
+      {
+        name: 'Preference',
+        exact: true,
+      },
+    )
+    await add.click()
+    await field.fill('Keep an audit trail')
+    await field.press('Enter')
+    await until({
+      what: 'the held preference write',
+      check: () => held.release,
+    })
+    await add.click()
+    await field.waitFor()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Atlas: keep both export formats\n',
+      ],
+    })
+    held.release!()
+    await until({
+      what: 'the refused text to return',
+      check: async () => await field.textContent() === 'Keep an audit trail',
+    })
   },
 )
 
@@ -244,20 +308,7 @@ test(
       },
     })
 
-    const openRules = async () => {
-      await page.getByRole(
-        'navigation',
-        { name: 'Titan navigation' },
-      )
-        .locator('[aria-current="page"]')
-        .click({ button: 'right' })
-      await page.getByRole(
-        'menuitem',
-        { name: 'Hypnos preferences' },
-      ).click()
-    }
-
-    await openRules()
+    await openPreferences({ page })
     const dialog = page.getByRole('dialog')
     await dialog.getByRole(
       'button',
@@ -300,7 +351,7 @@ test(
         outside,
       ],
     })
-    await openRules()
+    await openPreferences({ page })
     await until({
       what: 'the external preference read before queued writes resume',
       check: () => observedOutside,
@@ -384,16 +435,7 @@ test(
         )
       },
     })
-    await page.getByRole(
-      'navigation',
-      { name: 'Titan navigation' },
-    )
-      .locator('[aria-current="page"]')
-      .click({ button: 'right' })
-    await page.getByRole(
-      'menuitem',
-      { name: 'Hypnos preferences' },
-    ).click()
+    await openPreferences({ page })
     const dialog = page.getByRole('dialog')
     const merge = dialog.getByRole(
       'button',
@@ -1195,6 +1237,57 @@ test(
     ).click()
     await sections.waitFor({ state: 'detached' })
     await sky.waitFor()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'the sky heading opens this Titan’s preferences without ending Away',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Keep the documentation current\n',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      {
+        name: 'Hypnos preferences',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole('dialog').getByRole(
+      'button',
+      {
+        name: 'Edit Keep the documentation current',
+        exact: true,
+      },
+    ).waitFor()
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
     await titan.owner({
       args: [
