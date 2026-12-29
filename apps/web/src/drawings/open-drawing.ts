@@ -2,17 +2,15 @@ import type { Drawing } from '#drawings/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { sessionView, useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from '#web-tasks/task-view.ts'
+import type { ShownPlace } from './drawing-page.tsx'
 
 interface OpenDrawing {
   // KEEP: Left out, the drawing opens only while it is news. The page may not have the card yet when it asks.
   name?: string
   // KEEP: Left out, the newest version shows, also one that arrives while the drawing is open.
   version?: number
-  // The place of a sent note to lead back to; the time makes a second press count.
-  place?: {
-    selector: string
-    at: number
-  }
+  // The place of a comment to lead back to.
+  place?: ShownPlace
 }
 
 const drawingKey = ({

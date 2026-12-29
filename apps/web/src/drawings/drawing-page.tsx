@@ -1,18 +1,31 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
+import { stepsFrom, type Step } from '#drawings/steps.ts'
 
 const LOCKED_IN = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
 const LONGEST_WORDS = 2000
 
 export type Scheme = 'light' | 'dark'
 
-export interface Mark {
-  selector: string
-  number: number
-}
-
 export interface Place {
   selector: string
   words: string
+  inside?: string
+  steps?: Step[]
+}
+
+export interface Mark extends Pick<Place, 'selector' | 'words'> {
+  number: number
+}
+
+export interface ShownPlace extends Pick<Place, 'selector' | 'words' | 'steps'> {
+  // The time makes a second press on the same comment count.
+  at: number
+}
+
+export interface Choice {
+  key: string
+  text: string
+  place: Place
 }
 
 interface Base {
@@ -34,17 +47,31 @@ const words = ({ value }: { value: unknown }) => typeof value === 'string'
     LONGEST_WORDS,
   ) : ''
 
+function placeFrom({ value }: { value: unknown }): Place | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return
+  }
+
+  const place = value as Partial<Record<keyof Place, unknown>>
+  const selector = words({ value: place.selector })
+
+  return selector ? {
+    selector,
+    words: words({ value: place.words }) || selector,
+    inside: words({ value: place.inside }) || undefined,
+    steps: stepsFrom({ value: place.steps }),
+  } : undefined
+}
+
 // The page is an agent's: whatever it says is checked, and only ever becomes a place or words the owner sees before they send.
 function saidByPage({ data }: { data: unknown }): {
   scroll?: Scroll
   place?: Place
-  choice?: {
-    key: string
-    text: string
-  }
+  choice?: Choice
   escape?: boolean
   toggle?: boolean
   placed?: boolean
+  revealed?: boolean
 } {
   if (typeof data !== 'object' || data === null) {
     return {}
@@ -57,18 +84,17 @@ function saidByPage({ data }: { data: unknown }): {
     othrysEscape: escape,
     othrysToggle: toggle,
     othrysPlaced: placed,
+    othrysRevealed: revealed,
   } = data as {
     othrysScroll?: Partial<Record<keyof Scroll, unknown>>
-    othrysPlace?: Partial<Record<keyof Place, unknown>>
-    othrysChoice?: {
-      key?: unknown
-      text?: unknown
-    }
+    othrysPlace?: unknown
+    othrysChoice?: Partial<Record<keyof Choice, unknown>>
     othrysEscape?: unknown
     othrysToggle?: unknown
     othrysPlaced?: unknown
+    othrysRevealed?: unknown
   }
-  const selector = words({ value: place?.selector })
+  const chosenAt = placeFrom({ value: choice?.place })
 
   return {
     scroll: typeof scroll?.x === 'number' && typeof scroll.y === 'number' ? {
@@ -79,20 +105,19 @@ function saidByPage({ data }: { data: unknown }): {
         top: scroll.top,
       } : {}),
     } : undefined,
-    place: selector ? {
-      selector,
-      words: words({ value: place?.words }) || selector,
-    } : undefined,
-    choice: typeof choice?.key === 'string' && typeof choice.text === 'string' ? {
+    place: placeFrom({ value: place }),
+    choice: chosenAt && typeof choice?.key === 'string' && typeof choice.text === 'string' ? {
       key: words({ value: choice.key }).toWellFormed(),
       text: words({ value: choice.text }).replace(
         /\s+/g,
         ' ',
       ),
+      place: chosenAt,
     } : undefined,
     escape: escape === true,
     toggle: toggle === true,
     placed: placed === true,
+    revealed: typeof revealed === 'boolean' ? revealed : undefined,
   }
 }
 
@@ -108,6 +133,7 @@ export function DrawingPage({
   onPlaced,
   onPlace,
   onChoice,
+  onLost,
   onEscape,
   onToggle,
 }: {
@@ -116,21 +142,13 @@ export function DrawingPage({
   base: Base
   className?: string
   still?: boolean
-  shownPlace?: {
-    selector: string
-    at: number
-  }
+  shownPlace?: ShownPlace
   coversBottom?: boolean
   scroll?: RefObject<Scroll>
   onPlaced?(): void
   onPlace?({ place }: { place: Place }): void
-  onChoice?({
-    key,
-    text,
-  }: {
-    key: string
-    text: string
-  }): void
+  onChoice?({ choice }: { choice: Choice }): void
+  onLost?(): void
   onEscape?(): void
   onToggle?(): void
 }) {
@@ -140,15 +158,18 @@ export function DrawingPage({
     y: 0,
   })
   const scrolled = scroll ?? ownScroll
+  const loaded = useRef<string>(undefined)
+  // KEEP: Until the page says how it went, since it may load anew on the way to the place.
+  const revealing = useRef<ShownPlace>(undefined)
 
   const tell = ({
     scrollTo,
+    keepAboveChat,
     reveal,
-    coversBottom: covered,
   }: {
     scrollTo?: Scroll
-    reveal?: string
-    coversBottom?: boolean
+    keepAboveChat?: Place
+    reveal?: ShownPlace
   } = {}) => {
     // KEEP: the page has no origin of its own, so it can only be reached with '*'.
     frame.current?.contentWindow?.postMessage(
@@ -156,8 +177,8 @@ export function DrawingPage({
         othrys: {
           ...base,
           scrollTo,
+          keepAboveChat,
           reveal,
-          coversBottom: covered,
         },
       },
       '*',
@@ -182,15 +203,12 @@ export function DrawingPage({
       onPlace?.({ place: said.place })
 
       if (coversBottom) {
-        tell({
-          reveal: said.place.selector,
-          coversBottom,
-        })
+        tell({ keepAboveChat: said.place })
       }
     }
 
     if (said.choice) {
-      onChoice?.(said.choice)
+      onChoice?.({ choice: said.choice })
     }
 
     if (said.escape) {
@@ -203,6 +221,14 @@ export function DrawingPage({
 
     if (said.placed) {
       onPlaced?.()
+    }
+
+    if (said.revealed !== undefined && revealing.current && loaded.current === address) {
+      revealing.current = undefined
+
+      if (!said.revealed) {
+        onLost?.()
+      }
     }
   })
   useEffect(
@@ -230,8 +256,10 @@ export function DrawingPage({
 
   useEffect(
     () => {
-      if (shownPlace) {
-        tell({ reveal: shownPlace.selector })
+      revealing.current = shownPlace
+
+      if (shownPlace && loaded.current === address) {
+        tell({ reveal: shownPlace })
       }
     },
     [shownPlace?.at],
@@ -246,10 +274,13 @@ export function DrawingPage({
       tabIndex={still ? -1 : undefined}
       data-scheme={base.scheme}
       className={`border-0 bg-surface data-[scheme=dark]:scheme-dark data-[scheme=light]:scheme-light ${className}`}
-      onLoad={() => tell({
-        scrollTo: scrolled.current,
-        reveal: shownPlace?.selector,
-      })}
+      onLoad={() => {
+        loaded.current = address
+        tell({
+          scrollTo: scrolled.current,
+          reveal: revealing.current,
+        })
+      }}
     />
   )
 }

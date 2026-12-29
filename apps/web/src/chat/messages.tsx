@@ -160,7 +160,10 @@ function SentPlaceButton({
     <InlineButton
       className="mb-1 block border-l-2 border-gold-line pl-2.5 text-left text-muted hover:text-ink"
       aria-label={`Show ${quote} in the drawing`}
-      onClick={() => show({ place })}
+      onClick={() => show({
+        place,
+        words: quote,
+      })}
     >{quote}
     </InlineButton>
   ) : <RichText text={`> ${quote}`} />
@@ -921,7 +924,10 @@ export function Messages({
         open={({ note }) => {
           const place = note.drawing
 
-          return place && showPlace ? () => showPlace({ place }) : undefined
+          return place && showPlace ? () => showPlace({
+            place,
+            words: note.quote,
+          }) : undefined
         }}
       >
         <div
