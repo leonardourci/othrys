@@ -11,15 +11,14 @@ export function useSkyAppearance({
 }) {
   useLayoutEffect(
     () => {
-      if (active && appearance) {
-        document.documentElement.setAttribute(
-          'data-hypnos-sky',
-          appearance.phase,
-        )
-      } else {
-        document.documentElement.removeAttribute('data-hypnos-sky')
+      if (!active || !appearance) {
+        return
       }
 
+      document.documentElement.setAttribute(
+        'data-hypnos-sky',
+        appearance.phase,
+      )
       publishWindowControlsColor()
 
       return () => {

@@ -261,6 +261,10 @@ test(
       return color.page
     }
 
+    await until({
+      what: 'the sky to show the host daylight',
+      check: async () => await sky.getAttribute('data-sky') === 'day',
+    })
     const daylightColor = await expectWindowColor()
 
     for (const width of [

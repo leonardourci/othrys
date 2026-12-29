@@ -2,12 +2,12 @@ import { useEffect } from 'react'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 
-export function publishWindowControlsColor() {
-  const { windowControlsOverlay } = navigator as Navigator & {
-    windowControlsOverlay?: EventTarget & { visible: boolean }
-  }
+const windowControls = () => (navigator as Navigator & {
+  windowControlsOverlay?: EventTarget & { visible: boolean }
+}).windowControlsOverlay
 
-  if (!windowControlsOverlay?.visible) {
+export function publishWindowControlsColor() {
+  if (!windowControls()?.visible) {
     return
   }
 
@@ -43,9 +43,7 @@ export function useViewTheme({
       }
 
       const root = document.documentElement, dark = matchMedia('(prefers-color-scheme: dark)')
-      const { windowControlsOverlay } = navigator as Navigator & {
-        windowControlsOverlay?: EventTarget & { visible: boolean }
-      }
+      const controls = windowControls()
 
       applyRuntimeStyle({
         element: root,
@@ -66,7 +64,7 @@ export function useViewTheme({
         apply,
       )
 
-      windowControlsOverlay?.addEventListener(
+      controls?.addEventListener(
         'geometrychange',
         publishWindowControlsColor,
       )
@@ -76,7 +74,7 @@ export function useViewTheme({
           'change',
           apply,
         )
-        windowControlsOverlay?.removeEventListener(
+        controls?.removeEventListener(
           'geometrychange',
           publishWindowControlsColor,
         )

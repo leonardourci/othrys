@@ -471,7 +471,7 @@ export function movedMemories({
       },
     ]
 
-    const memories = moves.flatMap(({
+    return moves.flatMap(({
       from,
       to,
       blocks,
@@ -491,8 +491,6 @@ export function movedMemories({
         ] as const,
       ]
     })
-
-    return memories
   }))
 }
 
