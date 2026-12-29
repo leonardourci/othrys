@@ -94,6 +94,7 @@ export function useHypnosPresentation({
   const supported = view !== null
   const returning = intents.some(intent => ![
     'accepted',
+    'confirmed',
     'refused',
   ].includes(intent.stage))
 
