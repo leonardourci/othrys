@@ -9,7 +9,7 @@ let stallPolls = 0
 beforeAll(async () => {
   othrys = await startOthrys({
     idleDelay: 100,
-    stallDelay: 1000,
+    stallCheckDelay: 250,
     stallNow: () => {
       stallPolls++
 

@@ -233,7 +233,13 @@ export function Schedules({
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
-  const owner = entry?.schedule?.titanId ?? titanId
+  const ownerOf = ({ entry }: { entry?: ScheduleView }) => {
+    const titanRemoved = entry?.issue === TITAN_REMOVED
+
+    return titanRemoved || !entry?.schedule ? titanId : entry.schedule.titanId
+  }
+
+  const owner = ownerOf({ entry })
   const route = `${location.pathname}${location.search}`
 
   useShortcut({
@@ -323,7 +329,7 @@ export function Schedules({
   const toggle = ({ entry }: { entry: ScheduleView }) => {
     const enabled = !entry.schedule?.enabled
     void mutate({
-      owner: entry.schedule?.titanId ?? titanId,
+      owner: ownerOf({ entry }),
       args: [
         '--enabled',
         enabled ? 'on' : 'off',
@@ -342,7 +348,7 @@ export function Schedules({
     entry: ScheduleView
     to: string
   }) => mutate({
-    owner: entry.issue === TITAN_REMOVED ? titanId : owner,
+    owner: ownerOf({ entry }),
     args: [
       '--move-to',
       to,
@@ -601,7 +607,7 @@ export function Schedules({
           close={() => setDeleting(undefined)}
           onConfirm={() => {
             void mutate({
-              owner: deleting.schedule?.titanId ?? titanId,
+              owner: ownerOf({ entry: deleting }),
               args: ['--delete'],
               patch: {
                 id: deleting.id,

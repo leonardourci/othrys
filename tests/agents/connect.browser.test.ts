@@ -562,7 +562,7 @@ test(
         expect(boxes[index - 1]!.x + boxes[index - 1]!.width).toBeLessThanOrEqual(boxes[index]!.x)
       }
 
-      expect(await picker.locator('.agent-settings-model').evaluate(element => ({
+      expect(await picker.locator('.account-model-label > span').evaluate(element => ({
         overflow: getComputedStyle(element).textOverflow,
         nowrap: getComputedStyle(element).whiteSpace,
         clipped: element.scrollWidth > element.clientWidth,
@@ -960,7 +960,7 @@ test(
         expect(await effort.innerText()).toMatch(/medium/i)
       }
 
-      const model = picker.locator('.agent-settings-model').or(picker.locator('.account-model-label > span'))
+      const model = picker.locator('.account-model-label > span')
       expect(await model.evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis')
       const attachment = workspace.getByRole(
         'button',

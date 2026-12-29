@@ -24,8 +24,9 @@ export function runLabel({ run }: { run: RunOutcome }) {
   }
 
   if (run.status === 'due') {
-    // Runs from when a reminder was a notification for the person.
-    if (run.notification) {
+    const notifiedPerson = run.notification !== undefined
+
+    if (notifiedPerson) {
       return run.late ? 'Notified late' : 'Notified'
     }
 

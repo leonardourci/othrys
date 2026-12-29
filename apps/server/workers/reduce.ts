@@ -221,6 +221,7 @@ export function applyReplyReceipt({
     text: reply.text,
     worker: {
       agent: worker.agent,
+      once: worker.once,
       afterTurn: true,
     },
   } : reply

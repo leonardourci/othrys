@@ -9,7 +9,7 @@ export function useFakeClock({
   dateOnly?: boolean
 } = {}) {
   vi.useFakeTimers({
-    now: now === undefined ? undefined : new Date(now),
+    ...(now === undefined ? {} : { now: new Date(now) }),
     ...(dateOnly ? { toFake: ['Date'] } : {}),
   })
   onTestFinished(() => {

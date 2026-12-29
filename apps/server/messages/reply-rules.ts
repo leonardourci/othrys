@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { TitanState, Decision } from '#store/model.ts'
 import type { Writer } from '#store/writer.ts'
 import type { RepliedEvent } from '#tasks/model.ts'
@@ -41,16 +42,23 @@ export function moveWaitingInputs({
   writer,
   card: id,
   agent,
+  once,
   meta,
 }: {
   writer: Writer
   card: string
   agent: AgentConfig
+  once?: boolean
   meta: Meta
 }): void {
   const replies = writer.state.cards[id]?.replies ?? []
 
-  for (const reply of replies.filter(reply => waitingCardInput({ reply }))) {
+  const movable = replies.filter(reply => waitingCardInput({ reply }) && !isDeepStrictEqual(
+    reply.worker?.agent,
+    agent,
+  ))
+
+  for (const reply of movable) {
     applyDecision({
       writer,
       decision: decideReply({
@@ -63,6 +71,7 @@ export function moveWaitingInputs({
           worker: {
             ...reply.worker!,
             agent,
+            once,
           },
         },
         meta: {

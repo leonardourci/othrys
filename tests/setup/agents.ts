@@ -11,6 +11,8 @@ import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage,
 import { transcriptPath, type QueryFn } from '#agents/claude.ts'
 import type { SpawnCodex } from '#agents/codex.ts'
 
+export const THOUGHT_MS = 50
+
 type Message = Record<string, unknown>
 
 const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
@@ -78,6 +80,7 @@ interface TurnPlan {
   splitReply?: boolean
   partial?: string
   hold?: boolean
+  thinks?(): boolean
   refusalReason?: string
   // Claude reports a compaction that lasts until the turn's release, as /compact does; with compactTo it finishes at once.
   compacting?: boolean
@@ -669,6 +672,51 @@ export function fakeClaude() {
           stop = undefined
           session.answered = session.received.length
           continue
+        }
+
+        if (plan?.thinks) {
+          const thought = ({ event }: { event: Message }) => ({
+            type: 'stream_event',
+            event: {
+              index: 0,
+              ...event,
+            },
+            parent_tool_use_id: null,
+            session_id: id,
+            uuid: randomUUID(),
+          }) as unknown as SDKMessage
+          yield thought({
+            event: {
+              type: 'content_block_start',
+              content_block: {
+                type: 'thinking',
+                thinking: '',
+              },
+            },
+          })
+          const over = held!.then(() => true)
+
+          while (!await Promise.race([
+            over,
+            delay(
+              THOUGHT_MS,
+              false,
+            ),
+          ])) {
+            if (plan.thinks()) {
+              yield thought({
+                event: {
+                  type: 'content_block_delta',
+                  delta: {
+                    type: 'thinking_delta',
+                    thinking: 'step ',
+                  },
+                },
+              })
+            }
+          }
+
+          yield thought({ event: { type: 'content_block_stop' } })
         }
 
         for (const template of claudeRecording.turn) {
