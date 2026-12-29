@@ -188,6 +188,7 @@ test(
       page,
       usage,
     } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
     await openMachine({ usage })
     await chooseTime({
       usage,
