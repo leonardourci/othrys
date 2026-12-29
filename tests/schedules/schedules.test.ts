@@ -1813,6 +1813,7 @@ test(
             message: {
               action: 'send',
               text: 'Reminder due',
+              titan: titan.id,
             },
           },
         },
