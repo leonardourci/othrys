@@ -31,7 +31,6 @@ export function ModelChip({
   effective,
   command,
   connected,
-  startsOn,
   effort,
   change,
   remove,
@@ -40,7 +39,6 @@ export function ModelChip({
   effective?: EffectiveDispatch
   command: Command
   connected: boolean
-  startsOn?: string
   effort?: {
     runs: string
     note: string
@@ -57,10 +55,9 @@ export function ModelChip({
     effective,
     candidate,
   })
-  const shownAccount = startsOn ?? candidate.account
-  const account = shownAccount && accountLabel({
-    name: shownAccount,
-    account: effective?.accounts[shownAccount],
+  const account = candidate.account && accountLabel({
+    name: candidate.account,
+    account: effective?.accounts[candidate.account],
   })
   const missing = accounts?.length === 0 ? `no ${PROVIDER_SHORT[candidate.harness]} account` : undefined
   const detail = account ?? missing
@@ -68,12 +65,10 @@ export function ModelChip({
   return (
     <Chip
       className="model-chip"
-      look={startsOn ? 'selected' : 'plain'}
-      data-now={startsOn ? true : undefined}
+      look="plain"
       data-model={candidate.model}
       remove={remove}
     >
-      {startsOn && <span className="inline-flex text-gold" aria-label="Starts now"><Icon name="check" size={ICON_SIZE.badge} /></span>}
       <Icon name={provider.icon} size={ICON_SIZE.badge} />
       <ModelPicker
         label={`Change ${model}`}
