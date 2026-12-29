@@ -34,7 +34,9 @@ beforeAll(async () => {
   app = await startOthrys({ hypnosKeepAwake: fakeInhibitor().options })
   control = await app.titan()
 })
+// KEEP: Away wakes every Titan of the server and the page draws them all, so those of earlier tests must be gone.
 beforeEach(async () => {
+  await app.restart({ restored: control })
   await control.owner({
     args: [
       'hypnos',
@@ -2386,13 +2388,14 @@ test(
       },
     ).waitFor()
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?notification=${titanNotice}`)
-    await page.getByRole(
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'region',
       {
         name: 'Titan conversation',
         exact: true,
       },
-    ).waitFor()
+    )
+      .waitFor()
     expect(await page.getByRole(
       'region',
       {
