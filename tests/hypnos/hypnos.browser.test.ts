@@ -1880,34 +1880,40 @@ test(
       },
     ).tap()
     const summary = summaryView({ page })
-    const paragraph = summary.getByText(
-      quote,
-      { exact: true },
+    const editor = summary.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
     )
-    await paragraph.waitFor()
-    expect(await composer.getAttribute('aria-placeholder')).toBe('Message Titan…')
-    await paragraph.tap()
-    await paragraph.evaluate(element => getSelection()?.selectAllChildren(element))
-    await page.getByRole(
-      'group',
-      {
-        name: 'Selected text',
-        exact: true,
-      },
-    )
-      .getByRole(
-        'button',
+
+    const startComment = async ({ text }: { text: string }) => {
+      const paragraph = summary.getByText(
+        text,
+        { exact: true },
+      )
+      await paragraph.tap()
+      await paragraph.evaluate(element => getSelection()?.selectAllChildren(element))
+      await page.getByRole(
+        'group',
         {
-          name: 'Comment',
+          name: 'Selected text',
           exact: true,
         },
       )
-      .tap()
-    const comment = 'Please keep it for the archive too.'
-    await summary.getByRole(
-      'textbox',
-      { name: 'Comment on selected text' },
-    ).fill(comment)
+        .getByRole(
+          'button',
+          {
+            name: 'Comment',
+            exact: true,
+          },
+        )
+        .tap()
+      await expect.poll(() => isFocused({ field: editor })).toBe(true)
+    }
+
+    await startComment({ text: quote })
+    expect(await composer.getAttribute('aria-placeholder')).toBe('Message Titan…')
+    const comment = 'Please keep it.'
+    await editor.fill(comment)
     expect(await composer.innerText()).toBe(draft)
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
     await page.getByRole(
@@ -1932,20 +1938,34 @@ test(
       { exact: true },
     ).first()
       .waitFor()
-    await expect.poll(() => summary.getByRole(
-      'textbox',
-      { name: 'Comment on selected text' },
-    )
-      .evaluate(element => document.activeElement === element)).toBe(true)
+    await expect.poll(() => isFocused({ field: editor })).toBe(true)
+    await page.keyboard.press('ArrowLeft')
+    const next = 'The summary has moved on.'
+    const pending = summary.getByText('A newer summary will appear when you leave this comment.')
     await writeSummary({
       titan,
-      body: 'The summary has moved on.',
+      body: next,
     })
-    await summary.getByText('The summary has moved on.').waitFor()
+    await pending.waitFor()
+    const decision = 'Retained the archive order'
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--decision',
+        decision,
+      ],
+    })
+    await summary.getByText(decision).waitFor()
+    await page.keyboard.type(' for the archive too')
+    const completed = 'Please keep it for the archive too.'
+    expect(await editor.innerText()).toBe(completed)
+    expect(await summary.getByText(next).count()).toBe(0)
+    expect(await composer.innerText()).toBe(draft)
     await workspace.getByRole(
       'button',
       { name: 'Comments · 1' },
     ).tap()
+    await dialog.getByText(completed).waitFor()
     await dialog.getByRole(
       'button',
       { name: 'Show in chat' },
@@ -1956,6 +1976,22 @@ test(
       'button',
       { name: 'Dismiss notification' },
     ).tap()
+    await summary.getByText(next).waitFor()
+    expect(await editor.count()).toBe(0)
+    await startComment({ text: next })
+    const latest = 'The archive is ready.'
+    await writeSummary({
+      titan,
+      body: latest,
+    })
+    await pending.waitFor()
+    const followUp = 'Tell me what changed.'
+    await page.keyboard.type(followUp)
+    expect(await editor.innerText()).toBe(followUp)
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await summary.getByText(latest).waitFor()
+    expect(await editor.count()).toBe(0)
+    expect(await composer.innerText()).toBe(draft)
     await workspace.getByRole(
       'button',
       {
@@ -1978,16 +2014,21 @@ test(
       what: 'the selected Titan to receive the quote, note and ordinary draft',
       check: () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
         .flatMap(session => session.received)
-        .find(text => text.includes(comment)),
+        .find(text => text.includes(completed)),
     })
-    expect(received).toContain(`> ${quote}`)
+    const [
+      first,
+      second,
+    ] = received.split(`Hypnos reference: hypnos:${period.id}:2`)
+    expect(first).toContain(`Hypnos reference: hypnos:${period.id}:1`)
+    expect(first).toContain(`> ${quote}\n\n${completed}`)
+    expect(second).toContain(`> ${next}\n\n${followUp}`)
     expect(received).toContain(draft)
     expect(received).toContain(path)
-    expect(received).toContain(`hypnos:${period.id}:1`)
     expect(received).toContain(`othrys hypnos --summary --period ${period.id}`)
     expect(received).not.toContain('othrys titan message --id')
     await link.tap()
-    await summary.getByText('The summary has moved on.').waitFor()
+    await summary.getByText(latest).waitFor()
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
   },
@@ -2154,9 +2195,11 @@ test(
 async function saveProposal({
   key = 'saved-proposal',
   below = '',
+  variant,
 }: {
   key?: string
   below?: string
+  variant?: string
 } = {}) {
   const titan = await app.titan()
   const {
@@ -2164,21 +2207,25 @@ async function saveProposal({
     folder,
   } = await titan.startTask({ key })
   const { id: task } = await titan.task({ key })
-  const file = join(
-    folder,
-    'proposal.html',
-  )
 
   const draw = ({
     owner,
     words,
+    title = 'Proposal',
+    content = below,
   }: {
     owner: TestTitan
     words: string
+    title?: string
+    content?: string
   }) => {
+    const file = join(
+      folder,
+      `${title.toLowerCase()}.html`,
+    )
     writeFileSync(
       file,
-      `<!doctype html><title>Proposal</title><h1>${words}</h1>${below}`,
+      `<!doctype html><title>${title}</title><h1>${words}</h1>${content}`,
     )
 
     return owner.owner({
@@ -2202,6 +2249,16 @@ async function saveProposal({
     owner: titan,
     words: 'First proposal',
   })
+
+  if (variant) {
+    await draw({
+      owner: titan,
+      title: 'Variant',
+      words: 'Which variant?',
+      content: variant,
+    })
+  }
+
   await writeSummary({
     titan,
     body: `See [@Task ${key}](othrys-task:${task}).`,
@@ -2457,8 +2514,10 @@ test(
       titan,
       task,
       period,
+      draw,
     } = await saveProposal({
       below: `<p>Which layout?</p>${option({ text: 'Grid' })}${option({ text: 'Rows' })}<p>Closing words</p>`,
+      variant: `${option({ text: 'Compact' })}${option({ text: 'Full' })}`,
     })
     const page = await openTitan({
       port: app.port(),
@@ -2474,6 +2533,11 @@ test(
     ).click()
     const drawing = proposal({ page })
     const inside = drawing.locator('iframe').contentFrame()
+    const variant = summaryView({ page }).getByRole(
+      'region',
+      { name: 'Drawing Variant' },
+    )
+    const other = variant.locator('iframe').contentFrame()
     const notes = page.getByRole(
       'group',
       { name: 'Comments on the drawing' },
@@ -2481,15 +2545,32 @@ test(
     const written = () => notes.locator('.composer-text').allTextContents()
     const marks = () => inside.locator('[popover=manual] b').allTextContents()
 
-    const switchTo = async ({ mode }: { mode: 'Play' | 'Comment' }) => {
+    const switchTo = async ({
+      mode,
+      fromNote = false,
+    }: {
+      mode: 'Play' | 'Comment'
+      fromNote?: boolean
+    }) => {
       const control = drawing.getByRole(
         'radio',
         { name: mode },
       )
-      await control.press('Alt+KeyC')
+
+      if (fromNote) {
+        await page.keyboard.press('Alt+KeyC')
+      } else {
+        await control.press('Alt+KeyC')
+      }
+
       await expect.poll(() => control.getAttribute('aria-checked')).toBe('true')
       await expect.poll(() => inside.locator('html').evaluate(root => root.style.cursor))
         .toBe(mode === 'Comment' ? 'crosshair' : '')
+      expect(await variant.getByRole(
+        'radio',
+        { name: 'Play' },
+      ).getAttribute('aria-checked')).toBe('true')
+      expect(await other.locator('html').evaluate(root => root.style.cursor)).toBe('')
     }
 
     const choose = ({ text }: { text: string }) => inside.getByRole(
@@ -2500,16 +2581,32 @@ test(
       },
     ).click()
 
-    const note = 'Keep this headline.'
+    await other.getByText('Which variant?').waitFor()
+    const headline = 'Keep this headline.'
     await annotateProposal({
       page,
-      note,
+      note: headline,
     })
-    await switchTo({ mode: 'Play' })
+    const field = notes.first().locator('.composer-text')
+    await expect.poll(() => isFocused({ field })).toBe(true)
+    await page.keyboard.press('ArrowLeft')
+    await switchTo({
+      mode: 'Play',
+      fromNote: true,
+    })
+    expect(await isFocused({ field })).toBe(true)
+    expect(await field.innerText()).toBe(headline)
+    await page.keyboard.type(' exactly')
+    const note = 'Keep this headline exactly.'
     await choose({ text: 'Grid' })
+    await other.getByRole(
+      'button',
+      { name: 'Compact' },
+    ).click()
     await expect.poll(written).toEqual([
       note,
       'Grid',
+      'Compact',
     ])
     await writeSummary({
       titan,
@@ -2523,9 +2620,14 @@ test(
     ])
 
     await choose({ text: 'Rows' })
+    await other.getByRole(
+      'button',
+      { name: 'Full' },
+    ).click()
     await expect.poll(written).toEqual([
       note,
       'Rows',
+      'Full',
     ])
     await switchTo({ mode: 'Comment' })
     await inside.getByText('First proposal').click()
@@ -2533,6 +2635,7 @@ test(
     expect(await written()).toEqual([
       note,
       'Rows',
+      'Full',
     ])
 
     const later = 'Shorten the ending.'
@@ -2544,6 +2647,26 @@ test(
       '2',
       '3',
     ])
+    await switchTo({ mode: 'Play' })
+    await notes.filter({ hasText: 'Which layout?' }).locator('.composer-text')
+      .fill('Rows, with labels.')
+    expect((await draw({
+      owner: titan,
+      words: 'Second proposal',
+    })).version).toBe(2)
+    await writeSummary({
+      titan,
+      body: 'Review the second proposal.',
+    })
+    await inside.getByText('Second proposal').waitFor()
+    await choose({ text: 'Grid' })
+    await expect.poll(written).toEqual([
+      note,
+      later,
+      'Grid, with labels.',
+      'Full',
+    ])
+    await expect.poll(marks).toEqual(['3'])
     await page.getByRole(
       'button',
       {
@@ -2552,21 +2675,34 @@ test(
       },
     ).click()
     const received = await until({
-      what: 'Titan to receive the notes from both revisions',
+      what: 'Titan to receive the pinned notes and the revised drawing choices',
       check: () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
         .flatMap(session => session.received)
         .find(text => text.includes(later)),
     })
+    const sections = received.split('## Comments on your drawing ').slice(1)
+    expect(sections).toHaveLength(4)
     const [
       original,
       rewritten,
-    ] = received.split(`Hypnos reference: hypnos:${period.id}:2:${task}`)
+      moved,
+      unchanged,
+    ] = sections
+    expect(original).toMatch(/^"Proposal", version 1\n/)
     expect(original).toContain(`Hypnos reference: hypnos:${period.id}:1:${task}`)
-    expect(original!.split(note)).toHaveLength(2)
-    expect(original).toContain('> Which layout?\n\nRows')
+    expect(original).toContain(`> First proposal\n\n${note}`)
+    expect(rewritten).toMatch(/^"Proposal", version 1\n/)
+    expect(rewritten).toContain(`Hypnos reference: hypnos:${period.id}:2:${task}`)
     expect(rewritten).toContain(`> Closing words\n\n${later}`)
-    expect(rewritten).not.toContain(note)
-    expect(received).not.toContain('> Which layout?\n\nGrid')
+    expect(moved).toMatch(/^"Proposal", version 2\n/)
+    expect(moved).toContain(`Hypnos reference: hypnos:${period.id}:3:${task}`)
+    expect(moved).toContain('> Which layout?\n\nGrid, with labels.')
+    expect(unchanged).toMatch(/^"Variant", version 1\n/)
+    expect(unchanged).toContain(`Hypnos reference: hypnos:${period.id}:1:${task}`)
+    expect(unchanged).toContain('> Which variant?\n\nFull')
+    expect(received.split(note)).toHaveLength(2)
+    expect(received.split('> Which layout?')).toHaveLength(2)
+    expect(received).not.toContain('> Which layout?\n\nRows')
   },
 )
 
