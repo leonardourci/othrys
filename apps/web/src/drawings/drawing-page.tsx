@@ -18,8 +18,7 @@ export interface Mark extends Pick<Place, 'selector' | 'words'> {
 }
 
 export interface ShownPlace extends Pick<Place, 'selector' | 'words' | 'steps'> {
-  // The time makes a second press on the same comment count.
-  at: number
+  pressedAt: number
 }
 
 export interface Choice {
@@ -160,8 +159,7 @@ export function DrawingPage({
   const scrolled = scroll ?? ownScroll
   const loaded = useRef<string>(undefined)
   const lastAsked = useRef<number>(undefined)
-  // KEEP: Until the page says how it went, since it may load anew on the way to the place.
-  const revealing = useRef<ShownPlace>(undefined)
+  const unansweredReveal = useRef<ShownPlace>(undefined)
 
   const tell = ({
     scrollTo,
@@ -224,8 +222,8 @@ export function DrawingPage({
       onPlaced?.()
     }
 
-    if (said.revealed !== undefined && revealing.current && loaded.current === address) {
-      revealing.current = undefined
+    if (said.revealed !== undefined && unansweredReveal.current && loaded.current === address) {
+      unansweredReveal.current = undefined
 
       if (!said.revealed) {
         onLost?.()
@@ -257,18 +255,18 @@ export function DrawingPage({
 
   useEffect(
     () => {
-      if (!shownPlace || shownPlace.at === lastAsked.current) {
+      if (!shownPlace || shownPlace.pressedAt === lastAsked.current) {
         return
       }
 
-      lastAsked.current = shownPlace.at
-      revealing.current = shownPlace
+      lastAsked.current = shownPlace.pressedAt
+      unansweredReveal.current = shownPlace
 
       if (loaded.current === address) {
         tell({ reveal: shownPlace })
       }
     },
-    [shownPlace?.at],
+    [shownPlace?.pressedAt],
   )
 
   return (
@@ -284,7 +282,7 @@ export function DrawingPage({
         loaded.current = address
         tell({
           scrollTo: scrolled.current,
-          reveal: revealing.current,
+          reveal: unansweredReveal.current,
         })
       }}
     />

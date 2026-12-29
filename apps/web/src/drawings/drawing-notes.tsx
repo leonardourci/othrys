@@ -99,8 +99,7 @@ export function markPlace({
   })
 }
 
-// What the owner wrote around the earlier choice stays.
-function withChoice({
+function replaceChoiceKeepingWords({
   written,
   before,
   chosen,
@@ -137,7 +136,7 @@ export function markChoice({
 }): void {
   const known = drafts.read().comments.find(({ drawing: marked }) => marked?.name === drawing.name
     && marked.choice?.key === key)
-  const text = withChoice({
+  const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',
     before: known?.drawing?.choice?.text,
     chosen,
@@ -183,8 +182,7 @@ export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
     }
   }
 
-  // A press anywhere on a comment shows its place, except where that would put the drawing over the comment.
-  const press = useEffectEvent(({ detail }: CustomEvent<string>) => {
+  const showWhenChatBesideDrawing = useEffectEvent(({ detail }: CustomEvent<string>) => {
     if (chatBesideDrawing) {
       show({ id: detail })
     }
@@ -194,7 +192,7 @@ export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
       const controller = new AbortController()
       document.addEventListener(
         COMMENT_FOCUS,
-        event => press(event as CustomEvent<string>),
+        event => showWhenChatBesideDrawing(event as CustomEvent<string>),
         { signal: controller.signal },
       )
 

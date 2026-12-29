@@ -28,7 +28,6 @@ const PHONE = {
   height: 844,
 }
 const PRESS = 'What is waiting for me?'
-// The marks stand in a closed shadow root; a page that opens every root lets a test read them.
 const OPEN_SHADOWS = `<script>{
   const attach = Element.prototype.attachShadow
   Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }) }

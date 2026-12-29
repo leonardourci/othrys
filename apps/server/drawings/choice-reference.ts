@@ -1,6 +1,5 @@
 import { decodeValue, referencePattern } from '#chat/mentions.ts'
 
-// Choices are comments now; this reads the ones in messages and drafts written before.
 interface ChoiceSource {
   task: string
   name: string

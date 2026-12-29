@@ -328,7 +328,7 @@ export const TitanCard = memo(function TitanCard({
           selector: place.selector,
           words,
           steps: place.steps,
-          at: performance.now(),
+          pressedAt: performance.now(),
         },
       })
     },

@@ -31,7 +31,6 @@ export interface SentComment {
   drawing?: SentPlace
 }
 
-// The steps to a place stand once above every place they lead to, so many comments on one state stay short.
 export function drawingSection({
   title,
   version,

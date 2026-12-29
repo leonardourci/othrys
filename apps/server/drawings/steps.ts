@@ -1,7 +1,6 @@
 export const MOST_STEPS = 30
 export const LONGEST_SELECTOR = 600
 
-// A press on an element, or what the owner filled in there.
 export type Step = string | [selector: string, filledIn: string]
 
 const isShort = ({ value }: { value: unknown }) => typeof value === 'string' && value.length <= LONGEST_SELECTOR

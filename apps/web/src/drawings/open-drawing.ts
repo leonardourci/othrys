@@ -9,7 +9,6 @@ interface OpenDrawing {
   name?: string
   // KEEP: Left out, the newest version shows, also one that arrives while the drawing is open.
   version?: number
-  // The place of a comment to lead back to.
   place?: ShownPlace
 }
 
