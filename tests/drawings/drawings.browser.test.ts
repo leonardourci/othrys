@@ -495,9 +495,11 @@ test(
     )
       .click()
     const { view } = await openDrawing({ page })
-    await expect.poll(() => page.evaluate(() =>
-      document.activeElement?.matches('[data-floating-card]')))
-      .toBe(true)
+    const dialogHasFocus = () => floatingCard({
+      page,
+      id,
+    }).evaluate(card => card === document.activeElement)
+    await expect.poll(dialogHasFocus).toBe(true)
     await floatingCard({
       page,
       id,
