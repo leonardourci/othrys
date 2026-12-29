@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useMotionDuration } from '#web-shared/motion.ts'
 import { usePageShown } from '#web-shared/screen.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -22,6 +23,7 @@ export function useSkyClock({
   command: Command
 }) {
   const shown = usePageShown()
+  const motion = useMotionDuration()
   const requests = useStableActions({ actions: { command } })
   const [
     reading,
@@ -93,19 +95,23 @@ export function useSkyClock({
       }
 
       void update()
-      const timer = setInterval(
+      const timer = motion === 0 ? undefined : setInterval(
         () => void update(),
         SKY_MINUTE_MS,
       )
 
       return () => {
         current = false
-        clearInterval(timer)
+
+        if (timer !== undefined) {
+          clearInterval(timer)
+        }
       }
     },
     [
       active,
       shown,
+      motion,
       connected,
       requests,
     ],

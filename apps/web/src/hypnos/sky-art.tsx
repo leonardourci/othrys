@@ -1,7 +1,6 @@
 import { memo, useId } from 'react'
 import type { SkyTime } from '#hypnos/sky-time.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { useMotionDuration } from '#web-shared/motion.ts'
 
 const ORBIT_LEFT = 24
 const ORBIT_WIDTH = 59
@@ -100,8 +99,7 @@ export const PaperClouds = memo(function PaperClouds() {
 })
 
 export function PaperCelestial({ appearance }: { appearance: SkyTime }) {
-  const motion = useMotionDuration()
-  const progress = motion === 0 ? 0.5 : appearance.progress
+  const progress = appearance.progress
   const sun = appearance.body === 'sun'
   const edge = 5
   const span = 90
