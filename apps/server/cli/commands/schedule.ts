@@ -184,8 +184,7 @@ export const scheduleCommand = defineCommand({
     const change: Partial<Schedule> = jsonObject({ text: input.change ?? '{}' })
     const prior = readSchedules({ deleted: true }).find(saved => saved.id === input.id)
 
-    // A move sent again after its answer was lost finds the schedule already with its new Titan.
-    const moved = change.titanId !== undefined && isDeepStrictEqual(
+    const moveAlreadyDone = change.titanId !== undefined && isDeepStrictEqual(
       {
         ...prior?.schedule,
         ...change,
@@ -193,7 +192,7 @@ export const scheduleCommand = defineCommand({
       prior?.schedule,
     )
 
-    if (prior && !moved && !scheduleVisible({
+    if (prior && !moveAlreadyDone && !scheduleVisible({
       saved: prior,
       titanId,
     })) {
@@ -240,7 +239,7 @@ export const scheduleCommand = defineCommand({
 
     const edits = input.change !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
 
-    if (edits && !moved) {
+    if (edits && !moveAlreadyDone) {
       saveSchedule({
         input: {
           ...saved.schedule,
