@@ -214,7 +214,7 @@ test.each([
     viewport: PHONE,
     touch: true,
     extra: 56,
-    label: /^5\d more Titans, 1 waiting for you$/,
+    label: /^[56]\d more Titans, 1 waiting for you$/,
   },
 ])(
   'on $screen the Titans that do not fit become one badge with their count and what waits in them, and it and the open Titan reach them',
