@@ -7,7 +7,7 @@ import { createECDH, randomUUID } from 'node:crypto'
 import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { nextFrames, openTitan, placeWindow } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan, placeWindow } from '../setup/browser/page.ts'
 import type { Locator, Page } from 'playwright-core'
 
 vi.mock(
@@ -2448,17 +2448,6 @@ test(
 const isFocused = ({ field }: { field: Locator }) =>
   field.evaluate(element => element === document.activeElement)
 
-const openMarks = ({ page }: { page: Page }) => page.addInitScript(() => {
-  const attach = Element.prototype.attachShadow
-
-  Element.prototype.attachShadow = function () {
-    return attach.call(
-      this,
-      { mode: 'open' },
-    )
-  }
-})
-
 test(
   'notes and choices stay on the same saved drawing when Titan rewrites the summary',
   async () => {
@@ -2474,7 +2463,7 @@ test(
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
-      beforeLoad: openMarks,
+      beforeLoad: openShadows,
     })
     await page.getByRole(
       'button',
