@@ -99,7 +99,8 @@ export function useSkyClock({
       )
 
       return () => {
-        current = false; clearInterval(timer)
+        current = false
+        clearInterval(timer)
       }
     },
     [

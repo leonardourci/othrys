@@ -21,7 +21,7 @@ export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMo
       }
 
       if (mode.active) {
-        if (event.periodId !== mode.period?.id) {
+        if (event.periodId !== mode.period.id) {
           throw new Error('Hypnos already has an active period')
         }
 
@@ -45,7 +45,7 @@ export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMo
         period,
       }
     } else if (mode.active) {
-      if (event.periodId !== mode.period?.id) {
+      if (event.periodId !== mode.period.id) {
         throw new Error('The ending Hypnos period differs')
       }
 

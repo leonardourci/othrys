@@ -3,7 +3,6 @@ import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { clock } from '#web-shared/time.ts'
 import { PaperCelestial, PaperClouds, PaperWater, SkyStars } from './sky-art.tsx'
-
 import type { SkyTask } from './sky-tasks.ts'
 
 function TaskStar({
