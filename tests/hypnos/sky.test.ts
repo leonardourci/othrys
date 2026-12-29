@@ -114,8 +114,10 @@ test(
       'sunset',
       'day',
     ])
-    expect(afterSunrise.progress - insideSunrise.progress).toBeLessThan(0.01)
-    expect(insideSunset.progress - beforeSunset.progress).toBeLessThan(0.01)
+    expect(afterSunrise.progress).toBeGreaterThan(insideSunrise.progress)
+    expect(insideSunset.progress).toBeGreaterThan(beforeSunset.progress)
+    expect(Math.abs(afterSunrise.progress - insideSunrise.progress)).toBeLessThan(0.01)
+    expect(Math.abs(insideSunset.progress - beforeSunset.progress)).toBeLessThan(0.01)
   },
 )
 
