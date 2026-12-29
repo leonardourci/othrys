@@ -15,7 +15,9 @@ othrys hypnos --json
 
 There is no wake time, countdown or expiry. The first concurrent start keeps its period ID and start time. Switch commands acknowledge a durable append to `hypnos/mode.log`. Reuse an action ID when retrying; different on/off content under that ID is refused. An earlier start retry never reopens an ended period. The page sends `--expected-period <id|none>` so a delayed first end cannot stop a replacement period; accepted retries are recognized before that guard. Concurrent starts still coalesce. `--clock` reads the computer’s current clock and timezone without publishing a home change.
 
-Each Titan’s plain preference list lives in `hypnos/<titan>/rules.md`, one rule per line. Edit it directly or with `--rules`; a plain file edit takes no event ID. Every active Titan or worker input reads the entire list for that Titan, separately from ordinary memory. The fixed rules **Never spend real money** and **Never delete real data** come from code and cannot be removed or overridden by the file. Fresh conversations receive no inactive context; one that received active rules gets an explicit removal on its next input after the mode ends.
+Each Titan’s plain preference list lives in `hypnos/<titan>/rules.md`, one rule per line. Open Hypnos preferences from the Titan menu or the Hypnos heading on the sky. Suggested chips are optional: tap to add or remove them, or use + for a custom preference. Custom text edits in place with Enter or a click away. The list has the app’s normal search. Edit the file directly or with `--rules`; a plain file edit takes no event ID. Every active Titan or worker input reads the entire list for that Titan, separately from ordinary memory. The fixed rules **Never spend real money** and **Never delete real data** come from code and cannot be removed or overridden by the file. Fresh conversations receive no inactive context; one that received active rules gets an explicit removal on its next input after the mode ends.
+
+`--expected-rules '<previous text>'` makes a replacement conditional on the text it was edited against. An identical saved replacement can be retried; a different intervening edit is refused. The window shows edits immediately, keeps queued edits against their original text, and restores a refused draft without replacing a newer one. An unconfirmed write keeps its preview and pauses further edits until a read confirms its saved text. Preferences load when the window opens, rather than travelling in every page update.
 
 ## Saving and recovery
 
@@ -25,4 +27,4 @@ A failed write or sync makes the mode uncertain until the saved journal is read 
 
 On a Mac, an active period owns one `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, allows the display to sleep and exits with its server. Ending the mode or closing the server releases only that child. Failed protection is retried by a later regular tick, at most once a minute. Unsupported systems report that protection is unavailable and keep the mode running. Battery exhaustion, a closed lid or forced sleep can still interrupt work.
 
-The rules window, decision records and continuously written per-Titan summaries follow in separate changes.
+Decision records and continuously written per-Titan summaries follow in a separate change.
