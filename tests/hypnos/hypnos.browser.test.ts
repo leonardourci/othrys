@@ -2358,6 +2358,7 @@ test(
     const {
       titan,
       period,
+      draw,
     } = await saveProposal()
     const page = await openTitan({
       port: app.port(),
@@ -2375,6 +2376,15 @@ test(
       page,
       note,
     })
+    const pinned = await proposal({ page }).locator('iframe')
+      .elementHandle()
+    await draw({
+      owner: titan,
+      words: 'Second proposal',
+    })
+    await summaryView({ page }).getByText('Proposal · version 2')
+      .waitFor()
+    expect(await pinned!.evaluate(element => element.isConnected)).toBe(true)
     await page.getByRole(
       'button',
       { name: 'Open Hypnos' },

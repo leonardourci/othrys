@@ -78,7 +78,7 @@ function PeriodConversation({
       const host = scroll.content.current?.querySelector<HTMLElement>('.messages')
       const comment = messages.comments.find(item => item.id === focusComment)
 
-      if (comment && host && !revealComment({
+      if (value && comment && host && !revealComment({
         host,
         comment,
       })) {

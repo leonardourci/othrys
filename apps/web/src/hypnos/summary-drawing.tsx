@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { HypnosDrawing } from '#hypnos/page.ts'
 import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, shownScheme, type Base } from '#web-drawings/drawing-bar.tsx'
-import { DrawingPage, type Place } from '#web-drawings/drawing-page.tsx'
+import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page.tsx'
 import { markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
 import { useDrawingPages } from '#web-drawings/use-addresses.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
@@ -40,21 +40,32 @@ function DrawingFrame({
     wanted: true,
     command: view.commandFor({ id: titanId }),
   })
-  const address = pages.address({
+  const loadedAddress = pages.address({
     name: pin.name,
     version: pin.number,
   })
+  const shownAddress = useRef(loadedAddress)
+
+  if (loadedAddress) {
+    shownAddress.current = loadedAddress
+  }
+
+  const address = shownAddress.current
   const phone = phoneLayout({ width: useWorkspaceViewport().width })
   const [
-    choice,
-    setChoice,
+    picked,
+    setPicked,
   ] = useState<Partial<Base>>({})
   const base: Base = {
     mode: 'play',
     width: phone ? 'phone' : 'computer',
     scheme: shownScheme(),
-    ...choice,
+    ...picked,
   }
+  const change = ({ base: next }: { base: Partial<Base> }) => setPicked(current => ({
+    ...current,
+    ...next,
+  }))
   const { comments } = useDraftSnapshot({ drafts })
   const drawing = {
     name: pin.name,
@@ -83,6 +94,16 @@ function DrawingFrame({
     requestAnimationFrame(() => focusElement({ selector: `[data-comment-ref="${CSS.escape(id)}"] .composer-text` }))
   }
 
+  const choose = ({ choice }: { choice: Choice }) => {
+    if (choice.key) {
+      markChoice({
+        drafts,
+        drawing,
+        choice,
+      })
+    }
+  }
+
   const commenting = base.mode === 'comment'
   const computer = phone ? 'w-drawing-computer' : 'w-full'
   const width = base.width === 'phone' ? 'w-drawing-phone max-w-full' : computer
@@ -97,13 +118,7 @@ function DrawingFrame({
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <DrawingBar
-          base={base}
-          change={({ base: next }) => setChoice(current => ({
-            ...current,
-            ...next,
-          }))}
-        />
+        <DrawingBar base={base} change={change} />
       </div>
       <div className="flex overflow-x-auto rounded-lg border border-line bg-raised">
         <DrawingPage
@@ -116,19 +131,9 @@ function DrawingFrame({
             marks,
           }}
           onPlace={comment}
-          onChoice={({ choice }) => markChoice({
-            drafts,
-            drawing,
-            choice,
-          })}
-          onEscape={() => setChoice({
-            ...choice,
-            mode: 'play',
-          })}
-          onToggle={() => setChoice({
-            ...choice,
-            mode: commenting ? 'play' : 'comment',
-          })}
+          onChoice={choose}
+          onEscape={() => change({ base: { mode: 'play' } })}
+          onToggle={() => change({ base: { mode: commenting ? 'play' : 'comment' } })}
         />
       </div>
     </>
