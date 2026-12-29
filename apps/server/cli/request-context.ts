@@ -13,6 +13,7 @@ type Request = {
     plain?: boolean
   }
   exitCode?: number
+  errorCode?: string
 }
 
 const current = new AsyncLocalStorage<Request>()
@@ -30,6 +31,16 @@ export const recordExitCode = ({ code }: { code: number }) => {
     process.exitCode = code
   }
 }
+
+export const recordErrorCode = ({ code }: { code: string }) => {
+  const request = current.getStore()
+
+  if (request) {
+    request.errorCode = code
+  }
+}
+
+export const requestErrorCode = () => current.getStore()?.errorCode
 
 export const requestExitCode = () => current.getStore()?.exitCode
 
