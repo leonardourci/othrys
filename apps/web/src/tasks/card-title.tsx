@@ -14,7 +14,7 @@ export function CardTitle({
   return (
     <div
       {...props}
-      className="button card-open block min-h-0 w-full min-w-0 flex-1 cursor-pointer touch-none p-0 text-left text-ui leading-detail font-medium wrap-anywhere group-[.selected]/card:font-bold any-pointer-coarse:touch-pan-y"
+      className="button card-open line-clamp-(--card-title-lines) min-h-0 w-full min-w-0 flex-1 cursor-pointer touch-none p-0 text-left text-ui leading-detail font-medium wrap-anywhere group-[.selected]/card:font-bold any-pointer-coarse:touch-pan-y"
       role="button"
       aria-expanded={expanded}
       aria-description="Enter or Space opens the task"

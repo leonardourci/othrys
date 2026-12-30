@@ -5,6 +5,7 @@ import { taskSessions } from '#workers/session-history.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { queueCardInput, validateCardInput } from '#workers/card-input.ts'
 import { HARNESSES, knownHarness } from '#agents/providers.ts'
+import { pinTask } from './pin.ts'
 import { reorderTask } from './reorder.ts'
 import { taskRank, joinsHandOrder } from './order.ts'
 import { toolsCommand } from '#agents/tools-cli.ts'
@@ -915,6 +916,28 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
           },
         })
       },
+    })
+  }
+
+  if (action === 'pin' || action === 'unpin') {
+    const ref = required({
+      value: positionals[1],
+      what: 'task id',
+    })
+
+    return await commit({
+      titanId,
+      meta: m,
+      intent: {
+        type: 'task.edited',
+        card: ref,
+      },
+      decide: ({ state }) => pinTask({
+        state,
+        ref,
+        pinned: action === 'pin',
+        meta: m,
+      }),
     })
   }
 

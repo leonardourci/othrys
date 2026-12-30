@@ -14,7 +14,7 @@ import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { focusChatComposer } from '#web-chat/composer-shortcut.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
-import { DrawingBar, shownScheme, type Base } from './drawing-bar.tsx'
+import { DrawingBar, shownScheme, StartOverButton, type Base } from './drawing-bar.tsx'
 import { drawingMark, markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
 import { DrawingPage, type Choice, type Mark, type Place, type ShownPlace } from './drawing-page.tsx'
 
@@ -180,6 +180,10 @@ export function DrawingView({
     ...current,
     ...next,
   }))
+  const [
+    starts,
+    setStarts,
+  ] = useState(0)
   const commenting = base.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const covered = useCovered()
@@ -318,6 +322,13 @@ export function DrawingView({
     showVersion({})
   }
 
+  const letGoOfCommentPlace = () => showVersion({ version })
+
+  const startOver = () => {
+    letGoOfCommentPlace()
+    setStarts(count => count + 1)
+  }
+
   const bar = <DrawingBar base={base} change={change} />
 
   return (
@@ -335,6 +346,7 @@ export function DrawingView({
           />
         </div>
         {!phone && bar}
+        <StartOverButton startOver={startOver} />
         <IconButton
           icon="close"
           label="Close drawing"
@@ -352,6 +364,7 @@ export function DrawingView({
       <div className={`flex min-h-0 flex-1 ${narrow ? 'justify-center bg-raised' : ''} ${wide ? 'overflow-x-auto' : ''}`}>
         {page.current && (
           <DrawingPage
+            key={starts}
             title={drawing.title}
             address={page.current}
             base={{

@@ -79,3 +79,18 @@ export function placeInText({
     to: from + word.folded.length,
   }
 }
+
+export function holdsWords({
+  text,
+  words,
+}: {
+  text: string
+  words: TextWord[]
+}): boolean {
+  const folded = foldKeepingLength({ text: text.normalize('NFC') })
+
+  return words.every(word => placeInText({
+    folded,
+    word,
+  }))
+}

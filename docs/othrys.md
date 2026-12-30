@@ -27,6 +27,8 @@ othrys task times <task>
 othrys task times --from 2026-12-24T18:00:00Z --to 2026-12-24T19:00:00Z
 othrys task hide <task> --reason "Dropped for now" --titan work
 othrys task unhide <task> --titan work
+othrys task pin <task> --titan work
+othrys task unpin <task> --titan work
 ```
 
 `changelog` prints the changes in the running build's changelog, newest first, grouped by release or by day, with no network. `--since <version>` keeps the changes after that release, `--agents` keeps only the `For agents` items, and `--last-upgrade` keeps only the changes the last upgrade brought.
@@ -69,7 +71,9 @@ ACP follow-up messages wait until the current turn ends. Stop cancels the curren
 
 `task times <task>` shows how long a task was in each state, every span with its reason, and its longest commands of 10 seconds or more. `--from` and `--to` take a time such as `2026-12-24T18:00:00Z` and cut the answer to that span. Without a task, `othrys task times --from <time> [--to <time>]` lists what ran then on every Titan, since they share the computer, so it can be laid beside the computer's own readings. The states are the card's: `not started`, `running`, `idle`, `needs you`, `paused`, `ended` (the agent stopped), `done` and `cancelled`. A card has one state, so a worker that asks a question and keeps working reads `needs you`. A running turn's commands appear once the turn ends. Time from before Othrys saved states comes from turn records and outcomes and is marked `partial`: it has no `needs you`, pauses or reasons. `--json` gives every length in milliseconds, and the page gets the same answer from the `task times` command.
 
-`task hide` takes a card off the board and stops its running worker. The board has no hidden-card list or restore control. Use `othrys task unhide <task>` or ask Titan to run it. The command also restores Done cards that aged out of the board and remain in History and the Oracle. Restoring a card starts no work. Send the task a message or have Titan send it work to continue.
+`task hide` takes a card off the board and stops its running worker. A project's filter shows the done cards that left the board under All done cards; other hidden cards have no list. Use `othrys task unhide <task>` or ask Titan to run it. The command also restores Done cards that aged out of the board and remain in History and the Oracle. Restoring a card starts no work. Send the task a message or have Titan send it work to continue.
+
+`task pin` holds a task above the others of its list and keeps it on the board after it is done; `task unpin` takes the pin off. Pinning a task that left the board brings it back and starts nothing.
 
 `task ack` is an acknowledgement-only action for the assigned worker, after it reads the full instruction in its task record. Pass one exact instruction ID and copy the session and native generation reference from the notice or record. The same ID and assignment can be retried after a lost reply or server restart. A different task, worker launch or assignment is refused. It records only that the worker read the instruction. Hosted native input confirmations continue to record their own receipts. ID-only retries remain ID-only.
 

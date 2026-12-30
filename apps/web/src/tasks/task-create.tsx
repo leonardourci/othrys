@@ -54,7 +54,6 @@ export function TaskCreate({
   project,
   repositories = [],
   parent,
-  before,
   command,
   connected,
   submitted,
@@ -70,13 +69,15 @@ export function TaskCreate({
   project?: string
   repositories?: RepositoryOption[]
   parent?: string
-  before?: {
-    task: string
-    repositories: string[]
-  }
   command: Command
   connected: boolean
-  submitted({ away }: { away: boolean }): void
+  submitted({
+    away,
+    attempt,
+  }: {
+    away: boolean
+    attempt: string
+  }): void
   reopen({ attempt }: { attempt: string }): void
   savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
@@ -198,9 +199,6 @@ export function TaskCreate({
     description,
     prompt,
   ].some(text => text.trim())
-  const sameGroup = before && (cardProject
-    ? before.repositories.includes(cardProject) : !before.repositories.length)
-  const beforeTask = sameGroup ? before.task : undefined
   const unavailable = imagesLoading || descriptionTooLong
 
   const forgetForm = () => {
@@ -242,10 +240,6 @@ export function TaskCreate({
         '--project',
         cardProject,
       ] : [],
-      ...beforeTask ? [
-        '--before',
-        beforeTask,
-      ] : [],
       ...parent ? [
         '--parent',
         parent,
@@ -271,7 +265,10 @@ export function TaskCreate({
       args,
     })
     const submittedDraft = drafts.read()
-    submitted({ away })
+    submitted({
+      away,
+      attempt,
+    })
 
     try {
       await saving
