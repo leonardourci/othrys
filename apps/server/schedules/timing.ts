@@ -4,6 +4,7 @@ const MINUTE_MS = 60_000
 const DAY_HOURS = 24
 const WEEK_DAYS = 7
 const CLOCK_GAP_MINUTES = 48 * 60
+const DAY_MS = DAY_HOURS * HOUR_MS
 const CLOCK_LENGTH = 'HH:MM'.length
 
 export function computerTimezone(): string {
@@ -141,13 +142,13 @@ const EVERY_DAY = Array.from(
   ) => day,
 )
 
-function slotsOf({ when }: { when: Extract<Schedule['when'], { kind: 'daily' | 'weekdays' }> }) {
+function slotsOf({ when }: { when: Extract<Schedule['when'], { kind: 'daily' | 'weekdays' | 'every-days' }> }) {
   const {
     kind,
     time,
   } = when
 
-  if (kind === 'daily') {
+  if (kind !== 'weekdays') {
     return [
       {
         days: EVERY_DAY,
@@ -248,22 +249,44 @@ export function scheduleTiming({
     at: new Date(at).toISOString(),
     ...local,
   })
+  const dayStep = when.kind === 'every-days' ? when.days : 1
+
   const dates = ({
     from,
     step,
   }: {
     from: string
     step: number
-  }) => Array.from(
-    { length: WEEK_DAYS + 1 },
-    (
-      _,
-      index,
-    ) => dayAfter({
-      date: from,
-      days: index * step,
-    }),
-  )
+  }) => {
+    if (when.kind === 'every-days') {
+      const origin = Date.parse(`${when.firstDate}T12:00:00Z`)
+      const elapsedDays = (Date.parse(`${from}T12:00:00Z`) - origin) / DAY_MS
+      const periods = elapsedDays / dayStep
+      const aligned = step < 0 ? Math.floor(periods) : Math.ceil(periods)
+
+      return [
+        0,
+        1,
+      ].map(index => new Date(origin + (aligned + index * step) * dayStep * DAY_MS))
+        .filter(date => date.getUTCFullYear() >= 0 && date.getUTCFullYear() <= 9999)
+        .map(date => date.toISOString().slice(
+          0,
+          10,
+        ))
+    }
+
+    return Array.from(
+      { length: WEEK_DAYS + 1 },
+      (
+        _,
+        index,
+      ) => dayAfter({
+        date: from,
+        days: index * step,
+      }),
+    )
+  }
+
   const due = dates({
     from: today,
     step: -1,

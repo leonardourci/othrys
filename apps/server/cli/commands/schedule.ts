@@ -36,7 +36,7 @@ function jsonObject({ text }: { text: string }): object {
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
-  summary: 'Lists schedules by title, time, next run and ID; --id <uuid> shows one with its instructions and its latest 50 runs, and --before pages older ones. Saves a definition, switches it on or off, moves and deletes it. Intervals use whole hours from 1 to 23. --change saves only the fields it names; --deleted lists deleted schedules.',
+  summary: 'Lists schedules by title, time, next run and ID; --id <uuid> shows one with its instructions and its latest 50 runs, and --before pages older ones. Saves a definition, switches it on or off, moves and deletes it. Intervals use whole hours from 1 to 23; every-days uses firstDate, time and a positive whole number of days. --change saves only the fields it names; --deleted lists deleted schedules.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
     preview: {

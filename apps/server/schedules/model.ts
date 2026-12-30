@@ -26,6 +26,10 @@ const agent = z.object({
   fast: z.boolean().optional(),
 })
 
+export const dayInterval = z.number().int()
+  .min(1)
+  .max(Number.MAX_SAFE_INTEGER)
+
 const when = z.discriminatedUnion(
   'kind',
   [
@@ -51,6 +55,23 @@ const when = z.discriminatedUnion(
       firstDate: z.iso.date(),
       time: localTime,
     }),
+    z.object({
+      kind: z.literal('every-days'),
+      firstDate: z.iso.date(),
+      time: localTime,
+      days: dayInterval,
+    }).refine(
+      ({
+        firstDate,
+        days,
+      }) => {
+        const next = new Date(firstDate)
+        next.setUTCDate(next.getUTCDate() + days)
+
+        return Number.isFinite(next.getTime()) && next.getUTCFullYear() <= 9999
+      },
+      { message: 'The next day interval must fit a supported date' },
+    ),
     z.object({
       kind: z.literal('weekdays'),
       firstDate: z.iso.date(),

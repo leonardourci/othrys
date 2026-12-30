@@ -56,6 +56,7 @@ export function whenWords({ when }: Pick<Schedule, 'when'>): string {
       return `once on ${localDate({ at })} at ${localClock({ at })}`
     }
     case 'interval': return when.hours === 1 ? 'every hour' : `every ${when.hours} hours`
+    case 'every-days': return `every ${when.days} days at ${when.time}`
     case 'daily': return `every day at ${when.time}`
     case 'weekdays': return [
       when,
