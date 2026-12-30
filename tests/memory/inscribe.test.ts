@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, skills
+// Runs for: apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers, skills
 // Holds: inscribe sweep bounds, explicit compact commands, and manual pass failure and recovery.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -333,6 +333,7 @@ test(
       check: () => failure()?.includes('without finishing an inscribe pass') === true,
     })
     expect(compacts()).toBe(2)
+    await nextMessageArrives({ titan })
   },
 )
 

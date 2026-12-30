@@ -1394,7 +1394,9 @@ export function createHost({
     const entry = card?.agent?.host === 'othrys' ? live.get(sessionId({ agent: card.agent })) : undefined
     const running = turnRunning({ entry })
 
-    if (!running && !queuedTitan.size && !entry?.input.pending()) {
+    const held = heldByCompaction({ state })
+
+    if (!running && !queuedTitan.size && !entry?.input.pending() && !held.size) {
       return { stopped: 'none: Titan is not working on a turn' }
     }
 

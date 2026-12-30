@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/pauses, apps/server/titan, apps/server/workers
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
@@ -18,6 +18,7 @@ beforeAll(async () => {
 const QUEUED_CRATES = 30
 const SAVES_IN_THE_GAP = 20
 const COMMAND_ASK = 'Run the inscribe skill now: the owner sent /inscribe-compact'
+const COMPACT_ASK = 'Run the inscribe skill now: the owner sent /compact'
 
 const chatQueue = ({ titan }: { titan: Titan }) => othrys.home().scopes[titan.id]?.queue?.chat
 
@@ -884,23 +885,30 @@ test(
   },
 )
 
-test(
-  'Stop returns a message sent now that still waited behind a /compact to the queue, and sent again it reaches Titan once',
-  async () => {
+test.each([
+  { phase: 'save' },
+  { phase: 'compact' },
+] as const)(
+  'Stop during the $phase phase of /compact returns a message sent now to the queue, and sent again it reaches Titan once',
+  async ({ phase }) => {
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Dust the shelves' })
     await idle({ titan })
-    busyTurn({
-      titan,
-      text: 'Wash the floor',
+    const saving = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMPACT_ASK),
+      hold: true,
     })
-    othrys.claude.plan({
+    const compacting = othrys.claude.plan({
       titan: titan.id,
       text: '/compact',
       compacting: true,
-      compactTo: 100,
+      hold: true,
     })
-    await titan.chat({ text: 'Wash the floor' })
+    onTestFinished(() => {
+      saving.release()
+      compacting.release()
+    })
     await titan.owner({
       args: [
         'send',
@@ -908,6 +916,22 @@ test(
         '/compact',
       ],
     })
+    await until({
+      what: 'the save request to reach Titan',
+      check: () => session.received.some(text =>
+        text.includes(COMPACT_ASK)),
+    })
+
+    if (phase === 'compact') {
+      saving.release()
+      await until({
+        what: 'the native compaction to start',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]
+          ?.compaction?.operations
+          .some(operation => operation.state === 'running'),
+      })
+    }
+
     const text = 'Polish the counter'
     const message = await queueMessage({
       titan,
@@ -924,7 +948,9 @@ test(
     await sendNow()
     await until({
       what: 'the message to leave the queue',
-      check: () => queuedFor({ titan })?.length === 0,
+      check: () => queuedFor({ titan })?.length === 0
+        && (phase === 'compact' || chatQueue({ titan })?.compactInputs
+          .some(input => input.text.includes(text)) === true),
     })
     await titan.owner({
       args: [
@@ -936,7 +962,13 @@ test(
       what: 'the message to be back in the queue',
       check: () => queuedFor({ titan })?.join() === text,
     })
+    await until({
+      what: 'the stopped compaction inputs to settle',
+      check: () => chatQueue({ titan })?.compactInputs.length === 0,
+    })
+    await idle({ titan })
     expect(session.arrivedPrompts?.some(prompt => prompt.includes(text))).toBe(false)
+    expect(queuedFor({ titan })).toEqual([text])
     await sendNow()
     await until({
       what: 'the message to reach Titan',
