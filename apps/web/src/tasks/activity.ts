@@ -311,19 +311,22 @@ function withOneDone({ entries }: { entries: ActivityEntry[] }): ActivityEntry[]
 export function activityEntries({
   cardId,
   events,
+  oldestFirst,
 }: {
   cardId: string
   events: TaskEvent[]
+  oldestFirst: boolean
 }): ActivityEntry[] {
-  const newestFirst = events.flatMap(event => entriesOf({
+  const direction = oldestFirst ? -1 : 1
+  const entries = events.flatMap(event => entriesOf({
     cardId,
     event,
   })).sort((
     a,
     b,
-  ) => b.at.localeCompare(a.at) || b.seq - a.seq)
+  ) => direction * (b.at.localeCompare(a.at) || b.seq - a.seq))
 
-  return withOneDone({ entries: newestFirst })
+  return withOneDone({ entries })
 }
 
 const shownWords = ({
@@ -355,14 +358,14 @@ const shownWords = ({
 export function matchingEntries({
   entries,
   query,
-  kind,
+  kinds,
 }: {
   entries: ActivityEntry[]
   query: string
-  kind?: ActivityKind
+  kinds: string[]
 }): ActivityEntry[] {
   const words = textWords({ query })
-  const ofKind = kind ? entries.filter(entry => entry.kind === kind) : entries
+  const ofKind = kinds.length ? entries.filter(entry => kinds.includes(entry.kind)) : entries
 
   if (!words.length) {
     return ofKind

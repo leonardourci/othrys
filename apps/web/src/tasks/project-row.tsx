@@ -9,7 +9,7 @@ import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useCardSize } from './presentation.ts'
 import { ProjectRowHeader } from './project-row-header.tsx'
 import { SortablePanel } from '#web-shared/ui/sortable-panel.tsx'
-import { ChosenFilters, ProjectSearch } from './project-filter.tsx'
+import { ProjectFilters, ProjectSearch } from './project-filter.tsx'
 import { useProjectFilter, type FilteredTasks } from './use-project-filter.ts'
 import { IDEAS_COLUMN, taskSortScope, type ProjectColumnData } from './project-view.ts'
 
@@ -216,7 +216,7 @@ export function ProjectRow({
         )}
       />
       {open && (
-        <ChosenFilters
+        <ProjectFilters
           title={column.title}
           filter={filter}
           choose={choose}

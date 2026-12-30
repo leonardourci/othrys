@@ -1,5 +1,5 @@
 // Runs for: apps/server/messages, apps/server/tasks, apps/web/src/tasks
-// Holds: the Activity of an open card is one feed, newest first. What a worker's line or Titan's message marks as a decision, a learning or work left to do is an entry of its own, a comment shows the owner's words, search and the filter work together and reach updates that are not loaded yet, and only text beyond five lines folds.
+// Holds: the Activity of an open card is one feed, newest first unless the owner turns it round. What a worker's line or Titan's message marks as a decision, a learning or work left to do is an entry of its own, a comment shows the owner's words, a switch turns the order round, several filters show together, search and the filter work together and reach updates that are not loaded yet, and only text beyond five lines folds.
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator } from 'playwright-core'
 import { drawingSection } from '#chat/comment-message.ts'
@@ -89,18 +89,25 @@ async function openActivity({
       'combobox',
       { name: 'Search activity' },
     ),
-    choose: async ({ filter }: { filter: string }) => {
-      await feed.getByRole(
+    show: async ({ filters }: { filters: string[] }) => {
+      const button = feed.getByRole(
         'button',
         { name: /^Filter activity/ },
-      ).click()
-      await feed.getByRole(
-        'option',
-        {
-          name: filter,
-          exact: true,
-        },
-      ).click()
+      )
+      await button.click()
+
+      for (const option of await feed.getByRole('option').all()) {
+        const wanted = filters.includes(await option.getAttribute('aria-label') ?? '')
+        const picked = await option.getAttribute('aria-selected') === 'true'
+
+        if (wanted !== picked) {
+          await option.click()
+        }
+      }
+
+      await button.click()
+      await feed.getByRole('option').first()
+        .waitFor({ state: 'detached' })
     },
   }
 }
@@ -140,17 +147,17 @@ test(
     const {
       feed,
       rows,
-      choose,
+      show,
     } = await openActivity({
       titan,
       key: 'marks',
     })
 
     const shownUnder = async ({ filter }: { filter: string }) => {
-      await choose({ filter })
+      await show({ filters: [filter] })
       await feed.getByRole(
         'button',
-        { name: `Filter activity: ${filter}` },
+        { name: `Remove the filter ${filter}` },
       ).waitFor()
 
       return texts({ rows })
@@ -167,6 +174,75 @@ test(
       'Decision: this is only how I write.',
     ])
     expect(await shownUnder({ filter: 'Status' })).toContain('The phone is finished.')
+  },
+)
+
+test(
+  'several filters show together, a chip takes one away, Clear takes all, and there is no choice for everything',
+  async () => {
+    const titan = await othrys.titan()
+    await savedCard({
+      titan,
+      key: 'several',
+    })
+
+    for (const line of [
+      'note: Decision: one feed',
+      'note: Learned: it scrolls',
+      'note: On my way',
+    ]) {
+      await workerLine({
+        titan,
+        key: 'several',
+        line,
+      })
+    }
+
+    const {
+      feed,
+      rows,
+      show,
+    } = await openActivity({
+      titan,
+      key: 'several',
+    })
+    const everything = await rows.count()
+    const press = ({ name }: { name: string }) => feed.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    ).click()
+    await press({ name: 'Filter activity' })
+    expect(await feed.getByRole('option').allInnerTexts()).toEqual([
+      'Decisions',
+      'Learnings',
+      'Left to do',
+      'Messages',
+      'Reports',
+      'Status',
+      'Links',
+    ])
+    await press({ name: 'Filter activity' })
+    await show({
+      filters: [
+        'Decisions',
+        'Learnings',
+      ],
+    })
+    await expect.poll(() => texts({ rows })).toEqual([
+      'Learned · it scrolls',
+      'Decision · one feed',
+    ])
+    await press({ name: 'Remove the filter Learnings' })
+    await expect.poll(() => texts({ rows })).toEqual(['Decision · one feed'])
+    await press({ name: 'Clear filters' })
+    await expect.poll(() => rows.count()).toBe(everything)
+    expect(await feed.getByRole(
+      'button',
+      { name: 'Clear filters' },
+    ).count()).toBe(0)
   },
 )
 
@@ -197,7 +273,7 @@ test(
     const {
       feed,
       rows,
-      choose,
+      show,
     } = await openActivity({
       titan,
       key: 'icons',
@@ -213,13 +289,17 @@ test(
       'Links',
       'Status',
     ]) {
-      await choose({ filter })
+      await show({ filters: [filter] })
       const chosen = feed.getByRole(
-        'button',
-        { name: `Filter activity: ${filter}` },
+        'group',
+        { name: 'Active filters of the activity' },
       )
-      await chosen.waitFor()
-      expect(await iconOf({ within: rows.first() })).toBe(await iconOf({ within: chosen }))
+      await chosen.getByText(
+        filter,
+        { exact: true },
+      ).waitFor()
+      const iconName = async ({ within }: { within: Locator }) => /tabler-icon-[\w-]+/.exec(await iconOf({ within }) ?? '')?.[0]
+      expect(await iconName({ within: rows.first() })).toBe(await iconName({ within: chosen }))
     }
   },
 )
@@ -243,7 +323,7 @@ test(
       feed,
       rows,
       search,
-      choose,
+      show,
     } = await openActivity({
       titan,
       key: 'comment',
@@ -261,10 +341,10 @@ test(
       await comment.waitFor()
     }
 
-    await choose({ filter: 'Links' })
+    await show({ filters: ['Links'] })
     await feed.getByText('No matching activity.').waitFor()
     await search.fill('')
-    await choose({ filter: 'All activity' })
+    await show({ filters: [] })
     await expect.poll(() => rows.count()).toBeGreaterThan(1)
   },
 )
@@ -307,14 +387,14 @@ test(
       feed,
       rows,
       search,
-      choose,
+      show,
     } = await openActivity({
       titan,
       key: 'older',
     })
     const learning = rows.filter({ hasText: 'the first thing of all' })
     expect(await learning.count()).toBe(0)
-    await choose({ filter: 'Learnings' })
+    await show({ filters: ['Learnings'] })
     await learning.waitFor()
     expect(await rows.count()).toBe(1)
     await search.fill('nothing says this')
@@ -323,7 +403,59 @@ test(
 )
 
 test(
-  'only text beyond five lines folds, behind Show more',
+  'the switch shows the oldest entry first and back, and what one line says stays in its order',
+  async () => {
+    const titan = await othrys.titan()
+    await savedCard({
+      titan,
+      key: 'order',
+    })
+    await workerLine({
+      titan,
+      key: 'order',
+      line: 'note: The start',
+    })
+    await workerLine({
+      titan,
+      key: 'order',
+      line: 'done: The end. Learned: it scrolls. Left to do: the phone.',
+    })
+    const {
+      feed,
+      rows,
+    } = await openActivity({
+      titan,
+      key: 'order',
+    })
+    const end = [
+      'The end.',
+      'Learned · it scrolls.',
+      'Left to do · the phone.',
+    ]
+    await expect.poll(() => texts({ rows })).toEqual([
+      ...end,
+      'The start',
+      'Task order',
+    ])
+    await feed.getByRole(
+      'button',
+      { name: 'Show oldest updates first' },
+    ).click()
+    await expect.poll(() => texts({ rows })).toEqual([
+      'Task order',
+      'The start',
+      ...end,
+    ])
+    await feed.getByRole(
+      'button',
+      { name: 'Show newest updates first' },
+    ).click()
+    await expect.poll(async () => (await texts({ rows }))[0]).toBe('The end.')
+  },
+)
+
+test(
+  'only text beyond five lines folds, behind Show more or a click on the entry',
   async () => {
     const titan = await othrys.titan()
     await savedCard({
@@ -358,6 +490,10 @@ test(
       'button',
       { name: 'Show less' },
     ).click()
+    await expect.poll(lines).toBe(5)
+    await words.click()
+    await expect.poll(lines).toBeGreaterThan(5)
+    await words.click()
     await expect.poll(lines).toBe(5)
     expect(await rows.filter({ hasText: 'A short note that fits' }).getByRole('button')
       .count()).toBe(0)

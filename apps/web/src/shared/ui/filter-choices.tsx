@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip } from './chip.tsx'
+import { Chip, ChipList } from './chip.tsx'
 import { ChipOptions, type ChipOption } from './chip-picker.tsx'
 import { Button } from './controls.tsx'
 import { SearchedList, useListSearch } from './searched-list.tsx'
@@ -101,5 +101,39 @@ export function FilterChoices({
         />
       </div>
     </SearchedList>
+  )
+}
+
+export function ChosenFilters({
+  label,
+  options,
+  filters,
+  className = '',
+  change,
+}: {
+  label: string
+  options: ChipOption[]
+  filters: string[]
+  className?: string
+  change({ filters }: { filters: string[] }): void
+}) {
+  if (!filters.length) {
+    return null
+  }
+
+  return (
+    <div className={`flex items-start gap-2 ${className}`} role="group" aria-label={label}>
+      <ChipList className="min-w-0 flex-1">
+        {options.filter(({ value }) => filters.includes(value)).map(option => (
+          <FilterChip
+            key={option.value}
+            look="selected"
+            option={option}
+            remove={() => change({ filters: filters.filter(filter => filter !== option.value) })}
+          />
+        ))}
+      </ChipList>
+      <ClearFilters text="Clear filters" onClick={() => change({ filters: [] })} />
+    </div>
   )
 }
