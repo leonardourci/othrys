@@ -26,8 +26,7 @@ const serverFile = join(
   'server.json',
 )
 
-// As systemd does, returns only once the server's process has ended.
-const stopServer = async () => {
+const stopServerAndWaitForExit = async () => {
   const { pid } = JSON.parse(readFileSync(
     serverFile,
     'utf8',
@@ -79,10 +78,10 @@ if (action === 'show' && existsSync(join(
   ))
   console.log(`FragmentPath=${path}\nNeedDaemonReload=${unit === current ? 'no' : 'yes'}\nDropInPaths=\nMainPID=${server.pid}`)
 } else if (action === 'stop') {
-  await stopServer()
+  await stopServerAndWaitForExit()
 } else if (action === 'restart' || action === 'start') {
   if (action === 'restart' && existsSync(serverFile)) {
-    await stopServer()
+    await stopServerAndWaitForExit()
   }
 
   const unit = readFileSync(
