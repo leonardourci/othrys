@@ -147,26 +147,10 @@ test(
 )
 
 test(
-  'a short session, a plain /compact and a new session after an agent change do not ask Titan to inscribe',
+  'a short session and a new session after an agent change do not ask Titan to inscribe',
   async () => {
     const titan = await othrys.titan()
     const first = await titan.chat({ text: 'Before anything inscribes' })
-    await idle({ titan })
-
-    othrys.claude.plan({
-      titan: titan.id,
-      text: '/compact',
-      compacting: true,
-      compactTo: 100,
-    })
-    await send({
-      titan,
-      text: '/compact',
-    })
-    await until({
-      what: 'the plain /compact to reach Titan',
-      check: () => first.received.includes('/compact'),
-    })
     await idle({ titan })
 
     await titan.chat({ text: 'Continue the short conversation' })
@@ -203,7 +187,7 @@ test(
 )
 
 test(
-  '/inscribe-compact asks for an inscribe pass and compacts only once it finishes, with later messages behind the compaction; a failed pass shows its error and never compacts',
+  '/inscribe-compact holds later messages and requires its own successful pass, while an earlier standalone save still compacts',
   async () => {
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Settle how releases work' })
@@ -303,6 +287,12 @@ test(
         ask: COMMAND_ASK,
       }) === 2,
     })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
     await titan.owner({
       args: [
         'titan',
@@ -327,8 +317,12 @@ test(
       what: 'the failed command to leave the queue',
       check: () => held()?.length === 0,
     })
+    await until({
+      what: 'the earlier standalone save to compact after the failed command',
+      check: () => finishedCompactions({ titan }) === 2,
+    })
     await idle({ titan })
-    expect(compacts()).toBe(1)
+    expect(compacts()).toBe(2)
 
     await send({
       titan,
@@ -338,7 +332,7 @@ test(
       what: 'the command to fail when the ask turn ends without a pass',
       check: () => failure()?.includes('without finishing an inscribe pass') === true,
     })
-    expect(compacts()).toBe(1)
+    expect(compacts()).toBe(2)
   },
 )
 
@@ -642,5 +636,158 @@ test(
       file,
       tokens: 100,
     })
+  },
+)
+
+test.each([
+  { ending: 'finish' },
+  { ending: 'fail' },
+  { ending: 'unfinished' },
+  { ending: 'no pass' },
+] as const)(
+  'a typed /compact saves first and still compacts after a $ending pass',
+  async ({ ending }) => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Remember the release preference' })
+    await idle({ titan })
+    const ask = 'Run the inscribe skill now: the owner sent /compact'
+    const saving = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(ask),
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    await send({
+      titan,
+      text: '/compact',
+    })
+    await until({
+      what: 'the save request before compact',
+      check: () => session.received.some(text => text.includes(ask)),
+    })
+    expect(finishedCompactions({ titan })).toBe(0)
+
+    if (ending !== 'no pass') {
+      const pass = await titan.owner({
+        args: [
+          'titan',
+          'inscribe',
+          'start',
+        ],
+      })
+
+      if (ending !== 'unfinished') {
+        await titan.owner({
+          args: ending === 'finish'
+            ? [
+              'titan',
+              'inscribe',
+              'finish',
+              '--through',
+              String(pass.through),
+            ]
+            : [
+              'titan',
+              'inscribe',
+              'fail',
+              '--error',
+              'Cannot save memory',
+            ],
+        })
+      }
+    }
+
+    saving.release()
+    await until({
+      what: 'compaction after the save attempt',
+      check: () => finishedCompactions({ titan }) === 1,
+    })
+    await idle({ titan })
+    expect(session.received.filter(text => text === '/compact')).toHaveLength(1)
+    const before = session.received.findIndex(text => text.includes(ask))
+    expect(before).toBeLessThan(session.received.indexOf('/compact'))
+    const passes = loadTitan({ titanId: titan.id }).state.historyMilestones ?? []
+    const saved = passes.some(pass => pass.kind === 'inscribe' && pass.state === 'finished')
+    expect(saved).toBe(ending === 'finish')
+  },
+)
+
+test(
+  'a successful standalone inscribe compacts once after the turn, but a failed save does not',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Remember standalone preferences' })
+    await idle({ titan })
+    const saving = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Save memory now',
+      hold: true,
+    })
+    await send({
+      titan,
+      text: 'Save memory now',
+    })
+    await until({
+      what: 'the save turn',
+      check: () => session.received.some(text => text.includes('Save memory now')),
+    })
+    const pass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(pass.through),
+      ],
+    })
+    expect(finishedCompactions({ titan })).toBe(0)
+    saving.release()
+    await until({
+      what: 'standalone save to compact',
+      check: () => finishedCompactions({ titan }) === 1,
+    })
+    await idle({ titan })
+    await othrys.restart({ restored: titan })
+    await titan.chat({ text: 'Continue after the save' })
+    await idle({ titan })
+    const failed = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'fail',
+        '--key',
+        String(failed.milestone),
+        '--error',
+        'Save failed',
+      ],
+    })
+    await titan.chat({ text: 'Continue after the failed save' })
+    await idle({ titan })
+    expect(finishedCompactions({ titan })).toBe(1)
   },
 )
