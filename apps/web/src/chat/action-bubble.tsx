@@ -21,13 +21,7 @@ const shownKey = ({ value }: { value: Shown }) => {
   return `${value.icon}:${words.join('')}`
 }
 
-const ShownLabel = ({
-  value,
-  titleOnly = false,
-}: {
-  value: Shown
-  titleOnly?: boolean
-}) => (
+const ShownLabel = ({ value }: { value: Shown }) => (
   <>
     {value.icon && <Icon name={value.icon} size={ICON_SIZE.inline} />}
     <span className="action-text flex min-w-0 items-center gap-1 overflow-hidden">
@@ -35,11 +29,10 @@ const ShownLabel = ({
         part,
         index,
       ) => {
-        const shown = titleOnly && typeof part !== 'string' ? part.label : part
-        const className = typeof shown === 'string' ? 'action-words min-w-0 flex-initial truncate'
+        const className = typeof part === 'string' ? 'action-words min-w-0 flex-initial truncate'
           : 'action-reference max-w-11/20 min-w-action-reference flex-reference max-phone:max-w-none max-phone:basis-0 [&_.button.task-reference]:inline-flex [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.button.task-reference]:items-center [&_.chip-icon]:shrink-0 [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
 
-        return <span key={index} className={className}><SentencePart part={shown} /></span>
+        return <span key={index} className={className}><SentencePart part={part} /></span>
       })}
     </span>
   </>
@@ -86,14 +79,12 @@ export function ActionBubble({
   lookup,
   look = 'bubble',
   idle,
-  titleOnly = false,
 }: {
   action?: CurrentAction
   since?: string | null
   lookup: OthrysLookup
   look?: 'bubble' | 'inline'
   idle?: string
-  titleOnly?: boolean
 }) {
   const label = currentLabel({
     action,
@@ -111,10 +102,6 @@ export function ActionBubble({
     done,
   } : label
 
-  if (titleOnly && (!action || action.done || action.thinking || !value)) {
-    return null
-  }
-
   return (
     <span
       className={look === 'inline' ? 'action-label inline-flex min-w-0'
@@ -125,7 +112,7 @@ export function ActionBubble({
         value={value}
         fallback={idleLabel({ idle })}
         keyOf={shownKey}
-        render={({ value: shown }) => <ShownLabel value={shown} titleOnly={titleOnly} />}
+        render={ShownLabel}
         dimmed={({ value: shown }) => shown.done}
       />
     </span>

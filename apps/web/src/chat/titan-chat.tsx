@@ -420,14 +420,7 @@ export const TitanChat = memo(function TitanChat({
         state={state}
         aside={running && othrysRuns && !touch && <QueueKeysHint />}
       >
-        {running && (view.focusMode || showsTools) && (
-          <ActionBubble
-            action={action}
-            since={since}
-            lookup={lookup}
-            titleOnly={view.focusMode}
-          />
-        )}
+        {running && showsTools && <ActionBubble action={action} since={since} lookup={lookup} />}
       </Running>
     </TaskReferencesProvider>
   ) : null

@@ -260,14 +260,7 @@ export function TaskChat({
       state={state}
       aside={working && queue?.list && !touch && <QueueKeysHint />}
     >
-      {working && (view.focusMode || showsTools) && (
-        <ActionBubble
-          action={action}
-          since={since}
-          lookup={lookup}
-          titleOnly={view.focusMode}
-        />
-      )}
+      {working && showsTools && <ActionBubble action={action} since={since} lookup={lookup} />}
     </Running>
   )
 

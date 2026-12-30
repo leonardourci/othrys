@@ -990,6 +990,22 @@ test(
         titan,
         on: true,
       })
+      await until({ what: 'baseline Focus mode to hide active titles', check: async () => await page.locator('.chat-running .action-text').count() === 0 })
+      const beforePictures = join(othrysHome(), 'screenshots')
+      mkdirSync(beforePictures, { recursive: true })
+      for (const recipient of ['worker', 'titan']) {
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
+          for (const width of [390, 1440]) {
+            await page.setViewportSize({ width, height: 900 })
+            await page.screenshot({ path: join(beforePictures, `before-${recipient}-${width}-${theme}.png`) })
+          }
+        }
+        if (recipient === 'worker') {
+          await activeTask.getByRole('button', { name: 'Close', exact: true }).click()
+        }
+      }
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText('Task build', { exact: true }).click()
       await until({
         what: 'both working lines to keep naming the current tool',
         check: async () => {
