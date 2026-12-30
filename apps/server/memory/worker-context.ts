@@ -244,12 +244,9 @@ export const createWorkerMemoryContext = ({
     return agent ?? loadTitan({ titanId: owner }).state.cards[task]?.agent
   },
   initialDigest: prompt ? injectedDigest({ text: prompt }) : undefined,
-  render: async ({
-    previousDigest,
-    snapshot,
-  }) => workerMemoryContext({
+  render: async ({ previousDigest }) => workerMemoryContext({
     titanId,
     task,
-    previousDigest: snapshot ? undefined : previousDigest,
+    previousDigest,
   }),
 })

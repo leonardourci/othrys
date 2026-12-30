@@ -1,5 +1,3 @@
-import { lastDigest } from '#titan/digest-context.ts'
-import { suppliedMemory } from '#titan/digest.ts'
 import { recordContext } from '#titan/file-context.ts'
 import { readChanges } from '#store/event-log.ts'
 import { randomUUID } from 'node:crypto'
@@ -50,10 +48,6 @@ export async function titanInscribe({
     ...m,
     id: m.id ?? `operation:${operationId}:${operationState}`,
   }
-  const supplied = action === 'finish' ? suppliedMemory({
-    titanId,
-    previousDigest: (await lastDigest({ agent: state.cards[TITAN_CARD]?.agent })).digest,
-  }) : []
   let archived: ArchivedNote[] = []
   const result = await commit({
     titanId,
@@ -81,7 +75,6 @@ export async function titanInscribe({
         archived = curateMemory({
           titanId,
           state,
-          supplied,
           startedAt: open.receipts?.[0]?.at ?? eventMeta.at,
         })
       }
