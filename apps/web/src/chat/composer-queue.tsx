@@ -200,7 +200,12 @@ export function SendControl({
         </span>
       </Button>
       {menu && (
-        <ContextMenu label="Ways to send" anchor={control} opener={chevron} close={() => closeMenu()}>
+        <ContextMenu
+          label="Ways to send"
+          anchor={control}
+          opener={chevron}
+          close={() => closeMenu()}
+        >
           {sendWays({ enter }).map(way => {
             const off = way === 'queue' ? unavailable : undefined
 

@@ -59,7 +59,12 @@ function VersionPicker({
         <Icon name="chevron_down" size={ICON_SIZE.inline} />
       </Button>
       {open && (
-        <ContextMenu label="Versions" anchor={control} opener={control} close={() => closeOpen()}>
+        <ContextMenu
+          label="Versions"
+          anchor={control}
+          opener={control}
+          close={() => closeOpen()}
+        >
           {versions.toReversed().map(version => (
             <Button
               key={version.number}
