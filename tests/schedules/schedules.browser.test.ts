@@ -1755,7 +1755,7 @@ test(
 )
 
 test(
-  'an entry link opens its schedule with the last five runs, more on demand, and a run opens its task',
+  'an entry link opens its schedule with the last five runs, history expands and folds back, and a run opens its task',
   async () => {
     const titan = await app.titan()
     const id = await seed({ titan })
@@ -1832,6 +1832,22 @@ test(
 
         return await runs.count() === 55
       },
+    })
+    await button({
+      within: page,
+      name: 'See latest runs',
+    }).press('Enter')
+    await until({
+      what: 'the history folded back to five runs',
+      check: async () => await runs.count() === 5,
+    })
+    await button({
+      within: page,
+      name: 'See full history',
+    }).press('Space')
+    await until({
+      what: 'the full history opened again',
+      check: async () => await runs.count() === 55,
     })
     await runs.first().click()
     await until({
@@ -2982,6 +2998,40 @@ test(
     await back()
     await span({ name: 'Month' }).tap()
     const cell = day({ date: '2027-01-13' })
+    const monthSpot = button({
+      within: cell,
+      name: /^New schedule,/,
+    })
+    await monthSpot.focus()
+    await monthSpot.press('Enter')
+    await menu.waitFor()
+    const originalPlace = await menu.boundingBox()
+    expect(originalPlace).not.toBeNull()
+    const otherSpot = button({
+      within: day({ date: '2027-01-15' }),
+      name: /^New schedule,/,
+    })
+    await otherSpot.focus()
+    await otherSpot.press('Enter')
+    await page.getByRole(
+      'menu',
+      {
+        name: 'Friday, Jan 15',
+        exact: true,
+      },
+    ).waitFor()
+    await until({
+      what: 'the menu to follow the newly selected calendar spot',
+      check: async () => {
+        const moved = await menu.boundingBox()
+
+        return moved !== null && originalPlace !== null
+          && (Math.abs(moved.x - originalPlace.x) > 1 || Math.abs(moved.y - originalPlace.y) > 1)
+      },
+    })
+    await otherSpot.focus()
+    await otherSpot.press('Enter')
+    await menu.waitFor({ state: 'hidden' })
     const place = {
       position: {
         x: 10,
