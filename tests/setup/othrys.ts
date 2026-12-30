@@ -350,6 +350,8 @@ export interface OthrysOptions {
   idleDelay?: number
   stallNow?({ titanId }: { titanId: string }): number
   upgradeCheckNow?(): number
+  diskCleanupMs?: number
+  backupRetentionNow?(): number
   stopGrace?: number
   probeTimeout?: number
   taskFilesRecheckMs?: number
@@ -376,6 +378,8 @@ export async function startOthrys({
   idleDelay,
   stallNow,
   upgradeCheckNow,
+  diskCleanupMs,
+  backupRetentionNow,
   stopGrace,
   probeTimeout,
   taskFilesRecheckMs,
@@ -447,6 +451,8 @@ export async function startOthrys({
       idleDelay,
       stallNow,
       upgradeCheckNow,
+      diskCleanupMs,
+      backupRetentionNow,
       stopGrace,
       probeTimeout,
       taskFilesRecheckMs,

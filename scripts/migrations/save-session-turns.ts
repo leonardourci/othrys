@@ -12,6 +12,7 @@ import { restoreSessionActivity } from '#workers/session-recovery.ts'
 import { hashBefore, workerLogPath } from '#messages/worker-log.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { recordBackup } from '#store/backups.ts'
 
 const MIGRATION = 'save-session-turns'
 
@@ -180,6 +181,11 @@ try {
     ),
     { recursive: true },
   )
+  recordBackup({
+    home: othrysHome(),
+    path: backup,
+    kind: 'session-turns',
+  })
   console.log(`Backed up ${join(
     othrysHome(),
     'titans',

@@ -1,7 +1,7 @@
 // Runs for: apps/server/runner, apps/server/workers, apps/server/routine-helper
 // Holds: what goes on beside a turn in the runner when Othrys restarts or the runner dies: a worker's background command and a batch of the routine helper.
 import { readFileSync } from 'node:fs'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -37,14 +37,20 @@ beforeAll(async () => {
 
 afterEach(forgetHeard)
 
-test(
-  'a worker that waits on its background command goes on with it through a restart, and closes only after the command ended',
-  async () => {
+test.each([
+  { version: 'before' },
+  { version: 'after' },
+])(
+  'a worker keeps its background command through a restart into version $version, and closes only after the command ended',
+  async ({ version }) => {
+    const jobName = `build-${version}`
+    onTestFinished(() => letGo({ hold: jobName }))
+    await othrys.restart({ runnerVersion: 'before' })
     const titan = await othrys.titan()
     const worker = await startWorker({
       titan,
       key: 'background-command',
-      brief: 'Start a command and end the turn [job:build]',
+      brief: `Start a command and end the turn [job:${jobName}]`,
     })
     const { id: task } = await titan.task({ key: 'background-command' })
     const job = await until({
@@ -52,7 +58,7 @@ test(
       check: () => {
         try {
           return Number(readFileSync(
-            inHome({ name: 'build.pid' }),
+            inHome({ name: `${jobName}.pid` }),
             'utf8',
           )) || undefined
         } catch {
@@ -64,7 +70,10 @@ test(
       what: 'the turn to end',
       check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.sessionActivity === 'finished',
     })
-    await othrys.restart({ restored: { id: titan.id } })
+    await othrys.restart({
+      runnerVersion: version,
+      restored: { id: titan.id },
+    })
     const control = await startWorker({
       titan,
       key: 'idle-control',
@@ -75,9 +84,54 @@ test(
     expect(await alive({ pid: worker.pid })).toBe(true)
     expect(heard().filter(({ thread }) => thread === worker.thread)).toHaveLength(1)
 
-    letGo({ hold: 'build' })
+    letGo({ hold: jobName })
     await gone({ pid: job })
     await gone({ pid: worker.pid })
+  },
+)
+
+test(
+  'an interrupted turn in an old runner retires when settled and the next message resumes its conversation',
+  async () => {
+    await othrys.restart({ runnerVersion: 'before' })
+    const titan = await othrys.titan()
+    const worker = await startWorker({
+      titan,
+      key: 'interrupted-old-runner',
+      brief: 'Work through an upgrade until stopped [hold:old-runner-stop]',
+    })
+    await othrys.restart({
+      runnerVersion: 'after',
+      restored: { id: titan.id },
+    })
+    expect(await alive({ pid: worker.pid })).toBe(true)
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'interrupted-old-runner',
+      ],
+    })
+    await gone({ pid: worker.pid })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'interrupted-old-runner',
+        '--text',
+        'Continue in the new runner',
+        '--harness',
+        'codex',
+      ],
+    })
+    const next = await until({
+      what: 'the message to resume in the new runner',
+      check: () => heardWith({ text: 'Continue in the new runner' })[0],
+    })
+    expect(next.thread).toBe(worker.thread)
+    expect(next.parent).not.toBe(worker.parent)
+    expect(heardWith({ text: 'Continue in the new runner' })).toHaveLength(1)
+    letGo({ hold: 'old-runner-stop' })
   },
 )
 
@@ -169,7 +223,10 @@ test(
       helper,
       earlier,
     } = await helperAtWork({ key: 'resumed-helper' })
-    await stopRunner({ othrys })
+    await stopRunner({
+      othrys,
+      pid: helper.parent,
+    })
     const resumed = await until({
       what: 'the batch to go on in a new runner',
       check: () => batches({ task })[1],
@@ -200,14 +257,21 @@ test(
     const {
       titan,
       task,
+      helper,
       earlier,
     } = await helperAtWork({ key: 'stopped-helper' })
-    await stopRunner({ othrys })
-    await until({
+    await stopRunner({
+      othrys,
+      pid: helper.parent,
+    })
+    const resumed = await until({
       what: 'the batch to go on in a new runner',
       check: () => batches({ task })[1],
     })
-    await stopRunner({ othrys })
+    await stopRunner({
+      othrys,
+      pid: resumed.parent,
+    })
     await until({
       what: 'Titan to be told of the batch',
       check: () => handedBack({ task })[0],

@@ -149,17 +149,24 @@ export const health = async ({ othrys }: { othrys: Othrys }) => await (
 
 export async function stopRunner({
   othrys,
+  pid,
   signal = 'SIGKILL',
 }: {
   othrys: Othrys
+  pid?: number
   signal?: NodeJS.Signals
 }): Promise<void> {
-  const { runners: [runner] } = await health({ othrys })
+  const target = pid ?? (await health({ othrys })).runners[0]?.pid
+
+  if (target === undefined) {
+    throw new Error('There is no runner to stop')
+  }
+
   process.kill(
-    runner!.pid,
+    target,
     signal,
   )
-  await gone({ pid: runner!.pid })
+  await gone({ pid: target })
 }
 
 export async function startWorker({
