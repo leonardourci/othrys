@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
+// Runs for: apps/server/agents, apps/server/workers, apps/server/store, apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
 // Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took. A tool call opened in a running turn stays open as its next steps arrive.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Page } from 'playwright-core'
@@ -30,10 +30,10 @@ const openCard = async ({
 }
 
 test(
-  'the message box of a card shows how full the worker\'s context is',
+  'the message box shows worker context and keeps a changed model across restart',
   async () => {
     const titan = await othrys.titan()
-    await titan.startTask({ key: 'fence' })
+    const { worker } = await titan.startTask({ key: 'fence' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -47,6 +47,56 @@ test(
       'img',
       { name: /^Context window \d+% used$/ },
     ).waitFor()
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'fence',
+        '--harness',
+        'claude',
+        '--model',
+        'opus',
+        '--effort',
+        'xhigh',
+        '--text',
+        'Use the chosen model',
+      ],
+    })
+    await until({
+      what: 'the model switch completes',
+      check: () => worker.answered === 2,
+    })
+    const picker = card.locator('[aria-label="Worker agent"]')
+    await expect.poll(() => picker.innerText()).toMatch(/opus/i)
+    await expect.poll(() => picker.innerText()).toMatch(/xhigh/i)
+    await othrys.restart({ restored: titan })
+    await page.reload()
+    const restored = await openCard({
+      page,
+      titan,
+      key: 'fence',
+    })
+    await expect.poll(() => restored.locator('[aria-label="Worker agent"]').innerText()).toMatch(/opus/i)
+    await expect.poll(() => restored.locator('[aria-label="Worker agent"]').innerText()).toMatch(/xhigh/i)
+    await restored.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    ).fill('Continue after restart')
+    await restored.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    ).press('Enter')
+    const resumed = await until({
+      what: 'the card message reaches the chosen model',
+      check: () => othrys.claude.sessions.find(session => session.cwd === worker.cwd && session.received.some(text => text.includes('Continue after restart'))),
+    })
+    expect(resumed.model).toBe('opus')
   },
 )
 
