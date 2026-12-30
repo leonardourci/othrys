@@ -1,5 +1,5 @@
 import { memoryDir, projectFile } from '#memory/files.ts'
-import { openProjects, startFiles } from '#memory/limits.ts'
+import { attachedProjects, openProjects, startFiles } from '#memory/limits.ts'
 import { readNotes } from '#memory/notes.ts'
 import type { TitanState } from '#store/model.ts'
 import { MEMORY_CONTEXT_INSTRUCTIONS, type MemoryText } from '#memory/context.ts'
@@ -7,16 +7,21 @@ import { MEMORY_CONTEXT_INSTRUCTIONS, type MemoryText } from '#memory/context.ts
 export const titanMemory = ({
   titanId,
   state,
+  supplied = [],
   onlyOwner = false,
 }: {
   titanId: string
   state: TitanState
+  supplied?: string[]
   onlyOwner?: boolean
 }): MemoryText[] => {
-  const projects = onlyOwner ? [] : openProjects({ state })
+  const open = openProjects({ state }).map(project => projectFile({ project }))
+  const attached = attachedProjects({ state }).map(project => projectFile({ project }))
+  // KEEP: Notes the session already has stay supplied, so the project's next card does not send them whole again.
+  const projects = attached.filter(file => open.includes(file) || supplied.includes(file))
   const files = new Set([
     ...startFiles({ titanId }),
-    ...projects.map(project => projectFile({ project })),
+    ...onlyOwner ? [] : projects,
   ])
 
   return [...files].map(file => ({

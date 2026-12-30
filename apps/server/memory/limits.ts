@@ -21,7 +21,7 @@ export const startFiles = ({ titanId }: { titanId: string }) => [
   titanFile({ titanId }),
 ]
 
-const attachedProjects = ({ state }: { state: TitanState }) => (state.projects ?? [])
+export const attachedProjects = ({ state }: { state: TitanState }) => (state.projects ?? [])
   .filter(project => !project.detached)
 
 export function openProjects({ state }: { state: TitanState }): TitanProject[] {

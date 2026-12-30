@@ -658,6 +658,22 @@ function saveCheckpoint({
   }))
 }
 
+const digestId = ({ digest }: { digest?: string }) =>
+  digest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
+
+export function suppliedMemory({
+  titanId,
+  previousDigest,
+}: {
+  titanId: string
+  previousDigest?: string
+}): string[] {
+  const id = digestId({ digest: previousDigest })
+  const memory = id ? readCheckpointsOrEmpty({ titanId }).get(id)?.memory : undefined
+
+  return Object.keys(memory ?? {}).map(key => key.slice(MEMORY_PART.length))
+}
+
 export function titanDigest({
   titanId,
   records,
@@ -717,7 +733,7 @@ export function titanDigest({
     )
   }
 
-  const previousId = previousDigest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
+  const previousId = digestId({ digest: previousDigest })
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
   const previous = previousId ? checkpoints.get(previousId) : undefined
   const before = previous?.hashes

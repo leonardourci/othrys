@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFailed, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 let othrys: Othrys
@@ -803,6 +804,17 @@ test(
     })
     expect(changed).toContain(`Memory file ${memoryFile({ file: 'projects/budget-app.md' })} changed outside the supplied excerpt`)
     expect(changed).not.toContain('Updated project entry')
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects['budget-app']!.memoryTokens = 6000
+      },
+    })
+    await titan.chat({ text: 'The limit of the project was raised' })
+    expect(digestOf({
+      received: session.received,
+      text: 'The limit of the project was raised',
+    })).toContain('- Updated project entry')
   },
 )
 
@@ -993,6 +1005,20 @@ test(
       })
     }
 
+    const finishCard = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'outcome',
+        key,
+        'done',
+      ],
+    })
+    await openCard({
+      titan,
+      project: projects.get('notes-resting')!,
+      key: 'notes-finished-card',
+    })
+    await finishCard({ key: 'notes-finished-card' })
+
     const session = await titan.chat({ text: 'Use memory for my open tasks' })
     const context = digestOf({
       received: session.received,
@@ -1025,6 +1051,20 @@ test(
     })
     expect(next).toContain(notes({ name: 'notes-resting' }))
     expect(next).not.toContain('notes-first contract')
+
+    const heard = session.received.length
+    await finishCard({ key: 'notes-second-card' })
+    await titan.chat({ text: 'The second project has no open card' })
+    await openCard({
+      titan,
+      project: projects.get('notes-second')!,
+      key: 'notes-second-again',
+    })
+    await titan.chat({ text: 'The second project has a card again' })
+    const later = session.received.slice(heard).join('\n')
+    expect(later).toContain('The second project has a card again')
+    expect(later).not.toContain('notes-second contract')
+    expect(later).not.toContain('is no longer in your context')
   },
 )
 
