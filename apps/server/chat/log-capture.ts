@@ -11,6 +11,7 @@ import { injectedInstructions, messageCopies, messageText, ownMessage, messageIn
 import type { TitanMessage } from '#titan/model.ts'
 import { messageReference } from './message-reference.ts'
 import { transcriptRowsFrom, type ThreadEntry } from './transcripts-read.ts'
+import { chatAuthor, type taskInputs } from './task-inputs.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { newestChatLine, newestLogSource } from './log-rows.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
@@ -107,17 +108,29 @@ export function eventEntries({
   events: TitanEvent[]
   task?: string
 }): ChatInput[] {
-  return events.flatMap(event => event.type === 'titan.message' && messageInConversation({
-    message: event.data,
-    task,
-  }) ? messageChat({
+  return events.flatMap(event => {
+    if (event.type !== 'titan.message' || !messageInConversation({
+      message: event.data,
+      task,
+    })) {
+      return []
+    }
+
+    const lines = messageChat({
       message: {
         ...event.data,
         id: event.id,
         at: event.at,
         actor: event.actor,
       },
-    }) : [])
+    })
+
+    // In a card's log an unnamed agent line is the worker's own.
+    return task === undefined ? lines : lines.map(line => ({
+      ...line,
+      sender: chatAuthor({ actor: event.actor }).sender,
+    }))
+  })
 }
 
 function copiesInEachSession({
@@ -150,9 +163,16 @@ function copiesInEachSession({
 export function transcriptChat({
   entries,
   state,
+  authored = ({ entry }) => [
+    {
+      kind: 'owner',
+      text: entry.text,
+    },
+  ],
 }: {
   entries: ThreadEntry[]
   state: TitanState
+  authored?: ReturnType<typeof taskInputs>
 }): ChatInput[] {
   const parts = entries.filter(entry => entry.at && !entry.hidden && entry.streaming === undefined)
   const toolIds = new Map<string, string>()
@@ -204,18 +224,10 @@ export function transcriptChat({
     const tool = entry.kind === 'tool'
     const id = tool ? toolIds.get(entry.id) ?? entry.id : entry.id
 
-    let kind: ChatInput['kind'] = 'agent'
-
-    if (tool) {
-      kind = 'tool'
-    } else if (ownMessage({ entry })) {
-      kind = 'owner'
-    }
-
     const input: ChatInput = {
       id,
       at: entry.at,
-      kind,
+      kind: tool ? 'tool' : 'agent',
       summary: entry.summary,
       text: tool ? `${entry.role}: ${entry.text}` : entry.text,
     }
@@ -235,6 +247,13 @@ export function transcriptChat({
         final: entry.final,
         refusals: entry.refusals,
       }
+    }
+
+    if (ownMessage({ entry })) {
+      return authored({ entry }).map(message => ({
+        ...input,
+        ...message,
+      }))
     }
 
     return [input]
