@@ -2703,7 +2703,7 @@ test(
 
 test.each([
   {
-    when: 'the linked file is unchanged',
+    when: 'an unchanged linked file leaves no archive',
     key: 'link-unchanged',
     change: ':',
     linkedText: 'shared settings',
@@ -2711,7 +2711,7 @@ test.each([
     records: [],
   },
   {
-    when: 'new contents are written through the link',
+    when: 'contents written through the link keep the archive',
     key: 'link-changed',
     change: 'echo \'changed settings\' > "$1/.env"',
     linkedText: 'changed settings\n',
@@ -2724,7 +2724,7 @@ test.each([
     ],
   },
 ])(
-  'a refused save handles its ignored file link when $when',
+  'a refused save of an ignored file link: $when',
   async ({
     key,
     change,
