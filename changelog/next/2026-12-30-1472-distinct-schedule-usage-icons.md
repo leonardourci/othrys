@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-**Distinct header icons.** Schedules has an alarm clock and Usage has bars, so they are easier to tell apart.
+- **Distinct header icons.** Schedules has an alarm clock and Usage has bars, so they are easier to tell apart.
 
 ## Fixed
 
