@@ -20,6 +20,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.webkit.WebView;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebViewClient;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -28,6 +30,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +43,27 @@ import static org.junit.Assume.assumeTrue;
 public class ImagePasteTest {
     private static final long CALLBACK_TIMEOUT_SECONDS = 10;
     private static final String SERVER_URL = "http://127.0.0.1:4799/";
+    private static final String EDITOR = """
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <div style="min-height:100px" contenteditable="plaintext-only" id="composer">Text</div>
+            <script>
+              const composer = document.getElementById('composer');
+              composer.addEventListener('paste', async event => {
+                const files = [...event.clipboardData.files];
+                if (!files.length) return;
+                event.preventDefault();
+                window.pastedImageTypes ??= [];
+                window.pastedImageTypes.push(...files.map(file => file.type));
+                window.pastedImageSizes ??= [];
+                window.pastedImageSizes.push(...files.map(file => file.size));
+                if (files[0].type === 'image/x-png') return;
+                window.pastedText = event.clipboardData.getData('text/plain');
+                const signature = await files[0].slice(0, 8).arrayBuffer();
+                window.imageSignature = [...new Uint8Array(signature)];
+                document.title = 'Image received';
+              });
+            </script>
+            """;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final CountDownLatch imageReceived = new CountDownLatch(1);
     private MainActivity activity;
@@ -55,6 +80,8 @@ public class ImagePasteTest {
         preferences.edit().putString("server", SERVER_URL).commit();
         activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         view = activity.getBridge().getWebView();
+        awaitTrue("The app must show its connection page, since no server answers",
+                "location.origin === 'https://localhost' && document.readyState === 'complete'");
         if (Build.VERSION.SDK_INT >= 26) {
             instrumentation.runOnMainSync(() -> navigationClient = view.getWebViewClient());
         }
@@ -75,33 +102,18 @@ public class ImagePasteTest {
                     if (navigationClient != null) navigationClient.onPageStarted(webView, url, icon);
                 }
 
+                @Override public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
+                    if (!request.isForMainFrame()) return null;
+                    return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(EDITOR.getBytes(StandardCharsets.UTF_8)));
+                }
+
                 @Override public void onPageFinished(WebView webView, String url) {
                     webView.evaluateJavascript("!!document.getElementById('composer')", ready -> {
                     if ("true".equals(ready)) loaded.countDown();
                     });
                 }
             });
-            view.loadDataWithBaseURL(page, """
-                    <meta name="viewport" content="width=device-width,initial-scale=1">
-                    <div style="min-height:100px" contenteditable="plaintext-only" id="composer">Text</div>
-                    <script>
-                      const composer = document.getElementById('composer');
-                      composer.addEventListener('paste', async event => {
-                        const files = [...event.clipboardData.files];
-                        if (!files.length) return;
-                        event.preventDefault();
-                        window.pastedImageTypes ??= [];
-                        window.pastedImageTypes.push(...files.map(file => file.type));
-                        window.pastedImageSizes ??= [];
-                        window.pastedImageSizes.push(...files.map(file => file.size));
-                        if (files[0].type === 'image/x-png') return;
-                        window.pastedText = event.clipboardData.getData('text/plain');
-                        const signature = await files[0].slice(0, 8).arrayBuffer();
-                        window.imageSignature = [...new Uint8Array(signature)];
-                        document.title = 'Image received';
-                      });
-                    </script>
-                    """, "text/html", "UTF-8", page);
+            view.loadUrl(page);
         });
         assertTrue("Editor loaded", loaded.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         int[] location = new int[2];
@@ -182,10 +194,7 @@ public class ImagePasteTest {
         clip.addItem(new ClipData.Item(image.buildUpon().path("camera.png").build()));
         clip.addItem(new ClipData.Item(image));
         pasteFromTheFloatingMenu(clip);
-        long deadline = SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
-        while (!"2".equals(evaluate("window.pastedImageSizes?.length ?? 0")) && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(100);
-        }
+        awaitTrue("Two of the three images must arrive", "window.pastedImageSizes?.length === 2");
         assertEquals("8388608", evaluate("window.pastedImageSizes?.[0] ?? 0"));
         assertEquals("true", evaluate("window.pastedImageSizes?.[1] > 0"));
     }
@@ -226,6 +235,14 @@ public class ImagePasteTest {
         assertEquals("[\"image/png\"]", evaluate("pastedImageTypes"));
         assertEquals("[137,80,78,71,13,10,26,10]", evaluate("imageSignature"));
         assertEquals("\"\"", evaluate("pastedText"));
+    }
+
+    private void awaitTrue(String failure, String condition) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
+        while (!"true".equals(evaluate(condition))) {
+            assertTrue(failure + ", at " + evaluate("location.href"), SystemClock.uptimeMillis() < deadline);
+            SystemClock.sleep(100);
+        }
     }
 
     private String evaluate(String script) throws Exception {
