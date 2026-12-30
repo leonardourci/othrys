@@ -226,8 +226,6 @@ export function FloatingCards({
 }
 
 const FLOATING_SHELL = 'relative inset-auto h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'
-const FOCUS_MIN_WIDTH = 640
-const FOCUS_MARGIN = 32
 const FOCUS_SHELL = 'fixed inset-0 m-auto h-focus-height w-focus-width rounded-card shadow-dialog'
 const DRAWING_SHELL = 'fixed inset-0 h-dvh max-h-none w-screen max-w-none pt-window-top'
 const CARD_BESIDE_DRAWING = 'relative flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
@@ -274,31 +272,6 @@ function CardBorder({ besideDrawing }: { besideDrawing: boolean }) {
         besideDrawing,
       })}
       onPreview={({ value }) => showDraggedWidth(value)}
-      onCommit={save}
-      onReset={() => save({})}
-    />
-  )
-}
-
-function FocusBorder({ showWidth }: { showWidth({ value }: { value: number | null }): void }) {
-  const {
-    saved,
-    save,
-  } = useCardSize({ field: 'focusWidth' })
-
-  return (
-    <Resize
-      label="Resize focused task card"
-      edge="inner-right"
-      value={saved}
-      min={FOCUS_MIN_WIDTH}
-      measure={({ panel }) => ({
-        now: panel.closest<HTMLElement>(FLOATING_CARD)!.offsetWidth,
-        min: FOCUS_MIN_WIDTH,
-        max: innerWidth - FOCUS_MARGIN,
-        panelsGrowingTogether: 0.5,
-      })}
-      onPreview={showWidth}
       onCommit={save}
       onReset={() => save({})}
     />
@@ -419,12 +392,6 @@ function OpenCard({
   leave,
   children,
 }: ComponentProps<typeof FloatingCard>) {
-  const { saved: focusWidth } = useCardSize({ field: 'focusWidth' })
-  const [
-    draggedFocusWidth,
-    setDraggedFocusWidth,
-  ] = useState<number | null>(null)
-  const chosenWidth = draggedFocusWidth ?? focusWidth
   const covered = useCovered()
   const modal = !covered && (!!drawing || focused)
   const inUse = useCardInUse({ id })
@@ -442,12 +409,6 @@ function OpenCard({
     <dialog
       ref={dialog}
       tabIndex={-1}
-      style={runtimeStyle(focused && !drawing && chosenWidth !== undefined ? {
-        width: `min(${Math.max(
-          FOCUS_MIN_WIDTH,
-          chosenWidth,
-        )}px, calc(100vw - ${FOCUS_MARGIN}px))`,
-      } : {})}
       aria-label={title}
       data-floating-card={id}
       className={`pointer-events-auto flex min-w-0 flex-none bg-surface text-ink outline-none backdrop:bg-shadow ${shell}`}
@@ -471,9 +432,6 @@ function OpenCard({
         {children}
         {(!!drawing || !focused) && <CardBorder besideDrawing={!!drawing} />}
       </div>
-      {focused && !drawing && (
-        <FocusBorder showWidth={({ value }) => setDraggedFocusWidth(value)} />
-      )}
       {modal && <NewerVersionNotice />}
     </dialog>
   )
