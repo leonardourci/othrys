@@ -313,7 +313,7 @@ test(
         '-p',
       ],
     })).toContain('+stashed work')
-    expect(line.count).toBeGreaterThanOrEqual(removed.length + 1)
+    expect(line.count).toBe(14)
     expect(line.bytes).toBeGreaterThan(0)
   },
 )

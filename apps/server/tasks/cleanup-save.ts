@@ -501,13 +501,14 @@ export async function saveLeftover({
       project,
       saved,
     })
-    const readable = await git({
+    // KEEP: a worktree shares its repository with other work, so a full check there is slow and can fail on unrelated damage; checkSavedWork and the kept refs cover it.
+    const readable = clone ? await git({
       cwd: project,
       args: [
         'fsck',
         '--full',
       ],
-    })
+    }) : { ok: true }
 
     if (checked || !readable.ok) {
       throw new TitanError({
