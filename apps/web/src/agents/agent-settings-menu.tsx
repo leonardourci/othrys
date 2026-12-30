@@ -122,8 +122,7 @@ export function usePickerPlace({
         setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
       }
 
-      // Folding or unfolding under the owner's focus would unmount or hide the control they are using.
-      const measure = () => {
+      const fitUnlessOwnerIsInside = () => {
         if (!roomElement.contains(document.activeElement)) {
           fit()
         }
@@ -137,8 +136,8 @@ export function usePickerPlace({
         }
       }
 
-      measure()
-      const observer = new ResizeObserver(measure)
+      fitUnlessOwnerIsInside()
+      const observer = new ResizeObserver(fitUnlessOwnerIsInside)
       observer.observe(roomElement)
       observer.observe(rowElement)
       roomElement.addEventListener(
