@@ -686,12 +686,9 @@ export function createRoutineHelper({
           main: mainAnswers({
             context: createDigestContext({
               agent,
-              render: ({
-                previousDigest,
-                snapshot,
-              }) => context({
+              render: ({ previousDigest }) => context({
                 tasks: batch.tasks,
-                previousDigest: snapshot ? undefined : previousDigest,
+                previousDigest,
               }),
             }),
           }),
