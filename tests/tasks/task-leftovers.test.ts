@@ -4377,3 +4377,70 @@ test(
     ))).toBe(false)
   },
 )
+
+test(
+  'a named folder keeps its result without another copy of tracked dependency code already saved by Git',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'linked-folder-deps'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'app/report.txt': 'unique report',
+        'app/node_modules/pkg/index.js': 'tracked dependency code',
+      },
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'add',
+        '--force',
+        'app/report.txt',
+        'app/node_modules/pkg/index.js',
+      ],
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: {
+        'documents/linked-folder-deps.md': `[App](${checkout}/app)\n`,
+      },
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'named folder cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    const saved = readlinkSync(checkout)
+    expect(readFileSync(
+      join(
+        saved,
+        'app/report.txt',
+      ),
+      'utf8',
+    )).toBe('unique report')
+    expect(existsSync(join(
+      saved,
+      'app/node_modules',
+    ))).toBe(false)
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:app/node_modules/pkg/index.js`,
+      ],
+    })).toBe('tracked dependency code')
+  },
+)

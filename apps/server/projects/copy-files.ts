@@ -83,9 +83,11 @@ function freeName({ path }: { path: string }): string {
 type CopyEntry = ({
   from,
   to,
+  skipFolders,
 }: {
   from: string
   to: string
+  skipFolders?: string[]
 }) => Promise<void>
 
 async function moveOutWhatProjectLacks({
@@ -438,6 +440,7 @@ export async function takeOutFiles({
       await copyEntry({
         from,
         to: target,
+        skipFolders: [...LEFT_OUT],
       })
       continue
     }

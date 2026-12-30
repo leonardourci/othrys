@@ -60,7 +60,9 @@ async function copyKeptEntry({
   to,
   links,
   keptRoot,
+  skipFolders,
 }: {
+  skipFolders?: string[]
   keptRoot: string
   from: string
   to: string
@@ -84,6 +86,15 @@ async function copyKeptEntry({
     )
 
     for (const name of await readdir(from)) {
+      const child = join(
+        from,
+        name,
+      )
+
+      if (skipFolders?.includes(name) && (await lstat(child)).isDirectory()) {
+        continue
+      }
+
       await copyKeptEntry({
         from: join(
           from,
@@ -95,6 +106,7 @@ async function copyKeptEntry({
         ),
         links,
         keptRoot,
+        skipFolders,
       })
     }
 
@@ -603,9 +615,11 @@ export async function saveLeftover({
   const copyEntry = ({
     from,
     to,
+    skipFolders,
   }: {
     from: string
     to: string
+    skipFolders?: string[]
   }) => {
     attempt.copied.push({
       from,
@@ -617,6 +631,7 @@ export async function saveLeftover({
       to,
       links: keptLinks,
       keptRoot,
+      skipFolders,
     })
   }
 
