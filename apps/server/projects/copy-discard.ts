@@ -60,13 +60,22 @@ async function snapshot({
       '--absolute-git-dir',
     ],
   })
-  copyFileSync(
-    join(
-      gitDirectory,
-      'index',
-    ),
-    index,
-  )
+
+  try {
+    copyFileSync(
+      join(
+        gitDirectory,
+        'index',
+      ),
+      index,
+    )
+  } catch (error) {
+    // KEEP: Git reads a missing index as an empty one, so a checkout without an index stages everything as new work.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+  }
+
   const indexedPaths = await run({
     args: [
       'ls-files',
@@ -83,7 +92,10 @@ async function snapshot({
   }
 
   const stagedTree = await run({ args: ['write-tree'] })
-  rmSync(index)
+  rmSync(
+    index,
+    { force: true },
+  )
   await run({
     args: [
       '-c',
