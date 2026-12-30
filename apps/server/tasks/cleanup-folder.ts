@@ -15,6 +15,7 @@ import { noteOnce } from './notes.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { discardRedundantSave, keptFilesRoot, keptLeftover, saveLeftover, type SaveAttempt } from './cleanup-save.ts'
 
+const FIND_PATTERN_CHARACTERS = /[\\*?[\]]/g
 const STARTED_FILE = 'cleanup-started'
 const ACTIVE_AGAIN = 'the task is active again'
 const IN_USE_CHECKS = 3
@@ -161,8 +162,6 @@ async function deleteAside({
 
   return !exists({ path: move.removing })
 }
-
-const FIND_PATTERN_CHARACTERS = /[\\*?[\]]/g
 
 const literalFindPattern = ({ path }: { path: string }): string => path.replace(
   FIND_PATTERN_CHARACTERS,
