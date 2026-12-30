@@ -132,7 +132,8 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const popover = page.getByRole(
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const popover = workspace.getByRole(
       'button',
       {
         name: 'Add to message',
@@ -154,7 +155,7 @@ test(
     await popoverPanel.waitFor()
     await page.keyboard.press('Escape')
 
-    const select = page.getByRole(
+    const select = workspace.getByRole(
       'combobox',
       {
         name: 'Effort',
