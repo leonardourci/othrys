@@ -1,4 +1,4 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
+import { activateDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { viewFor } from '#preferences/view.ts'
@@ -71,11 +71,11 @@ export function useSettingsPage({
   useShortcut({
     id: 'settings',
     enabled: true,
-    run: () => disclosureValue({
-      current: shown,
-      opened: true,
-      closed: false,
-    }) ? open() : close(),
+    run: () => activateDisclosure({
+      open: shown,
+      show: open,
+      hide: close,
+    }),
   })
   useEffect(() => {
     const addAccount = (event: Event) => {
