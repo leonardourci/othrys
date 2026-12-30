@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { ComposerAction, ComposerBar, ComposerFrame } from './composer-ui.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { commandBytes, MAX_MESSAGE_BYTES } from '#connection/server-protocol.ts'
@@ -98,8 +99,9 @@ export function Composer({
   ] = useState(false)
   const [
     tall,
-    setTall,
-  ] = useState(false)
+    toggleTall,
+    closeTall,
+  ] = useDisclosure({ initial: false })
   const touch = useTouch()
   const enter = useEnterWay()
   const field = useRef<ComposerFieldHandle>(null)
@@ -292,7 +294,7 @@ export function Composer({
       setComments({ items: comments.filter(comment => !sendableComment({ comment })) })
       drafts.flush()
       field.current?.closePickers()
-      setTall(false)
+      closeTall()
     }
 
     try {
@@ -418,7 +420,7 @@ export function Composer({
           onClick={close}
         />
       )
-        : touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
+        : touch && <ComposerExpand tall={expanded} toggle={toggleTall} />}
       <ComposerField
         ref={field}
         standalone={false}

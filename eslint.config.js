@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import disclosureTriggers from './scripts/eslint/disclosure-triggers.js'
 import appShortcuts from './scripts/eslint/app-shortcuts.js'
 import itemNewline from './scripts/eslint/item-newline.js'
 import nativeUi from './scripts/eslint/native-ui.js'
@@ -382,6 +383,7 @@ export default tseslint.config(
       '@stylistic': stylistic,
       othrys: {
         rules: {
+          'disclosure-triggers': disclosureTriggers,
           'app-shortcuts': appShortcuts,
           'object-params': objectParams,
           'item-newline': itemNewline,
@@ -989,5 +991,10 @@ export default tseslint.config(
         [HOME_DELETE_RESTRICTION],
       ],
     },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/shared/ui/disclosure.ts'],
+    rules: { 'othrys/disclosure-triggers': 'error' },
   },
 )

@@ -1,4 +1,5 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { type ComponentProps, type ReactNode } from 'react'
 import { Chip } from './chip.tsx'
 import { IconButton } from './icon-button.tsx'
 import { ConfirmDialog } from './confirm-dialog.tsx'
@@ -56,8 +57,9 @@ export function SettingRow({
 }) {
   const [
     confirming,
-    setConfirming,
-  ] = useState(false)
+    toggleConfirming,
+    closeConfirming,
+  ] = useDisclosure({ initial: false })
 
   const resetLabel = `Reset to default${resetTo ? ` (${resetTo})` : ''}`
   const showReset = changed && Boolean(reset)
@@ -81,7 +83,7 @@ export function SettingRow({
                   title={resetLabel}
                   size="small"
                   iconSize={ICON_SIZE.inline}
-                  onClick={() => setConfirming(true)}
+                  onClick={toggleConfirming}
                 />
               )}
             </span>
@@ -94,7 +96,7 @@ export function SettingRow({
             title={`Reset ${label}?`}
             confirm="Reset"
             onConfirm={reset}
-            close={() => setConfirming(false)}
+            close={closeConfirming}
           >
             It goes back to its default{resetTo ? `: ${resetTo}` : ''}.
           </ConfirmDialog>

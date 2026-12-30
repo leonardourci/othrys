@@ -1,5 +1,7 @@
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import type { Writer } from '#store/writer.ts'
+import { applyDecision } from '#store/decision.ts'
+import { decidePush } from '#tasks/push.ts'
 import { TitanError } from '#store/errors.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
 import type { Card } from '#tasks/model.ts'
@@ -15,7 +17,6 @@ export function createLiveSettings({
   live,
   write,
   hosted,
-  record,
   retire,
   models,
 }: {
@@ -35,17 +36,6 @@ export function createLiveSettings({
     writer: Writer
     ref: string
   }): Card & { agent: AgentRef }
-  record({
-    writer,
-    agent,
-    input,
-    actor,
-  }: {
-    writer: Writer
-    agent: AgentRef
-    input: Record<string, unknown>
-    actor: string
-  }): void
   retire({
     key,
     entry,
@@ -98,16 +88,20 @@ export function createLiveSettings({
           })
         }
 
-        record({
+        applyDecision({
           writer,
-          agent: card.agent,
-          input: {
-            settings: {
-              ...card.settings,
-              [setting]: value,
+          decision: decidePush({
+            state: writer.state,
+            key: card.key,
+            input: {
+              agent: card.agent,
+              settings: { [setting]: value },
             },
-          },
-          actor,
+            meta: {
+              actor,
+              at: new Date().toISOString(),
+            },
+          }),
         })
 
         return card

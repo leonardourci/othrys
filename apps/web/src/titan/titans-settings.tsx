@@ -1,3 +1,4 @@
+import { disclosureValue, sameDisclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
@@ -282,10 +283,15 @@ export function TitansSettings({
     }
   }
 
-  const openMemory = ({ memory }: { memory: OpenMemory }) => setOpened({
-    kind: 'memory',
-    memory,
-  })
+  const openMemory = ({ memory }: { memory: OpenMemory }) => setOpened(disclosureValue({
+    current: opened,
+    opened: {
+      kind: 'memory',
+      memory,
+    },
+    closed: undefined,
+    same: sameDisclosureValue,
+  }))
   const counts = useCachedList<Record<string, number>>({
     key: 'document-counts',
     connected,
@@ -309,10 +315,15 @@ export function TitansSettings({
 
     return count ? {
       count,
-      open: () => setOpened({
-        kind: 'documents',
-        list: titan,
-      }),
+      open: () => setOpened(disclosureValue({
+        current: opened,
+        opened: {
+          kind: 'documents',
+          list: titan,
+        },
+        closed: undefined,
+        same: sameDisclosureValue,
+      })),
     } : undefined
   }
 
@@ -323,15 +334,20 @@ export function TitansSettings({
   }: {
     file: string
     title?: string
-  }) => setOpened({
-    kind: 'memory',
-    memory: {
-      file,
-      name: title ?? file.slice(file.lastIndexOf('/') + 1),
-      icon: 'file',
+  }) => setOpened(disclosureValue({
+    current: opened,
+    opened: {
+      kind: 'memory',
+      memory: {
+        file,
+        name: title ?? file.slice(file.lastIndexOf('/') + 1),
+        icon: 'file',
+      },
+      list,
     },
-    list,
-  })
+    closed: undefined,
+    same: sameDisclosureValue,
+  }))
   const allProjects = usePageProjects()
   const projectRows = Object.entries(allProjects)
   const {
@@ -388,10 +404,15 @@ export function TitansSettings({
           connected={connected}
           notify={notify}
           openDocument={openDocument}
-          close={list === undefined ? close : () => setOpened({
-            kind: 'documents',
-            list,
-          })}
+          close={list === undefined ? close : () => setOpened(disclosureValue<Opened | undefined>({
+            current: opened,
+            opened: {
+              kind: 'documents',
+              list,
+            },
+            closed: undefined,
+            same: sameDisclosureValue,
+          }))}
         />
       )
     }
@@ -437,10 +458,15 @@ export function TitansSettings({
                 ],
             },
           })}
-          remove={() => setOpened({
-            kind: 'removing',
-            id: titan.id,
-          })}
+          remove={() => setOpened(disclosureValue({
+            current: opened,
+            opened: {
+              kind: 'removing',
+              id: titan.id,
+            },
+            closed: undefined,
+            same: sameDisclosureValue,
+          }))}
           command={commandFor({ id: titan.id })}
           notify={notify}
           connected={connected}
@@ -470,10 +496,15 @@ export function TitansSettings({
           titanId: titan.id,
           id,
         })}
-        close={() => setOpened({
-          kind: 'titan',
-          id: titan.id,
-        })}
+        close={() => setOpened(disclosureValue({
+          current: opened,
+          opened: {
+            kind: 'titan',
+            id: titan.id,
+          },
+          closed: undefined,
+          same: sameDisclosureValue,
+        }))}
         removed={() => {
           close()
           section.current?.focus()
@@ -511,10 +542,15 @@ export function TitansSettings({
                   <Button
                     className="ml-auto shrink-0"
                     aria-label={`Open ${name}`}
-                    onClick={() => setOpened({
-                      kind: 'project',
-                      name,
-                    })}
+                    onClick={() => setOpened(disclosureValue({
+                      current: opened,
+                      opened: {
+                        kind: 'project',
+                        name,
+                      },
+                      closed: undefined,
+                      same: sameDisclosureValue,
+                    }))}
                   >
                     <DeslopStatus project={project} />
                     <span className="text-muted"><Icon name="chevron_right" size={ICON_SIZE.inline} /></span>
@@ -540,10 +576,15 @@ export function TitansSettings({
           title={(
             <Button
               className="-ml-1.5 h-7.5 min-w-0 px-1.5 py-0 font-brand text-pane font-bold"
-              onClick={() => setOpened({
-                kind: 'titan',
-                id: titan.id,
-              })}
+              onClick={() => setOpened(disclosureValue({
+                current: opened,
+                opened: {
+                  kind: 'titan',
+                  id: titan.id,
+                },
+                closed: undefined,
+                same: sameDisclosureValue,
+              }))}
             >
               <span className="truncate">{titanTitle(titan)}</span>
               {hidden.includes(titan.id) && <span className="text-ui font-normal text-muted">hidden</span>}
