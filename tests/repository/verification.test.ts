@@ -2488,6 +2488,7 @@ test.each<{
   ...[
     'tests/hypnos/hypnos.browser.test.ts',
     'tests/schedules/schedules.test.ts',
+    'tests/titan/notices.test.ts',
   ].map(file => ({
     name: `a retried pass in ${file} keeps the job red`,
     file,
