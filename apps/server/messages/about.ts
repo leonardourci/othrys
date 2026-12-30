@@ -15,11 +15,6 @@ const KINDS = [
   UPDATE,
 ]
 
-const isMarked = ({ about }: { about: string }): about is MarkedKind => Object.hasOwn(
-  MARKS,
-  about,
-)
-
 export const aboutHelp = `--about takes ${KINDS.join(', ')}, such as --about decision "The owner said: keep the old file"`
 
 export function markedText({
@@ -33,7 +28,12 @@ export function markedText({
     return text
   }
 
-  if (!isMarked({ about })) {
+  const word = Object.hasOwn(
+    MARKS,
+    about,
+  ) ? MARKS[about as MarkedKind] : undefined
+
+  if (!word) {
     throw new TitanError({
       message: `unknown kind "${about}"`,
       code: 'VALIDATION_ERROR',
@@ -41,7 +41,7 @@ export function markedText({
     })
   }
 
-  const mark = `${MARKS[about]}:`
+  const mark = `${word}:`
 
   return text.startsWith(mark) ? text : `${mark} ${text}`
 }
