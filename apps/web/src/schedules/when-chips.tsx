@@ -465,7 +465,7 @@ function StartChip({
   return (
     <ChipPicker
       label={once ? 'Date and time' : 'First run'}
-      icon={once ? 'calendar' : 'reminder'}
+      icon={once ? 'calendar' : 'schedules'}
       text={calendar ? `${day} ${time}` : `from ${time}`}
       closed={commit}
     >
