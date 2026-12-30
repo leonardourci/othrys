@@ -508,29 +508,6 @@ export function createAutomaticInscribe({
       const pending = filling && filling.phase !== 'done'
       const missed = checkpoint.missedCompaction
 
-      const standalone = state.historyMilestones?.findLast(pass => pass.kind === 'inscribe'
-        && pass.state === 'finished' && !pass.parent)
-      const compactedSincePass = standalone !== undefined && state.historyMilestones?.some(item =>
-        item.kind === 'compaction' && item.seq > (standalone.receipts?.[0]?.seq ?? standalone.seq))
-
-      if (!pending && standalone && !compactedSincePass && quiet({
-        state,
-        entry,
-      })) {
-        const id = `inscribe:${standalone.id}:compact`
-        const delivered = titanDeliveryId({ message: { id } }) in state.eventIds
-
-        if (!delivered) {
-          await titan({
-            id,
-            actor: 'othrys',
-            text: COMPACT_COMMAND,
-          })
-
-          return
-        }
-      }
-
       const nextFilling = checkpoint.armed && full && checkpoint.normalTurn !== false
 
       if (!pending && (missed || nextFilling) && quiet({
