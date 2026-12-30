@@ -5,14 +5,12 @@ const CONTEXT_AVAILABILITY_POLL_MS = 20
 
 type ContextRequest = {
   kind: 'context'
-  text?: string
   compacted?: boolean
   snapshot?: boolean
 }
 
 type TurnEndRequest = {
   kind: 'turnEnd'
-  text?: never
   compacted?: never
   snapshot?: never
 }
@@ -27,11 +25,9 @@ export function mainAnswers({
   context?({
     compacted,
     snapshot,
-    text,
   }: {
     compacted?: boolean
     snapshot?: boolean
-    text?: string
   }): Promise<string>
   turnEnd?(): Promise<string | undefined>
 }) {
@@ -42,13 +38,11 @@ export function mainAnswers({
     kind,
     compacted,
     snapshot,
-    text,
   }: SessionRequest): Promise<string | undefined> {
     if (kind === 'context' && context) {
       return context({
         compacted,
         snapshot,
-        text,
       })
     }
 
