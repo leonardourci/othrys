@@ -639,6 +639,13 @@ async function clean({
         copied: [],
         written: [],
       }
+      const changedBelow = [...changedByCleanup].filter(path => within({
+        root: leftover.path,
+        path,
+      })).map(path => relative(
+        leftover.path,
+        path,
+      ))
       let stayed: string | undefined
 
       try {
@@ -649,13 +656,7 @@ async function clean({
           due,
           inUse,
           runQuietly,
-          changedByCleanup: [...changedByCleanup].filter(path => within({
-            root: leftover.path,
-            path,
-          })).map(path => relative(
-            leftover.path,
-            path,
-          )),
+          changedByCleanup: changedBelow,
           kept,
           save: kept ? ({ path }) => saveLeftover({
             task: card.id,

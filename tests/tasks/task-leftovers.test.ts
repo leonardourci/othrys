@@ -2,7 +2,7 @@
 // Holds: the dry-run inventory and automatic saving of closed-task checkouts, generated folders, ignored files, linked results and phone releases; in-use protection, snapshot readback, failure and restart recovery, kept-file links, and reporting unowned folders without deletion.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -2381,6 +2381,25 @@ test(
       ),
       'utf8',
     )).toBe('linked report')
+    expect(readFileSync(
+      join(
+        temp,
+        'linked/alias.html',
+      ),
+      'utf8',
+    )).toBe('linked through symlink')
+    const linksFolder = join(
+      folder,
+      'cleanup-links',
+    )
+    const recordedLinks = readdirSync(linksFolder).flatMap(name => JSON.parse(readFileSync(
+      join(
+        linksFolder,
+        name,
+      ),
+      'utf8',
+    )) as { target: string }[])
+    expect(recordedLinks.map(({ target }) => target)).toContain('../reports/source.html')
     expect(existsSync(join(
       checkout,
       'node_modules',
@@ -3049,5 +3068,62 @@ test(
       folder,
       'cleaned.json',
     ))).toBe(false)
+  },
+)
+
+test(
+  'a checkout stays whole while a checkout inside it cannot be saved',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'held-child',
+    })
+    const { id } = await titan.task({ key: 'held-child' })
+    const outer = join(
+      folder,
+      'outer',
+    )
+    const inner = join(
+      outer,
+      'inner',
+    )
+    pushedClone({
+      path: outer,
+      files: {
+        '.git/info/exclude': 'inner\n',
+        'outer.txt': 'outer work',
+      },
+    })
+    pushedClone({
+      path: inner,
+      files: {
+        '.gitmodules': '[submodule "source"]\n',
+        'inner.txt': 'inner work',
+      },
+    })
+    await close({
+      titan,
+      key: 'held-child',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to leave both checkouts',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('outer/inner: it has submodules')
+    expect(line.status).toContain('outer: it holds a folder that could not be saved')
+
+    for (const file of [
+      'outer.txt',
+      'inner/inner.txt',
+    ]) {
+      expect(existsSync(join(
+        outer,
+        file,
+      ))).toBe(true)
+    }
+
+    expect(lstatSync(outer).isSymbolicLink()).toBe(false)
   },
 )

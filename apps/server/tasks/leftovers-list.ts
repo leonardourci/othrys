@@ -8,6 +8,7 @@ import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { cleanupDeadline, cleanupMark, type CleanupMark } from './cleanup.ts'
+import { keptFolder } from './cleanup-save.ts'
 import { folderInUse, leftoversIn, searchLinksOnce, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
@@ -165,11 +166,10 @@ export async function listLeftovers({
           goes.push({
             ...listed,
             from: steps.join(', '),
-            saves: save ? join(
-              taskRuntimeDir({ task: card.id }),
-              'from-copy',
-              folder.temp ? 'temp' : 'runtime',
-            ) : undefined,
+            saves: save ? keptFolder({
+              task: card.id,
+              folder,
+            }) : undefined,
           })
         }
       }
@@ -178,6 +178,8 @@ export async function listLeftovers({
 
   if (!task) {
     const cards = titanIds().flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
+    const ownedTasks = new Set(cards.map(({ id }) => id))
+    const ownedCopies = new Set(cards.flatMap(({ copy }) => copy ? [canonical({ path: copy.path }) ?? copy.path] : []))
 
     for (const name of [
       'copies',
@@ -211,7 +213,7 @@ export async function listLeftovers({
           root,
           entry.name,
         )
-        const owned = name === 'runtime/tasks' ? cards.some(card => card.id === entry.name) : cards.some(card => card.copy && (canonical({ path: card.copy.path }) ?? card.copy.path) === (canonical({ path }) ?? path))
+        const owned = name === 'runtime/tasks' ? ownedTasks.has(entry.name) : ownedCopies.has(canonical({ path }) ?? path)
 
         if (!owned) {
           stays.push({

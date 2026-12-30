@@ -5,12 +5,12 @@ import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
 import { takeOutFiles, tooBigForGit } from '#projects/copy-files.ts'
 import { commonDir, git } from '#projects/git.ts'
-import { readableCheckout, UNREADABLE_REASON } from './unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile, syncDirectory } from '#store/storage.ts'
 import { isClone, linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
+import { readableCheckout, UNREADABLE_REASON } from './unsaved-work.ts'
 
 const COMPARE_BYTES = 64 * 1024
 const PRIVATE = {
@@ -284,6 +284,18 @@ async function flushKept({ path }: { path: string }): Promise<void> {
   }
 }
 
+export const keptFolder = ({
+  task,
+  folder,
+}: {
+  task: string
+  folder: TaskFolder
+}): string => join(
+  taskRuntimeDir({ task }),
+  FROM_COPY,
+  folder.temp ? 'temp' : 'runtime',
+)
+
 export function keptLeftover({
   task,
   folder,
@@ -294,9 +306,10 @@ export function keptLeftover({
   path: string
 }): string {
   const target = join(
-    taskRuntimeDir({ task }),
-    FROM_COPY,
-    folder.temp ? 'temp' : 'runtime',
+    keptFolder({
+      task,
+      folder,
+    }),
     relative(
       folder.path,
       path,

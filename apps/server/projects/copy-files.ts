@@ -198,6 +198,29 @@ const linkedNames = ({
   })),
 ]
 
+const linkedBelow = ({
+  folder,
+  copy,
+  links,
+}: {
+  folder: TaskFolder
+  copy: TaskCopy
+  links: string
+}): string[] => {
+  const below = `${relative(
+    folder.path,
+    copy.path,
+  )}/`
+
+  return [
+    ...new Set(linksInto({
+      folder,
+      links,
+    }).filter(name => name.startsWith(below))
+      .map(name => name.slice(below.length))),
+  ]
+}
+
 export async function tooBigForGit({ path }: { path: string }): Promise<string[]> {
   const changes = await changesIn({ path })
   const names = changes?.untracked ?? []
@@ -368,17 +391,11 @@ export async function takeOutFiles({
     tooBig: inside ? [] : tooBig,
     copyEntry,
   })
-  const names = linkFolder ? linksInto({
+  const names = linkFolder ? linkedBelow({
     folder: linkFolder,
+    copy,
     links,
-  }).filter(name => name.startsWith(`${relative(
-    linkFolder.path,
-    copy.path,
-  )}/`))
-    .map(name => name.slice(relative(
-      linkFolder.path,
-      copy.path,
-    ).length + 1)) : linkedNames({
+  }) : linkedNames({
     copy,
     links,
   })
