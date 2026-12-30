@@ -1,3 +1,4 @@
+import { requirePremiumRequest } from '#accounts/premium-request.ts'
 import { OVERRIDE_FIELDS, overrideOf, type Override } from '#accounts/dispatch.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
@@ -67,7 +68,26 @@ export const START_FLAGS = [
 export const flagGiven = ({ value }: { value: unknown }) =>
   Array.isArray(value) ? value.length > 0 : value !== undefined && value !== false
 
-export function startFlags({ values }: { values: Record<string, unknown> }) {
+export function startFlags({
+  values,
+  titanId,
+  meta,
+}: {
+  values: Record<string, unknown>
+  titanId: string
+  meta: Meta
+}) {
+  requirePremiumRequest({
+    titanId,
+    ...meta,
+    level: values.level as string | undefined,
+    harness: values.harness as string | undefined,
+    account: values.account as string | undefined,
+    model: values.model as string | undefined,
+    ask: values.ask as string | undefined,
+    message: values.message as string | undefined,
+  })
+
   return {
     via: values.via as string | undefined,
     level: values.level as string | undefined,

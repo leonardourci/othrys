@@ -245,7 +245,11 @@ export async function createCommand({
 }): Promise<Output> {
   const state = loadTitan({ titanId }).state
   const chosen = chooseWait({ values })
-  const flags = startFlags({ values })
+  const flags = startFlags({
+    values,
+    titanId,
+    meta,
+  })
   startRoute({
     via: flags.via,
     commandName: flags.commandName,

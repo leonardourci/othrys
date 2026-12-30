@@ -379,6 +379,8 @@ export async function sendWorker({
   const m = meta({ values })
 
   return queueCardInput({
+    ask: values.ask as string | undefined,
+    message: values.message as string | undefined,
     titanId,
     task,
     text,
