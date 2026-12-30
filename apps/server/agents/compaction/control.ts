@@ -156,7 +156,6 @@ export function createCompactionControl({
               })
               releaseCompact({
                 card: card.id,
-                again: true,
               })
             },
             retry: () => resetCompactionDeadline({
@@ -236,7 +235,6 @@ export function createCompactionControl({
     } else if (moved) {
       releaseCompact({
         card,
-        again: true,
       })
     }
   }
@@ -308,7 +306,6 @@ export function createCompactionControl({
 
         releaseCompact({
           card: card.id,
-          again: true,
         })
       }
     }
@@ -316,10 +313,8 @@ export function createCompactionControl({
 
   const releaseCompact = ({
     card: id,
-    again = false,
   }: {
     card: string
-    again?: boolean
   }) => {
     const allowed = () => {
       const state = loadTitan({ titanId }).state
@@ -335,10 +330,9 @@ export function createCompactionControl({
       return
     }
 
+    // A turn-end request must survive a pass that still saw that turn running.
     if (releasingCompact.has(id)) {
-      if (again) {
-        releaseAgain.add(id)
-      }
+      releaseAgain.add(id)
 
       return
     }
