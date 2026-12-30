@@ -998,6 +998,9 @@ test(
           await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
           for (const width of [390, 1440]) {
             await page.setViewportSize({ width, height: 900 })
+            if (recipient === 'worker' && width === 390) {
+              await activeTask.getByRole('tab', { name: 'Chat', exact: true }).click()
+            }
             await page.screenshot({ path: join(beforePictures, `before-${recipient}-${width}-${theme}.png`) })
           }
         }
