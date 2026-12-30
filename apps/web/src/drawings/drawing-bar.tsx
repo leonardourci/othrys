@@ -1,5 +1,7 @@
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import type { Scheme } from './drawing-page.tsx'
 
 type Mode = 'play' | 'comment'
@@ -51,6 +53,14 @@ const SCHEMES = [
 
 export const shownScheme = (): Scheme =>
   getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light'
+
+export function StartOverButton({ startOver }: { startOver(): void }) {
+  return (
+    <Tooltip asChild content="Start over">
+      <IconButton icon="reset" label="Start drawing over" onClick={startOver} />
+    </Tooltip>
+  )
+}
 
 export function DrawingBar({
   base,
