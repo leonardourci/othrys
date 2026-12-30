@@ -40,58 +40,152 @@ describe(
       'accepts every command named in shipped skills and CLI hints',
       async () => {
         const probeTitan = await app.titan()
-        const installer = vi.spyOn(usageService, 'installOrUpdateQuotaTool').mockRejectedValue(new Error('Command reference probe stops before installing'))
+        const installer = vi.spyOn(
+          usageService,
+          'installOrUpdateQuotaTool',
+        ).mockRejectedValue(new Error('Command reference probe stops before installing'))
         onTestFinished(() => installer.mockRestore())
-        const voiceRequest = runningVoice.service && vi.spyOn(runningVoice.service, 'request').mockRejectedValue(new Error('Command reference probe stops before downloading'))
+        const voiceRequest = runningVoice.service && vi.spyOn(
+          runningVoice.service,
+          'request',
+        ).mockRejectedValue(new Error('Command reference probe stops before downloading'))
         onTestFinished(() => voiceRequest?.mockRestore())
         const references = new Map<string, Set<string>>()
-        const remember = ({ text, file }: { text: string; file: string }) => {
+
+        const remember = ({
+          text,
+          file,
+        }: {
+          text: string
+          file: string
+        }) => {
           for (const match of text.matchAll(/(?:^|`|\b(?:[Rr]un|[Uu]se|[Rr]ead|[Ss]ave|[Ww]ith|rerun) )othrys ((?:[a-z][a-z-]*(?:\|[a-z][a-z-]*)*)(?: [a-z][a-z-]*(?:\|[a-z][a-z-]*)*)*)/gm)) {
             const words = match[1]!.split(' ')
-            const prose = words.findIndex(word => ['to', 'with', 'for', 'again', 'prints', 'action'].includes(word))
-            const commandWords = prose < 0 ? words : words.slice(0, prose)
-            if (!commandWords.length) continue
+            const prose = words.findIndex(word => [
+              'to',
+              'with',
+              'for',
+              'again',
+              'prints',
+              'action',
+            ].includes(word))
+            const commandWords = prose < 0 ? words : words.slice(
+              0,
+              prose,
+            )
+
+            if (!commandWords.length) {
+              continue
+            }
+
             let commands = ['']
+
             for (const word of commandWords) {
               commands = commands.flatMap(prefix => word.split('|').map(alternative => `${prefix} ${alternative}`.trim()))
             }
+
             for (const command of commands) {
               const files = references.get(command) ?? new Set<string>()
               files.add(file)
-              references.set(command, files)
+              references.set(
+                command,
+                files,
+              )
             }
           }
         }
-        for (const root of ['skills', 'apps/server']) {
-          for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
-            if (!entry.isFile() || !/\.(md|ts)$/.test(entry.name)) continue
-            const file = join(entry.parentPath, entry.name)
-            const text = readFileSync(file, 'utf8')
-            if (file.endsWith('.md')) {
-              remember({ text, file })
+
+        for (const root of [
+          'skills',
+          'apps/server',
+        ]) {
+          for (const entry of readdirSync(
+            root,
+            {
+              recursive: true,
+              withFileTypes: true,
+            },
+          )) {
+            if (!entry.isFile() || !/\.(md|ts)$/.test(entry.name)) {
               continue
             }
-            const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+
+            const file = join(
+              entry.parentPath,
+              entry.name,
+            )
+            const text = readFileSync(
+              file,
+              'utf8',
+            )
+
+            if (file.endsWith('.md')) {
+              remember({
+                text,
+                file,
+              })
+              continue
+            }
+
+            const source = ts.createSourceFile(
+              file,
+              text,
+              ts.ScriptTarget.Latest,
+              true,
+            )
+
             const visit = ({ node }: { node: ts.Node }) => {
               if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
-                || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-                remember({ text: node.text, file })
+                || ts.isTemplateHead(node) || ts.isTemplateMiddle(node)
+                || ts.isTemplateTail(node)) {
+                remember({
+                  text: node.text,
+                  file,
+                })
               }
-              ts.forEachChild(node, child => { visit({ node: child }) })
+
+              for (const child of node.getChildren(source)) {
+                visit({ node: child })
+              }
             }
+
             visit({ node: source })
           }
         }
+
         expect(references.size).toBeGreaterThan(0)
         const failures: string[] = []
-        for (const [command, files] of references) {
+
+        for (const [
+          command,
+          files,
+        ] of references) {
           let output = ''
           const stream = new PassThrough()
-          stream.on('data', chunk => { output += String(chunk) })
+          stream.on(
+            'data',
+            chunk => {
+              output += String(chunk)
+            },
+          )
           const argv = command.split(' ')
-          const local = ['serve', 'runner', 'setup'].includes(argv[0]!)
-          if (argv[0] === 'setup') argv.push('--preview')
-          if (!local) argv.push('--titan', probeTitan.id)
+          const local = [
+            'serve',
+            'runner',
+            'setup',
+          ].includes(argv[0]!)
+
+          if (argv[0] === 'setup') {
+            argv.push('--preview')
+          }
+
+          if (!local) {
+            argv.push(
+              '--titan',
+              probeTitan.id,
+            )
+          }
+
           await runForClient({
             identity: { OTHRYS_ACTOR: 'worker:command-reference-probe' },
             cwd: process.cwd(),
@@ -103,10 +197,13 @@ describe(
             }),
           })
           stream.end()
+
           if (/unknown (?:command|(?:\w+ )*action|setup target):|no command named/i.test(output)) {
             failures.push(`${command} (${[...files].join(', ')}): ${output}`)
           }
+
           const usage = output.match(/usage: othrys ([^\n]+)/)?.[1]
+
           if (command.startsWith('runner ') && usage && !usage.startsWith(command)) {
             failures.push(`${command} (${[...files].join(', ')}): ${output}`)
           }

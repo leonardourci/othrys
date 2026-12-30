@@ -1325,28 +1325,54 @@ test(
     const { worker } = await titan.startTask({ key: 'past' })
     const { id: task } = await titan.task({ key: 'past' })
 
-    for (const session of [worker, main]) {
+    for (const session of [
+      worker,
+      main,
+    ]) {
       const shown = await agentCli({
         session,
         titan,
-        args: ['task', '--full', 'show', task],
+        args: [
+          'task',
+          '--full',
+          'show',
+          task,
+        ],
       })
-      expect(shown.status, JSON.stringify(shown.output)).toBe(0)
-      expect(shown.output.task).toMatchObject({ id: task, title: 'Task past' })
+      expect(
+        shown.status,
+        JSON.stringify(shown.output),
+      ).toBe(0)
+      expect(shown.output.task).toMatchObject({
+        id: task,
+        title: 'Task past',
+      })
       const sessions = await agentCli({
         session,
         titan,
-        args: ['task', 'sessions'],
+        args: [
+          'task',
+          'sessions',
+        ],
       })
-      expect(sessions.status, JSON.stringify(sessions.output)).toBe(0)
-      expect(sessions.output.sessions).toEqual(expect.arrayContaining([
-        expect.objectContaining({ task }),
-      ]))
-      for (const command of ['task', 'titan']) {
+      expect(
+        sessions.status,
+        JSON.stringify(sessions.output),
+      ).toBe(0)
+      const expectedSession = expect.objectContaining({ task })
+      expect(sessions.output.sessions).toEqual(expect.arrayContaining([expectedSession]))
+
+      for (const command of [
+        'task',
+        'titan',
+      ]) {
         const unknown = await agentCli({
           session,
           titan,
-          args: [command, 'not-a-real-action'],
+          args: [
+            command,
+            'not-a-real-action',
+          ],
         })
         expect(unknown.status).toBe(2)
         expect(unknown.output).toMatchObject({
@@ -1359,7 +1385,10 @@ test(
     const protectedUpgrade = await agentCli({
       session: worker,
       titan,
-      args: ['titan', 'upgrade'],
+      args: [
+        'titan',
+        'upgrade',
+      ],
     })
     expect(protectedUpgrade.status).toBe(2)
     expect(protectedUpgrade.output).toMatchObject({
