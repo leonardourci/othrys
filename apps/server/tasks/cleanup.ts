@@ -303,16 +303,18 @@ export function createTaskCleanup({
 
       return waiting.length ? Math.min(...waiting.map(({ at }) => at)) : undefined
     },
-    start(): void {
+    // KEEP: the check of the kept copies runs git inside them, which the cleanup would take for a program that uses them.
+    start({ after }: { after?: Promise<void> }): void {
       if (running || closing.aborted || !deadlines().some(({ at }) => at <= Date.now())) {
         return
       }
 
       running = true
-      void cleanDue().finally(() => {
-        running = false
-        changed()
-      })
+      void Promise.resolve(after).then(cleanDue)
+        .finally(() => {
+          running = false
+          changed()
+        })
     },
     current: () => current,
   }
