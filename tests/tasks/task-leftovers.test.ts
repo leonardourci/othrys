@@ -801,6 +801,23 @@ test(
     )
     pushedClone({ path: deletedThere })
     pushedClone({ path: silent })
+    // KEEP: a worktree's repository stays, so objects it borrows from a folder that survives do not stop the cleanup.
+    const borrowed = join(
+      titan.folder({ name: 'cleaned' }),
+      '.git/objects/info/alternates',
+    )
+    mkdirSync(
+      dirname(borrowed),
+      { recursive: true },
+    )
+    writeFileSync(
+      borrowed,
+      `${join(
+        remotes,
+        'closed-pr.git',
+        'objects',
+      )}\n`,
+    )
     await closeKeepingCopy({
       titan,
       key: 'cleaned',

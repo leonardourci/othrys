@@ -86,7 +86,12 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
     return UNREADABLE_REASON
   }
 
-  if (existsSync(join(
+  const standalone = lstatSync(join(
+    path,
+    '.git',
+  )).isDirectory()
+
+  if (standalone && existsSync(join(
     common,
     'objects/info/alternates',
   ))) {
@@ -106,11 +111,7 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
     return UNREADABLE_REASON
   }
 
-  if (trees.out.split('\n').filter(line => line.startsWith('worktree ')).length > 1
-    && lstatSync(join(
-      path,
-      '.git',
-    )).isDirectory()) {
+  if (trees.out.split('\n').filter(line => line.startsWith('worktree ')).length > 1 && standalone) {
     return 'other worktrees belong to it'
   }
 

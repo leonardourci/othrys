@@ -422,7 +422,7 @@ A file or folder that a card, worker line or document links to is copied to `fro
 
 The card, `othrys task show` and the task's `state.md` say where the work is, name the files kept outside Git, settings such as `.env` first, and give one `git worktree add` command that opens the work in a folder of its own. A task that is reopened gets a new copy on its old branch and keeps that note.
 
-A closed task's copy stays when it holds another repository or worktree with work of its own, or submodules, and while another task or a running program uses it. `othrys clean` lists the copy with the reason, or with `saves its work first`.
+A closed task's copy stays when it holds another repository or worktree that [cannot be saved](#other-checkouts-of-a-closed-task), or submodules, and while another task or a running program uses it. `othrys clean` lists the copy with the reason, or with `saves its work first`.
 
 A server killed in between leaves each file in the copy, in the save or in `from-copy`. The next start moves a `.checking` copy back, and the next cleanup uses the save it already made. When the folder was already gone, the card still names the save. Removing a whole Titan saves nothing: it removes its landed copies as they are.
 
