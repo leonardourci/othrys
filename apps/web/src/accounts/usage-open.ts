@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useSyncExternalStore } from 'react'
 
 interface UsageOpen {
@@ -17,15 +16,7 @@ const show = ({ next }: { next: UsageOpen }) => {
   }
 }
 
-export const openUsage = () => show({
-  next: {
-    open: disclosureValue({
-      current: current.open,
-      opened: true,
-      closed: false,
-    }),
-  },
-})
+export const openUsage = () => show({ next: { open: true } })
 export const closeUsage = () => show({ next: { open: false } })
 
 export const openMachineAt = ({ at }: { at: string }) => show({
