@@ -486,7 +486,6 @@ test(
     await drawingIn(second).waitFor()
 
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
-    // The page draws the Titans behind Settings a moment later.
     await floatingCard({
       page,
       id: second.id,
