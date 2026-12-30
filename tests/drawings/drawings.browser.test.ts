@@ -1,10 +1,11 @@
-// Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
+// Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
-import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { FrameLocator, Page } from 'playwright-core'
+import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#store/store.ts'
 import { readDrafts } from '#chat/drafts/files.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
@@ -195,6 +196,52 @@ test.for([
       'heading',
       { name: 'A, B or C' },
     ).waitFor()
+    const navigation = page.getByRole(
+      'banner',
+      { name: 'Othrys navigation' },
+    )
+    await takesPresses({
+      target: navigation.getByRole(
+        'button',
+        {
+          name: 'Settings',
+          exact: true,
+        },
+      ),
+    })
+    const headerBounds = await navigation.boundingBox()
+    const drawingBounds = await view.boundingBox()
+    expect(drawingBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height)
+    expect(drawingBounds!.y + drawingBounds!.height).toBeLessThanOrEqual(viewport.height)
+    const pictures = join(
+      othrysHome(),
+      'screenshots',
+    )
+    mkdirSync(
+      pictures,
+      { recursive: true },
+    )
+
+    for (const theme of [
+      'light',
+      'dark',
+    ] as const) {
+      await page.emulateMedia({ colorScheme: theme })
+      await view.getByRole(
+        'radio',
+        {
+          name: theme === 'light' ? 'Light' : 'Dark',
+          exact: true,
+        },
+      ).click()
+      await page.screenshot({
+        path: join(
+          pictures,
+          `drawing-header-${touch ? 'phone' : 'computer'}-${theme}.png`,
+        ),
+      })
+    }
+
     const card = page.locator(`[data-floating-card="${id}"]`)
     const reply = card.getByRole(
       'textbox',
