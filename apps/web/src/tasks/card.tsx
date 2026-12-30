@@ -164,10 +164,10 @@ const detailsLayoutOf = ({
   chatBeside: boolean
 }) => {
   if (chatBelow) {
-    return 'mb-2 basis-1/2'
+    return 'mx-(--chat-inset) mb-2 basis-1/2'
   }
 
-  return chatBeside ? 'min-h-0 flex-none' : 'min-h-0 flex-1'
+  return chatBeside ? 'mx-(--chat-pad) min-h-0 flex-none' : 'mx-(--chat-inset) min-h-0 flex-1'
 }
 
 const summaryHeights = ({ panel }: { panel: HTMLElement }): PanelSize => {
@@ -892,7 +892,7 @@ export const TitanCard = memo(function TitanCard({
           <div className={`card-open-content flex min-h-0 flex-1 pt-1.5 ${chatBeside ? '' : 'flex-col'} ${openLayout}`}>
             <div
               hidden={chatOnly}
-              className={`card-details relative mx-(--chat-pad) flex min-w-0 flex-col [&[hidden]]:hidden ${detailsLayout}`}
+              className={`card-details relative flex min-w-0 flex-col [&[hidden]]:hidden ${detailsLayout}`}
               style={runtimeStyle(chatBelow ? {
                 flexBasis: draggedHeight ?? savedHeight,
                 minHeight: SMALLEST_SUMMARY,
