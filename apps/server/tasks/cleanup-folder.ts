@@ -298,6 +298,7 @@ async function removeLeftover({
         )
       }
     }
+
     let afterSave: string | undefined
 
     try {
