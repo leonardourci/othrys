@@ -1,9 +1,7 @@
 const MOST_WARNINGS = 20
-// A longer page is looked at from its top.
 const MOST_LINES = 1500
 
-// KEEP: The part of the script in frame.ts that looks for what is broken in a page, by fixed rules. It scrolls the page and ends its animations, so Othrys asks only a copy nobody sees. It never calls scrollIntoView, which would scroll Othrys around the copy as well.
-// A warning that is wrong costs more than one that is missing: whatever a page may do on purpose stays out, such as a strip that moves, a window floating over another or a line that ends in dots.
+// KEEP: It scrolls the page and ends its animations, so Othrys asks only a copy nobody sees. It never calls scrollIntoView, which would scroll Othrys around the copy as well.
 export const LOOKS_BROKEN = String.raw`
   const SETTLES_MS = 300, TOLERANCE = 4, CUTS_A_LINE = 0.3, HIDES_TEXT = 0.3, SAME_LINE = 0.5, FAINT = 0.5, LONGEST_NAME = 60, AT_ONCE = 40
   const MEDIA = 'img, svg, canvas, video'

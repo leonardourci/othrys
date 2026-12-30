@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { WIDTHS, type MadeFor, type Scheme, type Width } from '#drawings/model.ts'
 import type { ChatDrafts } from '#web-chat/chat-drafts.ts'
 import type { ChatComment } from '#web-chat/chat.ts'
@@ -90,7 +90,7 @@ function warningText({
     : `${one} is covered by ${other}`
 }
 
-// The page is an agent's, so what it says is only ever shown as words, and only the owner sends them.
+// KEEP: The page is an agent's, so what it says is only ever shown as words, and only the owner sends them.
 function warningsFrom({
   found,
   seen,
@@ -139,7 +139,36 @@ const seenOn = ({ seen }: { seen: Seen[] }) => seen.map(({
   pixels,
 }) => `${WIDTH_NAME[width]}, ${pixels} px`).join(' · ')
 
-// Looks at a copy of the page nobody sees, at each width after the other, so the page the owner reads never moves.
+function useGiveFocusBack({ frame }: { frame: RefObject<HTMLIFrameElement | null> }) {
+  useEffect(
+    () => {
+      const controller = new AbortController()
+      let focused = document.activeElement
+      document.addEventListener(
+        'focusin',
+        ({ target }) => {
+          if (target !== frame.current) {
+            focused = target as Element
+          }
+        },
+        { signal: controller.signal },
+      )
+      window.addEventListener(
+        'blur',
+        () => {
+          if (document.activeElement === frame.current && focused instanceof HTMLElement) {
+            focused.focus({ preventScroll: true })
+          }
+        },
+        { signal: controller.signal },
+      )
+
+      return () => controller.abort()
+    },
+    [],
+  )
+}
+
 function DrawingCheck({
   address,
   scheme,
@@ -195,7 +224,7 @@ function DrawingCheck({
     },
     [],
   )
-  // A page the browser kept from before Othrys looked at drawings never answers.
+  // KEEP: A page the browser kept from before Othrys looked at drawings never answers.
   const giveUp = useEffectEvent(() => done({ warnings: together({ warnings: found.flat() }) }))
   useEffect(
     () => {
@@ -208,34 +237,7 @@ function DrawingCheck({
     },
     [],
   )
-  // Nobody sees this copy, so a script in it that takes the focus gives it back.
-  useEffect(
-    () => {
-      const controller = new AbortController()
-      let focused = document.activeElement
-      document.addEventListener(
-        'focusin',
-        ({ target }) => {
-          if (target !== frame.current) {
-            focused = target as Element
-          }
-        },
-        { signal: controller.signal },
-      )
-      window.addEventListener(
-        'blur',
-        () => {
-          if (document.activeElement === frame.current && focused instanceof HTMLElement) {
-            focused.focus({ preventScroll: true })
-          }
-        },
-        { signal: controller.signal },
-      )
-
-      return () => controller.abort()
-    },
-    [],
-  )
+  useGiveFocusBack({ frame })
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-1 overflow-hidden opacity-0">
@@ -399,7 +401,7 @@ export function useDrawingWarnings({
             show={({ warning }) => {
               show({ warning })
 
-              // On a phone the list lies over the place it just showed.
+              // KEEP: On a phone the list lies over the place it just showed.
               if (phone) {
                 close()
               }

@@ -35,7 +35,7 @@ const LOOK = `<script>addEventListener('load', () => setTimeout(() => {
 
 const frameAround = ({ page }: { page: string }) => `<!doctype html><title></title>
 <iframe sandbox="allow-scripts" style="width:1200px;height:900px;border:0" src="${page}"></iframe>
-<script>onmessage = ({ data }) => { if (typeof data.showsNothing === 'boolean') document.title = data.showsNothing }</script>`
+<script>onmessage = ({ data }) => { if (typeof data?.showsNothing === 'boolean') document.title = data.showsNothing }</script>`
 
 const foldersIn = ({ path }: { path: string }) => {
   const names = existsSync(path) ? readdirSync(path) : []
@@ -73,7 +73,6 @@ const asShown = ({ html }: { html: string }) => {
   return `${doctype}<meta http-equiv="Content-Security-Policy" content="${NO_NETWORK}">${IN_THE_PAGE}${html.slice(doctype.length)}${LOOK}`
 }
 
-// The one thing about its looks the agent hears without the owner: a page that opens empty. Without such a browser on this computer it says nothing.
 export async function showsNothing({ html }: { html: string }): Promise<boolean> {
   const shell = headlessShell()
 

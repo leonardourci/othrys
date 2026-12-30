@@ -361,7 +361,6 @@ export function Checkbox({
 }: {
   label: string
   detail?: string
-  // Leaves the visible name to the row around it; the box keeps it as its accessible name.
   quiet?: boolean
   checked: boolean
   toggle(): void

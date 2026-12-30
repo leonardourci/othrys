@@ -18,7 +18,7 @@ export interface Mark extends Pick<Place, 'selector' | 'words'> {
 }
 
 export interface ShownPlace extends Pick<Place, 'selector' | 'words' | 'steps'> {
-  // A place that does not show then stays unshown, instead of loading the page fresh.
+  // KEEP: A place that does not show then stays unshown, instead of loading the page fresh.
   keepsPage?: boolean
   pressedAt: number
 }
