@@ -84,7 +84,7 @@ export function parseEnvelope({ value: raw }: { value: unknown }): DispatchEnvel
     || !Number.isInteger(revision) || (revision as number) < 0)) {
     errors.push(issue({
       path: '/expected',
-      reason: 'expected takes only revision, a non-negative integer from `rule show`',
+      reason: 'expected takes only revision, a non-negative integer, the revision in settings.json',
     }))
   }
 
@@ -290,7 +290,7 @@ export async function applyDispatch({
 
       if (expected !== undefined && expected !== revision) {
         throw new TitanError({
-          message: `heads dispatch is at revision ${revision}, not ${expected}; run rule show and patch again`,
+          message: `heads dispatch is at revision ${revision}, not ${expected}; read dispatch in settings.json and patch again`,
           code: 'REVISION_CONFLICT',
         })
       }
