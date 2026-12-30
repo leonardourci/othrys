@@ -77,9 +77,20 @@ export default {
       CallExpression(node) {
         calls.push(node)
       },
-      // eslint-disable-next-line othrys/object-params -- ESLint owns the AST visitor signature.
-      ConditionalExpression(node) {
-        branches.push(node)
+      ConditionalExpression({
+        parent,
+        loc,
+        test,
+        consequent,
+        alternate,
+      }) {
+        branches.push({
+          parent,
+          loc,
+          test,
+          consequent,
+          alternate,
+        })
       },
       'Program:exit'() {
         for (const node of calls) {
@@ -103,7 +114,7 @@ export default {
 
           if (pair && insideActivation({ node }) && !containsDisclosure({ node: node.test })) {
             context.report({
-              node,
+              loc: node.loc,
               messageId: 'shared',
             })
           }
