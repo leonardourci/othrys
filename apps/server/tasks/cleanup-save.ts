@@ -35,6 +35,57 @@ interface KeptLink {
   target: string
 }
 
+// KEEP: only these file system failures keep one folder; any other error is a defect and still stops the task's cleanup.
+const FILE_FAILURES = [
+  'EACCES',
+  'EPERM',
+  'ENOENT',
+  'EIO',
+]
+
+const fileFailure = ({ error }: { error: unknown }): NodeJS.ErrnoException | undefined => {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+
+  return typeof code === 'string' && FILE_FAILURES.includes(code) ? error as NodeJS.ErrnoException : undefined
+}
+
+export const isFileFailure = ({ error }: { error: unknown }): boolean => fileFailure({ error }) !== undefined
+
+// The folder is moved aside while it is saved, so a path in the failure is named by the folder's original place.
+export function savedFolderFailure({
+  error,
+  checking,
+  original,
+}: {
+  error: unknown
+  checking: string
+  original: string
+}): unknown {
+  const failure = fileFailure({ error })
+
+  if (!failure) {
+    return error
+  }
+
+  const path = failure.path ?? checking
+  const named = within({
+    root: checking,
+    path,
+  }) ? join(
+      original,
+      relative(
+        checking,
+        path,
+      ),
+    ) : path
+
+  return new TitanError({
+    code: 'COPY_FAILED',
+    message: `${named} could not be read or saved (${failure.code}); its folder was kept`,
+    cause: error,
+  })
+}
+
 // KEEP: a socket or FIFO holds no data, and copying it fails while opening a FIFO blocks; devices stay refused.
 const transientEntry = ({ entry }: { entry: Stats }): boolean => entry.isSocket() || entry.isFIFO()
 

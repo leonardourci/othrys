@@ -13,7 +13,7 @@ import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, NOT_A_B
 import type { Card } from './model.ts'
 import { noteOnce } from './notes.ts'
 import type { RunQuietly } from './run-quietly.ts'
-import { discardRedundantSave, keptFilesRoot, keptLeftover, saveLeftover, type SaveAttempt } from './cleanup-save.ts'
+import { discardRedundantSave, isFileFailure, keptFilesRoot, keptLeftover, saveLeftover, savedFolderFailure, type SaveAttempt } from './cleanup-save.ts'
 
 const FIND_PATTERN_CHARACTERS = /[\\*?[\]]/g
 const STARTED_FILE = 'cleanup-started'
@@ -299,14 +299,21 @@ async function removeLeftover({
   }
 
   if (save) {
+    // KEEP: a copy that cannot be read or removed is uncertain, so it stays and never replaces the refusal being reported.
     const discardSave = async () => {
-      if (kept && due() && !await inUse()) {
-        await discardRedundantSave({
-          to: kept,
-          checking: move.checking,
-          original: move.from,
-          attempt,
-        })
+      try {
+        if (kept && due() && !await inUse()) {
+          await discardRedundantSave({
+            to: kept,
+            checking: move.checking,
+            original: move.from,
+            attempt,
+          })
+        }
+      } catch (error) {
+        if (!isFileFailure({ error })) {
+          throw error
+        }
       }
     }
 
@@ -330,7 +337,11 @@ async function removeLeftover({
     } catch (error) {
       putBack({ move })
       await discardSave()
-      throw error
+      throw savedFolderFailure({
+        error,
+        checking: move.checking,
+        original: move.from,
+      })
     }
 
     if (!due()) {

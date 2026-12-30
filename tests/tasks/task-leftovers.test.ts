@@ -4663,6 +4663,122 @@ test(
   },
 )
 
+// KEEP: the super-user reads a file with no permissions, so the failure this test needs cannot happen there.
+test.skipIf(process.getuid?.() === 0)(
+  'an unreadable ignored file keeps only its own checkout while the task\'s other packages and builds still go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'unreadable-ignored-file'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'checkout-with-unreadable-file',
+    )
+    const settings = join(
+      checkout,
+      '.env',
+    )
+    const shared = join(
+      folder,
+      'lib',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unreadable settings',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    pushedClone({
+      path: shared,
+      files: {
+        '.gitignore': 'node_modules\n.env\ndist\n',
+        'lib.txt': 'unique library work',
+        'dist/index.js': 'built',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    write({
+      root: folder,
+      files: { 'tool/node_modules/pkg/index.js': 'installed' },
+    })
+    chmodSync(
+      settings,
+      0o000,
+    )
+    onTestFinished(() => {
+      if (existsSync(settings)) {
+        chmodSync(
+          settings,
+          0o600,
+        )
+      }
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to keep the checkout with an unreadable file',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    chmodSync(
+      settings,
+      0o600,
+    )
+    expect(line.status).toContain('checkout-with-unreadable-file')
+    expect(line.status).toContain('EACCES')
+    expect(line.status).toContain('checkout-with-unreadable-file/.env')
+    expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
+    expect(readFileSync(
+      settings,
+      'utf8',
+    )).toBe('unreadable settings')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      folder,
+      'tool/node_modules',
+    ))).toBe(false)
+    expect(lstatSync(shared).isSymbolicLink()).toBe(true)
+    expect(readFileSync(
+      join(
+        shared,
+        'lib.txt',
+      ),
+      'utf8',
+    )).toBe('unique library work')
+
+    for (const name of [
+      'dist',
+      'node_modules',
+    ]) {
+      expect(existsSync(join(
+        shared,
+        name,
+      ))).toBe(false)
+    }
+
+    expect(readdirSync(folder).filter(name => /\.(?:checking|removing)$/.test(name))).toEqual([])
+    expect(cleanedMark({ folder })).toBe(false)
+  },
+)
+
 test(
   'a python environment inside a folder a document links to goes without a copy of its installed files',
   async () => {
