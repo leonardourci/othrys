@@ -1063,6 +1063,27 @@ test(
         ],
       })
 
+      // The fixture yields the native call without writing its transcript metadata, which names it.
+      for (const target of [
+        session,
+        worker,
+      ]) {
+        await appendRecords({
+          session: target,
+          records: [
+            {
+              type: 'assistant' as const,
+              content: [
+                {
+                  type: 'tool_use',
+                  ...nextTool,
+                },
+              ],
+            },
+          ],
+        })
+      }
+
       for (const line of working) {
         await line.getByText(
           'Sending',
