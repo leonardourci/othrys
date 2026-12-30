@@ -1,5 +1,6 @@
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Drawing } from '#drawings/model.ts'
+import { modelName } from '#agents/model-name.ts'
 import { activityEntries } from '#tasks/activity.ts'
 import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 import type { TaskEvent } from '#tasks/updates.ts'
@@ -98,6 +99,7 @@ function newsOf({ event }: { event: TitanEvent }): News[] {
     cardId: event.cardId,
     events: [event as TaskEvent],
     oldestFirst: true,
+    nameModel: modelName,
   }).flatMap((entry): News[] => {
     const kind = entry.mark && newsKind({ kind: entry.kind })
 
