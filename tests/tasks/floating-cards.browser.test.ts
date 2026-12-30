@@ -1312,6 +1312,8 @@ test.each([
         `focus-wide-${theme}.png`,
       ),
     })
+    await expect.poll(async () => (await card.locator('[data-card-header]').boundingBox())!.x)
+      .toBe((await details.boundingBox())!.x)
     await drag({
       edge: width,
       by: -200,
