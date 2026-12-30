@@ -272,9 +272,11 @@ test(
         at: '2026-12-30T10:00:00.000Z',
       }),
     })
-    const { notes } = loadTitan({ titanId: titan.id }).state.cards[card.id]!
-    const kept = notes?.flatMap(note => note.source === 'owner' ? [note.text] : [])
-    expect(kept).toEqual(['Text of owner-question'])
+    const { state } = loadTitan({ titanId: titan.id })
+    const ownerQuestion = state.titanMessages?.find(message => message.id === 'owner-question')
+    expect.assert(ownerQuestion)
+    const kept = state.cards[card.id]?.notes?.filter(note => note.source === 'owner')
+    expect(kept?.map(note => note.at)).toEqual([ownerQuestion.at])
   },
 )
 
