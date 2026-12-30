@@ -1,9 +1,9 @@
 import { constants, existsSync, lstatSync, readdirSync, symlinkSync, type Stats } from 'node:fs'
 import { cp, lstat, mkdir, readdir, readFile, readlink, rename } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { taskRuntimeDir, within } from '#store/paths.ts'
-import { bytesOf, copyFolder, goesWithItsFolder, linksInto, packagesIn, type LinksTo } from '#tasks/leftovers.ts'
+import { bytesOf, copyFolder, goesWithItsFolder, linksInto, packagesIn, type LinksTo, type TaskFolder } from '#tasks/leftovers.ts'
 import { quietRunner } from '#tasks/run-quietly.ts'
 import { changesIn } from '#tasks/unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from './model.ts'
@@ -80,18 +80,37 @@ function freeName({ path }: { path: string }): string {
   return `${path}.${number}`
 }
 
+type CopyEntry = ({
+  from,
+  to,
+}: {
+  from: string
+  to: string
+}) => Promise<void>
+
 async function moveOutWhatProjectLacks({
   from,
   to,
   inProject,
   packages,
+  copyEntry,
 }: {
+  copyEntry?: CopyEntry
   from: string
   to: string
   inProject: string
   packages: string[]
 }): Promise<void> {
   if (packages.includes(from)) {
+    return
+  }
+
+  const source = await lstat(from)
+
+  if (source.isSymbolicLink() && resolve(
+    dirname(from),
+    await readlink(from),
+  ) === to) {
     return
   }
 
@@ -103,7 +122,7 @@ async function moveOutWhatProjectLacks({
   const alsoInProject = entryAt({ path: inProject })?.isDirectory()
   const alreadyThere = entryAt({ path: to })?.isDirectory()
 
-  if (isFolder && (alsoInProject || alreadyThere || holdsPackages)) {
+  if (isFolder && (copyEntry || alsoInProject || alreadyThere || holdsPackages)) {
     for (const name of await readdir(from)) {
       await moveOutWhatProjectLacks({
         from: join(
@@ -119,6 +138,7 @@ async function moveOutWhatProjectLacks({
           name,
         ),
         packages,
+        copyEntry,
       })
     }
 
@@ -144,10 +164,17 @@ async function moveOutWhatProjectLacks({
     )
   }
 
-  await rename(
-    from,
-    to,
-  )
+  if (copyEntry) {
+    await copyEntry({
+      from,
+      to,
+    })
+  } else {
+    await rename(
+      from,
+      to,
+    )
+  }
 }
 
 export const linksToCopy = ({
@@ -220,7 +247,9 @@ async function moveFilesOutsideGit({
   builds,
   stay = [],
   tooBig = [],
+  copyEntry,
 }: {
+  copyEntry?: CopyEntry
   path: string
   copy: TaskCopy
   to: string
@@ -255,7 +284,7 @@ async function moveFilesOutsideGit({
       link,
     }))
 
-    if (linked || !builds && await goesWithItsFolder({ path: from })) {
+    if (linked || !tooBig.includes(name) && !builds && await goesWithItsFolder({ path: from })) {
       continue
     }
 
@@ -270,6 +299,7 @@ async function moveFilesOutsideGit({
         name,
       ),
       packages,
+      copyEntry,
     })
   }
 
@@ -308,7 +338,12 @@ export async function takeOutFiles({
   links,
   builds,
   tooBig,
+  to: destination,
+  linkFolder,
+  leaveLink = true,
+  copyEntry,
 }: {
+  copyEntry?: CopyEntry
   path: string
   inside: string
   copy: TaskCopy
@@ -316,9 +351,12 @@ export async function takeOutFiles({
   links: string
   builds: boolean
   tooBig: string[]
+  to?: string
+  linkFolder?: TaskFolder
+  leaveLink?: boolean
 }): Promise<void> {
   const root = fromCopyFolder({ task })
-  const to = join(
+  const to = destination ?? join(
     root,
     inside,
   )
@@ -328,8 +366,19 @@ export async function takeOutFiles({
     to,
     builds,
     tooBig: inside ? [] : tooBig,
+    copyEntry,
   })
-  const names = linkedNames({
+  const names = linkFolder ? linksInto({
+    folder: linkFolder,
+    links,
+  }).filter(name => name.startsWith(`${relative(
+    linkFolder.path,
+    copy.path,
+  )}/`))
+    .map(name => name.slice(relative(
+      linkFolder.path,
+      copy.path,
+    ).length + 1)) : linkedNames({
     copy,
     links,
   })
@@ -367,6 +416,15 @@ export async function takeOutFiles({
       dirname(target),
       PRIVATE,
     )
+
+    if (copyEntry) {
+      await copyEntry({
+        from,
+        to: target,
+      })
+      continue
+    }
+
     await cp(
       from,
       target,
@@ -387,7 +445,7 @@ export async function takeOutFiles({
     name,
   )))
 
-  if (linksFollow) {
+  if (leaveLink && linksFollow) {
     symlinkSync(
       root,
       copy.path,

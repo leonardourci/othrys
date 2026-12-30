@@ -171,6 +171,7 @@ async function withScratchIndex<T>({
       ],
       env: {
         GIT_INDEX_FILE: index,
+        GIT_WORK_TREE: cwd,
         ...env,
       },
     })
