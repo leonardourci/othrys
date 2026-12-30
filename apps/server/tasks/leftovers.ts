@@ -1,4 +1,4 @@
-import { closeSync, existsSync, lstatSync, openSync, readdirSync, readlinkSync, readSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { titanIds } from '#store/home-migration.ts'
 import type { ProgramsInUse } from '#app/process-paths.ts'
@@ -795,14 +795,41 @@ function copyReason({
   return hasSubmodules({ path: folder.path }) ? SUBMODULES_REASON : undefined
 }
 
+// KEEP: an earlier save leaves a link into the task's kept files, and saving it again would only add a copy of what is already kept.
+function pointsIntoKept({
+  path,
+  keptRoot,
+}: {
+  path: string
+  keptRoot: string
+}): boolean {
+  if (!lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )?.isSymbolicLink()) {
+    return false
+  }
+
+  try {
+    return within({
+      root: realpathSync(keptRoot),
+      path: realpathSync(path),
+    })
+  } catch {
+    return false
+  }
+}
+
 export async function leftoversIn({
   folder,
   links,
   runQuietly,
+  keptRoot,
 }: {
   folder: TaskFolder
   links: string
   runQuietly: RunQuietly
+  keptRoot: string
 }): Promise<Leftover[]> {
   const items: Omit<Leftover, 'bytes'>[] = []
 
@@ -837,6 +864,14 @@ export async function leftoversIn({
         folder.path,
         name,
       )
+
+      if (pointsIntoKept({
+        path,
+        keptRoot,
+      })) {
+        continue
+      }
+
       const {
         checkouts,
         bare,
@@ -872,6 +907,7 @@ export async function leftoversIn({
       },
       links,
       runQuietly,
+      keptRoot,
     })
 
     const decidedBelow = ({ path }: { path: string }) => nested.some(child => {

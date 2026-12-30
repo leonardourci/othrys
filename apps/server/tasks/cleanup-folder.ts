@@ -13,7 +13,7 @@ import { replaceFile } from '#store/storage.ts'
 import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, NOT_A_BUILD_REASON, NOT_IGNORED_REASON, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
-import { discardRedundantSave, keptLeftover, saveLeftover, type SaveAttempt } from './cleanup-save.ts'
+import { discardRedundantSave, keptFolder, keptLeftover, saveLeftover, type SaveAttempt } from './cleanup-save.ts'
 
 const STARTED_FILE = 'cleanup-started'
 const ACTIVE_AGAIN = 'the task is active again'
@@ -558,6 +558,10 @@ async function clean({
       folder,
       links,
       runQuietly,
+      keptRoot: dirname(keptFolder({
+        task: card.id,
+        folder,
+      })),
     })
 
     let cloneThatStays: string | undefined

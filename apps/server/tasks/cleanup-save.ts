@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { constants, lstatSync, mkdirSync } from 'node:fs'
+import { constants, lstatSync, mkdirSync, type Stats } from 'node:fs'
 import { cp, readdir, lstat, mkdir, readlink, stat, open, rm, readFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
@@ -35,6 +35,26 @@ interface KeptLink {
   target: string
 }
 
+// KEEP: a socket or FIFO holds no data, and copying it fails while opening a FIFO blocks; devices stay refused.
+const transientEntry = ({ entry }: { entry: Stats }): boolean => entry.isSocket() || entry.isFIFO()
+
+async function dataNames({ path }: { path: string }): Promise<string[]> {
+  const names: string[] = []
+
+  for (const name of await readdir(path)) {
+    const entry = await lstat(join(
+      path,
+      name,
+    ))
+
+    if (!transientEntry({ entry })) {
+      names.push(name)
+    }
+  }
+
+  return names.sort()
+}
+
 async function copyKeptEntry({
   from,
   to,
@@ -47,6 +67,11 @@ async function copyKeptEntry({
   links: KeptLink[]
 }): Promise<void> {
   const entry = await lstat(from)
+
+  if (transientEntry({ entry })) {
+    return
+  }
+
   await mkdir(
     dirname(to),
     PRIVATE,
@@ -157,7 +182,7 @@ async function sameKeptEntry({
       return false
     }
 
-    const names = (await readdir(from)).sort()
+    const names = await dataNames({ path: from })
     const keptNames = (await readdir(to)).sort()
 
     const missingEntry = keptNames.some(name => !names.includes(name))
@@ -263,7 +288,7 @@ async function flushKept({ path }: { path: string }): Promise<void> {
     { throwIfNoEntry: false },
   )
 
-  if (!entry || entry.isSymbolicLink()) {
+  if (!entry || entry.isSymbolicLink() || transientEntry({ entry })) {
     return
   }
 
@@ -735,6 +760,8 @@ export async function saveLeftover({
         preserveTimestamps: true,
         verbatimSymlinks: true,
         mode: constants.COPYFILE_FICLONE,
+        // eslint-disable-next-line othrys/object-params -- Node owns the filter signature.
+        filter: async source => !transientEntry({ entry: await lstat(source) }),
       },
     )
     const project = clone ? to : common

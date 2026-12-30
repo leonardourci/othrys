@@ -77,6 +77,23 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
     return SUBMODULES_REASON
   }
 
+  // KEEP: a submodule's own Git directory sits under its parent's modules folder, so the parent stays with it in place.
+  const superproject = await git({
+    cwd: path,
+    args: [
+      'rev-parse',
+      '--show-superproject-working-tree',
+    ],
+  })
+
+  if (!superproject.ok) {
+    return UNREADABLE_REASON
+  }
+
+  if (superproject.out) {
+    return SUBMODULES_REASON
+  }
+
   const common = await commonDir({ cwd: path })
 
   if (!common) {

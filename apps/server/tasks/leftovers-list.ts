@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { titanIds } from '#store/home-migration.ts'
 import { programsInUse } from '#app/process-paths.ts'
 import { loadTitan } from '#store/store.ts'
@@ -129,6 +129,10 @@ export async function listLeftovers({
         folder,
         links,
         runQuietly,
+        keptRoot: dirname(keptFolder({
+          task: card.id,
+          folder,
+        })),
       })
 
       for (const {
