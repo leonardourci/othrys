@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   DndContext,
@@ -305,6 +306,7 @@ export function KindsField({
     const last = kinds.at(-1)
     const catchesAll = namesIn({ value: last?.match }).includes(EVERY_FILE)
     const at = catchesAll ? kinds.length - 1 : kinds.length
+    // eslint-disable-next-line othrys/disclosure-triggers -- Creation reveals the new item rather than toggling the old one.
     setOpen(at)
     save({
       next: kinds.toSpliced(
@@ -347,7 +349,11 @@ export function KindsField({
                 errors={errors}
                 disabled={disabled}
                 open={open === index}
-                toggle={() => setOpen(open === index ? undefined : index)}
+                toggle={() => setOpen(disclosureValue({
+                  current: open,
+                  opened: index,
+                  closed: undefined,
+                }))}
                 remove={() => {
                   setOpen(undefined)
                   save({

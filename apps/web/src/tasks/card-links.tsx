@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { createContext, useContext, useState } from 'react'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { checksCancelled, failedChecks, type Link } from '#tasks/delivery/model.ts'
@@ -226,7 +227,15 @@ export function CardLinks({
         ? <div className="basis-full"><SearchedLinks links={links} /></div>
         : shown.map(link => <LinkChip key={link.url} link={link} expanded={expanded} />)}
       {links.length > limit && (
-        <Button className="quiet px-1.25 py-0.5 text-meta" aria-expanded={all} onClick={() => setAll(value => !value)}>
+        <Button
+          className="quiet px-1.25 py-0.5 text-meta"
+          aria-expanded={all}
+          onClick={() => setAll(current => disclosureValue({
+            current,
+            opened: true,
+            closed: false,
+          }))}
+        >
           {all ? 'Show fewer' : `+${links.length - limit}${expanded ? ' more' : ''}`}
         </Button>
       )}

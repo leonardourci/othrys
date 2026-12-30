@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RichText } from './rich-text.tsx'
 import { Button } from './controls.tsx'
@@ -20,8 +21,8 @@ export function CollapsibleText({
 }) {
   const [
     expanded,
-    setExpanded,
-  ] = useState(false)
+    toggleExpanded,
+  ] = useDisclosure()
   const [
     overflowing,
     setOverflowing,
@@ -58,7 +59,7 @@ export function CollapsibleText({
           className="show-more min-h-0 justify-self-start p-0 text-meta font-bold text-gold"
           aria-expanded={expanded}
           aria-controls={id}
-          onClick={() => setExpanded(!expanded)}
+          onClick={toggleExpanded}
         >
           {expanded ? 'Show less' : 'Show more'}
         </Button>

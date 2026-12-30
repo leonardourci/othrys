@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { knownCards } from '#tasks/select.ts'
 import { revealComment } from '#web-chat/comment-reveal.ts'
 import { useLayoutEffect, useMemo, useState, type ComponentProps } from 'react'
@@ -252,8 +253,9 @@ export function HypnosSummary({
   const { confirmed } = useHypnos()
   const [
     history,
-    setHistory,
-  ] = useState(false)
+    toggleHistory,
+    closeHistory,
+  ] = useDisclosure({ initial: false })
   const latest = confirmed?.available && confirmed.period?.id
   const period = view.summary === 'latest' ? latest : view.summary
   const empty = confirmed ? 'No Away periods yet.' : 'Reading summary…'
@@ -263,7 +265,7 @@ export function HypnosSummary({
     <>
       <div className="mx-(--chat-inset) flex flex-wrap items-center justify-between pt-3">
         <Button className="-ml-2" onClick={showChat}><Icon name="chevron_left" size={ICON_SIZE.inline} />Titan chat</Button>
-        <Button className="-mr-2" onClick={() => setHistory(true)}><Icon name="reminder" size={ICON_SIZE.inline} />Earlier</Button>
+        <Button className="-mr-2" onClick={toggleHistory}><Icon name="reminder" size={ICON_SIZE.inline} />Earlier</Button>
       </div>
       {period ? <PeriodConversation key={period} {...props} period={period} /> : (
         <div className="mx-(--chat-inset) flex-1 pt-6">
@@ -274,7 +276,7 @@ export function HypnosSummary({
         <SummaryHistory
           command={props.command}
           connected={props.connected}
-          close={() => setHistory(false)}
+          close={closeHistory}
         />
       )}
     </>
