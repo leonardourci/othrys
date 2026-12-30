@@ -684,7 +684,7 @@ test(
           PATH: inPlaceOf({
             titan,
             command: 'find',
-            script: 'case "$1" in *.checking) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+            script: `case "$1" in '${task.folder}'/*.checking) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac`,
           }),
         },
         stdio: 'ignore',
