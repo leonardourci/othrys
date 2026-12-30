@@ -6,7 +6,7 @@ Nothing.
 
 - **Full model names.** Every chip, menu, card and message names a model in full with its version, such as Claude Opus 5.6. No more guessing which opus is at work.
 - **Agent changes in the chat.** The line about a new model, effort or account now shows the account, full model name and effort before and after.
-- **Message box on a phone.** Account, model and effort have a line of their own, so the model name is never cut off.
+- **Message box.** Account, model and effort take a line of their own where they don't fit beside the buttons, so the model name is never cut off.
 
 ## Fixed
 
