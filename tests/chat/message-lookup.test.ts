@@ -33,3 +33,23 @@ test(
     expect(found.messages.map((message: { id: string }) => message.id)).toContain(sent.message)
   },
 )
+
+test(
+  'sending the same command-line message to Titan again with its event id is a retry, not a conflict',
+  async () => {
+    const titan = await othrys.titan()
+    const args = [
+      'titan',
+      'send',
+      '--text',
+      'retry the nightly export',
+      '--event-id',
+      'message-lookup-retry',
+    ]
+    const first = await titan.owner({ args })
+    const second = await titan.owner({ args })
+
+    expect(second.message).toBe(first.message)
+    expect(second.duplicate).toBe(true)
+  },
+)
