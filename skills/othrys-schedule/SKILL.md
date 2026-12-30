@@ -11,7 +11,7 @@ metadata:
 Othrys keeps the time, also while no agent runs, the computer sleeps or Othrys restarts. Never use your harness's own timers, wake-ups, cron jobs or routines, or a note to yourself, for something at a later time.
 
 1. Choose what happens then:
-   - New work: a worker, `{ "kind": "worker", "instructions": "...", "project": "<name>", "level": "simple|medium|hard" }`. Write instructions that stand on their own; nobody remembers this conversation. Use `premium` only when the owner asked for it.
+   - New work: a worker, `{ "kind": "worker", "instructions": "...", "project": "<name>", "level": "simple|medium|hard" }`. Write instructions that stand on their own; nobody remembers this conversation. Saving or changing a premium worker schedule requires `--ask "<exact owner words>" --message <owner-message-id>`, checked against a saved owner message; this also applies to an explicit premium model in `agent`. The saved schedule runs without another quote.
    - Existing work goes on, or somebody has to look or decide: a message to the Titan, `{ "kind": "reminder", "text": "..." }`. Name the task and what to do. To reach the owner's phone then, ask in the message for `othrys notify`.
 2. Look at `othrys schedule` first: change an entry that already does this instead of adding a second one.
 3. Choose when. Times are the computer's:
