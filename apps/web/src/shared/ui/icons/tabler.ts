@@ -1,5 +1,5 @@
 import {
-  IconBell, IconGift, IconCurrencyDollar, IconAlertCircle, IconAlertTriangle,
+  createReactComponent, IconBell, IconGift, IconCurrencyDollar, IconAlertCircle, IconAlertTriangle,
   IconDeviceLaptop, IconDeviceMobile,
   IconArrowDown, IconArrowLeft, IconArrowFork, IconArrowRight,
   IconArrowsMinimize, IconArrowsMoveHorizontal,
@@ -10,7 +10,7 @@ import {
   IconCircleArrowUp, IconClipboardList, IconClock, IconCode,
   IconCopy, IconCpu, IconCube, IconDeviceDesktop, IconDeviceFloppy,
   IconDots, IconExclamationCircle, IconEye,
-  IconFileText, IconFold, IconFolder, IconFolderPlus, IconGauge, IconGitFork, IconGitPullRequest,
+  IconFileText, IconFold, IconFolder, IconFolderPlus, IconGitFork, IconGitPullRequest,
   IconHammer, IconTrash, IconDownload,
   IconHourglass, IconLink, IconMicrophone, IconList, IconListCheck,
   IconMaximize,
@@ -28,7 +28,91 @@ import {
   IconFilter2, IconLayoutGrid, IconLayoutRows, IconRepeat,
 } from '@tabler/icons-react'
 
-// Interface icons: every Othrys control and status that is not an identity icon draws from Tabler.
+const SchedulesIcon = createReactComponent(
+  'outline',
+  'schedules',
+  'Schedules',
+  [
+    [
+      'circle',
+      {
+        cx: '12',
+        cy: '13',
+        r: '8',
+        key: 'face',
+      },
+    ],
+    [
+      'path',
+      {
+        d: 'm6 19-1 2m13-2 1 2M10 2h4M3 7a4 4 0 0 1 4-4M17 3a4 4 0 0 1 4 4',
+        key: 'frame',
+      },
+    ],
+    [
+      'path',
+      {
+        d: 'M12 13l-2.539-1.778M12 13l4.157-2.4',
+        key: 'hands',
+      },
+    ],
+  ],
+)
+
+const UsageIcon = createReactComponent(
+  'outline',
+  'usage',
+  'Usage',
+  [
+    [
+      'path',
+      {
+        d: 'M4 20h16',
+        key: 'baseline',
+      },
+    ],
+    [
+      'rect',
+      {
+        x: '5',
+        y: '12',
+        width: '3',
+        height: '5',
+        rx: '.5',
+        fill: 'currentColor',
+        stroke: 'none',
+        key: 'first',
+      },
+    ],
+    [
+      'rect',
+      {
+        x: '10.5',
+        y: '5',
+        width: '3',
+        height: '12',
+        rx: '.5',
+        fill: 'currentColor',
+        stroke: 'none',
+        key: 'second',
+      },
+    ],
+    [
+      'rect',
+      {
+        x: '16',
+        y: '8',
+        width: '3',
+        height: '9',
+        rx: '.5',
+        fill: 'currentColor',
+        stroke: 'none',
+        key: 'third',
+      },
+    ],
+  ],
+)
+
 export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   search: IconSearch,
   download: IconDownload,
@@ -55,7 +139,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   github: IconBrandGithub,
   github_pr: IconGitPullRequest,
   model: IconCpu,
-  quota: IconGauge,
+  quota: UsageIcon,
   disk: IconDatabase,
   laptop: IconDeviceLaptop,
   phone: IconDeviceMobile,
@@ -94,6 +178,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   check: IconCheck,
   arrow_down: IconArrowDown,
   reminder: IconClock,
+  schedules: SchedulesIcon,
   bell: IconBell,
   outdent: IconIndentDecrease,
   hide: IconEyeOff,
