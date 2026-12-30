@@ -333,7 +333,9 @@ export function noteRoom({
     account,
   })
   const readBeganAfterLastTry = readAt > lastTried
-  const remaining = limits.filter(wait => quotaModelFamily({ limit: wait.limit }) || !readBeganAfterLastTry)
+  const remaining = limits.filter(wait => (
+    quotaModelFamily({ limit: wait.limit }) || !readBeganAfterLastTry
+  ))
 
   if (remaining.length !== limits.length) {
     saveLimits({
