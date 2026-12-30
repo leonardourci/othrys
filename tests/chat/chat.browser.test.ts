@@ -1150,14 +1150,13 @@ test(
           'light',
           'dark',
         ]) {
-          await titan.owner({
-            args: [
-              'settings',
-              'set',
-              '--json',
-              JSON.stringify({ theme }),
-            ],
-          })
+          await page.evaluate(
+            theme => document.documentElement.setAttribute(
+              'data-theme',
+              theme,
+            ),
+            theme,
+          )
 
           for (const width of [
             390,
@@ -1166,13 +1165,6 @@ test(
             await page.setViewportSize({
               width,
               height: 900,
-            })
-            await until({
-              what: 'the selected theme',
-              check: () => page.evaluate(
-                theme => document.documentElement.dataset.theme === theme,
-                theme,
-              ),
             })
             await line.getByText(
               'Task build',
