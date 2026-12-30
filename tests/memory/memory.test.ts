@@ -6,7 +6,7 @@ import { memoryFilePath } from '../setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFailed, test } from 'vitest'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 let othrys: Othrys
@@ -34,6 +34,28 @@ const writeMemory = ({
     text,
   )
 }
+
+const openCard = ({
+  titan,
+  project,
+  key,
+}: {
+  titan: Titan
+  project: string
+  key: string
+}) => titan.owner({
+  args: [
+    'task',
+    'create',
+    '--no-start',
+    '--key',
+    key,
+    '--title',
+    `Work on ${key}`,
+    '--project',
+    project,
+  ],
+})
 
 const digestOf = ({
   received,
@@ -70,6 +92,16 @@ test(
         'add',
         extra,
       ],
+    })
+    await openCard({
+      titan,
+      project,
+      key: 'digest-app-card',
+    })
+    await openCard({
+      titan,
+      project: extra,
+      key: 'digest-extra-card',
     })
     writeMemory({
       file: 'projects/digest-extra.md',
@@ -720,7 +752,7 @@ test.each([
 )
 
 test(
-  'startup memory keeps complete entries within its budget and names files with omitted entries',
+  'memory over a limit keeps the entries that fit whole and names the files with omitted ones',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'budget-app' })
@@ -731,25 +763,23 @@ test(
         project,
       ],
     })
-    const oversized = `- An oversized entry ${'🌲'.repeat(8000)}\n`
-    const memory = [
-      {
-        file: 'owner.md',
-        text: `# Owner\n\n${oversized}- Keep queries terse.\n`,
-      },
-      {
-        file: `titans/${titan.id}.md`,
-        text: `# Titan\n\n- Titan entry ${'t'.repeat(16000)}\n`,
-      },
-      {
-        file: 'projects/budget-app.md',
-        text: `# Project\n\n- Project entry ${'r'.repeat(8000)}\n`,
-      },
-    ]
-
-    for (const entry of memory) {
-      writeMemory(entry)
-    }
+    await openCard({
+      titan,
+      project,
+      key: 'budget-card',
+    })
+    writeMemory({
+      file: 'owner.md',
+      text: `# Owner\n\n- An oversized entry ${'🌲'.repeat(8000)}\n- Keep queries terse.\n`,
+    })
+    writeMemory({
+      file: `titans/${titan.id}.md`,
+      text: `# Titan\n\n- Titan entry ${'t'.repeat(16000)}\n`,
+    })
+    writeMemory({
+      file: 'projects/budget-app.md',
+      text: `# Project\n\n- Project entry ${'r'.repeat(15000)}\n`,
+    })
 
     const session = await titan.chat({ text: 'Use the saved preference' })
     const context = digestOf({
@@ -757,27 +787,14 @@ test(
       text: 'Use the saved preference',
     })
     expect(context).toContain('- Keep queries terse.')
+    expect(context).toContain(`- Titan entry ${'t'.repeat(16000)}`)
     expect(context).not.toContain('An oversized entry')
     expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'owner.md' })}`)
-    const selected = memoryContextParts({ memory })
-    expect([...selected.values()].reduce(
-      (
-        bytes,
-        text,
-      ) => bytes + Buffer.byteLength(text),
-      0,
-    ))
-      .toBeLessThanOrEqual(22500)
-
-    for (const part of selected.values()) {
-      expect(context).toContain(part)
-    }
-
     expect(context).not.toContain('- Project entry')
     expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'projects/budget-app.md' })}`)
     writeMemory({
       file: 'projects/budget-app.md',
-      text: `# Project\n\n- Updated project entry ${'r'.repeat(8000)}\n`,
+      text: `# Project\n\n- Updated project entry ${'r'.repeat(15000)}\n`,
     })
     await titan.chat({ text: 'The omitted project entry changed' })
     const changed = digestOf({
@@ -922,32 +939,36 @@ test(
 )
 
 test(
-  'Titan memory keeps owner and Titan first and prefers projects with open tasks within 7500 tokens',
+  'a Titan gets the notes of a project only while it has an open card, each project within its own limit',
   async () => {
     const titan = await othrys.titan()
-    const personal = [
-      {
-        file: 'owner.md',
-        text: '# Owner\n\n- Owner badge is clear-elm-31.\n',
-      },
-      {
-        file: `titans/${titan.id}.md`,
-        text: '# Titan\n\n- Titan badge is red-pine-92.\n',
-      },
+    writeMemory({
+      file: 'owner.md',
+      text: '# Owner\n\n- Owner badge is clear-elm-31.\n',
+    })
+    writeMemory({
+      file: `titans/${titan.id}.md`,
+      text: `# Titan\n\n- Titan badge ${'t'.repeat(20000)}\n`,
+    })
+    const names = [
+      'notes-first',
+      'notes-second',
+      'notes-resting',
     ]
+    const projectLimitBytes = 15_000
+    const notes = ({ name }: { name: string }) => `- ${name} contract `.padEnd(
+      projectLimitBytes - '\n'.length,
+      'x',
+    )
+    const projects = new Map(names.map(name => [
+      name,
+      titan.folder({ name }),
+    ]))
 
-    for (const entry of personal) {
-      writeMemory(entry)
-    }
-
-    let active = ''
-
-    for (const name of [
-      'cold-first',
-      'cold-second',
-      'active-last',
-    ]) {
-      const project = titan.folder({ name })
+    for (const [
+      name,
+      project,
+    ] of projects) {
       await titan.owner({
         args: [
           'project',
@@ -957,44 +978,53 @@ test(
       })
       writeMemory({
         file: `projects/${name}.md`,
-        text: `# ${name}\n\n- ${name} contract ${'x'.repeat(13000)}\n`,
+        text: `${notes({ name })} <!--a:2026-12-01/3-->\n`,
       })
-
-      if (name === 'active-last') {
-        active = project
-      }
     }
 
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--key',
-        'active-memory',
-        '--title',
-        'Use the active project',
-        '--project',
-        active,
-        '--no-start',
-      ],
-    })
-    const prompt = 'Use memory for my open task'
-    const session = await titan.chat({ text: prompt })
+    for (const name of [
+      'notes-first',
+      'notes-second',
+    ]) {
+      await openCard({
+        titan,
+        project: projects.get(name)!,
+        key: `${name}-card`,
+      })
+    }
+
+    const session = await titan.chat({ text: 'Use memory for my open tasks' })
     const context = digestOf({
       received: session.received,
-      text: prompt,
+      text: 'Use memory for my open tasks',
+    })
+    expect(context).toContain('Owner badge is clear-elm-31.')
+    expect(context).toContain(`- Titan badge ${'t'.repeat(20000)}`)
+    expect(context).toContain(notes({ name: 'notes-first' }))
+    expect(context).toContain(notes({ name: 'notes-second' }))
+    expect(context).not.toContain('notes-resting contract')
+    expect(context).not.toContain('<!--a:')
+    await until({
+      what: 'the turn before the resting project gets a card to finish',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
 
-    for (const entry of personal) {
-      expect(context).toContain(entry.text)
-    }
-
-    expect(context).toContain(`- active-last contract ${'x'.repeat(13000)}`)
-    expect(context).not.toContain('- cold-first contract')
-    expect(context).not.toContain('- cold-second contract')
-    expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'projects/cold-first.md' })}`)
-    expect(context.indexOf('Owner badge')).toBeLessThan(context.indexOf('Titan badge'))
-    expect(context.indexOf('Titan badge')).toBeLessThan(context.indexOf('- active-last contract'))
+    writeMemory({
+      file: 'projects/notes-first.md',
+      text: `${notes({ name: 'notes-first' })} <!--a:2026-12-01/4-->\n`,
+    })
+    await openCard({
+      titan,
+      project: projects.get('notes-resting')!,
+      key: 'notes-resting-card',
+    })
+    await titan.chat({ text: 'Start on the resting project' })
+    const next = digestOf({
+      received: session.received,
+      text: 'Start on the resting project',
+    })
+    expect(next).toContain(notes({ name: 'notes-resting' }))
+    expect(next).not.toContain('notes-first contract')
   },
 )
 
@@ -1002,62 +1032,38 @@ test(
   'an entry that only leaves the supplied excerpt is named by its file and never reported as removed',
   async () => {
     const titan = await othrys.titan()
+    const own = `titans/${titan.id}.md`
     writeMemory({
       file: 'owner.md',
       text: '- Owner badge is calm-birch-73.\n',
     })
-    let late = ''
+    writeMemory({
+      file: own,
+      text: `# Titan\n\n- Displaced contract ${'x'.repeat(13000)}\n`,
+    })
 
-    for (const name of [
-      'displaced-early',
-      'displaced-late',
-    ]) {
-      late = titan.folder({ name })
-      await titan.owner({
-        args: [
-          'project',
-          'add',
-          late,
-        ],
-      })
-      writeMemory({
-        file: `projects/${name}.md`,
-        text: `# ${name}\n\n- ${name} contract ${'x'.repeat(13000)}\n`,
-      })
-    }
-
-    const session = await titan.chat({ text: 'Read memory before a task opens' })
+    const session = await titan.chat({ text: 'Read memory before the owner file grows' })
     const before = digestOf({
       received: session.received,
-      text: 'Read memory before a task opens',
+      text: 'Read memory before the owner file grows',
     })
-    expect(before).toContain('- displaced-early contract')
-    expect(before).not.toContain('- displaced-late contract')
+    expect(before).toContain('- Displaced contract')
     await until({
-      what: 'the turn before the task opens to finish',
+      what: 'the turn before the owner file grows to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--key',
-        'displaced-memory',
-        '--title',
-        'Prefer the later project',
-        '--project',
-        late,
-        '--no-start',
-      ],
+    writeMemory({
+      file: 'owner.md',
+      text: `- Owner badge is calm-birch-73.\n- Grown contract ${'y'.repeat(13000)}\n`,
     })
-    await titan.chat({ text: 'Read memory after a task opened' })
+    await titan.chat({ text: 'Read memory after the owner file grew' })
     const after = digestOf({
       received: session.received,
-      text: 'Read memory after a task opened',
+      text: 'Read memory after the owner file grew',
     })
-    expect(after).toContain('- displaced-late contract')
-    expect(after).not.toContain('displaced-early contract')
-    expect(after).toContain(`Additional memory is in ${memoryFile({ file: 'projects/displaced-early.md' })}`)
+    expect(after).toContain('- Grown contract')
+    expect(after).not.toContain('Displaced contract')
+    expect(after).toContain(`Additional memory is in ${memoryFile({ file: own })}`)
   },
 )
 

@@ -6,6 +6,7 @@ import { titanDir } from '#store/home-migration.ts'
 import { replaceFile } from '#store/storage.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
+import { memoryGroups } from '#memory/limits.ts'
 import { changedMemoryText, memoryContextParts, memorySourceHashes, MEMORY_SOURCE } from '#memory/context.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -692,7 +693,18 @@ export function titanDigest({
       file: key.slice(MEMORY_PART.length),
       text,
     }))
-  const selectedMemory = memoryContextParts({ memory: memoryFiles })
+  const selectedMemory = memoryGroups({
+    titanId,
+    state,
+  }).flatMap(({
+    files,
+    limit,
+  }) => [
+    ...memoryContextParts({
+      memory: memoryFiles.filter(({ file }) => files.includes(file)),
+      tokens: limit,
+    }),
+  ])
   const sources = memorySourceHashes({ memory: memoryFiles })
 
   for (const [
