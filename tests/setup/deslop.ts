@@ -113,6 +113,13 @@ const RUNS = {
     },
     checks: undefined,
   },
+  reviewed: {
+    run: {
+      status: 'running',
+      step: 'checks',
+    },
+    checks: [],
+  },
   passed: {
     run: {
       status: 'passed',
