@@ -146,7 +146,18 @@ export function saveSchedule({
   const schedule = parsed.data
   const existing = readSchedules({ deleted: true }).find(saved => saved.id === schedule.id)
 
-  if (schedule.action.kind === 'worker') {
+  const sameTime = existing?.schedule && isDeepStrictEqual(
+    existing.schedule.when,
+    schedule.when,
+  )
+  const sameAction = existing?.schedule && isDeepStrictEqual(
+    existing.schedule.action,
+    schedule.action,
+  )
+  const switchesOn = schedule.enabled && !existing?.schedule?.enabled
+  const needsRequest = !sameAction || !sameTime || switchesOn || existing?.deleted
+
+  if (schedule.action.kind === 'worker' && needsRequest) {
     requirePremiumRequest({
       titanId: schedule.titanId,
       actor,
@@ -165,10 +176,6 @@ export function saveSchedule({
     })
   }
 
-  const sameTime = existing?.schedule && isDeepStrictEqual(
-    existing.schedule.when,
-    schedule.when,
-  )
   requireScheduleAvailable({ schedule })
 
   if (!sameTime && schedule.when.kind === 'interval' && schedule.when.hours > mostHours) {
