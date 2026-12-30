@@ -490,7 +490,7 @@ async function chooseCandidate({
       message: `account ${override.account} is not registered for the requested harness`,
       help: [
         `Registered accounts: ${registered.join(', ') || 'none'}`,
-        'Run `othrys account list` for the registered accounts and their folders',
+        'Read accounts in settings.json for the registered accounts and their folders',
       ],
     })
   }
@@ -544,7 +544,7 @@ async function chooseCandidate({
     throw new TitanError({
       message: `no heads dispatch rule ${label}`,
       code: 'NOT_FOUND',
-      help: ['Run `othrys rule list`; Titan must choose a rule for the task'],
+      help: ['Run `othrys dispatch` to inspect the available levels and accounts'],
     })
   }
 
@@ -766,7 +766,7 @@ async function chooseCandidate({
           throw new TitanError({
             message: `account ${key} has no login folder ${loginFolder({ account })}`,
             code: 'NOT_FOUND',
-            help: ['Run `othrys account list` for the registered accounts and their folders'],
+            help: ['Read accounts in settings.json for the registered accounts and their folders'],
           })
         }
 

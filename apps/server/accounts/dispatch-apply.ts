@@ -28,7 +28,7 @@ export interface DispatchEnvelope {
   patch: Fields
 }
 
-export const DISPATCH_HELP_LINE = ['Run `othrys rule schema` for every field and allowed value']
+export const DISPATCH_HELP_LINE = ['Read dispatch in settings.json and run `othrys setup check` to check an edit']
 
 const ENVELOPE_FIELDS = [
   'version',
@@ -84,7 +84,7 @@ export function parseEnvelope({ value: raw }: { value: unknown }): DispatchEnvel
     || !Number.isInteger(revision) || (revision as number) < 0)) {
     errors.push(issue({
       path: '/expected',
-      reason: 'expected takes only revision, a non-negative integer from `rule show`',
+      reason: 'expected takes only revision, a non-negative integer, the revision in settings.json',
     }))
   }
 
@@ -290,7 +290,7 @@ export async function applyDispatch({
 
       if (expected !== undefined && expected !== revision) {
         throw new TitanError({
-          message: `heads dispatch is at revision ${revision}, not ${expected}; run rule show and patch again`,
+          message: `heads dispatch is at revision ${revision}, not ${expected}; read dispatch in settings.json and patch again`,
           code: 'REVISION_CONFLICT',
         })
       }
@@ -356,7 +356,7 @@ export async function applyDispatch({
         inform({
           audience: 'agent',
           reason: 'Dispatch settings applied directly; confirmation is no longer needed',
-          clear: 'Use othrys rule show to inspect dispatch settings',
+          clear: 'Read dispatch in settings.json to inspect dispatch settings',
         })
       }
 
@@ -508,7 +508,7 @@ export async function resolveProposal({
   if (titanActor({ actor: meta.actor })) {
     inform({
       reason: 'Dispatch proposal answered by an agent',
-      clear: 'othrys rule show',
+      clear: 'Read dispatch in settings.json',
     })
   }
 

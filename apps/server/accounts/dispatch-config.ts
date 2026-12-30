@@ -198,7 +198,7 @@ function checked({ document }: { document: unknown }): DispatchDocument {
     throw new TitanError({
       message: `heads dispatch is invalid: ${errors.map(issue => `${issue.path} ${issue.problem}`).join('; ')}`,
       code: 'VALIDATION_ERROR',
-      help: ['Run `othrys rule schema` for accepted values. Edit the dispatch rules in Settings.'],
+      help: ['Read the dispatch settings in settings.json. Run `othrys setup check` to check an edit.'],
     })
   }
 

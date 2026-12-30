@@ -11,7 +11,6 @@ import { markedText } from '#messages/about.ts'
 import { sendWorker, titanSend } from '#messages/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
-import { REPORT_VERBS } from '#messages/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
 import { connectsAgent } from '#setup/agent-action.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
@@ -163,36 +162,9 @@ const CREATE_OPTIONS: Options = {
 
 const ROUTES: Record<string, {
   run({ args }: { args: string[] }): unknown
-  actions?: string[]
 }> = {
-  task: {
-    run: taskCommand,
-    actions: [
-      'start',
-      'hide',
-      'unhide',
-      'merge',
-      'project',
-      'queued',
-      'history',
-      'times',
-      ...REPORT_VERBS,
-    ],
-  },
-  titan: {
-    run: ({ args }) => titanCommandHandler(args),
-    actions: [
-      'agent',
-      'inscribe',
-      'messages',
-      'message',
-      'chat',
-      'processed',
-      'queue',
-      'upgrade',
-      'cancel',
-    ],
-  },
+  task: { run: taskCommand },
+  titan: { run: ({ args }) => titanCommandHandler(args) },
   outcome: { run: ({ args }) => outcome(args) },
   setup: { run: ({ args }) => setup(args) },
   debug: { run: ({ args }) => debug(args) },
@@ -482,9 +454,8 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     ROUTES,
     command,
   ) ? ROUTES[command] : undefined
-  const allowed = route?.actions === undefined || (action && route.actions.includes(action.value))
 
-  if (!command || !route || !allowed) {
+  if (!command || !route) {
     throw new TitanError({
       message: `unknown command: ${argv.join(' ')}`,
       code: 'VALIDATION_ERROR',

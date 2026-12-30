@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { Tooltip } from './tooltip.tsx'
 import { runtimeStyle } from './runtime-style.ts'
 import { composing } from '#web-shared/ime.ts'
@@ -418,8 +419,10 @@ export function Select({
 }) {
   const [
       open,
-      setOpen,
-    ] = useState(false), [
+      toggleOpen,
+      closeOpen,
+      showOpen,
+    ] = useDisclosure({ initial: false }), [
       active,
       setActive,
     ] = useState(0)
@@ -438,7 +441,7 @@ export function Select({
 
       const close = (e: PointerEvent) => {
         if (!root.current?.contains(e.target as Node)) {
-          setOpen(false)
+          closeOpen()
         }
       }
 
@@ -473,7 +476,7 @@ export function Select({
       onChange({ value: options[n].value })
     }
 
-    setOpen(false); trigger.current?.focus()
+    closeOpen(); trigger.current?.focus()
   }
 
   const makeDefault = ({ position: n }: { position: number }) => {
@@ -482,7 +485,7 @@ export function Select({
       onDefault({ value: options[n].value })
     }
 
-    setOpen(false); trigger.current?.focus()
+    closeOpen(); trigger.current?.focus()
   }
 
   const release = () => clearTimeout(hold.current.timer)
@@ -503,18 +506,18 @@ export function Select({
           setActive(Math.max(
             0,
             options.findIndex(o => o.value === value),
-          )); setOpen(!open)
+          )); toggleOpen()
         }}
         onKeyDown={e => {
           if (e.key === 'Escape' && open) {
-            e.preventDefault(); e.stopPropagation(); setOpen(false)
+            e.preventDefault(); e.stopPropagation(); closeOpen()
           } else if ([
             'ArrowDown',
             'ArrowUp',
             'Home',
             'End',
           ].includes(e.key)) {
-            e.preventDefault(); setOpen(true); setActive(n => e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 : Math.max(
+            e.preventDefault(); showOpen(); setActive(n => e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 : Math.max(
               0,
               Math.min(
                 options.length - 1,
@@ -526,7 +529,7 @@ export function Select({
           } else if (open && e.key === 'Enter') {
             e.preventDefault(); choose({ position: active })
           } else if (e.key === 'Tab') {
-            setOpen(false)
+            closeOpen()
           }
         }}
         aria-activedescendant={open ? `${id}-${active}` : undefined}

@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { summaryPath } from './summary-reference.ts'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { useTitan } from '#web-connection/connection.ts'
@@ -123,10 +124,24 @@ export function useHypnosPresentation({
       .catch((error: Error) => notify({ text: error.message }))
   }
 
-  const open = () => {
+  const show = () => {
     setShown(true)
     closeSummary()
     showTitanPage({ id: titanId })
+  }
+
+  const open = () => {
+    const showing = disclosureValue({
+      current: enabled && shown && onTitanPage && !summary,
+      opened: true,
+      closed: false,
+    })
+
+    if (showing) {
+      show()
+    } else {
+      setShown(false)
+    }
   }
 
   const returning = intents.some(intent => ![
@@ -164,7 +179,7 @@ export function useHypnosPresentation({
         const origin = location.href
 
         if (next) {
-          open()
+          show()
         }
 
         void changeHypnos({
