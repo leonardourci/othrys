@@ -1513,7 +1513,7 @@ test(
       'region',
       { name: 'Drawing Two shop windows' },
     )
-    await drawing.locator('iframe').contentFrame()
+    await drawing.locator('iframe[aria-label]').contentFrame()
       .getByText('All in birch')
       .waitFor()
     await page.keyboard.press('Escape')

@@ -3328,7 +3328,7 @@ async function annotateProposal({
   note: string
 }) {
   const drawing = proposal({ page })
-  const inside = drawing.locator('iframe').contentFrame()
+  const inside = drawing.locator('iframe[aria-label]').contentFrame()
   const original = inside.getByText('First proposal')
   await original.waitFor()
   await drawing.getByRole(
@@ -3380,7 +3380,7 @@ test(
     await chooseTitanMenu({ page })
     const summary = summaryView({ page })
     const drawing = proposal({ page })
-    const frame = drawing.locator('iframe')
+    const frame = drawing.locator('iframe[aria-label]')
     const phone = drawing.getByRole(
       'radio',
       { name: 'Phone' },
@@ -3472,6 +3472,45 @@ test(
 )
 
 test(
+  'a drawing in the summary counts what looks broken, shows its place and makes a ticked one a comment',
+  async () => {
+    const { titan } = await saveProposal({ below: '<div style="height: 1500px"></div><progress value=".7" style="width: 600px"></progress>' })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Summary',
+        exact: true,
+      },
+    ).click()
+    const drawing = proposal({ page })
+    await drawing.getByRole(
+      'button',
+      { name: '1 thing looks broken' },
+    ).click()
+    const list = page.getByRole(
+      'dialog',
+      { name: '1 thing looks broken' },
+    )
+    await list.getByText('A part of the page is wider than the screen').click()
+    await expect.poll(() => drawing.locator('iframe[aria-label]').contentFrame()
+      .getByRole('progressbar')
+      .evaluate(element => element.getBoundingClientRect().top < innerHeight)).toBe(true)
+    await list.getByRole('checkbox').click()
+    const note = page.getByRole(
+      'group',
+      { name: 'Comments on the drawing' },
+    ).locator('.comment-card .composer-text')
+    await expect.poll(() => note.allTextContents()).toEqual(['A part of the page is wider than the screen (Phone, 390 px)'])
+    await list.getByRole('checkbox').click()
+    await expect.poll(() => note.count()).toBe(0)
+  },
+)
+
+test(
   'a drawing note remains visible and removable before sending an unrelated message from the sky',
   async () => {
     const {
@@ -3495,7 +3534,7 @@ test(
       page,
       note,
     })
-    const pinned = await proposal({ page }).locator('iframe')
+    const pinned = await proposal({ page }).locator('iframe[aria-label]')
       .elementHandle()
     await draw({
       owner: titan,
@@ -3580,12 +3619,12 @@ test(
       },
     ).click()
     const drawing = proposal({ page })
-    const inside = drawing.locator('iframe').contentFrame()
+    const inside = drawing.locator('iframe[aria-label]').contentFrame()
     const variant = summaryView({ page }).getByRole(
       'region',
       { name: 'Drawing Variant' },
     )
-    const other = variant.locator('iframe').contentFrame()
+    const other = variant.locator('iframe[aria-label]').contentFrame()
     const notes = page.getByRole(
       'group',
       { name: 'Comments on the drawing' },
@@ -3644,7 +3683,7 @@ test(
       'Computer',
       'Dark',
     ])
-    expect(await variant.locator('iframe').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth)).toBe(390)
+    expect(await variant.locator('iframe[aria-label]').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth)).toBe(390)
     await expect.poll(() => other.locator('html').evaluate(root => getComputedStyle(root).colorScheme)).toBe('light')
     const headline = 'Keep this headline.'
     await annotateProposal({
