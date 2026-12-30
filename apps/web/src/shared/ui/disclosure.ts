@@ -1,3 +1,4 @@
+import { kept } from '#web-shared/stable.ts'
 import { useCallback, useState } from 'react'
 
 export function disclosureValue<T>({
@@ -57,4 +58,17 @@ export function useDisclosure({ initial = false }: { initial?: boolean } = {}) {
     close,
     show,
   ] as const
+}
+
+export function sameDisclosureValue<T>({
+  current,
+  opened,
+}: {
+  current: T
+  opened: T
+}): boolean {
+  return kept({
+    previous: current,
+    next: opened,
+  }) === current
 }

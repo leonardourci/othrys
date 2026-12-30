@@ -247,11 +247,7 @@ export function HoverActions({
       )
 
       const track = () => {
-        if (!disclosureValue({
-          current: element.matches(':popover-open'),
-          opened: true,
-          closed: false,
-        })) {
+        if (element.matches(':popover-open')) {
           frame.postRender(
             position,
             true,
