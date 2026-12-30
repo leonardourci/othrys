@@ -844,6 +844,15 @@ export async function leftoversIn({
         path,
         runQuietly,
       })
+      const holdsResults = checkouts.length > 0 || linked({
+        folder,
+        path,
+        aroundToo: false,
+        links,
+      }) || await holdsReleaseFiles({
+        path,
+        runQuietly,
+      })
       items.push({
         path,
         kind: 'temp files',
@@ -852,15 +861,7 @@ export async function leftoversIn({
           checkouts,
           bare,
         }),
-        save: checkouts.length || linked({
-          folder,
-          path,
-          aroundToo: false,
-          links,
-        }) || await holdsReleaseFiles({
-          path,
-          runQuietly,
-        }) ? 'saves its files and work first' : undefined,
+        save: holdsResults ? 'saves its files and work first' : undefined,
       })
     }
 
@@ -977,7 +978,7 @@ export async function leftoversIn({
     })
   }
 
-  const listed = await sizes({
+  return sizes({
     items: [
       ...items,
       {
@@ -993,8 +994,6 @@ export async function leftoversIn({
     ],
     runQuietly,
   })
-
-  return listed
 }
 
 const linkedFromAnotherCopy = ({ folder }: { folder: TaskFolder }): boolean => {

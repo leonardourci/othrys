@@ -566,6 +566,11 @@ export async function saveLeftover({
   links: string
 }): Promise<void> {
   const keptLinks = attempt.links
+  const runtimeFolder = taskRuntimeDir({ task })
+  const keptRoot = join(
+    canonical({ path: runtimeFolder }) ?? runtimeFolder,
+    FROM_COPY,
+  )
 
   const copyEntry = ({
     from,
@@ -583,10 +588,7 @@ export async function saveLeftover({
       from,
       to,
       links: keptLinks,
-      keptRoot: join(
-        taskRuntimeDir({ task }),
-        FROM_COPY,
-      ),
+      keptRoot,
     })
   }
 
