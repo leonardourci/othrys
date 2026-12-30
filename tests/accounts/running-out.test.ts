@@ -250,7 +250,7 @@ test(
 )
 
 test(
-  'an account that is out is read every five minutes and tried at once when it has room again, but not at every reading with room',
+  'an account that is out recovers on each newer reading with room, without retrying the same reading',
   async () => {
     const clock = useFakeClock({
       now: START,
@@ -337,13 +337,26 @@ test(
       check: () => tries.times.length === 2 && allStopped(),
     })
 
-    for (const time of [
-      '10:15',
-      '10:20',
-    ]) {
+    for (const {
+      time,
+      count,
+    } of [
+        {
+          time: '10:15',
+          count: 3,
+        },
+        {
+          time: '10:20',
+          count: 4,
+        },
+      ]) {
       await readAt({
         time,
         answer: 'week-only',
+      })
+      await until({
+        what: 'the new reading to release one try',
+        check: () => tries.times.length === count && allStopped(),
       })
     }
 
@@ -357,11 +370,13 @@ test(
     })
     await until({
       what: 'the next regular try',
-      check: () => tries.times.length > 2,
+      check: () => tries.times.length === 5,
     })
     expect(tries.times).toEqual([
       '10:05',
       '10:10',
+      '10:15',
+      '10:20',
       '10:25',
     ])
   },
@@ -513,7 +528,7 @@ test.each([
     const account = `claude:${name}`
     const folder = login({
       name,
-      answer: 'spent',
+      answer: 'week-only',
     })
     const backup = `claude:${name}-backup`
     login({
@@ -546,6 +561,15 @@ test.each([
       },
     })
     await checkAccountsAtWork()
+    expect(JSON.parse(readFileSync(
+      marks,
+      'utf8',
+    ))[account]).toBeDefined()
+    await checkAccountsAtWork()
+    expect(JSON.parse(readFileSync(
+      marks,
+      'utf8',
+    ))[account]).toBeDefined()
     answerQuota({
       login: folder,
       answer: 'week-only',
