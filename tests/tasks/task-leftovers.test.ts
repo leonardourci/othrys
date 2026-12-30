@@ -1,8 +1,9 @@
 // Runs for: apps/server/tasks, apps/server/projects
 // Holds: the dry-run inventory and automatic saving of closed-task checkouts, generated folders, ignored files, linked results and phone releases; in-use protection, snapshot readback, failure and restart recovery, kept-file links, and reporting unowned folders without deletion.
 import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -131,6 +132,20 @@ const close = ({
     'outcome',
     key,
     'done',
+  ],
+})
+
+const reopen = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => titan.owner({
+  args: [
+    'outcome',
+    key,
+    '--clear',
   ],
 })
 
@@ -1351,12 +1366,14 @@ test.each([
     key: 'changed',
     script: ({ copy }: { copy: string }) => `case "$*" in *update-ref*) echo later > '${copy}/src/later.ts';; esac`,
     reason: 'it changed while its work was saved',
+    laterFileStays: true,
   },
   {
     when: 'has a save that cannot be read back',
     key: 'unreadable',
     script: () => 'case "$*" in *update-ref*) exit 0;; esac',
     reason: 'its saved work could not be read back from',
+    laterFileStays: false,
   },
 ])(
   'a copy that $when stays where it was, with all its files',
@@ -1364,6 +1381,7 @@ test.each([
     key,
     script,
     reason,
+    laterFileStays,
   }) => {
     const titan = await othrys.titan()
     const {
@@ -1401,7 +1419,7 @@ test.each([
     expect(existsSync(join(
       copy,
       'src/later.ts',
-    ))).toBe(key === 'changed')
+    ))).toBe(laterFileStays)
   },
 )
 
@@ -2476,6 +2494,57 @@ test(
       'node_modules/pkg/screenshots',
     ))).toBe(false)
     expect((await cleanupLines({ task: id })).at(-1).status).toContain('git cannot read')
+
+    const keptTemp = join(
+      folder,
+      'from-copy/temp',
+    )
+    const recordCount = () => readdirSync(linksFolder).flatMap(name => JSON.parse(readFileSync(
+      join(
+        linksFolder,
+        name,
+      ),
+      'utf8',
+    )) as unknown[]).length
+    const afterFirstPass = () => ({
+      keptEntries: readdirSync(keptTemp).sort(),
+      linked: readlinkSync(join(
+        temp,
+        'linked',
+      )),
+      reports: readlinkSync(join(
+        temp,
+        'reports',
+      )),
+      recordFiles: readdirSync(linksFolder).sort(),
+      records: recordCount(),
+    })
+    const first = afterFirstPass()
+    expect(first.records).toBeGreaterThan(0)
+
+    await cleanAfter({ hours: HELD_BACK_HOURS })
+    await reopen({
+      titan,
+      key: 'save-leftovers',
+    })
+    await close({
+      titan,
+      key: 'save-leftovers',
+    })
+    const linesBefore = (await cleanupLines({ task: id })).length
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the revisit of the saved temp links',
+      check: async () => (await cleanupLines({ task: id })).length > linesBefore,
+    })
+    expect(afterFirstPass()).toEqual(first)
+    expect(readFileSync(
+      join(
+        temp,
+        'linked/report.html',
+      ),
+      'utf8',
+    )).toBe('linked report')
   },
 )
 
@@ -3288,5 +3357,695 @@ test(
     }
 
     expect(lstatSync(outer).isSymbolicLink()).toBe(false)
+  },
+)
+
+const cleanedMark = ({ folder }: { folder: string }) => existsSync(join(
+  folder,
+  'cleaned.json',
+))
+
+test(
+  'an abandoned Git socket and FIFOs hold no work, so their checkout is still saved and removed',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'ipc-entries',
+    })
+    const { id } = await titan.task({ key: 'ipc-entries' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unique settings',
+        'cache-data/data.txt': 'ignored data',
+        '.git/info/exclude': 'cache-data\n',
+      },
+    })
+    // KEEP: the child exits at once and leaves its socket file behind, as a stopped Git file-system monitor does; a relative name keeps the path short enough to bind.
+    execFileSync(
+      process.execPath,
+      [
+        '--eval',
+        "require('node:net').createServer().listen(process.argv[1], () => process.exit(0))",
+        'fsmonitor--daemon.ipc',
+      ],
+      {
+        cwd: join(
+          checkout,
+          '.git',
+        ),
+        stdio: 'ignore',
+      },
+    )
+    const pipes = [
+      'events.pipe',
+      'cache-data/events.pipe',
+    ]
+
+    for (const pipe of pipes) {
+      execFileSync(
+        'mkfifo',
+        [join(
+          checkout,
+          pipe,
+        )],
+        { stdio: 'ignore' },
+      )
+      expect(lstatSync(join(
+        checkout,
+        pipe,
+      )).isFIFO()).toBe(true)
+    }
+
+    expect(lstatSync(join(
+      checkout,
+      '.git/fsmonitor--daemon.ipc',
+    )).isSocket()).toBe(true)
+    await close({
+      titan,
+      key: 'ipc-entries',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the checkout with socket and FIFOs to be cleaned',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toMatch(/^cleaned/)
+    expect(cleanedMark({ folder })).toBe(true)
+
+    const saved = readlinkSync(checkout)
+
+    for (const [
+      file,
+      text,
+    ] of [
+      [
+        '.env',
+        'unique settings',
+      ],
+      [
+        'cache-data/data.txt',
+        'ignored data',
+      ],
+    ]) {
+      expect(readFileSync(
+        join(
+          saved,
+          file!,
+        ),
+        'utf8',
+      )).toBe(text)
+    }
+
+    for (const ipc of [
+      '.git/fsmonitor--daemon.ipc',
+      ...pipes,
+    ]) {
+      expect(lstatSync(
+        join(
+          saved,
+          ipc,
+        ),
+        { throwIfNoEntry: false },
+      )).toBeUndefined()
+    }
+
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+    git({
+      cwd: saved,
+      args: [
+        'fsck',
+        '--full',
+      ],
+    })
+  },
+)
+
+test(
+  'a submodule checkout stays with its parent, keeps its unique edits, and loses its installed packages',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'submodule-child',
+    })
+    const { id } = await titan.task({ key: 'submodule-child' })
+    const donor = titan.folder({ name: 'submodule-donor' })
+    write({
+      root: donor,
+      files: {
+        '.gitignore': 'node_modules\n',
+        'donor.txt': 'donor',
+      },
+    })
+
+    for (const args of [
+      [
+        'init',
+        '-q',
+        '-b',
+        'main',
+      ],
+      [
+        'add',
+        '.',
+      ],
+      [
+        'commit',
+        '-q',
+        '-m',
+        'donor',
+      ],
+    ]) {
+      git({
+        cwd: donor,
+        args,
+      })
+    }
+
+    const parent = join(
+      folder,
+      'parent',
+    )
+    const submodule = join(
+      parent,
+      'deps/donor',
+    )
+    pushedClone({
+      path: parent,
+      files: {
+        'unique-parent.txt': 'parent work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    // KEEP: Git refuses local-path submodules unless the file protocol is allowed, so only this command allows it.
+    git({
+      cwd: parent,
+      args: [
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        '-q',
+        donor,
+        'deps/donor',
+      ],
+    })
+    git({
+      cwd: parent,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'add donor',
+      ],
+    })
+    write({
+      root: submodule,
+      files: {
+        'donor.txt': 'edited',
+        'edit.txt': 'submodule work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'submodule-child',
+    })
+    expect(await listed({
+      titan,
+      key: 'submodule-child',
+      root: folder,
+    })).toEqual({
+      goes: [
+        'parent/deps/donor/node_modules',
+        'parent/node_modules',
+      ],
+      stays: {
+        parent: 'it has submodules',
+        'parent/deps/donor': 'it has submodules',
+      },
+      whole: undefined,
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the parent and its submodule to be looked at',
+      check: () => cleanedMark({ folder }),
+    })
+    const line = (await cleanupLines({ task: id })).at(-1)
+    expect(line.status).toContain('parent/deps/donor: it has submodules')
+
+    for (const path of [
+      parent,
+      submodule,
+    ]) {
+      expect(lstatSync(path).isSymbolicLink()).toBe(false)
+      expect(git({
+        cwd: path,
+        args: [
+          'rev-parse',
+          '--is-inside-work-tree',
+        ],
+      })).toBe('true')
+    }
+
+    expect(lstatSync(join(
+      submodule,
+      '.git',
+    )).isFile()).toBe(true)
+    expect(git({
+      cwd: parent,
+      args: [
+        'submodule',
+        'status',
+      ],
+    })).toContain('deps/donor')
+
+    const status = git({
+      cwd: submodule,
+      args: [
+        'status',
+        '--porcelain',
+      ],
+    })
+    expect(status).toContain('donor.txt')
+    expect(status).toContain('edit.txt')
+    expect(readFileSync(
+      join(
+        submodule,
+        'donor.txt',
+      ),
+      'utf8',
+    )).toBe('edited')
+    expect(readFileSync(
+      join(
+        submodule,
+        'edit.txt',
+      ),
+      'utf8',
+    )).toBe('submodule work')
+    expect(readFileSync(
+      join(
+        parent,
+        'unique-parent.txt',
+      ),
+      'utf8',
+    )).toBe('parent work')
+
+    for (const packages of [
+      join(
+        parent,
+        'node_modules',
+      ),
+      join(
+        submodule,
+        'node_modules',
+      ),
+    ]) {
+      expect(existsSync(packages)).toBe(false)
+    }
+  },
+)
+
+test(
+  'a worktree in the task folder is saved, removed and restored, and its reflog-only commit survives Git garbage collection',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'runtime-worktree',
+    })
+    const { id } = await titan.task({ key: 'runtime-worktree' })
+    const origin = titan.folder({ name: 'worktree-origin' })
+    write({
+      root: origin,
+      files: {
+        'README.md': 'origin',
+        '.gitignore': '.env\n',
+      },
+    })
+
+    for (const args of [
+      [
+        'init',
+        '-q',
+        '-b',
+        'main',
+      ],
+      [
+        'add',
+        '.',
+      ],
+      [
+        'commit',
+        '-q',
+        '-m',
+        'origin',
+      ],
+    ]) {
+      git({
+        cwd: origin,
+        args,
+      })
+    }
+
+    const worktree = join(
+      folder,
+      'side',
+    )
+    git({
+      cwd: origin,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        'side-work',
+        worktree,
+      ],
+    })
+    write({
+      root: worktree,
+      files: { 'reflog-only.txt': 'reflog-only work' },
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'Worktree history',
+      ],
+    })
+    const reflogCommit = git({
+      cwd: worktree,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'reset',
+        '--hard',
+        'HEAD~1',
+      ],
+    })
+    write({
+      root: worktree,
+      files: {
+        'new.txt': 'uncommitted work',
+        '.env': 'private settings',
+      },
+    })
+    await close({
+      titan,
+      key: 'runtime-worktree',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the runtime worktree to be saved',
+      check: () => cleanedMark({ folder }),
+    })
+    expect((await cleanupLines({ task: id })).at(-1).status).toMatch(/^cleaned/)
+
+    const saved = readlinkSync(worktree)
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('private settings')
+    expect(existsSync(`${saved}.worktree-git`)).toBe(true)
+    expect(git({
+      cwd: origin,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('uncommitted work')
+    git({
+      cwd: origin,
+      args: [
+        'reflog',
+        'expire',
+        '--expire=now',
+        '--expire-unreachable=now',
+        '--all',
+      ],
+    })
+    git({
+      cwd: origin,
+      args: [
+        'gc',
+        '--prune=now',
+      ],
+    })
+    expect(git({
+      cwd: origin,
+      args: [
+        'show',
+        `${reflogCommit}:reflog-only.txt`,
+      ],
+    })).toBe('reflog-only work')
+
+    const restore = runRestore({
+      text: readFileSync(
+        `${saved}.restore.md`,
+        'utf8',
+      ),
+    })
+    expect(restore.command).not.toContain('/.git-saved-')
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('uncommitted work')
+
+    const listedTrees = git({
+      cwd: origin,
+      args: [
+        'worktree',
+        'list',
+      ],
+    })
+    expect(listedTrees).not.toContain(worktree)
+    expect(listedTrees).not.toContain(join(
+      realpathSync(folder),
+      'side',
+    ))
+  },
+)
+
+test(
+  'a task folder reached through a symbolic link still saves a repository nested in an ignored folder',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'linked-runtime',
+    })
+    const { id } = await titan.task({ key: 'linked-runtime' })
+    const moved = titan.folder({ name: 'moved-runtime' })
+
+    if (existsSync(folder)) {
+      renameSync(
+        folder,
+        moved,
+      )
+    }
+
+    symlinkSync(
+      moved,
+      folder,
+      'dir',
+    )
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: { '.git/info/exclude': 'vendor\n' },
+    })
+    pushedClone({
+      path: join(
+        checkout,
+        'vendor/inner',
+      ),
+      files: { 'new.txt': 'nested unique work' },
+    })
+    await close({
+      titan,
+      key: 'linked-runtime',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the nested repository to be saved through the linked folder',
+      check: () => cleanedMark({ folder }),
+    })
+    expect((await cleanupLines({ task: id })).at(-1).status).toMatch(/^cleaned/)
+
+    const saved = readlinkSync(checkout)
+    const nested = join(
+      saved,
+      'vendor/inner',
+    )
+    expect(lstatSync(nested).isSymbolicLink()).toBe(true)
+
+    for (const path of [
+      nested,
+      join(
+        folder,
+        'from-copy/runtime/work/vendor/inner',
+      ),
+    ]) {
+      expect(git({
+        cwd: path,
+        args: [
+          'show',
+          `refs/othrys/discarded/${id}:new.txt`,
+        ],
+      })).toBe('nested unique work')
+    }
+  },
+)
+
+test(
+  'a cleanup journal left after the saved folder moved aside, before its link existed, restores the link and finishes the removal',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'journal-window',
+    })
+    const { id } = await titan.task({ key: 'journal-window' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unique settings',
+      },
+    })
+    const original = join(
+      titan.folder({ name: 'journal-original' }),
+      'work',
+    )
+    cpSync(
+      checkout,
+      original,
+      {
+        recursive: true,
+        verbatimSymlinks: true,
+      },
+    )
+    await close({
+      titan,
+      key: 'journal-window',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the real save to finish',
+      check: () => cleanedMark({ folder }),
+    })
+    const kept = readlinkSync(checkout)
+    expect(git({
+      cwd: kept,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+
+    await cleanAfter({ hours: HELD_BACK_HOURS })
+    const removing = `${checkout}.${randomUUID()}.removing`
+    const journal = join(
+      process.env.OTHRYS_HOME!,
+      'runtime/cleanup-move.json',
+    )
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        // KEEP: the state a kill leaves between renaming the folder to .removing and linking its old path to the verified save.
+        unlinkSync(checkout)
+        rmSync(join(
+          folder,
+          'cleaned.json',
+        ))
+        renameSync(
+          original,
+          removing,
+        )
+        mkdirSync(
+          dirname(journal),
+          { recursive: true },
+        )
+        writeFileSync(
+          journal,
+          JSON.stringify({
+            from: checkout,
+            checking: `${checkout}.${randomUUID()}.checking`,
+            removing,
+            kept,
+          }),
+        )
+        expect(lstatSync(
+          checkout,
+          { throwIfNoEntry: false },
+        )).toBeUndefined()
+        expect(existsSync(removing)).toBe(true)
+      },
+    })
+    expect(existsSync(removing)).toBe(true)
+
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the interrupted removal to finish',
+      check: () => cleanedMark({ folder }) && !existsSync(removing),
+    })
+    expect(readlinkSync(checkout)).toBe(kept)
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique settings')
+    expect(git({
+      cwd: checkout,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+    expect(readdirSync(folder).filter(name => name.endsWith('.removing'))).toEqual([])
+    expect(existsSync(journal)).toBe(false)
   },
 )
