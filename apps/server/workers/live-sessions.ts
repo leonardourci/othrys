@@ -872,7 +872,7 @@ export function createLiveSessions({
           const ownerWroteOnCard = latest?.replies?.some(reply => reply.id === item.id
             && reply.fromOwner)
 
-          if (ownerWroteOnCard && !item.text.startsWith('/')) {
+          if (ownerWroteOnCard && !item.text.startsWith('/') && !item.text.includes(RECORD_ASK)) {
             item.text = `${RECORD_ASK}\n\n${item.text}`
           }
 
