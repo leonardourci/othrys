@@ -492,7 +492,7 @@ describe(
           ],
         })
         expect(preferred.status).toBe(0)
-        expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
+        expect(preferred.stdout).toContain('pick: claude:test Claude Opus 5.5')
         expect(preferred.stdout).toContain('owner override')
         expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5 --fast on')
       },
@@ -524,7 +524,7 @@ describe(
           ],
         }))
         expect(simple).toMatchObject({
-          pick: 'claude:test haiku effort low',
+          pick: expect.stringMatching(/^claude:test Claude Haiku .+ effort low$/),
           skipped: [expect.stringMatching(/^codex: no account of Titan /)],
         })
       },

@@ -546,7 +546,7 @@ test(
       what: 'the first start to run on Codex',
       check: () => taskStateText({ task: card.id as string }).includes('account codex:room'),
     })
-    expect(await pick()).toBe(`${claude.name} opus effort medium`)
+    expect(await pick()).toMatch(new RegExp(`^${claude.name} Claude Opus .+ effort medium$`))
   },
 )
 
@@ -648,7 +648,7 @@ test(
       expect(
         pick,
         JSON.stringify(named),
-      ).toBe(`${only.name} opus effort medium`)
+      ).toMatch(new RegExp(`^${only.name} Claude Opus .+ effort medium$`))
     }
   },
 )
