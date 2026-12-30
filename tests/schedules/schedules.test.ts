@@ -3458,6 +3458,14 @@ test(
         id,
       ],
     })
+    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({
+      list: [
+        {
+          id,
+          when: 'every 3 days at 09:00',
+        },
+      ],
+    })
     expect(await next()).toMatchObject({
       schedule: { when },
       nextRun: '2027-03-14T13:00:00.000Z',

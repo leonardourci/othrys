@@ -90,7 +90,7 @@ export function previewSchedule({
   if (!parsed.success) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: `Choose a valid date and time, 1 to ${MOST_HOURS} whole hours, and weekdays`,
+      message: `Choose a valid date and time, 1 to ${MOST_HOURS} whole hours, a whole number of days, and weekdays`,
     })
   }
 
