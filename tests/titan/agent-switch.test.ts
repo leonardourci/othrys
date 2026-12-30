@@ -427,6 +427,8 @@ test(
         'send',
         '--task',
         'one-move',
+        '--about',
+        'update',
         '--account',
         OUTSIDE,
         ...flags,
