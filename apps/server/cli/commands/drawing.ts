@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { meta } from '#cli/cli-support.ts'
 import { requestCwd, requestEnv } from '#cli/request-context.ts'
+import { SCHEMES, WIDTHS } from '#drawings/model.ts'
 import { showDrawing } from '#drawings/show.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 
@@ -20,6 +21,16 @@ export const drawingCommand = defineCommand({
       type: 'string',
       placeholder: '<UUID>,<UUID>',
       description: 'Notes this version follows. Unknown or other-drawing IDs are omitted and named in the receipt.',
+    },
+    'only-on': {
+      type: 'choice',
+      values: WIDTHS,
+      description: 'The page was made for this one only, so its Computer / Phone switch is left out.',
+    },
+    'only-in': {
+      type: 'choice',
+      values: SCHEMES,
+      description: 'The page was made for this one only, so its Light / Dark switch is left out.',
     },
     task: {
       type: 'string',
@@ -55,6 +66,8 @@ export const drawingCommand = defineCommand({
         input.page,
       ),
       afterNotes: input['after-notes'],
+      onlyOn: input['only-on'],
+      onlyIn: input['only-in'],
       meta: meta({
         values: {
           ...input,
@@ -64,7 +77,8 @@ export const drawingCommand = defineCommand({
     })
   },
   hints: () => [
-    'Othrys gives every drawing its Play / Comment, Computer / Phone and Light / Dark switches: draw only the content, and follow light and dark with color-scheme and light-dark()',
+    'Othrys gives every drawing its Play / Comment, Computer / Phone and Light / Dark switches: draw only the content, and every drawing works in light and dark and on a computer and a phone',
+    'A page made for only one of them says so with --only-on or --only-in, and Othrys leaves that switch out',
     'tooWide names what runs out of a phone 390 pixels wide',
     'Look at the drawing at its address, which opens only on this computer; the owner opens it on the task in Othrys',
     'A page there has no network, so what it cannot load is named under missing',

@@ -1,9 +1,8 @@
+import type { MadeFor, Scheme, Width } from '#drawings/model.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
-import type { Scheme } from './drawing-page.tsx'
 
 type Mode = 'play' | 'comment'
-type Width = 'computer' | 'phone'
 
 export interface Base {
   mode: Mode
@@ -52,11 +51,25 @@ const SCHEMES = [
 export const shownScheme = (): Scheme =>
   getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light'
 
+export const madeFor = ({
+  base,
+  version,
+}: {
+  base: Base
+  version: MadeFor
+}): Base => ({
+  ...base,
+  width: version.onlyOn ?? base.width,
+  scheme: version.onlyIn ?? base.scheme,
+})
+
 export function DrawingBar({
   base,
+  version,
   change,
 }: {
   base: Base
+  version: MadeFor
   change({ base }: { base: Partial<Base> }): void
 }) {
   return (
@@ -68,20 +81,24 @@ export function DrawingBar({
         iconsOnPhone
         onChange={({ value }) => change({ base: { mode: value as Mode } })}
       />
-      <Segmented
-        label="Computer or phone"
-        value={base.width}
-        options={WIDTHS}
-        iconsOnPhone
-        onChange={({ value }) => change({ base: { width: value as Width } })}
-      />
-      <Segmented
-        label="Light or dark"
-        value={base.scheme}
-        options={SCHEMES}
-        iconsOnPhone
-        onChange={({ value }) => change({ base: { scheme: value as Scheme } })}
-      />
+      {!version.onlyOn && (
+        <Segmented
+          label="Computer or phone"
+          value={base.width}
+          options={WIDTHS}
+          iconsOnPhone
+          onChange={({ value }) => change({ base: { width: value as Width } })}
+        />
+      )}
+      {!version.onlyIn && (
+        <Segmented
+          label="Light or dark"
+          value={base.scheme}
+          options={SCHEMES}
+          iconsOnPhone
+          onChange={({ value }) => change({ base: { scheme: value as Scheme } })}
+        />
+      )}
     </>
   )
 }

@@ -32,7 +32,7 @@ export function DrawingTile({
       <span aria-hidden="true" className="pointer-events-none relative h-drawing-tile-height w-drawing-tile flex-none overflow-hidden rounded-sm border border-line">
         {address && (
           <DrawingPage
-            base={{ scheme: shownScheme() }}
+            base={{ scheme: newest.onlyIn ?? shownScheme() }}
             still
             title={drawing.title}
             address={address}

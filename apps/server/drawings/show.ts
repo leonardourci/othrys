@@ -10,6 +10,7 @@ import { othrysHome } from '#store/storage.ts'
 import type { Card } from '#tasks/model.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { drawingAddress, saveDrawing } from './files.ts'
+import type { MadeFor } from './model.ts'
 import { packDrawingPage } from './pack.ts'
 import { tooWideOnPhone } from './too-wide.ts'
 
@@ -47,7 +48,9 @@ export async function showDrawing({
   page,
   meta,
   afterNotes,
-}: {
+  onlyOn,
+  onlyIn,
+}: MadeFor & {
   titanId: string
   task: string
   page: string
@@ -117,7 +120,11 @@ export async function showDrawing({
         name,
       })
 
-      if (newest?.digest === digest) {
+      const unchanged = newest?.digest === digest
+        && newest.onlyOn === onlyOn
+        && newest.onlyIn === onlyIn
+
+      if (unchanged) {
         return { skipped: 'unchanged' }
       }
 
@@ -137,6 +144,8 @@ export async function showDrawing({
             version: {
               number: (newest?.number ?? 0) + 1,
               digest,
+              onlyOn,
+              onlyIn,
             },
           },
         },
@@ -151,7 +160,7 @@ export async function showDrawing({
     name,
   })
 
-  const tooWide = await tooWideOnPhone({ html })
+  const tooWide = onlyOn === 'computer' ? [] : await tooWideOnPhone({ html })
   const server = await readServer({ titanId })
   const address = drawingAddress({
     token: localToken(),
