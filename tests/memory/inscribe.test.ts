@@ -187,7 +187,7 @@ test(
 )
 
 test(
-  '/inscribe-compact asks for an inscribe pass and compacts only once it finishes, with later messages behind the compaction; a failed pass shows its error and never compacts',
+  '/inscribe-compact holds later messages and requires its own successful pass, while an earlier standalone save still compacts',
   async () => {
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Settle how releases work' })
@@ -287,6 +287,12 @@ test(
         ask: COMMAND_ASK,
       }) === 2,
     })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
     await titan.owner({
       args: [
         'titan',
@@ -311,8 +317,12 @@ test(
       what: 'the failed command to leave the queue',
       check: () => held()?.length === 0,
     })
+    await until({
+      what: 'the earlier standalone save to compact after the failed command',
+      check: () => finishedCompactions({ titan }) === 2,
+    })
     await idle({ titan })
-    expect(compacts()).toBe(1)
+    expect(compacts()).toBe(2)
 
     await send({
       titan,
@@ -322,7 +332,7 @@ test(
       what: 'the command to fail when the ask turn ends without a pass',
       check: () => failure()?.includes('without finishing an inscribe pass') === true,
     })
-    expect(compacts()).toBe(1)
+    expect(compacts()).toBe(2)
   },
 )
 
