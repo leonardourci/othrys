@@ -4553,3 +4553,112 @@ test(
     )).toBe('unique draft')
   },
 )
+
+test(
+  'an ignored build containing a bare repository keeps its Git objects while installed packages go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'bare-build'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        '.gitignore': 'node_modules\n.env\nbuild\n',
+        'new.txt': 'unique work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    const bare = join(
+      checkout,
+      'build/archive.git',
+    )
+    mkdirSync(
+      bare,
+      { recursive: true },
+    )
+    git({
+      cwd: bare,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        '.',
+      ],
+    })
+    renameSync(
+      join(
+        bare,
+        'objects',
+      ),
+      join(
+        bare,
+        'object-store',
+      ),
+    )
+    symlinkSync(
+      'object-store',
+      join(
+        bare,
+        'objects',
+      ),
+      'dir',
+    )
+    write({
+      root: bare,
+      files: { 'payload.txt': 'unique bare object' },
+    })
+    const object = git({
+      cwd: bare,
+      args: [
+        'hash-object',
+        '-w',
+        'payload.txt',
+      ],
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'bare build cleanup',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('it holds a git repository without a checkout')
+    expect(git({
+      cwd: bare,
+      args: [
+        'cat-file',
+        '-p',
+        object,
+      ],
+    })).toBe('unique bare object')
+    expect(readFileSync(
+      join(
+        bare,
+        'payload.txt',
+      ),
+      'utf8',
+    )).toBe('unique bare object')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
+  },
+)
