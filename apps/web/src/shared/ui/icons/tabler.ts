@@ -113,7 +113,6 @@ const UsageIcon = createReactComponent(
   ],
 )
 
-// Tabler renders the interface icons, including the shapes drawn for Othrys.
 export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   search: IconSearch,
   download: IconDownload,
