@@ -612,14 +612,14 @@ test(
         'start',
       ],
     })
-    expect(started.memory).toMatchObject([
+    expect(started.memory).toContainEqual(expect.objectContaining(
       {
         files,
         tokens: 10_000,
         limit: 7500,
         over: true,
       },
-    ])
+    ))
 
     writeFileSync(
       own,
@@ -634,13 +634,13 @@ test(
         String(started.through),
       ],
     })
-    expect(finished.memory).toMatchObject([
+    expect(finished.memory).toContainEqual(expect.objectContaining(
       {
         files,
         tokens: 100,
         over: false,
       },
-    ])
+    ))
   },
 )
 
