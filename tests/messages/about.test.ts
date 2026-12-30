@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { agentCli, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 const KINDS = 'decision, learning, next, update'
 
@@ -54,6 +54,18 @@ test(
       await caller.run({ args: report({ args }) })
     }
 
+    const flagFirst = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        '--about',
+        'decision',
+        'note',
+        'One feed',
+      ],
+    })
+    expect(flagFirst.status).toBe(0)
     const unknown = await caller.refused({
       args: report({
         args: [
@@ -90,6 +102,7 @@ test(
       'reply: Learned: the list scrolls by itself',
       'done: Left to do: The longest list',
       'note: Halfway through',
+      'note: Decision: One feed',
     ])
   },
 )
