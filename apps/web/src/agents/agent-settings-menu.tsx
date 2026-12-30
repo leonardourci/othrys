@@ -130,9 +130,10 @@ export function usePickerPlace({
 
       const menuOpen = () => roomElement.querySelector('[aria-expanded="true"]') !== null
 
-      // Folding or unfolding under the owner's focus or open menu would unmount or hide the control they are using.
+      const ownerIsUsingPicker = () => roomElement.contains(document.activeElement) || menuOpen()
+
       const measure = () => {
-        if (!roomElement.contains(document.activeElement) && !menuOpen()) {
+        if (!ownerIsUsingPicker()) {
           fit()
         }
       }

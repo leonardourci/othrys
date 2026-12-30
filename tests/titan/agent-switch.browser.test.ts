@@ -9,8 +9,7 @@ import { editSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 
 const OUTSIDE = 'claude:outside'
-// The pickers can fold into one menu when the model list arrives, so a press waits for the model's name.
-const PICKER = /^(Model|Worker model|Titan agent settings|Worker agent): .*· Claude (Opus|Sonnet|Haiku|Fable) \d/
+const PICKER_NAMING_A_MODEL = /^(Model|Worker model|Titan agent settings|Worker agent): .*· Claude (Opus|Sonnet|Haiku|Fable) \d/
 
 let othrys: Othrys
 let titan: Titan
@@ -82,7 +81,7 @@ async function openAccount({
 }) {
   const settings = within.getByRole(
     'button',
-    { name: PICKER },
+    { name: PICKER_NAMING_A_MODEL },
   )
   await settings.waitFor()
   await nextFrames({
