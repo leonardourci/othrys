@@ -14,6 +14,7 @@ import { MEMORY_BYTES_PER_TOKEN, WORKER_MEMORY_CONTEXT_TOKENS } from '#memory/co
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { validateChoice, chosenSettings, readQuota, type DispatchChoice } from '#accounts/dispatch.ts'
 import { knownHarness, providerIdOf } from '#agents/providers.ts'
+import { fullModelName } from '#accounts/model-catalog.ts'
 import { titanFastReaches, modelIds } from '#agents/provider.ts'
 import { SETTINGS } from '#workers/host.ts'
 import type { PauseScope } from '#pauses/model.ts'
@@ -257,7 +258,7 @@ async function hostRequestUnlocked({
           if (!models.includes(model)) {
             dispatch = warned({
               dispatch,
-              warning: `${dispatch.provider}/${settings.model} is not in the model catalog; started anyway`,
+              warning: `${dispatch.provider} · ${fullModelName({ model: settings.model })} is not in the model catalog; started anyway`,
             })
           }
         }

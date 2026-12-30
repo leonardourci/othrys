@@ -118,7 +118,7 @@ A level lists models without an order. Each model is considered on every allowed
 
 An account that is the only one of another Titan keeps room for that Titan. Work from elsewhere gets only what is left when that Titan and every agent already there go on at an even pace until the reset; otherwise the account comes after all others. An account named in a start is used without this rule. None of this refuses a start: when nothing else is left the work starts anyway, and the receipt and the `warnings:` line of `state.md` say why.
 
-The receipt of a start (`why`), `othrys dispatch` and the card name the model and the account with what it has left and how many agents are there, then the other accounts of the level's models, such as `hard: opus on personal: 98% of the week left, 4 agents there; team: 46% of the 5 hours left, 11 agents there, keeps room for Titan Hades`.
+The receipt of a start (`why`), `othrys dispatch` and the card name the model and the account with what it has left and how many agents are there, then the other accounts of the level's models, such as `hard: Claude Opus 5.6 on personal: 98% of the week left, 4 agents there; team: 46% of the 5 hours left, 11 agents there, keeps room for Titan Hades`.
 
 When more agents are at work on an account than fit until its reset, the receipt of the next start (`warnings`), `othrys dispatch` and `state.md` say how many fit. That number comes from what one agent used there so far, counted since the server started: how far the reading moved, divided by the hours agents worked in between. An agent is taken to work for an hour, as three of four tasks do. Until three percent of a window have been seen used, nothing is said. The start goes ahead in any case.
 

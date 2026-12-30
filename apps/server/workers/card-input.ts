@@ -36,6 +36,7 @@ import { decideChatLine } from '#chat/chat-line.ts'
 import { accountLeftText, accountTakenFrom, inputAgent, nextWorker, withPick } from '#titan/agent-to-run.ts'
 import { allowsAccount, requireAccountOfTitan } from '#titan/limit.ts'
 import { harnessAccount } from '#accounts/account-choice.ts'
+import { modelNames } from '#accounts/model-catalog.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import { holdCardQueue, nextCardBatch, readyCardBatch } from '#messages/queue/message-queue.service.ts'
@@ -174,6 +175,7 @@ export async function queueCardInput({
         harness: agent.harness,
         model: agent.model,
         effort: agent.effort,
+        names: modelNames(),
       })
 
       if (effortIssue) {

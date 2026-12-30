@@ -1,5 +1,6 @@
 import { readSettingsFile } from '#settings/file.ts'
 import { accountLabel } from './account-choice.ts'
+import { fullModelName } from './model-catalog.ts'
 import { readLedger, type SpendLine } from './spend-ledger.ts'
 
 export const PERIODS = [
@@ -266,9 +267,10 @@ function helperSpent({
       const models = new Map<string, number>()
 
       for (const line of group) {
+        const model = fullModelName({ model: line.model })
         models.set(
-          line.model,
-          (models.get(line.model) ?? 0) + total({ line }),
+          model,
+          (models.get(model) ?? 0) + total({ line }),
         )
       }
 

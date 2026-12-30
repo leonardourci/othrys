@@ -517,7 +517,7 @@ test(
       ],
     ]) {
       setMedium({ models })
-      expect(await pick()).toBe('codex:room gpt-6.1-sol effort medium')
+      expect(await pick()).toBe('codex:room GPT-6.1-Sol effort medium')
     }
 
     const turn = othrys.codex.plan({
@@ -710,8 +710,8 @@ test(
         'hard',
       ],
     })
-    expect(shown.pick).toBe(`${less.name} opus effort medium`)
-    expect(shown.skipped).toContain(`${most.name}/opus: not offered`)
+    expect(shown.pick).toMatch(new RegExp(`^${less.name} Claude Opus .+ effort medium$`))
+    expect(shown.skipped).toContainEqual(expect.stringMatching(new RegExp(`^${most.name} · Claude Opus .+: not offered$`)))
   },
 )
 
