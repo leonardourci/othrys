@@ -390,7 +390,7 @@ When a finished task has been in Done for `doneAfterHours`, the setting that hid
 - `node_modules`, and `dist`, `build`, `target`, `coverage`, `.next`, `.vite`, `.cache` and `DerivedData` when the git checkout around them ignores them.
 - Folders that carry the `CACHEDIR.TAG` mark, such as Rust builds, and Python environments.
 - A readable checkout, after its unique work is saved and read back locally, including repositories with no remote.
-- Each entry of the temp folder, after saving linked files, phone releases and checkout work. The empty folder goes too.
+- Each entry of the temp folder, after saving linked files, phone releases and checkout work. The empty folder goes too. A Git repository at the temp folder root stays there with a reason on the card; its installed packages, ignored builds and nested checkouts still follow the cleanup rules.
 
 A folder stays when Git tracks anything in it or lists it as new work, or when Git cannot read its checkout. Packages are removed even from a checkout Git cannot read. Linked files, logs, screenshots and phone release files (`.aab`, `.ipa` and `mapping.txt`) are saved separately before a generated folder goes. A link takes its old place so existing file paths still open. A symbolic link to a kept regular file saves that file’s contents and records its original target under `runtime/tasks/<task>/cleanup-links/`; links to directories or unreadable targets keep the folder.
 
