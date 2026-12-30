@@ -1160,6 +1160,17 @@ test(
               width,
               height: 900,
             })
+
+            if (recipient === 'worker' && width === 390) {
+              await activeTask.getByRole(
+                'tab',
+                {
+                  name: 'Chat',
+                  exact: true,
+                },
+              ).click()
+            }
+
             await line.getByText(
               'Task build',
               { exact: true },
