@@ -1,3 +1,4 @@
+import { activateDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { sessionViewKey } from '#web-app/session-view.ts'
 import { timeUIFlow, finishAfterPaint } from '#web-app/ui-metrics.ts'
@@ -131,21 +132,27 @@ export function ProjectRow({
     disabled: !dropProject,
   })
 
-  const toggle = () => {
+  const changeOpen = ({ open: next }: { open: boolean }) => {
     const finish = timeUIFlow({
       surface: 'workspace',
       titanId,
-      action: open ? 'row.close' : 'row.open',
+      action: next ? 'row.open' : 'row.close',
     })
     void save({
       patch: {
         workspace: {
-          foldedProjects: { [column.id]: open },
+          foldedProjects: { [column.id]: !next },
         },
       },
     })
     finishAfterPaint({ finish })
   }
+
+  const toggle = () => activateDisclosure({
+    open,
+    show: () => changeOpen({ open: true }),
+    hide: () => changeOpen({ open: false }),
+  })
 
   const pinned = column.id === IDEAS_COLUMN
   const sort = useSortItem({

@@ -1037,7 +1037,6 @@ export function createHost({
     live,
     write,
     hosted,
-    record,
     retire,
   })
 

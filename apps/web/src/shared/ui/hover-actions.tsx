@@ -1,3 +1,4 @@
+import { activateDisclosure } from './disclosure.ts'
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { useId, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode, type RefObject } from 'react'
 import { frame, cancelFrame } from 'motion/react'
@@ -177,11 +178,11 @@ export function HoverActions({
           return
         }
 
-        if (element.matches(':popover-open')) {
-          hide()
-        } else {
-          reveal()
-        }
+        activateDisclosure({
+          open: element.matches(':popover-open'),
+          hide,
+          show: reveal,
+        })
       }
 
       const passWheelToCardList = (event: WheelEvent) => {

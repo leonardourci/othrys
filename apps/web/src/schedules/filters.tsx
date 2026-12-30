@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
@@ -132,7 +133,13 @@ function FilterSelect({
           className="absolute inset-0 rounded-card px-2.5"
           aria-label={chosen.length ? `${name}: ${chosen.map(({ label }) => label).join(', ')}` : `${name}: all`}
           aria-expanded={open}
-          onClick={() => setOpen({ open: !open })}
+          onClick={() => setOpen({
+            open: disclosureValue({
+              current: open,
+              opened: true,
+              closed: false,
+            }),
+          })}
         >
           <span className="flex-1 text-left">{!chosen.length && `All ${many}`}</span>
           <DisclosureChevron expanded={open} size={ICON_SIZE.inline} />

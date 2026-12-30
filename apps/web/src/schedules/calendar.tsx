@@ -7,7 +7,7 @@ import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
-import { menuPoint } from '#web-shared/ui/menu.tsx'
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { clock, dayName, formatClockTime, localFields, nextWholeHour, wallPassed, WEEKDAYS, type WallMoment } from '#web-shared/time.ts'
@@ -354,7 +354,7 @@ export function ScheduleCalendar({
   })
   const touch = useTouch()
   const nearby = useRef<HTMLDivElement>(null)
-  const menuOpenAtPressStart = useRef<string>(undefined)
+  const menuOpener = useRef<HTMLElement>(null)
   const [
     menu,
     setMenu,
@@ -534,10 +534,8 @@ export function ScheduleCalendar({
     const key = `${date} ${time}`
 
     const press = ({
-      clientX,
-      clientY,
       currentTarget,
-    }: MouseEvent) => {
+    }: MouseEvent<HTMLElement>) => {
       if (!time) {
         if (span !== 'day') {
           openDay({ date })
@@ -549,28 +547,27 @@ export function ScheduleCalendar({
             time,
           },
         })
-      } else if (menuOpenAtPressStart.current !== key) {
-        setMenu({
-          key,
-          at: menuPoint({
-            event: {
-              clientX,
-              clientY,
-              currentTarget,
-            },
-          }),
-          date,
-          time,
-        })
+      } else {
+        menuOpener.current = currentTarget
+        setMenu(current => disclosureValue<PressedSpot | undefined>({
+          current,
+          opened: {
+            key,
+            date,
+            time,
+          },
+          closed: undefined,
+          same: ({
+            current,
+            opened,
+          }) => current?.key === opened?.key,
+        }))
       }
     }
 
     return {
       name: time && `New schedule, ${longDay({ date })} at ${formatClockTime({ time })}`,
       look: menu?.key === key ? 'bg-gold-wash inset-ring inset-ring-gold-line' : 'hover:bg-hover',
-      onPointerDownCapture: () => {
-        menuOpenAtPressStart.current = menu?.key
-      },
       onClick: press,
     }
   }
@@ -768,7 +765,9 @@ export function ScheduleCalendar({
       )}
       {menu && (
         <SpotMenu
+          key={menu.key}
           spot={menu}
+          opener={menuOpener}
           day={longDay(menu)}
           create={() => create({ start: menu })}
           openDay={span === 'day' ? undefined : () => openDay(menu)}
