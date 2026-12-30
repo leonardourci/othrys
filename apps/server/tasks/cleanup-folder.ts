@@ -10,7 +10,7 @@ import { git } from '#projects/git.ts'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
+import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, NOT_A_BUILD_REASON, NOT_IGNORED_REASON, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { keptLeftover, saveLeftover } from './cleanup-save.ts'
@@ -286,35 +286,51 @@ async function removeLeftover({
     return reason
   }
 
-  try {
-    await save?.({ path: move.checking })
-    move.kept = kept && existsSync(kept) ? kept : undefined
-    replaceFile({
-      path: movePath(),
-      text: JSON.stringify(move),
-    })
+  if (save) {
+    const discardSave = () => {
+      if (kept) {
+        rmSync(
+          kept,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+    }
+    let afterSave: string | undefined
 
-    const changed = await changedSince({
-      path: move.checking,
-      started,
-      runQuietly,
-      changedByCleanup,
-    })
+    try {
+      await save({ path: move.checking })
+      move.kept = kept && existsSync(kept) ? kept : undefined
+      replaceFile({
+        path: movePath(),
+        text: JSON.stringify(move),
+      })
 
-    if (changed) {
+      const changed = await changedSince({
+        path: move.checking,
+        started,
+        runQuietly,
+        changedByCleanup,
+      })
+      afterSave = changed ? 'it changed while its work was saved' : await inUse()
+    } catch (error) {
       putBack({ move })
-
-      return 'it changed while its work was saved'
+      discardSave()
+      throw error
     }
 
-    if (!due() || await inUse()) {
-      putBack({ move })
-
-      return ACTIVE_AGAIN
+    if (!due()) {
+      afterSave = ACTIVE_AGAIN
     }
-  } catch (error) {
-    putBack({ move })
-    throw error
+
+    if (afterSave) {
+      putBack({ move })
+      discardSave()
+
+      return afterSave
+    }
   }
 
   renameSync(
@@ -564,7 +580,7 @@ async function clean({
       if (keep) {
         result.kept.push(`${name}: ${keep}`)
 
-        if (keep !== 'git does not ignore it' && keep !== 'no git checkout says it is a build') {
+        if (keep !== NOT_IGNORED_REASON && keep !== NOT_A_BUILD_REASON) {
           keptRoots.push(leftover.path)
         }
 

@@ -11,7 +11,7 @@ import type { Card } from './model.ts'
 import { quietRunner, type RunQuietly } from './run-quietly.ts'
 import { taskDone } from './select.ts'
 import { tempFolderName, tempFolderPath } from './temp-folder.ts'
-import { hasSubmodules, SUBMODULES_REASON, readableCheckout } from './unsaved-work.ts'
+import { hasSubmodules, readableCheckout, SUBMODULES_REASON, UNREADABLE_REASON } from './unsaved-work.ts'
 
 const PACKAGES = 'node_modules'
 const BUILDS = [
@@ -304,6 +304,10 @@ function kindOf({ path }: { path: string }): LeftoverKind | undefined {
 }
 
 const RELEASE_REASON = 'it holds a phone app\'s release files'
+export const NOT_IGNORED_REASON = 'git does not ignore it'
+export const NOT_A_BUILD_REASON = 'no git checkout says it is a build'
+const LINKED_REASON = 'a card or document links to it'
+const HOLDS_RESULTS_REASON = 'it holds a checkout, log or screenshot'
 
 // KEEP: crash reports of a published version can only be read with the files of that very build.
 async function holdsReleaseFiles({
@@ -377,15 +381,15 @@ async function reasonToKeep({
   const outsideGit = !work.ok && work.err.startsWith(OUTSIDE_GIT)
 
   if (!work.ok && !outsideGit) {
-    return 'git cannot read its checkout'
+    return UNREADABLE_REASON
   }
 
   if (outsideGit && kind === 'build') {
-    return 'no git checkout says it is a build'
+    return NOT_A_BUILD_REASON
   }
 
   if (work.out) {
-    return 'git does not ignore it'
+    return NOT_IGNORED_REASON
   }
 
   if (linked({
@@ -394,7 +398,7 @@ async function reasonToKeep({
     aroundToo: kind !== 'packages',
     links,
   })) {
-    return 'a card or document links to it'
+    return LINKED_REASON
   }
 
   const onlyPackages = HOLDS_NOTHING_BUT_PACKAGES.includes(kind)
@@ -428,7 +432,7 @@ async function reasonToKeep({
     ],
   })
 
-  return result ? 'it holds a checkout, log or screenshot' : undefined
+  return result ? HOLDS_RESULTS_REASON : undefined
 }
 
 async function disposableDecision({
@@ -455,7 +459,7 @@ async function disposableDecision({
     runQuietly,
   })
 
-  if (reason === RELEASE_REASON || reason === 'a card or document links to it' || reason === 'it holds a checkout, log or screenshot') {
+  if (reason === RELEASE_REASON || reason === LINKED_REASON || reason === HOLDS_RESULTS_REASON) {
     const nested = await checkoutsIn({
       path,
       runQuietly,
@@ -476,7 +480,7 @@ async function disposableDecision({
     return { save: 'saves linked files, logs, screenshots and phone releases first' }
   }
 
-  if (reason === 'git cannot read its checkout' && kind === 'packages') {
+  if (reason === UNREADABLE_REASON && kind === 'packages') {
     const named = linked({
       folder,
       path,

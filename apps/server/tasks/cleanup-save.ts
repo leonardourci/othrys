@@ -5,12 +5,12 @@ import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
 import { takeOutFiles, tooBigForGit } from '#projects/copy-files.ts'
 import { commonDir, git } from '#projects/git.ts'
-import { readableCheckout } from './unsaved-work.ts'
+import { readableCheckout, UNREADABLE_REASON } from './unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile, syncDirectory } from '#store/storage.ts'
-import { linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
+import { isClone, linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
 
 const COMPARE_BYTES = 64 * 1024
 const PRIVATE = {
@@ -303,6 +303,52 @@ export function keptLeftover({
   return free
 }
 
+async function keepWorktreeHistory({
+  path,
+  task,
+}: {
+  path: string
+  task: string
+}): Promise<void> {
+  const reflog = await git({
+    cwd: path,
+    args: [
+      'reflog',
+      'show',
+      '--format=%H',
+      'HEAD',
+    ],
+  })
+
+  if (!reflog.ok) {
+    throw new TitanError({
+      code: 'COPY_FAILED',
+      message: 'git cannot read its worktree history',
+    })
+  }
+
+  for (const commit of new Set(reflog.out.split('\n').filter(Boolean))) {
+    const kept = await git({
+      cwd: path,
+      args: [
+        '-c',
+        'core.fsync=all',
+        'update-ref',
+        '--no-deref',
+        `refs/othrys/kept-worktrees/${task}/${commit}`,
+        commit,
+      ],
+    })
+
+    if (!kept.ok) {
+      throw new TitanError({
+        code: 'COPY_FAILED',
+        message: 'git could not keep its worktree history',
+      })
+    }
+  }
+}
+
 export async function saveLeftover({
   task,
   folder,
@@ -388,10 +434,7 @@ export async function saveLeftover({
       })
     }
 
-    const clone = lstatSync(join(
-      path,
-      '.git',
-    )).isDirectory()
+    const clone = isClone({ path })
     const common = await commonDir({ cwd: path })
     const copy: TaskCopy = {
       path: leftover.path,
@@ -426,48 +469,15 @@ export async function saveLeftover({
     if (!gitDirectory.ok) {
       throw new TitanError({
         code: 'COPY_FAILED',
-        message: 'git cannot read its checkout',
+        message: UNREADABLE_REASON,
       })
     }
 
     if (!clone) {
-      const reflog = await git({
-        cwd: path,
-        args: [
-          'reflog',
-          'show',
-          '--format=%H',
-          'HEAD',
-        ],
+      await keepWorktreeHistory({
+        path,
+        task,
       })
-
-      if (!reflog.ok) {
-        throw new TitanError({
-          code: 'COPY_FAILED',
-          message: 'git cannot read its worktree history',
-        })
-      }
-
-      for (const commit of new Set(reflog.out.split('\n').filter(Boolean))) {
-        const kept = await git({
-          cwd: path,
-          args: [
-            '-c',
-            'core.fsync=all',
-            'update-ref',
-            '--no-deref',
-            `refs/othrys/kept-worktrees/${task}/${commit}`,
-            commit,
-          ],
-        })
-
-        if (!kept.ok) {
-          throw new TitanError({
-            code: 'COPY_FAILED',
-            message: 'git could not keep its worktree history',
-          })
-        }
-      }
     }
 
     const metadata = join(
@@ -484,7 +494,7 @@ export async function saveLeftover({
         mode: constants.COPYFILE_FICLONE,
       },
     )
-    const project = clone ? to : common!
+    const project = clone ? to : common
     const checked = await checkSavedWork({
       path,
       task,
@@ -554,39 +564,6 @@ export async function saveLeftover({
     return
   }
 
-  const linkedResultNames = new Set(linksInto({
-    folder,
-    links,
-  }).filter(name => within({
-    root: leftover.path,
-    path: join(
-      folder.path,
-      name,
-    ),
-  }) || join(
-    folder.path,
-    name,
-  ) === leftover.path || within({
-    root: join(
-      folder.path,
-      name,
-    ),
-    path: leftover.path,
-  }))
-    .map(name => within({
-      root: join(
-        folder.path,
-        name,
-      ),
-      path: leftover.path,
-    }) ? '' : relative(
-        leftover.path,
-        join(
-          folder.path,
-          name,
-        ),
-      )))
-
   if (leftover.kind === 'temp files') {
     await copyEntry({
       from: path,
@@ -596,6 +573,25 @@ export async function saveLeftover({
 
     return
   }
+
+  const linkedPaths = linksInto({
+    folder,
+    links,
+  }).map(name => join(
+    folder.path,
+    name,
+  ))
+  const wholeFolderLinked = leftover.kind !== 'packages' && linkedPaths.some(linkedPath => within({
+    root: linkedPath,
+    path: leftover.path,
+  }))
+  const linkedInside = linkedPaths.filter(linkedPath => linkedPath !== leftover.path && within({
+    root: leftover.path,
+    path: linkedPath,
+  })).map(linkedPath => relative(
+    leftover.path,
+    linkedPath,
+  ))
 
   const visit = async ({
     from,
@@ -624,7 +620,7 @@ export async function saveLeftover({
     }
 
     const result = /\.(?:aab|ipa|log)$/i.test(from) || basename(from) === 'mapping.txt' || /screenshot/i.test(inside)
-    const linked = [...linkedResultNames].some(name => (!name && leftover.kind !== 'packages') || (Boolean(name) && (inside === name || inside.startsWith(`${name}/`))))
+    const linked = wholeFolderLinked || linkedInside.some(name => inside === name || inside.startsWith(`${name}/`))
 
     if (result || linked) {
       await copyEntry({

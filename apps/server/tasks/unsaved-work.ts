@@ -5,6 +5,7 @@ import { commonDir, git } from '#projects/git.ts'
 const IGNORED = '!! '
 const UNTRACKED = '?? '
 export const SUBMODULES_REASON = 'it has submodules'
+export const UNREADABLE_REASON = 'git cannot read its checkout'
 
 export const hasSubmodules = ({ path }: { path: string }) => existsSync(join(
   path,
@@ -72,7 +73,7 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
   })
 
   if (!head.ok || !status.ok) {
-    return 'git cannot read its checkout'
+    return UNREADABLE_REASON
   }
 
   if (hasSubmodules({ path })) {
@@ -82,7 +83,7 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
   const common = await commonDir({ cwd: path })
 
   if (!common) {
-    return 'git cannot read its checkout'
+    return UNREADABLE_REASON
   }
 
   if (existsSync(join(
@@ -102,7 +103,7 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
   })
 
   if (!trees.ok) {
-    return 'git cannot read its checkout'
+    return UNREADABLE_REASON
   }
 
   if (trees.out.split('\n').filter(line => line.startsWith('worktree ')).length > 1

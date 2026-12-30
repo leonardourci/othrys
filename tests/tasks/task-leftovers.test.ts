@@ -2429,6 +2429,8 @@ test(
         reason: expect.stringContaining('no task'),
       }),
     ]))
+    const unownedPaths = all.stays.filter((entry: { kind: string }) => entry.kind === 'unowned folder').map((entry: { path: string }) => entry.path)
+    expect(unownedPaths).not.toContain(folder)
     expect(readFileSync(
       join(
         process.env.OTHRYS_HOME!,
