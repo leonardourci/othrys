@@ -2,6 +2,7 @@ import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
+import { ownerActor } from '#titan/actors.ts'
 import { applyAttachment } from './session-attachments.ts'
 import type { CardWorkerInput, Reply } from './model.ts'
 
@@ -180,6 +181,7 @@ export function applyReplyReceipt({
   if (worker) {
     reply.worker = worker
     reply.text = event.data.text ?? previous?.text
+    reply.fromOwner = previous ? previous.fromOwner : ownerActor({ actor: event.actor })
   }
 
   if (event.data.detail) {
@@ -219,6 +221,7 @@ export function applyReplyReceipt({
     updatedSeq: event.seq,
     turnStartedAt: reply.turnStartedAt,
     text: reply.text,
+    fromOwner: reply.fromOwner,
     worker: {
       agent: worker.agent,
       once: worker.once,

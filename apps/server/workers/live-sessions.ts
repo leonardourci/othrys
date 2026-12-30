@@ -42,6 +42,7 @@ import { activeCompaction, compactCommand } from '#agents/compaction/state.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady, type CutCause } from './host.ts'
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
+import { askToRecord } from '#messages/about.ts'
 import { steeringMessages } from '#messages/inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from '#agents/native-session.ts'
@@ -88,6 +89,22 @@ function firstOwnerMessage({
   const untaken = message && ownerActor({ actor: message.actor }) && !message.received
 
   return untaken ? message.id : undefined
+}
+
+function ownerWroteToWorker({
+  state,
+  card,
+  input,
+  steering,
+}: Parameters<typeof firstOwnerMessage>[0]): boolean {
+  const task = card === TITAN_CARD ? undefined : state.cards[card]
+
+  if (steering) {
+    return task?.steering?.some(message => steering.includes(message.id)
+      && ownerActor({ actor: message.source })) === true
+  }
+
+  return task?.replies?.some(reply => reply.id === input && reply.fromOwner) === true
 }
 
 interface InputNote {
@@ -831,12 +848,13 @@ export function createLiveSessions({
             }
           }
 
-          const ownerMessageId = firstOwnerMessage({
+          const sent = {
             state: loadTitan({ titanId: currentOwner().titanId }).state,
             card: card.id,
             input: item.id,
             steering: inlineSteering,
-          })
+          }
+          const ownerMessageId = firstOwnerMessage(sent)
 
           nowWith({
             id: item.id,
@@ -866,6 +884,10 @@ export function createLiveSessions({
               inputId,
               interrupted.id,
             )
+          }
+
+          if (!item.text.startsWith('/') && ownerWroteToWorker(sent)) {
+            item.text = askToRecord({ text: item.text })
           }
 
           const telling = new Set([...warningInputs.values()].flat())
