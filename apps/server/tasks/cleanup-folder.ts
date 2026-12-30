@@ -11,6 +11,7 @@ import { othrysHome, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
 import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, NOT_A_BUILD_REASON, NOT_IGNORED_REASON, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
+import { noteOnce } from './notes.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { discardRedundantSave, keptFolder, keptLeftover, saveLeftover, type SaveAttempt } from './cleanup-save.ts'
 
@@ -557,6 +558,19 @@ async function clean({
       const keep = leftover.keep ?? (heldChild ? 'it holds a folder that could not be saved' : undefined)
 
       if (keep) {
+        if (folder.temp && leftover.path === folder.path) {
+          await noteOnce({
+            titanId,
+            task: card.id,
+            source: 'task.cleanup',
+            text: `Kept ${leftover.path}: ${keep}.`,
+            meta: {
+              actor: 'othrys',
+              at: new Date().toISOString(),
+            },
+          })
+        }
+
         result.kept.push(`${name}: ${keep}`)
 
         if (keep !== NOT_IGNORED_REASON && keep !== NOT_A_BUILD_REASON) {

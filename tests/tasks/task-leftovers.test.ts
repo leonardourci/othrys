@@ -4135,3 +4135,183 @@ test(
     expect(existsSync(journal)).toBe(false)
   },
 )
+
+test(
+  'a repository at the temporary folder root stays with its work while packages, ignored builds and nested checkouts are cleaned',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'root-temp-repository'
+    const {
+      folder,
+      temp,
+    } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    pushedClone({
+      path: temp,
+      files: {
+        'new.txt': 'root unique work',
+        '.env': 'root private settings',
+        '.gitignore': 'node_modules\n.env\nbuild\nnested\n',
+        'node_modules/pkg/index.js': 'installed',
+        'build/index.js': 'generated',
+      },
+    })
+    const nested = join(
+      temp,
+      'nested',
+    )
+    pushedClone({
+      path: nested,
+      files: { 'nested.txt': 'nested unique work' },
+    })
+    await close({
+      titan,
+      key,
+    })
+    const preview = await listed({
+      titan,
+      key,
+      root: temp,
+    })
+    expect(preview.whole).toBe('its temporary folder root is a Git repository; unique work stays here')
+    expect(preview.goes).toEqual([
+      'build',
+      'nested',
+      'node_modules',
+    ])
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'root repository cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    expect(readFileSync(
+      join(
+        temp,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('root unique work')
+    expect(readFileSync(
+      join(
+        temp,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('root private settings')
+    expect(lstatSync(join(
+      temp,
+      '.git',
+    )).isDirectory()).toBe(true)
+    expect(existsSync(join(
+      temp,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      temp,
+      'build',
+    ))).toBe(false)
+    expect(lstatSync(nested).isSymbolicLink()).toBe(true)
+    const kept = join(
+      folder,
+      'from-copy/temp/nested',
+    )
+    const restore = readFileSync(
+      `${kept}.restore.md`,
+      'utf8',
+    )
+    runRestore({ text: restore })
+    expect(readFileSync(
+      join(
+        kept,
+        'nested.txt',
+      ),
+      'utf8',
+    )).toBe('nested unique work')
+    expect((await cleanupLines({ task: id })).at(-1).status).toContain(`${basename(temp)}: its temporary folder root is a Git repository`)
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })
+    expect(shown.task.notes).toEqual([expect.objectContaining({ source: 'task.cleanup' })])
+    expect(JSON.stringify(shown)).toContain(`Kept ${temp}: its temporary folder root is a Git repository; unique work stays here.`)
+  },
+)
+
+test(
+  'a bare repository at the temporary folder root keeps its Git objects and unique files while packages go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'root-temp-bare'
+    const {
+      folder,
+      temp,
+    } = await saveTask({
+      titan,
+      key,
+    })
+    git({
+      cwd: temp,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        '.',
+      ],
+    })
+    write({
+      root: temp,
+      files: {
+        'payload.txt': 'unique Git object',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    const object = git({
+      cwd: temp,
+      args: [
+        'hash-object',
+        '-w',
+        'payload.txt',
+      ],
+    })
+    await close({
+      titan,
+      key,
+    })
+    expect((await listed({
+      titan,
+      key,
+      root: temp,
+    })).whole).toBe('its temporary folder root is a Git repository; unique work stays here')
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'bare root cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    expect(git({
+      cwd: temp,
+      args: [
+        'cat-file',
+        '-p',
+        object,
+      ],
+    })).toBe('unique Git object')
+    expect(readFileSync(
+      join(
+        temp,
+        'payload.txt',
+      ),
+      'utf8',
+    )).toBe('unique Git object')
+    expect(existsSync(join(
+      temp,
+      'node_modules',
+    ))).toBe(false)
+  },
+)

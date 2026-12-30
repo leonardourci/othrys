@@ -859,6 +859,46 @@ export async function leftoversIn({
   }
 
   if (folder.temp) {
+    const rootCheckout = lstatSync(
+      join(
+        folder.path,
+        '.git',
+      ),
+      { throwIfNoEntry: false },
+    ) !== undefined
+    const rootBare = existsSync(join(
+      folder.path,
+      'HEAD',
+    )) && existsSync(join(
+      folder.path,
+      'objects',
+    ))
+
+    if (rootCheckout || rootBare) {
+      const nested = await leftoversIn({
+        folder: {
+          ...folder,
+          temp: false,
+        },
+        links,
+        runQuietly,
+        keptRoot,
+      })
+
+      return sizes({
+        items: [
+          ...nested,
+          {
+            path: folder.path,
+            kind: 'temp files',
+            checkouts: [],
+            keep: 'its temporary folder root is a Git repository; unique work stays here',
+          },
+        ],
+        runQuietly,
+      })
+    }
+
     for (const name of readdirSync(folder.path)) {
       const path = join(
         folder.path,
