@@ -1,4 +1,4 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { activateDisclosure, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
@@ -161,7 +161,11 @@ export function Panel({
         label={settingsLabel}
         title={`${settingsLabel} ${SETTINGS_SHORTCUT_LABEL}`}
         aria-pressed={settings}
-        onClick={() => navigate({ page: settings ? 'titan' : 'settings' })}
+        onClick={() => activateDisclosure({
+          open: settings,
+          show: () => navigate({ page: 'settings' }),
+          hide: () => navigate({ page: 'titan' }),
+        })}
         icon={settings ? 'close' : 'settings'}
       />
     </nav>
