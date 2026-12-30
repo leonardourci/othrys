@@ -57,7 +57,7 @@ test(
     await expect.poll(() => effort.innerText()).toBe('low')
     await workspace.getByRole(
       'separator',
-      { name: /claude:test \(opus, low\).+until Thursday 6:00 PM.+use the smaller effort until six/ },
+      { name: /claude:test \(Claude Opus .+, low\).+until Thursday 6:00 PM.+use the smaller effort until six/ },
     ).waitFor()
   },
 )

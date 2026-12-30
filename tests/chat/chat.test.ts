@@ -3147,7 +3147,7 @@ test(
     await until({
       what: 'the line that says Titan changed',
       check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.kind === 'divider'
-        && message.text.startsWith('Codex → Claude Code · codex:test → claude:test')) ?? false,
+        && /^codex:test · .+ → claude:test · /.test(message.text)) ?? false,
     })
     page.close()
   },
@@ -3281,7 +3281,7 @@ test(
       'utf8',
     )).toContain('remember the codename')
     const messages = loadTitan({ titanId: titan.id }).state.titanMessages
-    expect(messages?.filter(message => message.kind === 'divider').map(message => message.text)).toEqual([expect.stringMatching(/^Claude Code → Codex · claude:test → codex:test/)])
+    expect(messages?.filter(message => message.kind === 'divider').map(message => message.text)).toEqual([expect.stringMatching(/^claude:test · .+ → codex:test · /)])
     page.close()
   },
 )
