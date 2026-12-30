@@ -7,6 +7,7 @@ import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
 import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
+import { createProject } from '../setup/projects.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { startOthrys, until, othrys as installedCli, parsed, type Othrys } from '../setup/othrys.ts'
 
@@ -1129,5 +1130,95 @@ test.each([
       expect(next.received.filter(text => text.includes('Take this waiting message'))).toHaveLength(1)
       expect(worker.received.some(text => text.includes('Take this waiting message'))).toBe(false)
     }
+  },
+)
+
+test.each([
+  { command: 'task send' },
+  { command: 'send' },
+])(
+  '$command to a done card with a released copy starts a fresh session on its old branch',
+  async ({ command }) => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'finished',
+        '--title',
+        'Finished work',
+        '--project',
+        'shop',
+        '--harness',
+        'claude',
+      ],
+    })
+    const card = await titan.task({ key: 'finished' })
+    const original = await titan.agent({ cwd: card.folder! })
+    await until({
+      what: 'the original turn finishes',
+      check: () => original.answered === 1,
+    })
+    const branch = git({
+      cwd: original.cwd,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+        '--actor',
+        'titan',
+      ],
+    })
+    await until({
+      what: 'the done card releases its copy',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.copy?.state === 'removed',
+    })
+    const args = command === 'task send'
+      ? [
+        'task',
+        'send',
+        'finished',
+        '--text',
+        'Check the export again',
+      ]
+      : [
+        'send',
+        '--task',
+        'finished',
+        '--text',
+        'Check the export again',
+      ]
+    await titan.owner({ args })
+    const fresh = await until({
+      what: 'the follow-up reaches a fresh worker',
+      check: () => othrys.claude.sessions.find(session => session.id !== original.id && session.received.some(text => text.includes('Check the export again'))),
+    })
+    expect(fresh.resumed).toBe(false)
+    expect(git({
+      cwd: fresh.cwd,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })).toBe(branch)
+    expect(fresh.received[0]).toContain('Read the card record first')
+    expect(fresh.received[0]).toContain('task chat')
+    expect(fresh.received[0]).toContain('--before')
+    expect(fresh.received[0]).toContain('never read the whole conversation')
+    await until({
+      what: 'the follow-up receipt is delivered',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.some(reply => reply.text === 'Check the export again' && reply.state === 'delivered'),
+    })
   },
 )
