@@ -176,12 +176,14 @@ test(
       ],
     })
     expect(allowed.launch).toBe('started')
-    expect((await titan.as({ session }).run({
+    await titan.as({ session }).run({
       args: [
         ...commands[1]!,
         ...quote,
       ],
-    })).launch).toBeDefined()
+    })
+    const pending = Object.values(loadTitan({ titanId: titan.id }).state.cards).find(card => card.key === 'pending')!
+    expect(pending.sessionIds?.length).toBeGreaterThan(0)
     const moved = await titan.as({ session }).run({
       args: [
         ...commands[3]!,
@@ -347,13 +349,11 @@ test(
       ],
     })
     expect(readSchedules().find(saved => saved.id === id)!.schedule!.titanId).toBe(destination.id)
-    await agent.run({
+    await destination.as({ session }).run({
       args: [
         'schedule',
         '--id',
         id,
-        '--titan',
-        destination.id,
         '--delete',
       ],
     })
