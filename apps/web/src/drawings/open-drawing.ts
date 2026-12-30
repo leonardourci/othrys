@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import type { Drawing } from '#drawings/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { sessionView, useSessionView } from '#web-app/session-view.ts'
@@ -65,7 +66,16 @@ export const openDrawing = ({
     task,
   }),
   initial: null,
-}).set({ name })
+// eslint-disable-next-line othrys/object-params -- React owns functional state updaters.
+}).set(current => disclosureValue({
+  current,
+  opened: { name },
+  closed: null,
+  same: ({
+    current,
+    opened,
+  }) => current !== null && current.name === opened?.name,
+}))
 
 export const useOpenDrawing = ({
   titanId,
