@@ -3,7 +3,8 @@ import { emptyTitan } from '#store/empty-titan.ts'
 import { withWriter } from '#store/writer.ts'
 import { base } from '#cli/command-meta.ts'
 import { compareTasks, shownTasks } from '#tasks/order.ts'
-import { isManagedTask } from '#tasks/select.ts'
+import { isManagedTask, liveTask } from '#tasks/select.ts'
+import { hideDone } from '#tasks/retention.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
@@ -957,5 +958,143 @@ test(
     await othrys.restart({ restored: titan })
     const state = loadTitan({ titanId: titan.id }).state
     expect(state.chosenOrder?.[id]).toBe(true)
+  },
+)
+
+test(
+  'a pinned task leads its list and stays on the board after it is done, until its pin is taken off',
+  async () => {
+    const titan = await othrys.titan()
+
+    const shown = () => {
+      const { state } = loadTitan({ titanId: titan.id })
+
+      return projectColumns({
+        state,
+        cards: Object.values(state.cards)
+          .filter(card => !isManagedTask({ card }) && liveTask({ card })),
+        actions: {},
+        order: [],
+      })[0]!.cards.map(card => card.key)
+    }
+
+    for (const key of [
+      'pinned',
+      'finished',
+      'review',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          key,
+          '--title',
+          key,
+          '--no-start',
+        ],
+      })
+    }
+
+    for (const key of [
+      'pinned',
+      'finished',
+    ]) {
+      await titan.owner({
+        args: [
+          'outcome',
+          key,
+          'done',
+        ],
+      })
+    }
+
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'needs-you: Please review',
+    })
+    const { id } = await titan.task({ key: 'pinned' })
+
+    const setPin = async ({
+      from,
+      to,
+    }: {
+      from: true | null
+      to: true | null
+    }) => {
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          writer.append({
+            event: {
+              ...base({
+                state: writer.state,
+                cardId: id,
+                meta: {
+                  actor: 'web',
+                  at: '2026-01-05T10:00:00.000Z',
+                },
+              }),
+              type: 'task.edited',
+              data: {
+                key: 'pinned',
+                pinned: to,
+                before: { pinned: from },
+              },
+            },
+          })
+        },
+      })
+    }
+
+    const doneHoursOver = () => hideDone({
+      titanId: titan.id,
+      at: '2099-01-01T00:00:00.000Z',
+    })
+
+    expect(shown()).toEqual([
+      'review',
+      'finished',
+      'pinned',
+    ])
+    await setPin({
+      from: null,
+      to: true,
+    })
+    expect(shown()).toEqual([
+      'pinned',
+      'review',
+      'finished',
+    ])
+
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'finished',
+        '--before',
+        'review',
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    expect(shown()).toEqual([
+      'pinned',
+      'finished',
+      'review',
+    ])
+
+    await doneHoursOver()
+    expect(shown()).toEqual([
+      'pinned',
+      'review',
+    ])
+
+    await setPin({
+      from: true,
+      to: null,
+    })
+    await doneHoursOver()
+    expect(shown()).toEqual(['review'])
   },
 )
