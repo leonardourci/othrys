@@ -149,6 +149,7 @@ test(
     const resting = await addProject({
       titan,
       name: 'limits-resting',
+      card: 'limits-resting-card',
     })
     const recent = '2026-12-07'
     const aged = '2026-11-11'
