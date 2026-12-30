@@ -1190,9 +1190,12 @@ test(
         recipient: 'worker',
         line: working[1]!,
       })
-      await activeTask.getByText(
-        'Task build',
-        { exact: true },
+      await activeTask.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
       ).click()
       await capture({
         recipient: 'titan',
