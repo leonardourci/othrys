@@ -1,3 +1,4 @@
+import { readDrawing, type DrawingPlace } from '#drawings/files.ts'
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
@@ -32,6 +33,7 @@ export interface Found {
 }
 
 interface Searched {
+  drawing?: Omit<DrawingPlace, 'digest'>
   file: string
   key: string
   title: string
@@ -85,23 +87,34 @@ const plainText = ({
 function textOf({
   file,
   key,
-}: Pick<Searched, 'file' | 'key'>): DocumentText {
+  drawing,
+}: Pick<Searched, 'file' | 'key' | 'drawing'>): DocumentText {
   const known = knownTexts.get(file)
 
   if (known?.key === key) {
     return known
   }
 
-  const plain = plainText({
-    text: readFileSync(
+  const source = drawing
+    ? readDrawing({
+      home: othrysHome(),
+      place: {
+        ...drawing,
+        digest: key,
+      },
+    })?.toString('utf8') ?? ''
+    : readFileSync(
       join(
         othrysHome(),
         file,
       ),
       'utf8',
-    ),
-    isPage: extname(file) === '.html',
+    )
+  const plain = plainText({
+    text: source,
+    isPage: drawing !== undefined || extname(file) === '.html',
   })
+
   const text = {
     key,
     plain,

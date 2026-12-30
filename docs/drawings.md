@@ -1,6 +1,6 @@
 # Drawing pages
 
-`othrys drawing --page <file.html>` publishes an HTML page on a task. Othrys packs it without another executable. HTML documents use the same packer. Saved versions keep their original files and addresses.
+`othrys drawing --page <file.html>` publishes an HTML page on a task. Othrys packs it without another executable. HTML documents use the same packer. Versions are stored as compressed HTML and open at their original addresses. All versions stay during work. Finished-card cleanup keeps only the newest version of each drawing; comments stay on the card, but their older pages are no longer available. The newest page is read back and verified before any older file is removed. Existing uncompressed pages remain readable and the retained newest page is compressed during cleanup.
 
 ## Notes
 
@@ -53,3 +53,7 @@ window.othrys.queueChoice({ key: 'layout', text: 'Use the compact layout' })
 A choice is a comment. It sits on the words before the pressed control, normally the question, and `text` is its answer. The owner can add words to it, remove it and send it with their other comments; the page cannot send for them. The same key on the same drawing replaces the answer of the earlier unsent choice, also one made on an older version, and keeps the words the owner added. An empty text takes the answer out, and the comment with it when nothing else is written there. Othrys adds the task, drawing title and version from the open view; identity supplied by the page is ignored.
 
 Choices sent as tags before they were comments, such as `[@Monthly plan · Price card · v2](othrys-choice:task-123/price-card/2/billing%2Fperiod)`, still show their words. The older saved-page call has a small compatibility alias; the former status, session and snapshot functions are gone.
+
+## Find an existing drawing
+
+Before making one, run `othrys drawings --project <name>` (or `othrys drawings` from a worker or project folder). It lists the project’s drawing titles, descriptions and cards as text without reading HTML or pictures. Open only a matching entry. Publish with `othrys drawing --page <file.html> --description "what it shows"`; when left out, the drawing keeps its earlier description, or takes its title. Older drawings without a description have an empty description in the list.

@@ -3,6 +3,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { ProjectDeslop, type ChangeDeslop, type OpenCard } from '#web-deslop/project-deslop.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
+import { InstallCommand } from './install-command.tsx'
 
 export function ProjectDialog({
   project,
@@ -30,6 +31,12 @@ export function ProjectDialog({
       close={close}
     >
       <div className="min-h-0 flex-1 overflow-y-auto text-ui">
+        <InstallCommand
+          project={project.name}
+          command={commandFor({ id: project.titans[0]! })}
+          notify={notify}
+          connected={connected}
+        />
         <ProjectDeslop
           project={project}
           command={command}

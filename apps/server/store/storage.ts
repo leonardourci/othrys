@@ -145,7 +145,7 @@ export function replaceFile({
   text,
 }: {
   path: string
-  text: string
+  text: string | Buffer
 }): void {
   const stage = `${path}.${randomUUID()}.next`
   const fd = openSync(

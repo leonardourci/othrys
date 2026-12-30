@@ -277,10 +277,16 @@ export function pageSettings(): PageSettings {
     ])),
     projects: Object.fromEntries(Object.entries(document.projects).map(([
       name,
-      { repo },
+      {
+        repo,
+        install,
+      },
     ]) => [
       name,
-      { folder: repo && shortHome({ path: repo }) },
+      {
+        folder: repo && shortHome({ path: repo }),
+        install,
+      },
     ])),
   }
 }

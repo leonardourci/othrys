@@ -41,7 +41,7 @@ function closedCards({
 
   if (!doneSince({ card })) {
     throw new TitanError({
-      message: `${card.id} is not closed, so nothing of it is cleared up`,
+      message: `${card.id} is not closed, and this lists only what closed tasks left`,
       code: 'VALIDATION_ERROR',
       help: ['Name a task that is done or cancelled'],
     })

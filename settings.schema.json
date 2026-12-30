@@ -58,7 +58,7 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Each Titan with its projects, folders, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.",
+      "description": "Each Titan with its projects, folders, accounts and memories. Open a project for its install command and its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.",
       "title": "Titans",
       "x-page": {
         "section": "titans",
@@ -1482,6 +1482,18 @@
               "repo"
             ]
           },
+          "install": {
+            "type": "string",
+            "description": "A shell command run in a task’s copy that installs the project’s packages. After about a day without work, Othrys removes the packages and builds of a task’s copy, and runs this before its agent starts again. Leave it out to install what the copy’s lock file asks for.",
+            "minLength": 1,
+            "pattern": "\\S",
+            "requires": [
+              "repo"
+            ],
+            "affects": [
+              "which packages an idle task’s copy gives back: without a command or a lock file they stay"
+            ]
+          },
           "deslop": {
             "type": "boolean",
             "description": "Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.",
@@ -1533,6 +1545,9 @@
             "repo"
           ],
           "copy": [
+            "repo"
+          ],
+          "install": [
             "repo"
           ],
           "startCommand": [

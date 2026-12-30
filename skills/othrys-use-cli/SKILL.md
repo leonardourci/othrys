@@ -45,3 +45,5 @@ Read a task's `state.md` for its current state (its folder is `$OTHRYS_HOME/proj
 Workers report with the commands of `othrys-report-progress`; `othrys task reply` wakes Titan and does not count as a final status. `othrys task activity <task> --about decision,learning,next` lists what was decided, learned and left to do on a card. A message from Titan to a worker, `othrys send --task`, needs `--about decision`, `learning`, `next` or `update`. A queued receipt is not proof of delivery. Reconcile the saved record before repeating a side effect.
 
 Save documents in `$OTHRYS_HOME/documents/` (default `~/.othrys/documents/`). Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Have the assigned worker run `othrys task link <path> "<label>"` so the task's card links to the document.
+
+Before making a drawing, run `othrys drawings [--project <name>]` and look for a matching title and description; open only a match. Publish with `--description "what it shows"`. Versions are compressed; all stay during work and only the newest stays after finished-card cleanup. Comments stay on the card.

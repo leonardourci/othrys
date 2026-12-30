@@ -48,6 +48,7 @@ export async function showDrawing({
   page,
   meta,
   afterNotes,
+  description,
   onlyOn,
   onlyIn,
 }: MadeFor & {
@@ -55,6 +56,7 @@ export async function showDrawing({
   task: string
   page: string
   meta: Meta
+  description?: string
   afterNotes?: string
 }): Promise<Record<string, unknown>> {
   const { id } = findCard({
@@ -112,17 +114,23 @@ export async function showDrawing({
       state,
       meta,
     }) => {
+      const card = findCard({
+        state,
+        ref: id,
+      })
       const newest = newestVersion({
-        card: findCard({
-          state,
-          ref: id,
-        }),
+        card,
         name,
       })
+      const known = card.drawings?.find(drawing => drawing.name === name)
+      const requestedDescription = description?.trim()
+      const summary = requestedDescription || known?.description || title
+      const sameDescription = !requestedDescription || known?.description === requestedDescription
 
       const unchanged = newest?.digest === digest
         && newest.onlyOn === onlyOn
         && newest.onlyIn === onlyIn
+        && sameDescription
 
       if (unchanged) {
         return { skipped: 'unchanged' }
@@ -141,6 +149,7 @@ export async function showDrawing({
           data: {
             name,
             title,
+            description: summary,
             version: {
               number: (newest?.number ?? 0) + 1,
               digest,

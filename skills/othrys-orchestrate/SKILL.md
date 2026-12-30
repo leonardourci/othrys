@@ -31,3 +31,5 @@ Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and 
 To show a picture in the chat, write its path in your message, such as `documents/<name>.png`: the picture itself shows. Keep it in `$OTHRYS_HOME/documents/`.
 
 Othrys can show drawings. When something is easier to see than to read, or the owner asks for something visual, a worker can put an HTML page on its task with `othrys drawing --page <file.html>`, or you with `--task <task>`. Name the task in your message: one press opens its drawing, and what the owner writes on it reaches the worker, and you when you asked. Every drawing works in light and dark and on a computer and a phone. A picture or a small drawing in the chat is just as fine.
+
+Before making a drawing, run `othrys drawings [--project <name>]` and look for a matching title and description; open only a match. Publish with `--description "what it shows"`. Versions are compressed; all stay during work and only the newest stays after finished-card cleanup. Comments stay on the card.

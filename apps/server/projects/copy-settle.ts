@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { taskLease } from '#routine-helper/leases.ts'
 import { COPY_LEASE_PREFIX, requireCopyAvailable } from './copy-lease.ts'
 import { searchLinksOnce, type LinksTo } from '#tasks/leftovers.ts'
+import { forgetRemovedPackages, removalEnded } from '#tasks/idle-copy.ts'
 import { quietRunner } from '#tasks/run-quietly.ts'
 import { pendingSteering } from '#messages/steering.ts'
 import { notifySteering } from '#messages/inbox-delivery.ts'
@@ -17,6 +18,7 @@ import type { TaskCopy } from './model.ts'
 import { drainSpool } from '#hooks/ingest.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
+import { canonical } from '#store/paths.ts'
 import { applyDecision } from '#store/decision.ts'
 import { checkCopy, removeCopy, type CheckAside, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
@@ -88,6 +90,7 @@ export async function settleCopy({
     return { copy: copy ?? null }
   }
 
+  await removalEnded({ copy: canonical({ path: copy.path }) ?? copy.path })
   requireHandoffAvailable({
     titanId,
     task: card.id,
@@ -257,6 +260,7 @@ export async function settleCopy({
       }
 
       if (pooled) {
+        forgetRemovedPackages({ copy: copy.path })
         await emptyForPool({
           copy,
           task: card.id,
