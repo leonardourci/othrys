@@ -599,22 +599,19 @@ test(
       viewport: PHONE,
       touch: true,
     })
-    await openFromRow({
+    await rowTitle({
+      page,
+      id: id!,
+    }).tap()
+    const card = floating({
       page,
       id: id!,
     })
+    await card.getByRole(
+      'button',
+      { name: 'Card actions' },
+    ).tap()
     const pill = page.locator('.card-menu:popover-open')
-
-    if (await pill.count() === 0) {
-      await floating({
-        page,
-        id: id!,
-      }).getByRole(
-        'button',
-        { name: 'Card actions' },
-      )
-        .click()
-    }
 
     await pill.getByRole(
       'button',
