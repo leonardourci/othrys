@@ -215,11 +215,13 @@ export function pruneDrawingFiles({
       -1,
     ).map(version => version.digest))
     oldDigests.delete(latest.digest)
-    const obsolete = [...oldDigests].flatMap(digest => [
-      `${digest}.html`,
-      `${digest}.html.gz`,
-    ])
-    obsolete.push(`${latest.digest}.html`)
+    const obsolete = [
+      `${latest.digest}.html`,
+      ...[...oldDigests].flatMap(digest => [
+        `${digest}.html`,
+        `${digest}.html.gz`,
+      ]),
+    ]
 
     obsoleteFiles.push(...obsolete.map(file => join(
       folder,

@@ -1,4 +1,5 @@
 // Runs for: apps/server/tasks, apps/server/cli/commands, apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, a choice tag from before choices were comments stays readable, pages are stored compressed and legacy pages still open, finished-card cleanup keeps only the newest verified version and refuses when it is missing or corrupt, and the project's drawings are listed by title, description and card.
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -8,7 +9,6 @@ import { drawingFile } from '#drawings/files.ts'
 import { createProject } from '../setup/projects.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { readSettings } from '#settings/store.ts'
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, and a choice tag from before choices were comments stays readable.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
