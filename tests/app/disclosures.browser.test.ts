@@ -158,7 +158,17 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const head = page.locator('header.titan-head')
+    const head = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat header.titan-head`)
+    const bounds = await head.boundingBox()
+
+    if (!bounds) {
+      throw new Error('The Titan header must be visible')
+    }
+
+    const otherSide = {
+      x: bounds.width - 4,
+      y: 4,
+    }
     const menu = head.getByRole(
       'menu',
       { name: /menu$/ },
@@ -173,16 +183,14 @@ test(
 
     await head.click(edge)
     await menu.waitFor()
-    await head.click(edge)
+    await head.click({
+      button: 'right',
+      position: otherSide,
+    })
     await menu.waitFor({ state: 'hidden' })
     await head.click(edge)
     await menu.waitFor()
-    await head.click({
-      position: {
-        x: 4,
-        y: 4,
-      },
-    })
+    await head.click({ position: otherSide })
     await menu.waitFor({ state: 'hidden' })
   },
 )
