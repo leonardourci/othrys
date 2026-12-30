@@ -3863,7 +3863,7 @@ test(
 )
 
 test(
-  'a task folder reached through a symbolic link still saves a repository nested in an ignored folder',
+  'a task below a linked runtime parent saves a repository nested in an ignored folder',
   async () => {
     const titan = await othrys.titan()
     const { folder } = await saveTask({
@@ -3871,20 +3871,36 @@ test(
       key: 'linked-runtime',
     })
     const { id } = await titan.task({ key: 'linked-runtime' })
-    const moved = titan.folder({ name: 'moved-runtime' })
-
-    if (existsSync(folder)) {
-      renameSync(
-        folder,
-        moved,
-      )
-    }
-
-    symlinkSync(
-      moved,
-      folder,
-      'dir',
-    )
+    const runtimeParent = dirname(folder)
+    const moved = titan.folder({ name: 'moved-runtime-parent' })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        mkdirSync(
+          runtimeParent,
+          { recursive: true },
+        )
+        renameSync(
+          runtimeParent,
+          moved,
+        )
+        symlinkSync(
+          moved,
+          runtimeParent,
+          'dir',
+        )
+      },
+    })
+    onTestFinished(() => othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        unlinkSync(runtimeParent)
+        renameSync(
+          moved,
+          runtimeParent,
+        )
+      },
+    }))
     const checkout = join(
       folder,
       'work',
