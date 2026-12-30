@@ -1,4 +1,4 @@
-// Runs for: apps/server/pauses, apps/web/src/pauses
+// Runs for: apps/server/agents, apps/server/memory, apps/server/messages, apps/server/pauses, apps/server/titan, apps/server/workers, apps/web/src/pauses
 import { readFileSync, rmSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -1285,10 +1285,77 @@ test.each([
         task,
       ] : ['resume'],
     })
+
+    if (target === 'Titan') {
+      await until({
+        what: 'the paused compaction to run after the resume',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.compaction?.operations
+          .some(operation => operation.state === 'running'),
+      })
+      compact.release()
+    }
+
     await until({
       what: 'the held input to arrive after explicit resume',
       check: () => received().filter(text => text.includes('This message predates the pause')).length === 1,
     })
+  },
+)
+
+test(
+  'a /compact whose save a pause cuts saves again and compacts after the resume',
+  async () => {
+    const titan = await app.titan()
+    const session = await titan.chat({ text: 'Open the session' })
+    const save = 'Run the inscribe skill now'
+    const behind = 'Sent behind the cut save'
+    const saving = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(save),
+      hold: true,
+    })
+    onTestFinished(() => saving.release())
+    app.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    const send = ({ text }: { text: string }) => titan.owner({
+      args: [
+        'send',
+        '--text',
+        text,
+      ],
+    })
+    await send({ text: '/compact' })
+    await until({
+      what: 'the save to run',
+      check: () => session.received.some(text => text.includes(save)),
+    })
+    await send({ text: behind })
+    await titan.owner({ args: ['pause'] })
+    await until({
+      what: 'the paused session to close',
+      check: () => session.closed,
+    })
+    await titan.owner({ args: ['resume'] })
+    const steps = [
+      save,
+      '/compact',
+      behind,
+    ]
+    const received = () => app.claude.sessions.filter(known => known.cwd === session.cwd)
+      .flatMap(known => known.received)
+      .flatMap(text => steps.find(step => text.includes(step)) ?? [])
+    await until({
+      what: 'the message behind the compaction to arrive',
+      check: () => received().includes(behind),
+    })
+    expect(received()).toEqual([
+      save,
+      ...steps,
+    ])
   },
 )
 
