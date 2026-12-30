@@ -39,6 +39,9 @@ othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
+othrys task history <task> [--limit <n>] [--before <next>] [--full]
+  Lists what happened on a task, newest first, with the transcript of each session.
+  Pass the answer's next as --before to read on.
 othrys task times <task> [--from <time>] [--to <time>]
 othrys task times --from <time> [--to <time>]
   Shows how long a task ran, waited and needed you, why each change came, and its longest
@@ -169,6 +172,7 @@ const ROUTES: Record<string, {
       'merge',
       'project',
       'queued',
+      'history',
       'times',
       ...REPORT_VERBS,
     ],
