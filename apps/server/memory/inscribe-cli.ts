@@ -6,7 +6,9 @@ import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { inscribeOperation } from '#chat/history.ts'
 import { operationEvent } from '#titan/operations.ts'
-import { startupMemory } from './growth.ts'
+import type { ArchivedNote } from './archive.ts'
+import { curateMemory } from './curate.ts'
+import { homePath, memoryUse } from './limits.ts'
 import { automaticInscribeParent } from './automatic-inscribe.ts'
 import { heldInscribeCompact } from './inscribe-compact.ts'
 import { automaticInscribeInput } from './names.ts'
@@ -46,10 +48,7 @@ export async function titanInscribe({
     ...m,
     id: m.id ?? `operation:${operationId}:${operationState}`,
   }
-  const memory = action === 'fail' ? undefined : startupMemory({
-    titanId,
-    state,
-  })
+  let archived: ArchivedNote[] = []
   const result = await commit({
     titanId,
     meta: eventMeta,
@@ -69,6 +68,16 @@ export async function titanInscribe({
         state,
         id: operationId,
       }) ?? operation.parent
+
+      const open = state.historyMilestones?.find(item => item.id === operationId && item.state === 'started')
+
+      if (operation.state === 'finished' && open) {
+        archived = curateMemory({
+          titanId,
+          state,
+          startedAt: open.receipts?.[0]?.at ?? eventMeta.at,
+        })
+      }
 
       return operationEvent({
         state,
@@ -98,8 +107,26 @@ export async function titanInscribe({
     records: recordContext({ titanId }),
   }
 
-  return memory === undefined ? receipt : {
+  if (action === 'fail') {
+    return receipt
+  }
+
+  return {
     ...receipt,
-    memory,
+    memory: memoryUse({
+      titanId,
+      state: updated,
+    }),
+    ...archived.length ? {
+      archived: archived.map(({
+        file,
+        text,
+        why,
+      }) => ({
+        file: homePath({ file }),
+        note: text,
+        why,
+      })),
+    } : {},
   }
 }

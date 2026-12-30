@@ -6,6 +6,7 @@ import { titanDir } from '#store/home-migration.ts'
 import { replaceFile } from '#store/storage.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
+import { memoryGroups } from '#memory/limits.ts'
 import { changedMemoryText, memoryContextParts, memorySourceHashes, MEMORY_SOURCE } from '#memory/context.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -659,6 +660,22 @@ function saveCheckpoint({
   }))
 }
 
+const digestId = ({ digest }: { digest?: string }) =>
+  digest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
+
+export function suppliedMemory({
+  titanId,
+  previousDigest,
+}: {
+  titanId: string
+  previousDigest?: string
+}): string[] {
+  const id = digestId({ digest: previousDigest })
+  const memory = id ? readCheckpointsOrEmpty({ titanId }).get(id)?.memory : undefined
+
+  return Object.keys(memory ?? {}).map(key => key.slice(MEMORY_PART.length))
+}
+
 export function titanDigest({
   titanId,
   records,
@@ -694,7 +711,18 @@ export function titanDigest({
       file: key.slice(MEMORY_PART.length),
       text,
     }))
-  const selectedMemory = memoryContextParts({ memory: memoryFiles })
+  const selectedMemory = memoryGroups({
+    titanId,
+    state,
+  }).flatMap(({
+    files,
+    limit,
+  }) => [
+    ...memoryContextParts({
+      memory: memoryFiles.filter(({ file }) => files.includes(file)),
+      tokens: limit,
+    }),
+  ])
   const sources = memorySourceHashes({ memory: memoryFiles })
 
   for (const [
@@ -707,7 +735,7 @@ export function titanDigest({
     )
   }
 
-  const previousId = previousDigest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
+  const previousId = digestId({ digest: previousDigest })
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
   const previous = previousId ? checkpoints.get(previousId) : undefined
   const before = previous?.hashes
