@@ -359,6 +359,7 @@ async function worktreeCopy({
       titanId,
       card,
       path,
+      waitForRelease: path === retainedPath,
     })) {
       continue
     }
