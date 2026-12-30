@@ -18,7 +18,6 @@ import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type Mo
 import type { SentPlace } from '#chat/comment-message.ts'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { CardText } from './card-text.tsx'
-import { shortModel } from '#web-accounts/model-chip.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
 import { TaskDescription, TaskTitle } from './task-text.tsx'
@@ -164,23 +163,6 @@ const summaryHeights = ({ panel }: { panel: HTMLElement }): PanelSize => {
     min: SMALLEST_SUMMARY,
     max: panel.offsetHeight + chat.offsetHeight - smallestChat,
   }
-}
-
-function startedText({ card }: { card: CardData }): string {
-  const {
-    model = card.settings?.model,
-    effort = card.settings?.effort,
-    account = card.agent?.account,
-  } = card.launch?.record ?? {}
-  const shown = model && shortModel({ model }).replace(
-    /^[a-z]+$/,
-    name => name.charAt(0).toUpperCase() + name.slice(1),
-  )
-
-  return [
-    `Started${account ? ` on ${account}` : ''}${shown ? ` with ${shown}` : ''}`,
-    effort && `effort ${effort}`,
-  ].filter(Boolean).join(', ')
 }
 
 export const TitanCard = memo(function TitanCard({
@@ -944,26 +926,7 @@ export const TitanCard = memo(function TitanCard({
                 {labels}
               </CardPanel>
               <CardPanel ref={activityScroll.ref} {...panel({ id: 'activity' })}>
-                {showsActivity && (
-                  <>
-                    {!!card.ask?.length && (
-                      <CardSection heading="Your words">
-                        {card.ask.map(entry => (
-                          <div key={`${entry.at}-${entry.message ?? ''}`} className="card-owner-words [&+&]:mt-1.5">
-                            <CardText card={card} text={entry.text} />
-                            <p className="muted small">{relativeTime({
-                              at: entry.at,
-                              now,
-                            })}
-                            </p>
-                          </div>
-                        ))}
-                      </CardSection>
-                    )}
-                    {card.launch && <p className="muted small">{startedText({ card })}</p>}
-                    {children}
-                  </>
-                )}
+                {showsActivity && children}
               </CardPanel>
               {chatBelow && (
                 <Resize

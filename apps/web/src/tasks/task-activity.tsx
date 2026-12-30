@@ -1,0 +1,265 @@
+import { useMemo, useRef, useState } from 'react'
+import type { Card } from '#tasks/model.ts'
+import type { Command } from '#web-connection/connection.ts'
+import { TouchSelectionLayer } from '#web-chat/touch-selection-layer.tsx'
+import { useOwnSelectionEnabled } from '#web-chat/touch-selection.ts'
+import { clock } from '#web-shared/time.ts'
+import { ChipOptions, OPTIONS_PANEL } from '#web-shared/ui/chip-picker.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
+import { CollapsibleText } from '#web-shared/ui/disclosure.tsx'
+import { FilterButton } from '#web-shared/ui/filter-button.tsx'
+import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
+import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
+import { activityEntries, matchingEntries, type ActivityEntry, type ActivityKind } from './activity.ts'
+import { LinkChip } from './card-links.tsx'
+import { OwnTask } from './task-reference.tsx'
+import { shortTime, UpdateLine } from './update-rows.tsx'
+import { useCardUpdates } from './use-card-updates.ts'
+
+const ALL = 'all'
+const KINDS: Record<ActivityKind, {
+  label: string
+  icon: string
+  tone: string
+}> = {
+  decision: {
+    label: 'Decisions',
+    icon: 'decision',
+    tone: 'bg-gold-wash text-gold',
+  },
+  learning: {
+    label: 'Learnings',
+    icon: 'learning',
+    tone: 'bg-raised text-teal',
+  },
+  remaining: {
+    label: 'Left to do',
+    icon: 'remaining',
+    tone: 'bg-raised text-blue',
+  },
+  message: {
+    label: 'Messages',
+    icon: 'comments',
+    tone: 'bg-gold-wash text-gold',
+  },
+  report: {
+    label: 'Reports',
+    icon: 'report',
+    tone: 'bg-raised text-blue',
+  },
+  status: {
+    label: 'Status',
+    icon: 'agent',
+    tone: 'bg-raised text-muted',
+  },
+  link: {
+    label: 'Links',
+    icon: 'link',
+    tone: 'bg-raised text-purple',
+  },
+}
+const FILTERS = [
+  {
+    value: ALL,
+    label: 'All activity',
+    icon: 'list',
+  },
+  ...Object.entries(KINDS).map(([
+    value,
+    {
+      label,
+      icon,
+    },
+  ]) => ({
+    value,
+    label,
+    icon,
+  })),
+]
+
+const LIST_START = /^(?:[-*+]|\d+\.)\s/
+
+const entryTime = ({ at }: { at: string }) =>
+  new Date(at).toDateString() === new Date().toDateString() ? clock({ at }) : shortTime({ at })
+
+const entryOf = ({ target }: { target: Element }) => target.closest('[data-update]')
+
+function ActivityFilter({
+  kind,
+  choose,
+}: {
+  kind?: ActivityKind
+  choose({ kind }: { kind?: ActivityKind }): void
+}) {
+  const chosen = kind && KINDS[kind]
+
+  return (
+    <FilterButton
+      label={chosen ? `Filter activity: ${chosen.label}` : 'Filter activity'}
+      text={chosen?.label}
+      icon={chosen?.icon}
+      chevron
+      className={OPTIONS_PANEL}
+    >
+      {({ close }) => (
+        <ChipOptions
+          label="Show"
+          options={FILTERS}
+          chosen={[kind ?? ALL]}
+          choose={({ value }) => {
+            choose({ kind: value === ALL ? undefined : value as ActivityKind })
+            close()
+          }}
+        />
+      )}
+    </FilterButton>
+  )
+}
+
+function ActivityRow({
+  entry: {
+    id,
+    at,
+    kind,
+    icon,
+    title,
+    mark,
+    text,
+    comments,
+    link,
+  },
+}: {
+  entry: ActivityEntry
+}) {
+  const shown = KINDS[kind]
+  const aboveList = LIST_START.test(text)
+  const markPlace = aboveList ? 'block' : 'float-left mr-1'
+  const tone = icon === 'check' ? 'bg-raised text-green' : shown.tone
+
+  return (
+    <li className="update-row border-b border-subtle px-1 py-2.75 skip-offscreen-row last:border-b-0" data-update={id} data-kind={kind}>
+      <UpdateLine
+        icon={icon ?? shown.icon}
+        label={shown.label}
+        tone={tone}
+        at={at}
+        time={entryTime({ at })}
+        title={title}
+      >
+        {comments.map((
+          {
+            words,
+            about,
+          },
+          index,
+        ) => (
+          <div key={index}>
+            <CollapsibleText text={`“${words}”`} lines={5} />
+            {about && <p className="muted small">{about}</p>}
+          </div>
+        ))}
+        {text && (
+          <CollapsibleText
+            text={text}
+            lines={5}
+            lead={mark && <span className={`${markPlace} font-bold text-gold`}>{aboveList ? mark : `${mark} ·`}</span>}
+          />
+        )}
+        {link && <div><LinkChip link={link} expanded /></div>}
+      </UpdateLine>
+    </li>
+  )
+}
+
+export function TaskActivity({
+  card,
+  command,
+  connected,
+}: {
+  card: Card
+  command: Command
+  connected: boolean
+}) {
+  const {
+    list,
+    loading,
+    error,
+    retry,
+    loadOlder,
+  } = useCardUpdates({
+    task: card.id,
+    command,
+    connected,
+    through: card.revision,
+  })
+  const root = useRef<HTMLDivElement>(null)
+  const ownSelection = useOwnSelectionEnabled()
+  const search = useListSearch()
+  const [
+    kind,
+    setKind,
+  ] = useState<ActivityKind>()
+  const entries = useMemo(
+    () => activityEntries({
+      cardId: card.id,
+      events: list?.events ?? [],
+    }),
+    [
+      card.id,
+      list,
+    ],
+  )
+  const shown = useMemo(
+    () => matchingEntries({
+      entries,
+      query: search.query,
+      kind,
+    }),
+    [
+      entries,
+      search.query,
+      kind,
+    ],
+  )
+  const hasOlder = list?.older !== undefined && !loading && !error
+  const nothing = !shown.length && !loading && !error && !hasOlder
+
+  return (
+    <div
+      ref={root}
+      className="task-updates relative min-h-0 flex-1 overflow-visible wrap-anywhere"
+      role="region"
+      aria-label="Task activity"
+      aria-busy={loading}
+      tabIndex={0}
+    >
+      <SearchedList
+        label="Search activity"
+        search={search}
+        inline
+        beside={<ActivityFilter kind={kind} choose={({ kind }) => setKind(kind)} />}
+      >
+        {error && <p role="alert">{error} <Button onClick={retry}>Try again</Button></p>}
+        {shown.length > 0 && (
+          <ul role="list" className="m-0 list-none p-0">
+            <OwnTask.Provider value={card.id}>
+              {shown.map(entry => <ActivityRow key={entry.id} entry={entry} />)}
+            </OwnTask.Provider>
+          </ul>
+        )}
+        {hasOlder && <WhenSeen load={loadOlder} />}
+        {loading && <p className="muted" role="status">Loading activity…</p>}
+        {nothing && <p className="empty">{entries.length ? 'No matching activity.' : 'No activity yet.'}</p>}
+      </SearchedList>
+      {ownSelection && (
+        <TouchSelectionLayer
+          host={root}
+          scope={entryOf}
+          skip="button, summary"
+          keep=".touch-copy-bar"
+          copy
+        />
+      )}
+    </div>
+  )
+}
