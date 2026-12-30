@@ -922,6 +922,27 @@ test(
   },
 )
 
+const recordNativeToolMetadata = ({
+  session,
+  tool,
+}: {
+  session: Parameters<typeof appendRecords>[0]['session']
+  tool: { id: string; name: string; input: unknown }
+}) => appendRecords({
+  session,
+  records: [
+    {
+      type: 'assistant' as const,
+      content: [
+        {
+          type: 'tool_use',
+          ...tool,
+        },
+      ],
+    },
+  ],
+})
+
 test(
   'Focus mode shows the current tool title in Titan and worker chats without tool history, and clears it when the call finishes',
   async () => {
@@ -1063,24 +1084,13 @@ test(
         ],
       })
 
-      // The fixture yields the native call without writing its transcript metadata, which names it.
       for (const target of [
         session,
         worker,
       ]) {
-        await appendRecords({
+        await recordNativeToolMetadata({
           session: target,
-          records: [
-            {
-              type: 'assistant' as const,
-              content: [
-                {
-                  type: 'tool_use',
-                  ...nextTool,
-                },
-              ],
-            },
-          ],
+          tool: nextTool,
         })
       }
 
