@@ -200,19 +200,6 @@ test.for([
       'banner',
       { name: 'Othrys navigation' },
     )
-    await takesPresses({
-      target: navigation.getByRole(
-        'button',
-        {
-          name: 'Settings',
-          exact: true,
-        },
-      ),
-    })
-    const headerBounds = await navigation.boundingBox()
-    const drawingBounds = await view.boundingBox()
-    expect(drawingBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height)
-    expect(drawingBounds!.y + drawingBounds!.height).toBeLessThanOrEqual(viewport.height)
     const pictures = join(
       othrysHome(),
       'screenshots',
@@ -242,6 +229,19 @@ test.for([
       })
     }
 
+    await takesPresses({
+      target: navigation.getByRole(
+        'button',
+        {
+          name: 'Settings',
+          exact: true,
+        },
+      ),
+    })
+    const headerBounds = await navigation.boundingBox()
+    const drawingBounds = await view.boundingBox()
+    expect(drawingBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height)
+    expect(drawingBounds!.y + drawingBounds!.height).toBeLessThanOrEqual(viewport.height)
     const card = page.locator(`[data-floating-card="${id}"]`)
     const reply = card.getByRole(
       'textbox',
@@ -264,6 +264,34 @@ test.for([
         { name: 'Close chat' },
       ).click()
     }
+
+    await navigation.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Settings',
+        exact: true,
+      },
+    ).click()
+    await inside.getByRole(
+      'heading',
+      { name: 'A, B or C' },
+    ).waitFor()
+    await takesPresses({
+      target: navigation.getByRole(
+        'button',
+        {
+          name: 'Settings',
+          exact: true,
+        },
+      ),
+    })
 
     await view.getByRole(
       'button',
