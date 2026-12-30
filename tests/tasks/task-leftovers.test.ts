@@ -2204,8 +2204,19 @@ test(
         '.git/HEAD': 'invalid',
         'node_modules/pkg/index.js': 'installed',
         'node_modules/pkg/report.txt': 'linked package result',
+        'node_modules/pkg/vendor.log': 'dependency fixture',
+        'node_modules/pkg/screenshot-fixture/sample.txt': 'dependency fixture',
+        'node_modules/shared-assets/index.js': 'dependency fixture',
+        'node_modules/pkg/release.aab': 'package release',
       },
     })
+    symlinkSync(
+      '../shared-assets',
+      join(
+        unreadable,
+        'node_modules/pkg/screenshots',
+      ),
+    )
     write({
       root: temp,
       files: {
@@ -2445,6 +2456,25 @@ test(
       ),
       'utf8',
     )).toBe('linked package result')
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/pkg/release.aab',
+      ),
+      'utf8',
+    )).toBe('package release')
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/vendor.log',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/screenshot-fixture',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/screenshots',
+    ))).toBe(false)
     expect((await cleanupLines({ task: id })).at(-1).status).toContain('git cannot read')
   },
 )

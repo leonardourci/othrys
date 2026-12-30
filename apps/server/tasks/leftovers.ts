@@ -351,6 +351,14 @@ const HOLDS_NOTHING_BUT_PACKAGES: LeftoverKind[] = [
   'python environment',
 ]
 
+export function holdsOnlyPackages({ kind }: { kind: LeftoverKind }): boolean {
+  return HOLDS_NOTHING_BUT_PACKAGES.includes(kind)
+}
+
+const saveDescription = ({ kind }: { kind: LeftoverKind }): string => holdsOnlyPackages({ kind })
+  ? 'saves linked files and phone releases first'
+  : 'saves linked files, logs, screenshots and phone releases first'
+
 async function reasonToKeep({
   folder,
   path,
@@ -401,7 +409,7 @@ async function reasonToKeep({
     return LINKED_REASON
   }
 
-  const onlyPackages = HOLDS_NOTHING_BUT_PACKAGES.includes(kind)
+  const onlyPackages = holdsOnlyPackages({ kind })
 
   if (await holdsReleaseFiles({
     path,
@@ -477,7 +485,7 @@ async function disposableDecision({
       }
     }
 
-    return { save: 'saves linked files, logs, screenshots and phone releases first' }
+    return { save: saveDescription({ kind }) }
   }
 
   if (reason === UNREADABLE_REASON && kind === 'packages') {
@@ -492,7 +500,7 @@ async function disposableDecision({
       runQuietly,
     })
 
-    return named || release ? { save: 'saves linked files and phone releases first' } : {}
+    return named || release ? { save: saveDescription({ kind }) } : {}
   }
 
   return { keep: reason }

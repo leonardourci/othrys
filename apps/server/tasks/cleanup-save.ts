@@ -9,7 +9,7 @@ import { FROM_COPY, type TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile, syncDirectory } from '#store/storage.ts'
-import { isClone, linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
+import { holdsOnlyPackages, isClone, linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
 import { readableCheckout, UNREADABLE_REASON } from './unsaved-work.ts'
 
 const COMPARE_BYTES = 64 * 1024
@@ -812,6 +812,7 @@ export async function saveLeftover({
     return
   }
 
+  const onlyPackages = holdsOnlyPackages({ kind: leftover.kind })
   const linkedPaths = linksInto({
     folder,
     links,
@@ -857,7 +858,9 @@ export async function saveLeftover({
       return
     }
 
-    const result = /\.(?:aab|ipa|log)$/i.test(from) || basename(from) === 'mapping.txt' || /screenshot/i.test(inside)
+    const release = /\.(?:aab|ipa)$/i.test(from) || basename(from) === 'mapping.txt'
+    const namedResult = !onlyPackages && (/\.log$/i.test(from) || /screenshot/i.test(inside))
+    const result = release || namedResult
     const linked = wholeFolderLinked || linkedInside.some(name => inside === name || inside.startsWith(`${name}/`))
 
     if (result || linked) {
