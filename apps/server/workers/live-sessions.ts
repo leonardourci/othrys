@@ -924,14 +924,14 @@ export function createLiveSessions({
       const armIdle = () => {
         clearTimeout(entry.idle)
 
-        if (!entry.session || entry.activity !== 'finished') {
+        if (catchingUp || !entry.session || entry.activity === 'working') {
           return
         }
 
         const state = loadTitan({ titanId: currentOwner().titanId }).state
         const current = state.cards[entry.task]
 
-        if (entry.task !== TITAN_CARD && current && closedTask({ card: current })) {
+        if (entry.activity === 'finished' && entry.task !== TITAN_CARD && current && closedTask({ card: current })) {
           retire({
             key,
             entry,
@@ -965,7 +965,7 @@ export function createLiveSessions({
           return
         }
 
-        if (entry.task === TITAN_CARD) {
+        if (entry.task === TITAN_CARD || entry.activity !== 'finished') {
           return
         }
 

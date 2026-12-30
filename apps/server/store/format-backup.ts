@@ -3,6 +3,7 @@ import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, 
 import { join, relative, resolve } from 'node:path'
 import { homeVersion, migrateOldLayout, NEW_LAYOUT_FORMAT, syncTree } from './layout-migration.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
+import { recordBackup } from './backups.ts'
 
 export const NOT_DATA_NAMES = new Set([
   'copies',
@@ -39,9 +40,9 @@ const FOLDERS_THE_UPGRADE_WRITES_INTO = new Set([
 ])
 const ABOUT = `# This home before Othrys 0.6.0 changed it
 
-Othrys saved this copy of your settings, Titans, tasks, memory and documents once, before it changed the home to format ${NEW_LAYOUT_FORMAT}. Othrys never reads or changes it again.
+Othrys saved this copy of your settings, Titans, tasks, memory and documents once, before it changed the home to format ${NEW_LAYOUT_FORMAT}.
 
-Keep it for as long as you may want to go back to Othrys 0.5.0. The steps are in https://github.com/leonardourci/othrys/blob/main/docs/data.md#going-back-to-othrys-050
+Othrys removes it after seven days of healthy running time. To keep a copy longer, move it outside backups/. The steps for going back are in https://github.com/leonardourci/othrys/blob/main/docs/data.md#going-back-to-othrys-050
 `
 
 const backupPath = ({ home }: { home: string }) => join(
@@ -275,6 +276,11 @@ export function backUpOldFormat({ home }: { home: string }): { skipped: string[]
       unfinished,
       backup,
     )
+    recordBackup({
+      home,
+      path: backup,
+      kind: 'format',
+    })
     syncDirectory({
       dir: join(
         resolve(home),

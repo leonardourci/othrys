@@ -21,6 +21,7 @@ import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { clearOldPages } from '#documents/kept-pages.ts'
 import { othrysHome } from '#store/paths.ts'
 import { upgradeOldFormat } from '#store/format-backup.ts'
+import { beginBackupRetention, recordFailedBackupStart } from '#store/backup-retention.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { fillRanDays } from '#tasks/times.ts'
@@ -204,6 +205,8 @@ export async function startServer({
   accountCheckMs?: number
   calmAfterStartMs?: number
   upgradeCheckNow?(): number
+  diskCleanupMs?: number
+  backupRetentionNow?(): number
   mergeChecks?: {
     delay: number
     limit: number
@@ -225,7 +228,14 @@ export async function startServer({
     setProbeTimeout({ timeout: options.probeTimeout })
   }
 
-  ensureHomeFormat()
+  try {
+    ensureHomeFormat()
+  } catch (error) {
+    recordFailedBackupStart({ home: othrysHome() })
+
+    throw error
+  }
+
   const releaseClaim = await claimServer()
   await forgetReadings()
   const startup = startStartup()
@@ -236,8 +246,35 @@ export async function startServer({
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
   let epoch: string
   let logs: ReturnType<typeof startServerLogs> | undefined
+  let backupRetention: ReturnType<typeof beginBackupRetention> | undefined
+
+  const backupRetentionAction = ({ action }: { action: 'ready' | 'failed' | 'stop' }) => {
+    try {
+      backupRetention?.[action]()
+    } catch (error) {
+      backupRetention = undefined
+      log({
+        operation: 'home.backup.retention',
+        level: 'warn',
+        error,
+      })
+    }
+  }
 
   try {
+    try {
+      backupRetention = beginBackupRetention({
+        home: othrysHome(),
+        now: options.backupRetentionNow,
+      })
+    } catch (error) {
+      log({
+        operation: 'home.backup.retention',
+        level: 'warn',
+        error,
+      })
+    }
+
     const {
       backupError,
       skipped: notCopied,
@@ -355,6 +392,7 @@ export async function startServer({
       }
     }
   } catch (error) {
+    backupRetentionAction({ action: 'failed' })
     startup.finish({
       status: 'failed',
       error,
@@ -1787,6 +1825,40 @@ export async function startServer({
     RETRY_MS,
   ).unref()
   let upgradeTimer: NodeJS.Timeout | undefined
+  let diskCleanupTimer: NodeJS.Timeout | undefined = undefined
+  let reclaimingDisk: Promise<void> | undefined
+
+  const reclaimDisk = () => {
+    if (closed || reclaimingDisk) {
+      return
+    }
+
+    const reclaim = async () => {
+      if (options.upgradeRoot) {
+        await reclaimInactiveBuilds({
+          root: options.upgradeRoot,
+          stopped: () => closed,
+        })
+      }
+
+      await backupRetention?.check({ stopped: () => closed })
+    }
+
+    const started = performance.now()
+    reclaimingDisk = reclaim().catch(error => {
+      log({
+        operation: 'home.disk-cleanup',
+        level: 'warn',
+        error,
+        ms: performance.now() - started,
+      })
+    })
+      .finally(() => {
+        reclaimingDisk = undefined
+      })
+
+    return reclaimingDisk
+  }
 
   const close = async ({ restarting }: { restarting?: boolean } = {}) => {
     const stopping = performance.now()
@@ -1837,6 +1909,12 @@ export async function startServer({
     clearInterval(accountCheck)
     clearInterval(retry)
     clearInterval(upgradeTimer)
+    clearInterval(diskCleanupTimer)
+    await waitForWork({
+      work: { 'disk cleanup': reclaimingDisk },
+      deadline,
+    })
+    backupRetentionAction({ action: 'stop' })
     pendingLogs.forEach(stop => stop())
 
     try {
@@ -1999,6 +2077,7 @@ export async function startServer({
       } satisfies ServerInfo),
     })
   } catch (error) {
+    backupRetentionAction({ action: 'failed' })
     startup.finish({
       status: 'failed',
       error,
@@ -2042,6 +2121,11 @@ export async function startServer({
 
       await runner.closeUnclaimed()
       startup.finish({ status: 'ready' })
+
+      if (!closed) {
+        backupRetentionAction({ action: 'ready' })
+      }
+
       startingTitans.clear()
       startOver.resolve()
     },
@@ -2070,15 +2154,15 @@ export async function startServer({
 
   background({
     name: 'old build cleanup',
-    run: async () => {
-      if (!closed && options.upgradeRoot) {
-        await reclaimInactiveBuilds({
-          root: options.upgradeRoot,
-          stopped: () => closed,
-        })
-      }
-    },
+    run: reclaimDisk,
   })
+  diskCleanupTimer = setInterval(
+    () => background({
+      name: 'old build cleanup',
+      run: reclaimDisk,
+    }),
+    options.diskCleanupMs ?? RETRY_MS,
+  ).unref()
 
   background({
     name: 'old document pages cleanup',

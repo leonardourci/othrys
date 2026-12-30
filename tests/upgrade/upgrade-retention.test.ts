@@ -1,11 +1,11 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
-// Holds: preserves the current and previous runtimes, protects runtimes used by live processes or activated during cleanup, and reclaims older runtimes after their processes exit; a started server does the same by itself, and removes what a killed upgrade left without touching one that another process still runs.
+// Holds: preserves the current runtime and runtimes in use, reclaims them after their processes exit without another server restart, and protects concurrent activation and live upgrades.
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { activatePendingBuild, activeBuildDirectory, pendingBuild, prepareActivation, reclaimInactiveBuilds, recoverPendingBuild } from '#upgrade/pending.ts'
+import { activatePendingBuild, activeBuildDirectory, finishCheckoutBuild, pendingBuild, prepareActivation, reclaimInactiveBuilds, recoverPendingBuild } from '#upgrade/pending.ts'
 import { startOthrys, until } from '../setup/othrys.ts'
 
 const scan = vi.hoisted(() => ({
@@ -78,7 +78,7 @@ vi.mock(
 )
 
 test(
-  'runtime reclamation protects active, previous, live and concurrently activated builds',
+  'runtime reclamation protects active, live and concurrently activated builds, and keeps no previous build',
   async () => {
     const root = join(
       process.env.TMPDIR!,
@@ -228,12 +228,12 @@ test(
     ]
     await reclaimInactiveBuilds({ root })
     expect(existsSync(unused.directory)).toBe(false)
+    expect(existsSync(previous.directory)).toBe(false)
     expect(existsSync(killedUpgrade)).toBe(true)
 
     for (const { directory } of [
       command,
       cwd,
-      previous,
       current,
     ]) {
       expect(existsSync(join(
@@ -254,7 +254,7 @@ test(
     expect(existsSync(command.directory)).toBe(false)
     expect(existsSync(cwd.directory)).toBe(false)
     expect(existsSync(previous.directory)).toBe(false)
-    expect(existsSync(current.directory)).toBe(true)
+    expect(existsSync(current.directory)).toBe(false)
     expect(activeBuildDirectory({ root })).toBe(next.directory)
     let concurrentlyActivated = ''
 
@@ -269,7 +269,7 @@ test(
     const final = activate({ digit: '8' })
     await reclaimInactiveBuilds({ root })
     expect(existsSync(next.directory)).toBe(false)
-    expect(existsSync(concurrentlyActivated)).toBe(true)
+    expect(existsSync(concurrentlyActivated)).toBe(false)
     expect(existsSync(final.directory)).toBe(true)
     activate({ digit: '9' })
     let activatedDuringScan = ''
@@ -280,8 +280,16 @@ test(
 
     await reclaimInactiveBuilds({ root })
     expect(activeBuildDirectory({ root })).toBe(activatedDuringScan)
-    expect(existsSync(concurrentlyActivated)).toBe(true)
+    expect(existsSync(concurrentlyActivated)).toBe(false)
     expect(existsSync(final.directory)).toBe(true)
+
+    await reclaimInactiveBuilds({ root })
+    expect(existsSync(final.directory)).toBe(false)
+    expect(existsSync(activatedDuringScan)).toBe(true)
+
+    finishCheckoutBuild({ root })
+    await reclaimInactiveBuilds({ root })
+    expect(existsSync(activatedDuringScan)).toBe(false)
   },
 )
 
@@ -326,13 +334,44 @@ test(
         previous,
       }),
     )
-    scan.pids = [process.pid]
+    const holder = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.resume(); process.stdout.write('ready\\n')",
+      ],
+      {
+        cwd: join(
+          root,
+          previous,
+        ),
+      },
+    )
+    const holderClosed = once(
+      holder,
+      'close',
+    )
+    onTestFinished(async () => {
+      holder.stdin!.end()
+      await holderClosed
+    })
+    await once(
+      holder.stdout!,
+      'data',
+    )
+    scan.pids = [
+      process.pid,
+      holder.pid!,
+    ]
     const isThere = ({ name }: { name: string }) => existsSync(join(
       root,
       name,
     ))
 
-    await startOthrys({ upgradeRoot: root })
+    const othrys = await startOthrys({
+      upgradeRoot: root,
+      diskCleanupMs: 50,
+    })
     await until({
       what: 'the old build and the killed upgrade to go',
       check: () => !isThere({ name: old }) && !isThere({ name: killedUpgrade }),
@@ -340,5 +379,24 @@ test(
     expect(isThere({ name: previous })).toBe(true)
     expect(isThere({ name: active })).toBe(true)
     expect(isThere({ name: otherUpgrade })).toBe(true)
+
+    holder.stdin!.end()
+    await holderClosed
+    scan.pids = [process.pid]
+    await until({
+      what: 'the previous build to go after its process ends, without restarting',
+      check: () => !isThere({ name: previous }),
+    })
+
+    mkdirSync(join(
+      root,
+      old,
+    ))
+    await until({
+      what: 'the running server to reclaim another unused build without restarting',
+      check: () => !isThere({ name: old }),
+    })
+    expect(isThere({ name: active })).toBe(true)
+    await othrys.stop()
   },
 )
