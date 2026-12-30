@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-**See what is running.** Focus mode shows the current tool title in Titan and worker chats while keeping its details tucked away.
+- **See what is running.** Focus mode shows the current tool title in Titan and worker chats while keeping its details tucked away.
 
 ## Upgrade notes
 
