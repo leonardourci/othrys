@@ -376,6 +376,26 @@ export function TitanView({
     ],
   )
 
+  const [
+    newTask,
+    setNewTask,
+  ] = useState<string | null>(null)
+  const newCard = newTask === null ? undefined : state.keys[`task:${newTask}`]
+  useLayoutEffect(
+    () => {
+      const element = newCard && rowList?.querySelector(`[data-task="${CSS.escape(newCard)}"]`)
+
+      if (element) {
+        element.scrollIntoView({ block: 'nearest' })
+        setNewTask(null)
+      }
+    },
+    [
+      newCard,
+      rowList,
+    ],
+  )
+
   const createTask = ({
     project,
     group = IDEAS_COLUMN,
@@ -1024,12 +1044,6 @@ export function TitanView({
     actions,
   }).status
 
-  const showNewTask = async ({ attempt }: { attempt: string }) => {
-    if (await afterTaskLayout({ signal: new AbortController().signal })) {
-      rowList?.querySelector(`[data-task="${CSS.escape(`task:${attempt}`)}"]`)?.scrollIntoView({ block: 'nearest' })
-    }
-  }
-
   const renderCard = ({
     column,
     card: item,
@@ -1514,7 +1528,7 @@ export function TitanView({
                                           clearFilter()
 
                                           if (!away) {
-                                            showNewTask({ attempt })
+                                            setNewTask(attempt)
                                             focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
                                           }
 
