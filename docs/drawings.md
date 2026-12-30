@@ -28,6 +28,12 @@ A drawing works in light and dark and on a computer and a phone, and the owner s
 
 A page made for one of them only says so when it is shown, for example `othrys drawing --page <file.html> --only-on computer` or `--only-in dark`. That version always shows that way. The other button stays in the bar, turned off, and says on hover, focus or a press why it is off and that the owner can ask for that version. The choice belongs to the version: a next one shown without it has both buttons on again.
 
+## What looks broken
+
+When the owner opens a drawing, Othrys looks at a copy of it that nobody sees, 1200 and then 390 pixels wide. By fixed rules, without a model, it finds what is wider than the screen, words and pictures that are cut off, words and controls that something covers, and words that lie on top of each other. What a page may do on purpose stays out: a list that scrolls, a line that ends in dots, a strip that moves, a menu, dialog or window that floats over the page.
+
+The bar then shows how many things look broken, and nothing when there are none. Its list names each one with the widths it was seen at; a version made for one width only counts what is broken there. A press goes to the place, and a tick makes it a comment that goes with the owner's others on Send. The agent never hears of the rest. The receipt of `othrys drawing` only tells it, as `showsNothing`, when the page opens empty.
+
 ## Local assets
 
 Only regular files within the page’s folder can be packed, including its subfolders. Paths are checked after resolving symbolic links. A link outside that folder stays unresolved. Remote addresses stay remote; the drawing’s security policy prevents network loads. The `missing` receipt names unresolved resource references, including decoded query strings, responsive image candidates and literal module imports.

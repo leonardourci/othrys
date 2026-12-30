@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, a version made for one width or look turns the other button off and says why, and Start over loads the page fresh and keeps unsent comments and what the bar was set to.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, a version made for one width or look turns the other button off and says why, Start over loads the page fresh and keeps unsent comments and what the bar was set to, the bar counts what looks broken by fixed rules and only what the owner ticks is sent, and the worker hears only of a page that opens empty.
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,7 +142,7 @@ const drawingOf = ({ page }: { page: Page }) => {
 
   return {
     view,
-    inside: view.locator('iframe').contentFrame(),
+    inside: view.locator('iframe[aria-label]').contentFrame(),
   }
 }
 
@@ -964,7 +964,7 @@ test(
 )
 
 test(
-  'the worker hears which parts of a page run out of a phone, and the drawing is shown all the same',
+  'the worker hears only that a page opens empty, never what looks broken in it, and the drawing is shown all the same',
   async () => {
     const { titan } = await taskWithDrawing({ body: '<p>Fits</p>' })
     const folder = mkdtempSync(join(
@@ -991,37 +991,290 @@ test(
     )
     const page = join(
       folder,
-      'wide.html',
+      'page.html',
     )
-    writeFileSync(
-      page,
-      '<!doctype html><title>Wide</title><p>Fits</p><div class="row" style="width: 600px">Resets on Monday</div>',
-    )
-    const shown = await titan.owner({
-      args: [
-        'drawing',
-        '--task',
-        'limits',
-        '--page',
-        page,
-      ],
-    })
-    expect(shown.version).toBe(1)
-    expect(shown.tooWide).toEqual([expect.stringMatching(/^div\.row "Resets on Monday" ends at 6\d\d px$/)])
 
-    const onlyOnComputer = await titan.owner({
-      args: [
-        'drawing',
-        '--task',
-        'limits',
-        '--page',
+    const show = ({ body }: { body: string }) => {
+      writeFileSync(
         page,
+        `<!doctype html><title>Page</title><style>body { background: #17130a }</style>${body}`,
+      )
+
+      return titan.owner({
+        args: [
+          'drawing',
+          '--task',
+          'limits',
+          '--page',
+          page,
+        ],
+      })
+    }
+
+    const broken = await show({ body: '<div style="width: 1600px">Resets on Monday</div><div id="app"></div><script>app.style.height = 0</script>' })
+    expect(Object.keys(broken).sort()).toEqual([
+      'address',
+      'drawing',
+      'help',
+      'task',
+      'version',
+    ])
+    const drawnLate = await show({ body: '<div id="app"></div><script>setTimeout(() => { app.textContent = "Here" }, 1000)</script>' })
+    expect(drawnLate).not.toHaveProperty('showsNothing')
+    const empty = await show({ body: '<div id="app"></div><script>drawPage()</script>' })
+    expect(empty.showsNothing).toBe(true)
+    expect(empty.version).toBe(3)
+  },
+)
+
+const LOOKS_BROKEN = `
+  <style>body { margin: 20px }</style>
+  <div style="position: relative; height: 60px"><button id="save">Save the plan</button><div style="position: absolute; inset: 0; background: #a33">Upgrade is ready</div></div>
+  <p style="width: 120px; white-space: nowrap; overflow: hidden">This sentence is cut at its edge</p>
+  <div style="position: relative; height: 40px"><span style="position: absolute">First label</span><span style="position: absolute; left: 10px; top: 3px">Second label</span></div>
+  <div style="height: 1500px"></div>
+  <pre>Resets on Monday and on each day after a week without work</pre>`
+
+const ON_PURPOSE = `
+  <style>body { margin: 20px } .strip { display: flex; width: 300px; overflow: hidden } .strip div { flex: 0 0 200px }</style>
+  <h1>All is well</h1>
+  <p style="width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">This sentence ends in dots</p>
+  <div style="overflow-x: auto"><div style="width: 1400px">A wide table that scrolls</div></div>
+  <div class="strip"><div>The first slide</div><div>The second slide has many words</div><div>The third slide</div></div>
+  <div style="position: relative; height: 90px"><button>Open the menu</button><div style="position: absolute; inset: 0; background: #fff; box-shadow: 0 2px 9px #0005">A window over it</div></div>
+  <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap">For a screen reader</span>
+  <h2 style="position: relative">Plan<span style="position: absolute; left: 0; opacity: .15">01</span></h2>
+  <label style="position: relative; display: block; height: 24px"><input type="checkbox" style="position: absolute; width: 40px; height: 20px"><span style="position: absolute; width: 40px; height: 20px; background: #393"></span></label>
+  <div style="height: 80px; overflow: auto"><div style="position: sticky; top: 0; height: 30px; background: #fff">Name</div><p>One <button>Open</button></p><p>Two <button>Open</button></p><p>Three <button>Open</button></p></div>
+  <div style="position: fixed; left: 10px; top: 60px; width: 300px; height: 200px; background: #fff; box-shadow: 0 2px 9px #0005">A dialog</div>
+  <div style="position: fixed; top: 0; left: 120%; width: 300px">A drawer that waits</div>
+  <div style="height: 1500px"></div><p style="margin-bottom: 90px">The last words</p>
+  <div style="position: fixed; bottom: 0; left: 0; right: 0; height: 60px; background: #222">A bar at the bottom</div>`
+
+const whenChecked = async ({
+  page,
+  open,
+}: {
+  page: Page
+  open(): Promise<void>
+}) => {
+  const check = page.locator('[data-drawing-check]')
+  const starts = check.waitFor({ state: 'attached' })
+  await open()
+  await starts
+  await check.waitFor({ state: 'detached' })
+}
+
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  '$name: the bar counts what looks broken, a press shows its place, and only what the owner ticks goes with Send',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const {
+      titan,
+      id,
+      worker,
+    } = await taskWithDrawing({ body: LOOKS_BROKEN })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+    })
+    await whenChecked({
+      page,
+      open: () => pressInChat({
+        page,
+        id,
+      }),
+    })
+    const {
+      view,
+      inside,
+    } = drawingOf({ page })
+    const count = view.getByRole(
+      'button',
+      { name: '4 things look broken' },
+    )
+    await count.click()
+    const list = page.getByRole(
+      'dialog',
+      { name: '4 things look broken' },
+    )
+    expect((await list.getByRole('listitem').locator('button:not([role=checkbox])')
+      .allInnerTexts()).map(text => text.replace(
+      /\s+/g,
+      ' ',
+    )).sort()).toEqual([
+      '“First label” and “Second label” lie on top of each other Computer, 1200 px · Phone, 390 px',
+      '“Resets on Monday and on each day after a week without work” is wider than the screen Phone, 390 px',
+      '“Save the plan” is covered by “Upgrade is ready” Computer, 1200 px · Phone, 390 px',
+      '“This sentence is cut at its edge” is cut off Computer, 1200 px · Phone, 390 px',
+    ])
+
+    const isOnScreen = async ({ words }: { words: string }) => {
+      const box = await inside.getByText(words).boundingBox()
+      const page = await view.locator('iframe[aria-label]').boundingBox()
+
+      return box!.y >= page!.y && box!.y + box!.height <= page!.y + page!.height
+    }
+
+    expect(await isOnScreen({ words: 'Resets on Monday' })).toBe(false)
+    await list.getByText('is wider than the screen').click()
+    await expect.poll(() => isOnScreen({ words: 'Resets on Monday' })).toBe(true)
+    expect(await view.getByRole(
+      'radio',
+      { name: 'Phone' },
+    ).getAttribute('aria-checked')).toBe('true')
+
+    if (touch) {
+      await list.waitFor({ state: 'hidden' })
+      await count.click()
+    }
+
+    const tick = ({ text }: { text: string }) => list.getByRole(
+      'checkbox',
+      { name: text },
+    )
+    await tick({ text: 'is cut off' }).click()
+    await tick({ text: 'is covered by' }).click()
+    await tick({ text: 'is cut off' }).click()
+    await expect.poll(() => tick({ text: 'is cut off' }).getAttribute('aria-checked')).toBe('false')
+    expect(await tick({ text: 'is covered by' }).getAttribute('aria-checked')).toBe('true')
+    expect(worker.received.join('\n')).not.toContain('Save the plan')
+
+    if (touch) {
+      await page.keyboard.press('Escape')
+      await view.getByRole(
+        'button',
+        { name: 'Chat' },
+      ).click()
+    }
+
+    await page.locator(`[data-floating-card="${id}"]`).getByRole(
+      'button',
+      { name: /^Send/ },
+    )
+      .click()
+    const sent = await until({
+      what: 'the worker to receive the ticked warning',
+      check: () => worker.received.find(text => text.includes('“Save the plan” is covered by “Upgrade is ready”')),
+    })
+    expect(sent).toContain('Comments on your drawing "Limits of an account", version 1')
+    expect(sent).toContain('Computer, 1200 px · Phone, 390 px')
+    expect(worker.received.join('\n')).not.toMatch(/cut off|wider than|on top of each other/)
+  },
+)
+
+test(
+  'what a page does on purpose is no warning, and a version made for one width counts only what is broken there',
+  async () => {
+    const {
+      titan,
+      id,
+      show,
+    } = await taskWithDrawing({ body: ON_PURPOSE })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await whenChecked({
+      page,
+      open: () => pressInChat({
+        page,
+        id,
+      }),
+    })
+    const { view } = drawingOf({ page })
+    const count = view.getByRole(
+      'button',
+      { name: /look(s)? broken$/ },
+    )
+    expect(await count.count()).toBe(0)
+
+    await whenChecked({
+      page,
+      open: async () => {
+        await show({ body: LOOKS_BROKEN })
+      },
+    })
+    await count.waitFor()
+    expect(await count.getAttribute('aria-label')).toBe('4 things look broken')
+
+    await show({
+      body: LOOKS_BROKEN,
+      madeFor: [
         '--only-on',
         'computer',
       ],
     })
-    expect(onlyOnComputer.version).toBe(2)
-    expect(onlyOnComputer).not.toHaveProperty('tooWide')
+    await expect.poll(() => count.getAttribute('aria-label')).toBe('3 things look broken')
+  },
+)
+
+test(
+  'the copy that is looked at leaves the keyboard where the owner types, and a warning whose place is gone says so without loading the page fresh',
+  async () => {
+    const {
+      titan,
+      id,
+      show,
+    } = await taskWithDrawing({ body: '<p>First</p>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    const composer = page.locator(`[data-floating-card="${id}"] .composer .composer-text`)
+    await composer.click()
+    await page.keyboard.type('Before')
+    await whenChecked({
+      page,
+      open: async () => {
+        await show({
+          body: `<input aria-label="Name"><button onclick="document.querySelector('pre').remove()">Forget</button>
+            <pre>Resets on Monday and on each day after a week without work</pre>
+            <script>const isTheCopy = innerWidth === 1200; if (isTheCopy) addEventListener('load', () => document.querySelector('input').focus())</script>`,
+        })
+      },
+    })
+    await page.keyboard.type(' and after')
+    await expect.poll(() => composer.innerText()).toBe('Before and after')
+
+    const name = inside.getByRole('textbox')
+    await name.fill('Ada')
+    await inside.getByRole(
+      'button',
+      { name: 'Forget' },
+    ).click()
+    await view.getByRole(
+      'button',
+      { name: '1 thing looks broken' },
+    ).click()
+    await page.getByText('is wider than the screen').click()
+    await page.getByText('This part of the drawing did not open again').waitFor()
+    expect(await name.inputValue()).toBe('Ada')
   },
 )
 
@@ -1051,7 +1304,7 @@ test(
       page,
       id,
     })
-    const inside = page.locator(`[data-floating-card="${id}"] iframe`).contentFrame()
+    const inside = page.locator(`[data-floating-card="${id}"] iframe[aria-label]`).contentFrame()
     await inside.getByText('classic ran').waitFor()
     await inside.getByText('module 42').waitFor()
     const paint = inside.getByText('Painted')
@@ -2495,7 +2748,7 @@ test.for([
       inside,
     } = await openDrawing({ page })
     const shows = async () => ({
-      width: await view.locator('iframe').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth),
+      width: await view.locator('iframe[aria-label]').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth),
       scheme: await inside.locator('html').evaluate(root => getComputedStyle(root).colorScheme),
     })
     const button = ({ name }: { name: string }) => view.getByRole(

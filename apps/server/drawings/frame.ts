@@ -1,4 +1,5 @@
 import { LIGHT_OR_DARK } from './light-or-dark.ts'
+import { LOOKS_BROKEN } from './looks-broken.ts'
 import { LONGEST_SELECTOR, MOST_STEPS } from './steps.ts'
 
 // KEEP: Added to the start of each page as it is served, so a press counts from the moment its button shows. Othrys cannot reach into a page without an origin, so this is its hand inside:
@@ -7,7 +8,7 @@ import { LONGEST_SELECTOR, MOST_STEPS } from './steps.ts'
 export const IN_THE_PAGE = `<script>
 (() => {
   const tell = message => parent.postMessage(message, '*')
-  const cut = (text, length) => (text ?? '').replace(/\\s+/g, ' ').trim().slice(0, length).trim()
+  const cut = (text, length) => (typeof text === 'string' ? text : '').replace(/\\s+/g, ' ').trim().slice(0, length).trim()
   const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
   let commenting = false, hasComposer = false, repeating = false, marks = [], steps = [], pressed, asked
   const commented = new Map()
@@ -236,15 +237,23 @@ ${LIGHT_OR_DARK}
     if (element && !onScreen(element)) element.scrollIntoView({ block: 'center', behavior: 'instant' })
     return element && onScreen(element) ? element : undefined
   }
+  let shownNow
+  // Another width moves the shown place, and it changes a moment after the press that asks for the place.
+  addEventListener('resize', () => {
+    if (!shownNow?.isConnected) return
+    shownNow.scrollIntoView({ block: 'center', behavior: 'instant' })
+    if (!commenting) cover(near, shownNow)
+  })
   const reveal = async place => {
     let shown = bringIntoView(place)
     // The page then loads fresh, and Othrys asks for the place again.
-    if (!shown && (steps.length || repeating)) return location.reload()
-    if (!shown) {
-      await repeat(place.steps ?? [])
-      shown = await soon(() => bringIntoView(place))
-    }
+    const needsFreshPage = !shown && !place.keepsPage
+    if (needsFreshPage && (steps.length || repeating)) return location.reload()
+    if (needsFreshPage) await repeat(place.steps ?? [])
+    shown ??= await soon(() => bringIntoView(place))
     tell({ othrysRevealed: { pressedAt: place.pressedAt, shown: !!shown } })
+    shownNow = shown
+    setTimeout(() => { if (shownNow === shown) shownNow = undefined }, 2400)
     if (!shown || marks.some(mark => elementOf(mark) === shown)) return
     putOnTop()
     cover(near, shown)
@@ -309,6 +318,11 @@ ${LIGHT_OR_DARK}
       if (base.reveal) reveal(base.reveal)
     }
     requestAnimationFrame(show)
+  })
+
+${LOOKS_BROKEN}
+  addEventListener('message', ({ source, data }) => {
+    if (source === parent && data?.othrysCheck === true) tellWhatLooksBroken()
   })
 
   const queueChoice = ({ key, text } = {}) => {

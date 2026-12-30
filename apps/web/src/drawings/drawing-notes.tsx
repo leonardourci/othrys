@@ -35,7 +35,7 @@ export function drawingMark({
   }
 }
 
-interface ShownDrawing {
+export interface ShownDrawing {
   pinnedIn?: string
   reference?: string
   name: string
@@ -142,6 +142,28 @@ function replaceChoiceKeepingWords({
   ].filter(Boolean).join('\n')
 }
 
+export const knownChoice = ({
+  comments,
+  drawing,
+  key,
+}: {
+  comments: ChatComment[]
+  drawing: ShownDrawing
+  key: string
+}) => comments.find(({
+  drawing: marked,
+  messageId,
+}) => {
+  if (marked?.choice?.key !== key || marked.name !== drawing.name) {
+    return false
+  }
+
+  return !drawing.pinnedIn || messageId === drawingReply({
+    ...drawing,
+    version: marked.version,
+  })
+})
+
 export function markChoice({
   drafts,
   drawing,
@@ -155,18 +177,10 @@ export function markChoice({
   drawing: ShownDrawing
   choice: Choice
 }): void {
-  const known = drafts.read().comments.find(({
-    drawing: marked,
-    messageId,
-  }) => {
-    if (marked?.choice?.key !== key || marked.name !== drawing.name) {
-      return false
-    }
-
-    return !drawing.pinnedIn || messageId === drawingReply({
-      ...drawing,
-      version: marked.version,
-    })
+  const known = knownChoice({
+    comments: drafts.read().comments,
+    drawing,
+    key,
   })
   const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',

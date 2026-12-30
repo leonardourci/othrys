@@ -40,6 +40,7 @@ import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
+import { PLACE_LOST } from '#web-drawings/drawing-page.tsx'
 import { DrawingTile } from '#web-drawings/drawing-tile.tsx'
 import { DrawingView } from '#web-drawings/drawing-view.tsx'
 import { drawingShown, useOpenDrawing } from '#web-drawings/open-drawing.ts'
@@ -1107,7 +1108,7 @@ export const TitanCard = memo(function TitanCard({
                   })
                 }
               }}
-              lost={() => notify({ text: 'This part of the drawing did not open again' })}
+              lost={() => notify({ text: PLACE_LOST })}
               seen={({ version }) => {
                 command({
                   name: 'drawings',

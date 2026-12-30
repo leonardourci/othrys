@@ -4,6 +4,7 @@ import { stepsFrom, type Step } from '#drawings/steps.ts'
 
 const LOCKED_IN = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
 const LONGEST_WORDS = 2000
+export const PLACE_LOST = 'This part of the drawing did not open again'
 
 export interface Place {
   selector: string
@@ -17,6 +18,8 @@ export interface Mark extends Pick<Place, 'selector' | 'words'> {
 }
 
 export interface ShownPlace extends Pick<Place, 'selector' | 'words' | 'steps'> {
+  // KEEP: A place that does not show then stays unshown, instead of loading the page fresh.
+  keepsPage?: boolean
   pressedAt: number
 }
 
@@ -43,13 +46,13 @@ export interface Scroll {
   top?: number
 }
 
-const words = ({ value }: { value: unknown }) => typeof value === 'string'
+export const words = ({ value }: { value: unknown }) => typeof value === 'string'
   ? value.trim().slice(
     0,
     LONGEST_WORDS,
   ) : ''
 
-function placeFrom({ value }: { value: unknown }): Place | undefined {
+export function placeFrom({ value }: { value: unknown }): Place | undefined {
   if (typeof value !== 'object' || value === null) {
     return
   }
@@ -153,6 +156,7 @@ export function DrawingPage({
   shownPlace,
   coversBottom = false,
   scroll,
+  onPageOpened,
   onPlaced,
   onPlace,
   onChoice,
@@ -169,6 +173,7 @@ export function DrawingPage({
   shownPlace?: ShownPlace
   coversBottom?: boolean
   scroll?: RefObject<Scroll>
+  onPageOpened?(): void
   onPlaced?(): void
   onPlace?({ place }: { place: Place }): void
   onChoice?({ choice }: { choice: Choice }): void
@@ -323,6 +328,7 @@ export function DrawingPage({
           scrollTo: scrolled.current,
           reveal: unansweredReveal.current,
         })
+        onPageOpened?.()
       }}
     />
   )

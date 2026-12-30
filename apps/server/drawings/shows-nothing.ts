@@ -5,12 +5,11 @@ import { pathToFileURL } from 'node:url'
 import { findProgram } from '#app/find-program.ts'
 import { runProcess } from '#app/run-process.ts'
 import { doctypeOf } from './page-html.ts'
+import { IN_THE_PAGE } from './frame.ts'
 import { NO_NETWORK } from './serve.ts'
 
-const PHONE_WIDTH = 390
-const MOST_NAMED = 5
 const TIMEOUT_MS = 10_000
-const RESULT = /<title>(\[.*?\])<\/title>/
+const RESULT = /<title>(true|false)<\/title>/
 const PLAYWRIGHT_BROWSERS = [
   'Library/Caches/ms-playwright',
   '.cache/ms-playwright',
@@ -18,22 +17,25 @@ const PLAYWRIGHT_BROWSERS = [
 const HEADLESS_SHELL = 'chromium_headless_shell-'
 const PROGRAM = 'chrome-headless-shell'
 
-const MEASURE = `<script>addEventListener('load', () => setTimeout(() => {
-  const out = [...document.body.querySelectorAll('*')].filter(element => {
-    const { right, width } = element.getBoundingClientRect()
-    return width > 0 && right > ${PHONE_WIDTH + 1}
+// KEEP: The browser's clock runs ahead while nothing happens, so a page that draws itself late gets its two seconds without anybody waiting for them.
+const LOOK = `<script>addEventListener('load', () => setTimeout(() => {
+  const isPainted = element => {
+    const { backgroundColor, backgroundImage, borderTopWidth } = getComputedStyle(element)
+    return backgroundImage !== 'none' || borderTopWidth !== '0px' || !/^rgba\\(.*, 0\\)$/.test(backgroundColor)
+  }
+  const saysOrShows = element => [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.data.trim())
+    || element.matches('img, svg, canvas, video, iframe, input, textarea, select, button') || element !== document.body && isPainted(element)
+  const shows = [document.body, ...document.body.querySelectorAll('*')].some(element => {
+    const { width, height } = element.getBoundingClientRect()
+    return width > 0 && height > 0 && element.checkVisibility({ visibilityProperty: true })
+      && !element.matches('script, style') && saysOrShows(element)
   })
-  const named = out.filter(element => !out.some(other => other !== element && element.contains(other))).map(element => {
-    const words = (element.innerText ?? '').replace(/\\s+/g, ' ').trim().slice(0, 60)
-    const name = element.tagName.toLowerCase() + (element.id ? '#' + element.id : '') + [...element.classList].slice(0, 2).map(one => '.' + one).join('')
-    return name + (words ? ' "' + words + '"' : '') + ' ends at ' + Math.round(element.getBoundingClientRect().right) + ' px'
-  })
-  parent.postMessage([...new Set(named)].slice(0, ${MOST_NAMED}), '*')
-}, 300))</script>`
+  parent.postMessage({ showsNothing: !shows }, '*')
+}, 2000))</script>`
 
-const phoneAround = ({ page }: { page: string }) => `<!doctype html><title>[]</title>
-<iframe sandbox="allow-scripts" style="width:${PHONE_WIDTH}px;height:844px;border:0" src="${page}"></iframe>
-<script>onmessage = ({ data }) => { document.title = JSON.stringify(data) }</script>`
+const frameAround = ({ page }: { page: string }) => `<!doctype html><title></title>
+<iframe sandbox="allow-scripts" style="width:1200px;height:900px;border:0" src="${page}"></iframe>
+<script>onmessage = ({ data }) => { if (typeof data?.showsNothing === 'boolean') document.title = data.showsNothing }</script>`
 
 const foldersIn = ({ path }: { path: string }) => {
   const names = existsSync(path) ? readdirSync(path) : []
@@ -65,35 +67,22 @@ function headlessShell(): string | undefined {
   return installed ?? findProgram({ command: PROGRAM })
 }
 
-const withoutNetwork = ({ html }: { html: string }) => {
+const asShown = ({ html }: { html: string }) => {
   const doctype = doctypeOf({ html })
 
-  return `${doctype}<meta http-equiv="Content-Security-Policy" content="${NO_NETWORK}">${html.slice(doctype.length)}`
+  return `${doctype}<meta http-equiv="Content-Security-Policy" content="${NO_NETWORK}">${IN_THE_PAGE}${html.slice(doctype.length)}${LOOK}`
 }
 
-const decoded = ({ text }: { text: string }) => text.replaceAll(
-  '&lt;',
-  '<',
-).replaceAll(
-  '&gt;',
-  '>',
-)
-  .replaceAll(
-    '&amp;',
-    '&',
-  )
-
-// A hint for the worker, so without such a browser on this computer it says nothing.
-export async function tooWideOnPhone({ html }: { html: string }): Promise<string[]> {
+export async function showsNothing({ html }: { html: string }): Promise<boolean> {
   const shell = headlessShell()
 
   if (!shell) {
-    return []
+    return false
   }
 
   const folder = mkdtempSync(join(
     tmpdir(),
-    'phone-',
+    'drawing-',
   ))
 
   try {
@@ -101,17 +90,17 @@ export async function tooWideOnPhone({ html }: { html: string }): Promise<string
       folder,
       'page.html',
     )
-    const phone = join(
+    const frame = join(
       folder,
-      'phone.html',
+      'frame.html',
     )
     writeFileSync(
       page,
-      withoutNetwork({ html }) + MEASURE,
+      asShown({ html }),
     )
     writeFileSync(
-      phone,
-      phoneAround({ page: pathToFileURL(page).href }),
+      frame,
+      frameAround({ page: pathToFileURL(page).href }),
     )
     const { stdout } = await runProcess({
       command: shell,
@@ -126,13 +115,12 @@ export async function tooWideOnPhone({ html }: { html: string }): Promise<string
         )}`,
         '--virtual-time-budget=4000',
         '--dump-dom',
-        pathToFileURL(phone).href,
+        pathToFileURL(frame).href,
       ],
       timeout: TIMEOUT_MS,
     })
-    const named = RESULT.exec(stdout)?.[1]
 
-    return named ? JSON.parse(decoded({ text: named })) as string[] : []
+    return RESULT.exec(stdout)?.[1] === 'true'
   } finally {
     rmSync(
       folder,
