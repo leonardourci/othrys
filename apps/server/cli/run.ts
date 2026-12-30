@@ -7,7 +7,7 @@ import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#messages/reply.ts'
 import { ownerActor, TITAN_ACTOR } from '#titan/actors.ts'
-import { markedText } from '#messages/about.ts'
+import { markedText, requireAbout } from '#messages/about.ts'
 import { sendWorker, titanSend } from '#messages/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
@@ -114,8 +114,8 @@ Send addresses Titan unless --task names a worker. Add --to-owner to send a task
 message that needs the owner's reply; titan cancel <message id> withdraws one.
 --queue holds a message for Titan until it has finished everything it is doing,
 then sends every queued message together in one turn; a /command goes alone.
---about decision, learning, next or update says what a message to a worker, or a worker's own
-report, is about; the card's Activity lists each kind.
+--about decision, learning, next or update says what a message is about; the card's Activity
+lists each kind. Titan's messages to a worker and a worker's own reports need it.
 --file <path|-> reads message text.
 Read titan.log in the Titan folder. Read task.log and worker.log
 under projects/<project>/tasks/<task>/, projects/ideas/tasks/<task>/ for a task
@@ -123,9 +123,10 @@ with no project, or titans/<titan>/ideas/<task>/ for an older one. A task folder
 is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a
 sub-task's folder is inside its parent's subtasks/.
 Add --json when a script reads an action receipt or the Titan.
-Workers report with task status <done|waiting|needs-you|blocked> "<text>" [--about <kind>] [--until <ISO time|minutes>],
-task note "<text>" [--about <kind>], task link <url or document path> "<label>" and task reply "<text>" [--about <kind>],
-which append the line to their worker.log; appending it by hand is equivalent.
+Workers report with task status <done|needs-you|blocked> "<text>" --about <kind>,
+task status waiting "<text>" [--until <ISO time|minutes>], task note "<text>" --about <kind>,
+task link <url or document path> "<label>" and task reply "<text>" --about <kind>,
+which append the line to their worker.log.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.
@@ -372,6 +373,10 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         message: '--about needs --task and a message to the worker',
         code: 'VALIDATION_ERROR',
       })
+    }
+
+    if (m.actor === TITAN_ACTOR && task !== undefined && !values['to-owner']) {
+      requireAbout({ about: values.about as string | undefined })
     }
 
     if (values['to-owner']) {

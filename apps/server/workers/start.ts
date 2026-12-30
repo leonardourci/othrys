@@ -180,7 +180,7 @@ export function freeTask({
     throw new TitanError({
       message: `task ${card.id} already has an attached agent: ${card.sessionIds.join(', ')}`,
       code: 'SESSION_CONFLICT',
-      help: [`Detach the worker in the UI or reply with \`othrys send --task ${card.id} --text "<message>"\``],
+      help: [`Detach the worker in the UI or reply with \`othrys send --task ${card.id} --about <kind> --text "<message>"\``],
     })
   }
 
@@ -287,7 +287,7 @@ async function steerAttached({
     } : {}),
   }
   const help = [
-    `Reply with \`othrys send --task ${card.id} --text "<message>"\``,
+    `Reply with \`othrys send --task ${card.id} --about <kind> --text "<message>"\``,
     'Detach the worker in the UI before starting a new one',
   ]
 

@@ -17,6 +17,16 @@ const KINDS = [
 
 const aboutHelp = `--about takes ${KINDS.join(', ')}, such as --about decision "The owner said: keep the old file"`
 
+export function requireAbout({ about }: { about?: string }) {
+  if (about === undefined) {
+    throw new TitanError({
+      message: 'say what this is about',
+      code: 'VALIDATION_ERROR',
+      help: [aboutHelp],
+    })
+  }
+}
+
 export function markedText({
   about,
   text,

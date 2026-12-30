@@ -341,7 +341,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       inform({
         audience: 'agent',
         reason: 'Message sent from a card by an agent',
-        clear: 'othrys send --task <task> --text "<message>"',
+        clear: 'othrys send --task <task> --about <kind> --text "<message>"',
       })
     }
 

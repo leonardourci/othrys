@@ -4,7 +4,7 @@ import { COMMON, parse, type Options, type Output } from '#cli/cli-support.ts'
 import { loadTitan } from '#store/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { markedText } from './about.ts'
+import { markedText, requireAbout } from './about.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { REPORT_VERBS } from './report-verbs.ts'
 import { untilTime } from '#tasks/worker-wait.ts'
@@ -30,10 +30,10 @@ export const REPORT_OPTIONS: Options = {
 }
 
 const USAGE: Record<string, string> = {
-  status: `othrys task status <${STATES.join('|')}> "<text>" [--about <kind>] [--until <ISO time|minutes>]`,
-  note: 'othrys task note "<text>" [--about <kind>]',
+  status: `othrys task status <${STATES.join('|')}> "<text>" --about <kind> [--until <ISO time|minutes>]`,
+  note: 'othrys task note "<text>" --about <kind>',
   link: 'othrys task link <url or document path> "<label>"',
-  reply: 'othrys task reply "<text>" [--about <kind>]',
+  reply: 'othrys task reply "<text>" --about <kind>',
 }
 
 const VERBS = new Set<string>(REPORT_VERBS)
@@ -98,6 +98,11 @@ function reportLine({
     verb,
     state: words[0],
   }) : verb
+
+  if (!KINDLESS.includes(code)) {
+    requireAbout({ about })
+  }
+
   const said = (status ? words.slice(1) : words).join(' ')
   const text = markedText({
     about,
