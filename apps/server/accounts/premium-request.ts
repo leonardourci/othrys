@@ -27,7 +27,10 @@ export function requirePremiumRequest({
 }): void {
   const dispatch = effectiveDispatch()
   const accountProvider = account ? dispatch.accounts[account]?.provider : undefined
-  const provider = harness ?? (accountProvider === undefined ? undefined : harnessOf({ provider: accountProvider }))
+  const accountHarness = accountProvider === undefined
+    ? undefined
+    : harnessOf({ provider: accountProvider })
+  const provider = harness ?? accountHarness
   const premium = levelSetting({
     dispatch: dispatch.dispatch,
     level: 'premium',
