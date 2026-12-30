@@ -247,6 +247,11 @@ const MessageRow = memo(function MessageRow({
   const removeMessage = canRemove && removableMessage({ entry })
   const sentAt = entry.sent ?? entry.at
   const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued && !entry.refusals
+  const namedAuthor = replyMessage && !entry.role.startsWith('assistant')
+  const author = namedAuthor ? roleLabel({
+    role: entry.role,
+    assistantLabel,
+  }) : undefined
   const refusal = entry.refusals
     ? <RefusalRow entry={entry} refusals={entry.refusals} /> : undefined
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
@@ -295,6 +300,7 @@ const MessageRow = memo(function MessageRow({
         data-sending={entry.sending || undefined}
         data-unsent={entry.unsent !== undefined || undefined}
         data-othrys={entry.role === 'Othrys' || undefined}
+        data-author={author}
       >
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />

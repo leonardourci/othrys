@@ -666,7 +666,7 @@ kbd {
 @utility overflow-anchor-none { overflow-anchor: none; }
 @utility user-drag-none { -webkit-user-drag: none; }
 @utility content-empty { content: ''; }
-@utility content-othrys-label { --tw-content: 'Othrys'; content: var(--tw-content); }
+@utility content-author { --tw-content: attr(data-author); content: var(--tw-content); }
 @utility animation-delay-step { animation-delay: var(--transition-duration-fast); }
 @utility animation-delay-step-2 { animation-delay: calc(2 * var(--transition-duration-fast)); }
 @utility transition-comment-card { transition: var(--transition-comment-card); }

@@ -68,6 +68,9 @@ export function replyEchoes({
   }
 }
 
+export const startedByOthrys = ({ agent }: { agent?: AgentRef }): boolean =>
+  agent?.host === 'othrys' && agent.resume !== true
+
 const messageOf = ({ entry }: { entry: ThreadEntry }) => entry.messageId ?? entry.id
 
 export function deliveredInputs({
@@ -80,10 +83,8 @@ export function deliveredInputs({
   agent?: AgentRef
 }): Set<ThreadEntry> {
   const inputs = entries.filter(entry => ownMessage({ entry }))
-  const adoptedFromTerminal = agent?.resume === true
-  const startedByOthrys = agent?.host === 'othrys' && !adoptedFromTerminal
 
-  if (startedByOthrys) {
+  if (startedByOthrys({ agent })) {
     return new Set(inputs)
   }
 

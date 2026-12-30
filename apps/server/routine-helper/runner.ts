@@ -29,7 +29,7 @@ import { join } from 'node:path'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { localAgentName, ownerActor } from '#titan/actors.ts'
 import type { TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { AgentRef, AgentSettings } from '#workers/model.ts'
@@ -250,7 +250,7 @@ function recentOwnerDialog({
     .slice(-DIALOG_MESSAGES)
     .map(message => ({
       key: `message:${message.id}`,
-      text: `[${message.actor === 'titan' ? 'Titan' : 'owner'}] ${message.text}`,
+      text: `[${message.actor === 'titan' ? 'Titan' : localAgentName({ actor: message.actor }) ?? 'owner'}] ${message.text}`,
     }))
   const card = state.cards[TITAN_CARD]
   const thread = card ? readThread({

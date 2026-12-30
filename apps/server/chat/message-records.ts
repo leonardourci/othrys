@@ -1,5 +1,5 @@
 import type { TitanEvent } from '#store/model.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { localAgentName, ownerActor } from '#titan/actors.ts'
 import { redact } from '#oracle/text.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { placeEntries } from './history.ts'
@@ -57,7 +57,9 @@ export function messageRecords({
   }))
 
   for (const event of events) {
-    const actorRole = ownerActor({ actor: event.actor }) ? 'owner' : event.actor
+    const fromAgent = localAgentName({ actor: event.actor }) !== undefined
+    const fromOwner = ownerActor({ actor: event.actor }) && !fromAgent
+    const actorRole = fromOwner ? 'owner' : event.actor
     let entry: ThreadEntry
 
     if (card === TITAN_CARD && event.type === 'titan.message'
