@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
 import type { OpenMemory } from '#web-memory/memory-dialog.tsx'
@@ -80,15 +79,7 @@ export function MemoryTiles({
 
   return (
     <div className="flex w-full flex-col items-start gap-1.5">
-      <Button
-        className="-ml-2.25 text-muted"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(disclosureValue({
-          current: expanded,
-          opened: true,
-          closed: false,
-        }))}
-      >
+      <Button className="-ml-2.25 text-muted" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {total ? `${count} · ${sizeLabel({ bytes: total })}` : count}
         <DisclosureChevron expanded={expanded} />
       </Button>

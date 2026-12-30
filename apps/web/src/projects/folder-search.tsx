@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { FolderChoice, FolderDescription } from './folder-ui.tsx'
 import { useId, useState } from 'react'
 import type { FolderEntry } from '#projects/folders.ts'
@@ -20,16 +19,14 @@ export function FolderSearch({
   const id = useId()
   const [
       open,
-      ,
-      closeOpen,
-      showOpen,
-    ] = useDisclosure(), [
+      setOpen,
+    ] = useState(false), [
       active,
       setActive,
     ] = useState(-1)
 
   const choose = ({ path }: { path: string }) => {
-    onChange({ path }); closeOpen(); setActive(-1)
+    onChange({ path }); setOpen(false); setActive(-1)
   }
 
   return (
@@ -37,7 +34,7 @@ export function FolderSearch({
       className="folder-search relative grid gap-1.5 text-meta"
       onBlur={e => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
-          closeOpen()
+          setOpen(false)
         }
       }}
     >
@@ -56,18 +53,18 @@ export function FolderSearch({
         placeholder="/path/to/folder"
         disabled={disabled}
         required
-        onFocus={showOpen}
+        onFocus={() => setOpen(true)}
         onChange={e => {
-          onChange({ path: e.target.value }); showOpen(); setActive(-1)
+          onChange({ path: e.target.value }); setOpen(true); setActive(-1)
         }}
         onKeyDown={e => {
           if (e.key === 'Escape' && open) {
-            e.preventDefault(); e.stopPropagation(); closeOpen()
+            e.preventDefault(); e.stopPropagation(); setOpen(false)
           } else if ([
             'ArrowDown',
             'ArrowUp',
           ].includes(e.key)) {
-            e.preventDefault(); showOpen(); setActive(n => Math.max(
+            e.preventDefault(); setOpen(true); setActive(n => Math.max(
               0,
               Math.min(
                 folders.length - 1,

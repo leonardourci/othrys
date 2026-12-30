@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { NotificationSettings } from '#web-notifications/settings.tsx'
 import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
@@ -239,9 +238,8 @@ function ResetWidths({
 }) {
   const [
     confirming,
-    toggleConfirming,
-    closeConfirming,
-  ] = useDisclosure({ initial: false })
+    setConfirming,
+  ] = useState(false)
 
   const reset = async () => {
     try {
@@ -265,13 +263,13 @@ function ResetWidths({
 
   return (
     <>
-      <Button onClick={() => toggleConfirming()}>Reset widths in every Titan</Button>
+      <Button onClick={() => setConfirming(true)}>Reset widths in every Titan</Button>
       {confirming && (
         <ConfirmDialog
           title="Reset widths in every Titan?"
           confirm="Reset"
           onConfirm={reset}
-          close={() => closeConfirming()}
+          close={() => setConfirming(false)}
         >
           The chat and the project rows of every Titan go back to their default widths.
         </ConfirmDialog>
@@ -577,9 +575,8 @@ export function SettingsPage({
   const search = useRef<HTMLTextAreaElement>(null)
   const [
     resettingAll,
-    toggleResettingAll,
-    closeResettingAll,
-  ] = useDisclosure({ initial: false })
+    setResettingAll,
+  ] = useState(false)
   const [
     query,
     setQuery,
@@ -733,7 +730,7 @@ export function SettingsPage({
                 icon="reset"
                 count={changed.size}
                 current={false}
-                choose={() => toggleResettingAll()}
+                choose={() => setResettingAll(true)}
               />
             )}
           </nav>
@@ -864,7 +861,7 @@ export function SettingsPage({
               })),
             ),
           })}
-          close={() => closeResettingAll()}
+          close={() => setResettingAll(false)}
         >
           {changed.size === 1 ? 'One setting will return to its default.' : `${changed.size} settings will return to their defaults.`}
         </ConfirmDialog>

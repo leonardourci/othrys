@@ -1,10 +1,9 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { createPortal } from 'react-dom'
 import { useAnchoredPanel } from './use-anchored-panel.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { FloatingPanel } from './floating-panel.tsx'
 import { modalHost } from './modal-host.ts'
-import { useId, useLayoutEffect, useRef, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { Button } from './controls.tsx'
 
 export function Popover({
@@ -43,15 +42,14 @@ export function Popover({
 }) {
   const [
     open,
-    toggleOpen,
-    closeOpen,
-  ] = useDisclosure({ initial: defaultOpen })
+    setOpen,
+  ] = useState(defaultOpen)
   const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()
 
   const close = () => {
-    closeOpen(); button.current?.focus()
+    setOpen(false); button.current?.focus()
   }
 
   useAnchoredPanel({
@@ -88,7 +86,7 @@ export function Popover({
         const target = event.target as Node
 
         if (!root.current?.contains(target) && !panel.current?.contains(target)) {
-          closeOpen()
+          setOpen(false)
         }
       }
 
@@ -136,7 +134,7 @@ export function Popover({
           || panel.current?.contains(relatedTarget))
 
         if (relatedTarget && !inside) {
-          closeOpen()
+          setOpen(false)
         }
       }}
       // eslint-disable-next-line othrys/object-params -- React owns this keyboard-event signature.
@@ -163,7 +161,7 @@ export function Popover({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => toggleOpen()}
+        onClick={() => setOpen(value => !value)}
       >
         {trigger}
         {chevronSize !== undefined && <DisclosureChevron expanded={open} size={chevronSize} />}

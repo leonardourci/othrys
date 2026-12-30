@@ -1,4 +1,3 @@
-import { disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import type { HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import type { ReactNode } from 'react'
@@ -147,10 +146,8 @@ export function Oracle({
   const titanBadge = titanFilter({ titan })
   const [
     open,
-    ,
-    closeOpen,
-    showOpen,
-  ] = useDisclosure()
+    setOpen,
+  ] = useState(false)
   const [
     query,
     setQuery,
@@ -359,14 +356,8 @@ export function Oracle({
   }: {
     target: HTMLElement
   }) => {
-    const next = disclosureValue({
-      current: dialog.current?.open === true,
-      opened: true,
-      closed: false,
-    })
-
-    if (!next) {
-      close({ restore: true })
+    if (dialog.current?.open) {
+      input.current?.focus()
 
       return
     }
@@ -374,7 +365,7 @@ export function Oracle({
     origin.current = target
     attempt.current = null
     flushSync(() => {
-      showOpen()
+      setOpen(true)
       setAsk(null)
 
       if (!remember) {
@@ -390,7 +381,7 @@ export function Oracle({
     waiting.current = null
     attempt.current = null
     dialog.current?.close()
-    closeOpen(); setInPreview(false)
+    setOpen(false); setInPreview(false)
 
     if (restore && shown) {
       returnFocus()
@@ -825,7 +816,7 @@ export function Oracle({
       variant="oracle"
       data-ui-surface="oracle"
       aria-label="Oracle"
-      onClose={() => closeOpen()}
+      onClose={() => setOpen(false)}
       // eslint-disable-next-line othrys/object-params -- React owns the dialog event signature.
       onCancel={event => {
         event.preventDefault(); close({ restore: true })

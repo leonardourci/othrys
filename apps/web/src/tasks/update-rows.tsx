@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import type { MouseEvent, ReactNode } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -256,11 +255,7 @@ function toggleRow({ event }: { event: MouseEvent<HTMLLIElement> }) {
     ? folds.some(fold => fold.open)
     : more.some(button => expanded({ button }))
   folds.forEach(fold => {
-    fold.open = disclosureValue({
-      current: open,
-      opened: true,
-      closed: false,
-    })
+    fold.open = !open
   })
   // Opening a fold shows its text clamped; closing a row also closes any text opened in it.
   const toggled = more.filter(button => open

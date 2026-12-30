@@ -1,4 +1,3 @@
-import { disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useStore } from 'zustand'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
 import {
@@ -161,9 +160,8 @@ export function SendControl({
   const control = useRef<HTMLDivElement>(null)
   const [
     menu,
-    toggleMenu,
-    closeMenu,
-  ] = useDisclosure({ initial: false })
+    setMenu,
+  ] = useState(false)
   const keyOf = ({ way }: { way: SendWay }) => touch ? undefined : sendKey({
     way,
     enter,
@@ -188,7 +186,7 @@ export function SendControl({
         aria-expanded={menu}
         disabled={disabled}
         className="h-(--spacing-composer-control) min-h-(--spacing-composer-control) rounded-l-none rounded-r-full border-l-gold-ink/20 px-1.5"
-        onClick={() => toggleMenu()}
+        onClick={() => setMenu(true)}
       >
         <span
           className="inline-flex transition-transform duration-base ease-ui data-open:rotate-180 motion-reduce:transition-none"
@@ -198,7 +196,7 @@ export function SendControl({
         </span>
       </Button>
       {menu && (
-        <ContextMenu label="Ways to send" anchor={control} close={() => closeMenu()}>
+        <ContextMenu label="Ways to send" anchor={control} close={() => setMenu(false)}>
           {sendWays({ enter }).map(way => {
             const off = way === 'queue' ? unavailable : undefined
 
@@ -321,10 +319,10 @@ function QueuedMessageLine({
   const touch = useTouch()
   const [
     revealed,
-    toggleRevealed,
-  ] = useDisclosure({ initial: false })
+    setRevealed,
+  ] = useState(false)
   const showsActions = !touch || revealed
-  const press = showsActions ? edit : () => toggleRevealed()
+  const press = showsActions ? edit : () => setRevealed(true)
 
   return (
     <>
@@ -866,11 +864,7 @@ export function ComposerQueue({
           className="min-h-6 w-full min-w-0 justify-start gap-1.5 px-1 py-0 text-left text-muted"
           onClick={() => {
             if (!edited) {
-              setOpen(current => disclosureValue({
-                current,
-                opened: true,
-                closed: false,
-              }))
+              setOpen(shown => !shown)
             }
           }}
         >

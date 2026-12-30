@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import type { SavedNote } from '#chat/note-reference.ts'
 import { FollowingNotes } from './following-notes.tsx'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -38,9 +37,8 @@ function VersionPicker({
   const control = useRef<HTMLButtonElement>(null)
   const [
     open,
-    toggleOpen,
-    closeOpen,
-  ] = useDisclosure({ initial: false })
+    setOpen,
+  ] = useState(false)
   const age = ({ version }: { version: Version }) => relativeTime({
     at: version.at,
     now,
@@ -53,13 +51,13 @@ function VersionPicker({
         className="min-h-0 shrink-0 border-0 px-1.5 py-1 text-muted max-phone:-ml-1.5"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => toggleOpen()}
+        onClick={() => setOpen(true)}
       >
         {versionLabel({ version: shown })} · {age({ version: shown })}
         <Icon name="chevron_down" size={ICON_SIZE.inline} />
       </Button>
       {open && (
-        <ContextMenu label="Versions" anchor={control} close={() => closeOpen()}>
+        <ContextMenu label="Versions" anchor={control} close={() => setOpen(false)}>
           {versions.toReversed().map(version => (
             <Button
               key={version.number}

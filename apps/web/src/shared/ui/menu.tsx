@@ -90,16 +90,10 @@ export function ContextMenu({
   label,
   at,
   anchor,
-  trigger,
-  contextTrigger,
   close,
   children,
 }: MenuPlace & {
   label: string
-  // A button that opens the menu on press: every pointer press on it is left to its own click.
-  trigger?: RefObject<HTMLElement | null>
-  // An area that opens the menu only by right click: just that press is left to reopen the menu; other presses dismiss it.
-  contextTrigger?: RefObject<HTMLElement | null>
   close(): void
   children: ReactNode
 }) {
@@ -131,14 +125,7 @@ export function ContextMenu({
   useEffect(
     () => {
       const outside = (event: PointerEvent) => {
-        const target = event.target as Node
-        const reopening = event.button === 2 && contextTrigger?.current?.contains(target)
-        const inside = menu.current?.contains(target)
-          || anchor?.current?.contains(target)
-          || trigger?.current?.contains(target)
-          || reopening
-
-        if (!inside) {
+        if (!menu.current?.contains(event.target as Node)) {
           close()
         }
       }
@@ -153,12 +140,7 @@ export function ContextMenu({
         outside,
       )
     },
-    [
-      close,
-      anchor,
-      trigger,
-      contextTrigger,
-    ],
+    [close],
   )
 
   return (

@@ -1,4 +1,4 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -38,8 +38,8 @@ export function MachinesTab({
 }) {
   const [
     adding,
-    toggleAdding,
-  ] = useDisclosure()
+    setAdding,
+  ] = useState(false)
   const machine = openedMachine({
     machines,
     opened,
@@ -82,7 +82,7 @@ export function MachinesTab({
             iconSize={ICON_SIZE.inline}
             label="Add a machine"
             aria-expanded={adding}
-            onClick={() => toggleAdding()}
+            onClick={() => setAdding(!adding)}
           />
         </span>
         {machines.length > 0 && <RangeChoice range={range} setRange={setRange} />}

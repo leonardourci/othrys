@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useState } from 'react'
 import { useShortcut } from '#web-shared/shortcuts.ts'
 
@@ -91,11 +90,7 @@ export function useNavHidden({
     const saved = savedLayouts({ snapshot: readSaved() })
     const next = JSON.stringify({
       ...saved,
-      [layout]: disclosureValue({
-        current: saved[layout],
-        opened: true,
-        closed: false,
-      }),
+      [layout]: !saved[layout],
     })
 
     if (sessionSnapshot !== undefined) {

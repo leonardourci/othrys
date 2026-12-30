@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ScheduleRunSummary } from '#schedules/model.ts'
 import { needsOwner } from '#schedules/names.ts'
@@ -213,8 +212,8 @@ export function RunHistory({
   ] = useState('')
   const [
     full,
-    toggleFull,
-  ] = useDisclosure()
+    setFull,
+  ] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const loading = useRef(false)
 
@@ -339,7 +338,7 @@ export function RunHistory({
     0,
     LATEST_RUNS,
   )
-  const more = runs.length > LATEST_RUNS || !!before && history.paged
+  const more = !full && (runs.length > LATEST_RUNS || !!before && history.paged)
 
   if (!runs.length) {
     return null
@@ -357,7 +356,7 @@ export function RunHistory({
         />
       ))}
       {error && <ErrorBanner role="alert">{error}<Button onClick={() => setError('')}>Try again</Button></ErrorBanner>}
-      {(more || full) && <ChipButton aria-expanded={full} onClick={toggleFull}>{full ? 'See latest runs' : 'See full history'}</ChipButton>}
+      {more && <ChipButton onClick={() => setFull(true)}>See full history</ChipButton>}
       {full && before && !error && <div ref={end} className="py-2 text-meta text-muted">Loading older runs…</div>}
     </section>
   )

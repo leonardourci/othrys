@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
@@ -186,13 +185,7 @@ function FilterSelect({
           aria-expanded={open}
           onClick={() => {
             search.type({ query: '' })
-            setOpen({
-              open: disclosureValue({
-                current: open,
-                opened: true,
-                closed: false,
-              }),
-            })
+            setOpen({ open: !open })
           }}
         >
           <span className="flex-1 text-left">{!chosen.length && `All ${many}`}</span>

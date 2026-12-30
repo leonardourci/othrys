@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { modalHost } from '#web-shared/ui/modal-host.ts'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { memo, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
@@ -231,15 +230,7 @@ export function ImageChip({
 
   const openViewer = () => {
     const opener = chip.current?.querySelector<HTMLElement>('button')
-    setViewer(disclosureValue({
-      current: viewer,
-      opened: { opener: opener ?? undefined },
-      closed: undefined,
-      same: ({
-        current,
-        opened,
-      }) => current?.opener === opened?.opener,
-    }))
+    setViewer({ opener: opener ?? undefined })
   }
 
   return (

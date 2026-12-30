@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import type { TitanSummary } from '#connection/server-titans.ts'
@@ -362,11 +361,7 @@ export function Schedules({
   useShortcut({
     id: 'schedules',
     enabled: active,
-    run: () => disclosureValue({
-      current: shown,
-      opened: true,
-      closed: false,
-    }) ? show() : hide(),
+    run: show,
   })
   useEffect(
     () => {

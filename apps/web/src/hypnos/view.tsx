@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { summaryPath } from './summary-reference.ts'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { useTitan } from '#web-connection/connection.ts'
@@ -97,13 +96,9 @@ export function useHypnosPresentation({
     period?: string
   }) => {
     void connection.navigate({
-      url: disclosureValue({
-        current: location.pathname + location.search,
-        opened: summaryPath({
-          titanId,
-          period,
-        }),
-        closed: `/titan/${encodeURIComponent(titanId)}/`,
+      url: summaryPath({
+        titanId,
+        period,
       }),
     })
       .catch((error: Error) => notify({ text: error.message }))
@@ -128,26 +123,10 @@ export function useHypnosPresentation({
       .catch((error: Error) => notify({ text: error.message }))
   }
 
-  const show = () => {
+  const open = () => {
     setShown(true)
     closeSummary()
     showTitanPage({ id: titanId })
-  }
-
-  const open = () => {
-    const showing = disclosureValue({
-      current: enabled && shown && onTitanPage && !summary,
-      opened: true,
-      closed: false,
-    })
-
-    if (showing) {
-      show()
-    } else {
-      setShown(false)
-      closeSummary()
-      showTitanPage({ id: titanId })
-    }
   }
 
   const returning = intents.some(intent => ![
@@ -167,11 +146,7 @@ export function useHypnosPresentation({
       },
       commandFor: connection.commandFor,
       openRules: ({ titanId }: { titanId: string }) => {
-        setRulesTitan(current => disclosureValue({
-          current,
-          opened: titanId,
-          closed: undefined,
-        }))
+        setRulesTitan(titanId)
         showTitanPage({ id: titanId })
       },
       closeRules: () => setRulesTitan(undefined),
@@ -189,7 +164,7 @@ export function useHypnosPresentation({
         const origin = location.href
 
         if (next) {
-          show()
+          open()
         }
 
         void changeHypnos({

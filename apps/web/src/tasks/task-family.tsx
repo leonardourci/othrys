@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { shownTasks } from '#tasks/order.ts'
 import { ProjectTasks } from './project-tasks.tsx'
 import { useFamilyFolds } from './task-view.ts'
@@ -109,11 +108,7 @@ export function TaskFamily({
       // eslint-disable-next-line othrys/object-params -- React owns functional state updaters.
       setFolds(current => ({
         ...current,
-        [card.id]: disclosureValue({
-          current: current[card.id] ?? false,
-          opened: true,
-          closed: false,
-        }),
+        [card.id]: !current[card.id],
       }))
     },
     [

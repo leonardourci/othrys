@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
@@ -93,14 +92,13 @@ export function Panel({
   const peeking = useTopEdgePeek({ enabled: shown && hidden && !phone })
   const [
     sheetOpen,
-    toggleSheetOpen,
-    closeSheetOpen,
-  ] = useDisclosure({ initial: false })
+    setSheetOpen,
+  ] = useState(false)
   const compact = hidden && (phone || !peeking)
   const touch = useTouch()
   const navOverlay = hidden && !phone && !touch
   useEffect(
-    () => closeSheetOpen(),
+    () => setSheetOpen(false),
     [
       shown,
       phone,
@@ -138,12 +136,12 @@ export function Panel({
   const navigation = ({
     onlyWhenTitansHidden,
   }: { onlyWhenTitansHidden: boolean }): NavigationSheet => ({
-    open: () => toggleSheetOpen(),
+    open: () => setSheetOpen(true),
     expanded: sheetOpen,
     onlyWhenTitansHidden,
   })
   const navigationSheet = sheetOpen && (
-    <BottomSheet label="Navigation" close={() => closeSheetOpen()}>
+    <BottomSheet label="Navigation" close={() => setSheetOpen(false)}>
       {sheet}
     </BottomSheet>
   )
@@ -188,7 +186,7 @@ export function Panel({
               icon="chevron_down"
               onClick={({ currentTarget }) => {
                 currentTarget.focus({ preventScroll: true })
-                toggleSheetOpen()
+                setSheetOpen(true)
               }}
             />
           ) : bar({ navigation: navigation({ onlyWhenTitansHidden: false }) })}

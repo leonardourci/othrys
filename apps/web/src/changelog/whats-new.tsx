@@ -1,4 +1,3 @@
-import { activateDisclosure, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
@@ -173,10 +172,8 @@ export function WhatsNew({
   const changelog = useChangelog()
   const [
     opened,
-    ,
-    closeOpened,
-    showOpened,
-  ] = useDisclosure({ initial: false })
+    setOpened,
+  ] = useState(false)
   const [
     boundary,
     setBoundary,
@@ -255,28 +252,19 @@ export function WhatsNew({
   const open = () => {
     checkUpgrade()
     search.type({ query: '' })
-    showOpened()
+    setOpened(true)
     setBoundary(seen)
   }
 
   const close = () => {
-    closeOpened()
+    setOpened(false)
     setBoundary(undefined)
   }
 
   return (
     <>
       <div className="whats-new relative inline-flex font-sans text-ui font-normal">
-        <IconButton
-          icon="whats-new"
-          label={dot ? "What's new: something new" : "What's new"}
-          aria-expanded={opened}
-          onClick={() => activateDisclosure({
-            open: opened,
-            show: open,
-            hide: close,
-          })}
-        />
+        <IconButton icon="whats-new" label={dot ? "What's new: something new" : "What's new"} onClick={open} />
         {dot && <span className="whats-new-dot pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-gold-fill" aria-hidden="true" />}
       </div>
       {opened && createPortal(

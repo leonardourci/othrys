@@ -1,5 +1,4 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
-import { type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 
 export function TouchLineDetail({
@@ -11,11 +10,11 @@ export function TouchLineDetail({
 }) {
   const [
     open,
-    toggleOpen,
-  ] = useDisclosure({ initial: false })
+    setOpen,
+  ] = useState(false)
 
   return (
-    <InlineButton aria-expanded={open} onClick={() => toggleOpen()}>
+    <InlineButton aria-expanded={open} onClick={() => setOpen(!open)}>
       {open ? detail : children}
     </InlineButton>
   )

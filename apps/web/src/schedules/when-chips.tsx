@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import type { Schedule } from '#schedules/model.ts'
 import { useState } from 'react'
 import { MOST_HOURS } from '#schedules/names.ts'
@@ -512,9 +511,8 @@ export function WhenChips({
   ] = useState(0)
   const [
     opensDays,
-    toggleOpensDays,
-    closeOpensDays,
-  ] = useDisclosure({ initial: false })
+    setOpensDays,
+  ] = useState(false)
   const time = {
     draft,
     timezone,
@@ -529,7 +527,7 @@ export function WhenChips({
         start={start}
         openDays={() => {
           setDaysAsked(asked => asked + 1)
-          toggleOpensDays()
+          setOpensDays(true)
         }}
       />
       {draft.repeat !== 'days' && <StartChip {...time} />}
@@ -552,7 +550,7 @@ export function WhenChips({
             },
           })}
           commit={() => {
-            closeOpensDays()
+            setOpensDays(false)
             commit()
           }}
           remove={slots.length > 1 ? () => {

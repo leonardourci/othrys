@@ -1,5 +1,4 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { focusAtEnd } from '#web-chat/composer-editable.ts'
@@ -34,9 +33,8 @@ export function SkyComposer({
 }) {
   const [
     expanded,
-    toggleExpanded,
-    closeExpanded,
-  ] = useDisclosure({ initial: false })
+    setExpanded,
+  ] = useState(false)
   const content = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
 
@@ -70,7 +68,7 @@ export function SkyComposer({
     ],
   )
 
-  const close = () => closeExpanded()
+  const close = () => setExpanded(false)
 
   return (
     <div
@@ -87,7 +85,7 @@ export function SkyComposer({
         ref={trigger}
         className="hypnos-composer-trigger"
         hidden={!active || expanded}
-        onClick={() => toggleExpanded()}
+        onClick={() => setExpanded(true)}
       >
         <Icon name="comments" size={ICON_SIZE.toolbar} /><span>Message {titan}…</span><Icon name="chevron_up" size={ICON_SIZE.badge} />
       </Button>

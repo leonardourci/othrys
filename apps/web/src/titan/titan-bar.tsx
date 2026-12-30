@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
@@ -417,15 +416,7 @@ export function TitanBar({
     stop,
     stopped,
     navigation,
-    openMenu: ({ place: next }) => setPlace(current => disclosureValue({
-      current,
-      opened: next,
-      closed: null,
-      same: ({
-        current,
-        opened,
-      }) => current?.titan === opened?.titan,
-    })),
+    openMenu: ({ place: next }) => setPlace(next),
     editing,
     rename,
     stopEditing: () => setEditing(undefined),
@@ -489,7 +480,6 @@ export function TitanBar({
         <TitanMenu
           titan={menuTitan}
           at={place.at}
-          opener={place.opener}
           close={closeMenu}
           rename={() => setEditing({
             titan: menuTitan.id,

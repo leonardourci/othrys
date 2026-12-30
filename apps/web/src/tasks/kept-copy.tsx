@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -23,9 +22,8 @@ export function KeptCopy({
 }) {
   const [
     confirming,
-    toggleConfirming,
-    closeConfirming,
-  ] = useDisclosure({ initial: false })
+    setConfirming,
+  ] = useState(false)
   const [
     discarding,
     setDiscarding,
@@ -33,7 +31,7 @@ export function KeptCopy({
 
   const closeConfirmation = () => {
     if (!discarding) {
-      closeConfirming()
+      setConfirming(false)
     }
   }
 
@@ -50,7 +48,7 @@ export function KeptCopy({
           '--discard',
         ],
       })
-      closeConfirming()
+      setConfirming(false)
     } catch (error) {
       notify({ text: (error as Error).message })
     } finally {
@@ -61,7 +59,7 @@ export function KeptCopy({
   return (
     <div className="copy-warning flex flex-col items-start gap-1.5 text-meta text-gold">
       <RichText text={`The copy is kept: ${reason}`} />
-      {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => toggleConfirming()}>Discard work…</Button>}
+      {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => setConfirming(true)}>Discard work…</Button>}
       {confirming && (
         <ConfirmDialog
           title="Discard this task's work?"

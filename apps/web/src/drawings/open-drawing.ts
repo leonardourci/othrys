@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import type { Drawing } from '#drawings/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { sessionView, useSessionView } from '#web-app/session-view.ts'
@@ -60,25 +59,13 @@ export const openDrawing = ({
   titanId: string
   task: string
   name?: string
-}) => {
-  const view = sessionView<OpenDrawing | null>({
-    key: drawingKey({
-      titanId,
-      task,
-    }),
-    initial: null,
-  })
-
-  view.set(disclosureValue({
-    current: view.snapshot(),
-    opened: { name },
-    closed: null,
-    same: ({
-      current,
-      opened,
-    }) => current !== null && current.name === opened?.name,
-  }))
-}
+}) => sessionView<OpenDrawing | null>({
+  key: drawingKey({
+    titanId,
+    task,
+  }),
+  initial: null,
+}).set({ name })
 
 export const useOpenDrawing = ({
   titanId,
