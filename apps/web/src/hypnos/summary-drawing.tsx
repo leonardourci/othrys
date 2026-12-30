@@ -3,7 +3,7 @@ import type { HypnosDrawing } from '#hypnos/page.ts'
 import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { chatAround } from '#web-chat/composer-shortcut.ts'
-import { DrawingBar, shownScheme, type Base } from '#web-drawings/drawing-bar.tsx'
+import { DrawingBar, shownScheme, StartOverButton, type Base } from '#web-drawings/drawing-bar.tsx'
 import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page.tsx'
 import { drawingMark, drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
 import { useDrawingPages } from '#web-drawings/use-addresses.ts'
@@ -103,6 +103,10 @@ function DrawingFrame({
     }
   }
 
+  const [
+    starts,
+    setStarts,
+  ] = useState(0)
   const commenting = base.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const controls = useRef<HTMLDivElement>(null)
@@ -164,11 +168,13 @@ function DrawingFrame({
 
   return (
     <>
-      <div ref={controls} className="flex flex-wrap gap-2">
+      <div ref={controls} className="flex flex-wrap items-center gap-2">
         <DrawingBar base={base} change={change} />
+        <StartOverButton startOver={() => setStarts(count => count + 1)} />
       </div>
       <div className="flex overflow-x-auto rounded-lg border border-line bg-raised">
         <DrawingPage
+          key={starts}
           title={pin.title}
           address={address}
           className={`mx-auto h-96 flex-none ${width}`}
