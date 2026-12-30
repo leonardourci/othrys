@@ -1,10 +1,11 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
-// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
+// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode shows only the running tool title in the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
+import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
@@ -921,11 +922,37 @@ test(
   },
 )
 
+const recordNativeToolMetadata = ({
+  session,
+  tool,
+}: {
+  session: Parameters<typeof appendRecords>[0]['session']
+  tool: {
+    id: string
+    name: string
+    input: unknown
+  }
+}) => appendRecords({
+  session,
+  records: [
+    {
+      type: 'assistant' as const,
+      content: [
+        {
+          type: 'tool_use',
+          ...tool,
+        },
+      ],
+    },
+  ],
+})
+
 test(
-  'with Focus mode on, a running tool call is named in neither Titan\'s nor a task\'s working line, and a card\'s status never names one',
+  'Focus mode shows the current tool title in Titan and worker chats without tool history, and clears it when the call finishes',
   async () => {
     const titan = await othrys.titan()
-    await titan.startTask({ key: 'build' })
+    const { worker } = await titan.startTask({ key: 'build' })
+    const task = await titan.task({ key: 'build' })
     await setFocusMode({
       titan,
       on: false,
@@ -955,7 +982,7 @@ test(
         port: othrys.port(),
         titanId: titan.id,
       })
-      await titan.chat({ text: 'Check the build' })
+      const session = await titan.chat({ text: 'Check the build' })
       await titan.owner({
         args: [
           'reply',
@@ -989,7 +1016,7 @@ test(
         on: true,
       })
       await until({
-        what: 'both working lines to stop naming the tool',
+        what: 'both working lines to keep naming the current tool',
         check: async () => {
           const labelsOnly = await Promise.all(working.map(async line => {
             const text = await line.textContent()
@@ -998,7 +1025,7 @@ test(
               { exact: true },
             ).isVisible()
 
-            return labelVisible && text !== null && !text.includes('Running a command')
+            return labelVisible && text !== null && text.includes('Running a command')
           }))
 
           return labelsOnly.every(Boolean)
@@ -1006,6 +1033,188 @@ test(
       })
       expect(await status.textContent() ?? '').not.toMatch(toolDetails)
       expect(await status.getAttribute('aria-label') ?? '').not.toMatch(toolDetails)
+
+      for (const line of working) {
+        expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
+      }
+
+      expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
+
+      titanTurn.release()
+      workerTurn.release()
+      await until({
+        what: 'finished tool titles to leave both chats',
+        check: async () => (await page.locator('.chat-running .action-text').count()) === 0,
+      })
+      expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
+
+      const nextTool = {
+        id: 'toolu_next_read',
+        name: 'Bash',
+        input: { command: `othrys send --task ${task.id} --text "Check it"` },
+      }
+      const nextTitan = othrys.claude.plan({
+        titan: titan.id,
+        text: 'Check the task',
+        tool: nextTool,
+        hold: true,
+      })
+      const nextWorker = othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Check the task worker'),
+        tool: nextTool,
+        hold: true,
+      })
+      onTestFinished(() => {
+        nextTitan.release()
+        nextWorker.release()
+      })
+      await until({
+        what: 'both first turns to finish',
+        check: () => {
+          const titanFinished = session.answered === session.received.length
+          const workerFinished = worker.answered === worker.received.length
+
+          return titanFinished && workerFinished
+        },
+      })
+      await titan.chat({ text: 'Check the task' })
+      await titan.owner({
+        args: [
+          'reply',
+          'build',
+          '--text',
+          'Check the task worker',
+        ],
+      })
+
+      for (const target of [
+        session,
+        worker,
+      ]) {
+        await recordNativeToolMetadata({
+          session: target,
+          tool: nextTool,
+        })
+      }
+
+      for (const line of working) {
+        await line.getByText(
+          'Sending',
+          { exact: true },
+        ).waitFor()
+        await expect.poll(() => line.innerText()).toContain('Task build')
+        expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
+        expect(await line.getByText(
+          'Running a command',
+          { exact: true },
+        ).count()).toBe(0)
+      }
+
+      await setFocusMode({
+        titan,
+        on: false,
+      })
+
+      for (const line of working) {
+        await line.locator('.action-bubble').getByRole('button')
+          .waitFor()
+      }
+
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+      await until({
+        what: 'focus mode to remove task links from both live titles',
+        check: async () => await page.locator('.chat-running .action-bubble').getByRole('button')
+          .count() === 0,
+      })
+
+      for (const line of working) {
+        expect(await line.textContent()).not.toMatch(/othrys send|Check it|pnpm build/)
+      }
+
+      const pictures = join(
+        othrysHome(),
+        'screenshots',
+      )
+      mkdirSync(
+        pictures,
+        { recursive: true },
+      )
+
+      const capture = async ({
+        recipient,
+        line,
+      }: {
+        recipient: string
+        line: Locator
+      }) => {
+        for (const theme of [
+          'light',
+          'dark',
+        ]) {
+          await page.evaluate(
+            theme => document.documentElement.setAttribute(
+              'data-theme',
+              theme,
+            ),
+            theme,
+          )
+
+          for (const width of [
+            390,
+            1440,
+          ]) {
+            await page.setViewportSize({
+              width,
+              height: 900,
+            })
+
+            if (recipient === 'worker' && width === 390) {
+              await activeTask.getByRole(
+                'tab',
+                {
+                  name: 'Chat',
+                  exact: true,
+                },
+              ).click()
+            }
+
+            await expect.poll(() => line.innerText()).toContain('Task build')
+            const box = await line.locator('.action-bubble').boundingBox()
+            expect(box).not.toBeNull()
+            expect(box!.x).toBeGreaterThanOrEqual(0)
+            expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+            expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
+            expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
+            await page.screenshot({
+              animations: 'disabled',
+              path: join(
+                pictures,
+                `focus-${recipient}-${width}-${theme}.png`,
+              ),
+            })
+          }
+        }
+      }
+
+      await capture({
+        recipient: 'worker',
+        line: working[1]!,
+      })
+      await activeTask.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
+      await capture({
+        recipient: 'titan',
+        line: working[0]!,
+      })
     } finally {
       titanTurn.release()
       workerTurn.release()
