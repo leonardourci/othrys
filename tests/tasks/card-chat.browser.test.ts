@@ -1,7 +1,7 @@
 // Runs for: apps/server/agents, apps/server/workers, apps/server/store, apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
 // Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, keeps the model and effort chosen for the worker after a restart and sends the next message with them, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took. A tool call opened in a running turn stays open as its next steps arrive.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { focusFromPill, openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
@@ -27,6 +27,18 @@ const openCard = async ({
   await card.waitFor()
 
   return card
+}
+
+async function showsChosenModel({ picker }: { picker: Locator }) {
+  await picker.getByRole(
+    'button',
+    { name: /^Worker model:.*Claude Opus \d/ },
+  ).waitFor()
+  const effort = picker.getByRole(
+    'combobox',
+    { name: 'Effort' },
+  )
+  await expect.poll(() => effort.innerText()).toMatch(/xhigh/i)
 }
 
 test(
@@ -67,20 +79,12 @@ test(
       check: () => worker.answered === 2,
     })
     const picker = card.locator('[aria-label="Worker agent"]')
-    await expect.poll(() => picker.innerText()).toMatch(/opus/i)
-    await picker.getByRole(
-      'button',
-      { name: /Worker agent:.*opus.*xhigh/i },
-    ).waitFor()
+    await showsChosenModel({ picker })
     await othrys.restart({ restored: titan })
     await page.reload()
     await card.waitFor()
     const restoredPicker = card.locator('[aria-label="Worker agent"]')
-    await expect.poll(() => restoredPicker.innerText()).toMatch(/opus/i)
-    await restoredPicker.getByRole(
-      'button',
-      { name: /Worker agent:.*opus.*xhigh/i },
-    ).waitFor()
+    await showsChosenModel({ picker: restoredPicker })
     const field = card.getByRole(
       'textbox',
       {
