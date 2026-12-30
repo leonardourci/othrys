@@ -2937,7 +2937,7 @@ test(
 )
 
 test(
-  'on a phone a press on a spot offers a new schedule or the day, and a press elsewhere closes the offer',
+  'on a phone a spot offers a new schedule or the day, repeated keyboard and pointer presses close it, and pressing elsewhere closes it',
   async () => {
     const titan = await app.titan()
     const {
@@ -2965,10 +2965,17 @@ test(
       within: day({ date: '2027-01-04' }),
       name: /^New schedule/,
     }).count()).toBe(0)
-    await button({
+    const newSchedule = button({
       within: day({ date: '2027-01-07' }),
       name: 'New schedule, Thursday, Jan 7 at 9:00 AM',
-    }).tap()
+    })
+    await newSchedule.focus()
+    await newSchedule.press('Enter')
+    await menu.waitFor()
+    await newSchedule.focus()
+    await newSchedule.press('Enter')
+    await menu.waitFor({ state: 'hidden' })
+    await newSchedule.tap()
     await choice({ name: /^New schedule/ }).tap()
     await form.waitFor()
     expect(await startsAt()).toBe('Thursday 9:00 AM')
