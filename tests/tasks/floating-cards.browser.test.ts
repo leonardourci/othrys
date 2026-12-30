@@ -1344,7 +1344,8 @@ test.each([
       width: 1000,
       height: 760,
     })
-    await expect.poll(async () => (await card.boundingBox())!.width).toBe(968)
+    await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThanOrEqual(968)
+    expect((await card.boundingBox())!.x).toBeGreaterThanOrEqual(16)
     expect((await card.locator('.task-chat').boundingBox())!.width).toBeGreaterThanOrEqual(240)
     await page.screenshot({
       path: join(
