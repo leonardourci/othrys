@@ -7,6 +7,47 @@ import type { Command } from '#web-connection/connection.ts'
 import { useTitanDispatch } from './heads-dispatch.ts'
 import { useModelName, type NameModel } from './model-names.ts'
 
+function withModelNames({
+  value,
+  field,
+  nameModel,
+}: {
+  value: unknown
+  field?: string
+  nameModel: NameModel
+}): unknown {
+  if (typeof value === 'string') {
+    return field === 'model' ? nameModel({ model: value }) : value
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((
+      item: unknown,
+      index,
+    ) => withModelNames({
+      value: item,
+      field: String(index),
+      nameModel,
+    }))
+  }
+
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([
+      key,
+      part,
+    ]) => [
+      key,
+      withModelNames({
+        value: part,
+        field: key,
+        nameModel,
+      }),
+    ]))
+  }
+
+  return value
+}
+
 function shown({
   path,
   value,
@@ -20,20 +61,11 @@ function shown({
     return 'none'
   }
 
-  const field = path.split('/').at(-1)
-
-  return JSON.stringify(
+  return JSON.stringify(withModelNames({
     value,
-    // eslint-disable-next-line othrys/object-params -- JSON.stringify calls its replacer with a key and a value.
-    (
-      key,
-      part: unknown,
-    ) => {
-      const isModel = (key || field) === 'model' && typeof part === 'string'
-
-      return isModel ? nameModel({ model: part }) : part
-    },
-  )
+    field: path.split('/').at(-1),
+    nameModel,
+  }))
 }
 
 const COMMAND_PREVIEW_FIELDS = [
