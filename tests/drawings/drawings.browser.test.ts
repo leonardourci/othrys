@@ -3,7 +3,7 @@
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { FrameLocator, Page } from 'playwright-core'
 import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#store/store.ts'
@@ -19,6 +19,7 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+beforeEach(() => othrys.restart())
 
 const COMPUTER = {
   width: 1440,
@@ -485,6 +486,10 @@ test(
     await drawingIn(second).waitFor()
 
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
+    await floatingCard({
+      page,
+      id: second.id,
+    }).waitFor({ state: 'attached' })
     await page.getByRole(
       'region',
       {

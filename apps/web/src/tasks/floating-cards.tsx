@@ -225,7 +225,8 @@ export function FloatingCards({
   )
 }
 
-const FLOATING_SHELL = 'relative inset-auto h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'
+// KEEP: Without a minimum height, Chrome 146 leaves the card at the height it had as a window.
+const FLOATING_SHELL = 'relative inset-auto h-full min-h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'
 const FOCUS_MIN_WIDTH = 640
 const FOCUS_MARGIN = 32
 const FOCUS_SHELL = 'fixed inset-0 m-auto h-focus-height w-focus-width rounded-card shadow-dialog'
