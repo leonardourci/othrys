@@ -1146,20 +1146,12 @@ test.each([
     )
 
     const press = async () => {
-      await mic.waitFor()
-      const button = (await mic.boundingBox())!
-      const middle = {
-        x: button.x + button.width / 2,
-        y: button.y + button.height / 2,
-      }
-      await page.mouse.move(
-        middle.x,
-        middle.y,
-      )
+      await mic.hover()
+      const place = (await mic.boundingBox())!
       await page.mouse.down()
       await stop.waitFor()
 
-      return middle
+      return place
     }
 
     const {
