@@ -53,7 +53,6 @@ function saveRequest({
   }
 }
 
-// A pause or a limit that cuts the save did not fail it: a new attempt asks for the save again once Titan runs.
 export function askAgainAfterStop({
   writer,
   at,

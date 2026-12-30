@@ -93,11 +93,12 @@ function recordRefusedInput({
       writer,
       at: new Date().toISOString(),
     })
+    const unsavedCompacts = unsavedCompact === undefined ? [] : [unsavedCompact]
     markQuotaWaiting({
       writer,
       inputs: [
         ...inputs,
-        ...unsavedCompact ? [unsavedCompact] : [],
+        ...unsavedCompacts,
         ...queuedTitanMessages({ state: writer.state }).map(message => message.id),
       ],
     })
