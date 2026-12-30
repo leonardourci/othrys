@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { titanIds } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
-import { drawingFile } from '#drawings/files.ts'
+import { storedDrawingFile } from '#drawings/files.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -138,7 +138,7 @@ function* drawingSteps(): Generator<void, Filed[]> {
           digest,
           at,
         } = versions.at(-1)!
-        const path = drawingFile({
+        const path = storedDrawingFile({
           home,
           place: {
             titan,
@@ -148,7 +148,7 @@ function* drawingSteps(): Generator<void, Filed[]> {
           },
         })
 
-        if (!existsSync(path)) {
+        if (!path) {
           continue
         }
 
