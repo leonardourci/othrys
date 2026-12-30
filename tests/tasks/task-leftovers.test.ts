@@ -2774,7 +2774,7 @@ test(
       what: 'the dangling result to be refused',
       check: async () => (await cleanupLines({ task: id })).at(-1),
     })
-    expect(line.status).toContain('could not be read')
+    expect(line.status).toContain('does not lead to a regular file')
     expect(readlinkSync(join(
       checkout,
       '.env',
