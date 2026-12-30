@@ -1,4 +1,3 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { useId, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode, type RefObject } from 'react'
 import { frame, cancelFrame } from 'motion/react'
@@ -171,11 +170,7 @@ export function HoverActions({
           return
         }
 
-        if (!disclosureValue({
-          current: element.matches(':popover-open'),
-          opened: true,
-          closed: false,
-        })) {
+        if (element.matches(':popover-open')) {
           hide()
         } else {
           reveal()

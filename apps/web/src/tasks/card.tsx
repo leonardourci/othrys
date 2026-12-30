@@ -952,9 +952,8 @@ export const TitanCard = memo(function TitanCard({
                           version: shown.versions.length,
                         })}
                         now={now}
-                        // eslint-disable-next-line othrys/object-params -- React owns functional state updaters.
-                        open={() => setOpenDrawing(current => disclosureValue({
-                          current,
+                        open={() => setOpenDrawing(disclosureValue({
+                          current: openDrawing,
                           opened: { name: shown.name },
                           closed: null,
                           same: ({

@@ -53,14 +53,8 @@ export function useSettingsPage({
       harness,
     })
 
-    if (disclosureValue({
-      current: shown && request.query === query,
-      opened: true,
-      closed: false,
-    })) {
+    if (!shown) {
       void go({ url: sectionUrl({ section: '' }) })
-    } else {
-      close()
     }
   }
 
@@ -77,7 +71,11 @@ export function useSettingsPage({
   useShortcut({
     id: 'settings',
     enabled: true,
-    run: () => open(),
+    run: () => disclosureValue({
+      current: shown,
+      opened: true,
+      closed: false,
+    }) ? open() : close(),
   })
   useEffect(() => {
     const addAccount = (event: Event) => {

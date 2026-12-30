@@ -1,5 +1,4 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -196,8 +195,9 @@ export function TitanView({
   // Another Titan's Add project request waits in the URL until that Titan opens.
   const [
     projectRequest,
-    toggleProjectRequest,
+    ,
     closeProjectRequest,
+    showProjectRequest,
   ] = useDisclosure({ initial: active && new URLSearchParams(location.search).has('add-project') })
 
   const [
@@ -522,7 +522,7 @@ export function TitanView({
   const requestProject = () => {
     unfoldChat()
     setPage({ page: 'titan' })
-    toggleProjectRequest()
+    showProjectRequest()
   }
 
   const closeCard = ({ id }: { id: string }) => {
@@ -568,11 +568,7 @@ export function TitanView({
         pointer?: boolean
         focusPanel?: boolean
       }) => {
-        if (!disclosureValue({
-          current: expandedIds.includes(id),
-          opened: true,
-          closed: false,
-        })) {
+        if (expandedIds.includes(id)) {
           closeCard({ id })
 
           return Promise.resolve(false)

@@ -128,8 +128,9 @@ export function TaskChat({
   ] = useState('')
   const [
     assigning,
-    toggleAssigning,
+    ,
     closeAssigning,
+    showAssigning,
   ] = useDisclosure({ initial: false })
   const answeringTitan = card.needsYou?.audience === 'owner'
   const showRepository = !answeringTitan && !outside && !project
@@ -340,7 +341,7 @@ export function TaskChat({
             disabled={!connected || assigning || card.createdSeq === 0}
             change={async ({ value }) => {
               chooseRepository(value)
-              toggleAssigning()
+              showAssigning()
 
               try {
                 const receipt = await command({

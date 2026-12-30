@@ -173,8 +173,9 @@ export function WhatsNew({
   const changelog = useChangelog()
   const [
     opened,
-    toggleOpened,
+    ,
     closeOpened,
+    showOpened,
   ] = useDisclosure({ initial: false })
   const [
     boundary,
@@ -254,7 +255,7 @@ export function WhatsNew({
   const open = () => {
     checkUpgrade()
     search.type({ query: '' })
-    toggleOpened()
+    showOpened()
     setBoundary(seen)
   }
 

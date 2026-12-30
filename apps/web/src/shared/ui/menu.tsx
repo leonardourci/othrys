@@ -129,7 +129,8 @@ export function ContextMenu({
       const outside = (event: PointerEvent) => {
         const target = event.target as Node
         const inside = menu.current?.contains(target)
-          || (anchor ?? trigger)?.current?.contains(target)
+          || anchor?.current?.contains(target)
+          || trigger?.current?.contains(target)
 
         if (!inside) {
           close()

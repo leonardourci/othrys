@@ -128,14 +128,26 @@ export function useHypnosPresentation({
       .catch((error: Error) => notify({ text: error.message }))
   }
 
+  const show = () => {
+    setShown(true)
+    closeSummary()
+    showTitanPage({ id: titanId })
+  }
+
   const open = () => {
-    setShown(disclosureValue({
+    const showing = disclosureValue({
       current: enabled && shown && onTitanPage && !summary,
       opened: true,
       closed: false,
-    }))
-    closeSummary()
-    showTitanPage({ id: titanId })
+    })
+
+    if (showing) {
+      show()
+    } else {
+      setShown(false)
+      closeSummary()
+      showTitanPage({ id: titanId })
+    }
   }
 
   const returning = intents.some(intent => ![
@@ -177,9 +189,7 @@ export function useHypnosPresentation({
         const origin = location.href
 
         if (next) {
-          setShown(true)
-          closeSummary()
-          showTitanPage({ id: titanId })
+          show()
         }
 
         void changeHypnos({

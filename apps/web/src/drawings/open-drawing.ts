@@ -60,22 +60,25 @@ export const openDrawing = ({
   titanId: string
   task: string
   name?: string
-}) => sessionView<OpenDrawing | null>({
-  key: drawingKey({
-    titanId,
-    task,
-  }),
-  initial: null,
-// eslint-disable-next-line othrys/object-params -- React owns functional state updaters.
-}).set(current => disclosureValue({
-  current,
-  opened: { name },
-  closed: null,
-  same: ({
-    current,
-    opened,
-  }) => current !== null && current.name === opened?.name,
-}))
+}) => {
+  const view = sessionView<OpenDrawing | null>({
+    key: drawingKey({
+      titanId,
+      task,
+    }),
+    initial: null,
+  })
+
+  view.set(disclosureValue({
+    current: view.snapshot(),
+    opened: { name },
+    closed: null,
+    same: ({
+      current,
+      opened,
+    }) => current !== null && current.name === opened?.name,
+  }))
+}
 
 export const useOpenDrawing = ({
   titanId,
