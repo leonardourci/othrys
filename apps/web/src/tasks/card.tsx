@@ -289,8 +289,9 @@ export const TitanCard = memo(function TitanCard({
   })
   const [
     chatOverDrawing,
-    toggleChatOverDrawing,
+    ,
     closeChatOverDrawing,
+    showChatOverDrawing,
   ] = useDisclosure({ initial: false })
   const wasInUse = useRef(inUse)
   useEffect(
@@ -565,11 +566,7 @@ export const TitanCard = memo(function TitanCard({
         }
       },
       focus: () => {
-        setFocusAsked(disclosureValue({
-          current: focused,
-          opened: true,
-          closed: false,
-        }))
+        setFocusAsked(true)
 
         if (!selected) {
           void open({
@@ -1065,7 +1062,7 @@ export const TitanCard = memo(function TitanCard({
                 name: drawing.name,
                 version,
               })}
-              showChat={() => toggleChatOverDrawing()}
+              showChat={showChatOverDrawing}
               readFollowing={async ({ version }) => {
                 const receipt = await command({
                   name: 'drawings',
