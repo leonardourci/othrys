@@ -32,9 +32,9 @@ const KINDS: Record<ActivityKind, {
     icon: 'learning',
     tone: 'bg-raised text-teal',
   },
-  remaining: {
+  next: {
     label: 'Left to do',
-    icon: 'remaining',
+    icon: 'next',
     tone: 'bg-raised text-blue',
   },
   message: {

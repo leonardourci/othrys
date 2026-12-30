@@ -204,7 +204,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   you: IconUser,
   decision: IconExclamationCircle,
   learning: IconBulb,
-  remaining: IconClipboardList,
+  next: IconClipboardList,
   report: IconCircleArrowUp,
   moved: IconArrowRight,
   arrow_right: IconArrowRight,

@@ -3,13 +3,14 @@ import { sentComments } from '#chat/comment-message.ts'
 import { mentionId, TASK_MENTION } from '#chat/mentions.ts'
 import { foldKeepingLength, placeInText, textWords } from '#chat/text-matches.ts'
 import type { OwnerAsk } from '#tasks/model.ts'
+import { MARKS, type MarkedKind } from '#messages/about.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { relevantUpdate, type TaskEvent, type TaskUpdate, type UpdateKind } from '#tasks/updates.ts'
 import { shortModel } from '#web-accounts/model-chip.tsx'
 import { cutComment } from '#web-chat/chat.ts'
 import type { AgentLaunch } from '#workers/model.ts'
 
-export type ActivityKind = 'decision' | 'learning' | 'remaining' | 'message' | 'report' | 'status' | 'link'
+export type ActivityKind = MarkedKind | 'message' | 'report' | 'status' | 'link'
 
 interface ActivityComment {
   words: string
@@ -53,57 +54,33 @@ const TITLES: Record<string, string> = {
   'Link attached': 'Link added',
 }
 
-const MARKS: Record<string, {
-  label: string
-  kind: ActivityKind
-}> = {
-  'decision': {
-    label: 'Decision',
-    kind: 'decision',
-  },
-  'learned': {
-    label: 'Learned',
-    kind: 'learning',
-  },
-  'left to do': {
-    label: 'Left to do',
-    kind: 'remaining',
-  },
-}
 const MARK_AT_LINE_OR_SENTENCE_START = new RegExp(
-  String.raw`(?<=^|\n|[.!?)”"]\s)(?:[-*] )?(?:\*\*)?(${Object.keys(MARKS).join('|')})(?:\*\*)?:(?:\*\*)?\s+`,
+  String.raw`(?<=^|\n|[.!?)”"]\s)(?:[-*] )?(?:\*\*)?(${Object.values(MARKS).join('|')})(?:\*\*)?:(?:\*\*)?\s+`,
   'i',
 )
-const PARAGRAPHS = /\n{2,}/
+
+const kindOfMark = ({ label }: { label: string }) => (Object.keys(MARKS) as MarkedKind[])
+  .find(kind => MARKS[kind].toLowerCase() === label.toLowerCase())!
 
 function splitMarks({ text }: { text: string }) {
-  const unmarked: string[] = []
+  const [
+    unmarked = '',
+    ...labelsAndTexts
+  ] = text.split(MARK_AT_LINE_OR_SENTENCE_START)
   const marked: {
-    label: string
-    kind: ActivityKind
+    kind: MarkedKind
     text: string
   }[] = []
 
-  for (const paragraph of text.split(PARAGRAPHS)) {
-    const [
-      before = '',
-      ...marks
-    ] = paragraph.split(MARK_AT_LINE_OR_SENTENCE_START)
-
-    if (before.trim()) {
-      unmarked.push(before.trim())
-    }
-
-    for (let index = 0; index < marks.length; index += 2) {
-      marked.push({
-        ...MARKS[marks[index]!.toLowerCase()]!,
-        text: marks[index + 1]!.trim(),
-      })
-    }
+  for (let index = 0; index < labelsAndTexts.length; index += 2) {
+    marked.push({
+      kind: kindOfMark({ label: labelsAndTexts[index]! }),
+      text: labelsAndTexts[index + 1]!.trim(),
+    })
   }
 
   return {
-    unmarked: marked.length ? unmarked.join('\n\n') : text,
+    unmarked: unmarked.trim(),
     marked,
   }
 }
@@ -275,7 +252,6 @@ function entriesOf({
   } = splitMarks({ text: entry.text })
   const marks = marked.map((
     {
-      label,
       kind,
       text,
     },
@@ -286,7 +262,7 @@ function entriesOf({
     seq: entry.seq,
     kind,
     title: entry.kind === 'status' ? 'Worker note' : entry.title,
-    mark: label,
+    mark: MARKS[kind],
     text,
     comments: [],
   }))
