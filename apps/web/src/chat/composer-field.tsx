@@ -3,7 +3,7 @@ import { CHIP_CHARACTER,mentionQuery,reference } from '#chat/mentions.ts'
 import { skillReference } from '#chat/transcripts-skill-reference.ts'
 import { ImageViewer } from './attached-image.tsx'
 import { embedImages,imagesHtml } from './clipboard.ts'
-import { copyDraft,draftView,isPendingImage,placeBlock,placeDictation,removeChip,replaceDisplay,shownDraft,type PlacedChip } from './draft.ts'
+import { copyDraft,draftView,isPendingImage,placeDictation,removeChip,replaceDisplay,shownDraft,type PlacedChip } from './draft.ts'
 import { pastedImages } from './image-upload.ts'
 import { MentionPicker,type MentionItem } from './mention-picker.tsx'
 import { completePath,splitPath,typedListing } from './path-completion.ts'
@@ -57,7 +57,6 @@ export interface ComposerFieldHandle {
     caret: number
   }): void
   attach({ files }: { files: File[] }): void
-  insertBlock({ block }: { block: string }): string
   caret(): DictationSpot
   insertText({
     text,
@@ -134,6 +133,7 @@ function chipHosts({
 export function ComposerField({
   value,
   change,
+  fits,
   label,
   id,
   placeholder,
@@ -150,6 +150,8 @@ export function ComposerField({
 }: {
   value: string
   change({ text }: { text: string }): void
+  // Whether a message with this text can still be sent.
+  fits?({ text }: { text: string }): boolean
   label: string
   id?: string
   placeholder?: string
@@ -945,18 +947,6 @@ export function ComposerField({
     write,
   })
 
-  const insertBlock = ({ block }: { block: string }) => {
-    const edit = placeBlock({
-      text: current.current,
-      caret: input.current ? selectionRange({ field: input.current }).end : undefined,
-      block,
-    })
-    write(edit)
-    input.current?.focus()
-
-    return edit.text
-  }
-
   const caret = (): DictationSpot => {
     const field = input.current
     const text = current.current
@@ -1008,6 +998,7 @@ export function ComposerField({
     snapshotNow,
     write,
     writeWithoutUndoStep,
+    fits,
     notify,
     setUploads,
   })
@@ -1126,7 +1117,6 @@ export function ComposerField({
       read: () => current.current,
       write,
       attach,
-      insertBlock,
       caret,
       insertText,
       mention: startMention,

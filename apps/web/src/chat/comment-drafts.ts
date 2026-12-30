@@ -1,5 +1,4 @@
 import type { ChatDrafts } from './chat-drafts.ts'
-import { imageLine } from '#chat/images.ts'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { focusAtEnd } from './composer-editable.ts'
 import {
@@ -7,8 +6,8 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import { commentUpdates,sendableComment } from './chat.ts'
-import { pendingImage,settleImage } from './draft.ts'
-import { checkImages,pastedImages,uploadImage } from './image-upload.ts'
+import { settleImage } from './draft.ts'
+import { addImages, pastedImages } from './image-upload.ts'
 import {
   samePassage,selectedPassage,
   type CommentPassage,
@@ -101,58 +100,36 @@ export function useCommentDrafts({
   }: {
     id: string
     files: File[]
-  }) => {
-    const {
-      images,
-      failures,
-    } = checkImages({ files })
-
-    if (failures.length) {
-      notify({ text: failures.join(' ') })
-    }
-
-    const placed = images.map(file => ({
-      file,
-      path: pendingImage({ id: crypto.randomUUID() }),
-    }))
-
-    if (!placed.length) {
-      return
-    }
-
-    updates.edit({
+  }) => void addImages({
+    files,
+    notify,
+    place: ({ lines }) => updates.edit({
       id,
       update: ({ text }) => [
         text.trimEnd(),
-        ...placed.map(({ path }) => imageLine({ path })),
+        ...lines,
       ].filter(Boolean).join(' '),
-    })
-
-    for (const {
-      file,
+    }),
+    settle: ({
       path,
-    } of placed) {
-      void uploadImage({ file }).catch((error: Error) => {
-        notify({ text: error.message })
+      line,
+    }) => {
+      updates.edit({
+        id,
+        update: ({ text }) => settleImage({
+          text,
+          anchor: 0,
+          focus: 0,
+          path,
+          line,
+        })?.text ?? text,
       })
-        .then(line => {
-          updates.edit({
-            id,
-            update: ({ text }) => settleImage({
-              text,
-              anchor: 0,
-              focus: 0,
-              path,
-              line: line ?? undefined,
-            })?.text ?? text,
-          })
 
-          if (!document.activeElement?.closest(`[data-comment-id="${id}"]`)) {
-            release({ id })
-          }
-        })
-    }
-  }
+      if (!document.activeElement?.closest(`[data-comment-id="${id}"]`)) {
+        release({ id })
+      }
+    },
+  })
 
   const pasteAsComment = ({ event }: { event: PasteEvent<HTMLDivElement> }) => {
     if (event.target instanceof Element && (

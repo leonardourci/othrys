@@ -1,8 +1,9 @@
 import { useEffect, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
-import { imageLine, imagePaths } from '#chat/images.ts'
-import { checkImages, uploadImage } from './image-upload.ts'
-import { isPendingImage, pendingImage, placeImages, settleImage, withoutPendingImages } from './draft.ts'
+import { imagePaths } from '#chat/images.ts'
+import { addImages, isImage } from './image-upload.ts'
+import { isPendingImage, placeBlock, placeImages, settleImage, withoutPendingImages } from './draft.ts'
+import { readTextFiles } from './text-files.ts'
 import { selectionRange } from './composer-editable.ts'
 import { rewriteSteps, type Snapshot, type UndoHistory } from './composer-history.ts'
 
@@ -28,6 +29,7 @@ export function useComposerUploads({
   snapshotNow,
   write,
   writeWithoutUndoStep,
+  fits = () => true,
   notify,
   setUploads,
 }: {
@@ -39,6 +41,7 @@ export function useComposerUploads({
   snapshotNow(): Snapshot
   write: Write
   writeWithoutUndoStep: Write
+  fits?({ text }: { text: string }): boolean
   notify({ text }: { text: string }): void
   setUploads: Dispatch<SetStateAction<Record<string, number>>>
 }) {
@@ -120,78 +123,113 @@ export function useComposerUploads({
     }
   }
 
-  const upload = async ({
-    file,
+  const caret = () => input.current ? selectionRange({ field: input.current }).end : undefined
+
+  const showProgress = ({
     path,
+    fraction,
   }: {
-    file: File
     path: string
-  }) => {
-    const { signal } = uploading.current
-    uploadingImages.add(path)
-    ownUploads.current.add(path)
-    // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
-    const track = ({ fraction }: { fraction: number }) => setUploads(progress => ({
-      ...progress,
-      [path]: fraction,
-    }))
+    fraction: number
+  // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
+  }) => setUploads(progress => ({
+    ...progress,
+    [path]: fraction,
+  }))
 
-    track({ fraction: 0 })
-
-    try {
-      settle({
-        path,
-        line: await uploadImage({
-          file,
-          progress: track,
-          signal,
-        }),
-      })
-    } catch (error) {
-      if (signal.aborted) {
-        return
+  // Each image takes its place at the caret at once, so typing goes on while it uploads.
+  const attachImages = ({ files }: { files: File[] }) => void addImages({
+    files,
+    signal: uploading.current.signal,
+    notify,
+    place: ({
+      paths,
+      lines,
+    }) => {
+      for (const path of paths) {
+        uploadingImages.add(path)
+        ownUploads.current.add(path)
       }
 
-      settle({ path })
-      notify({ text: error instanceof Error ? error.message : 'Could not add the image.' })
-    } finally {
+      write(placeImages({
+        text: current.current,
+        caret: caret(),
+        lines,
+      }))
+      input.current?.focus()
+    },
+    progress: showProgress,
+    settle: ({
+      path,
+      line,
+    }) => {
+      settle({
+        path,
+        line,
+      })
       uploadingImages.delete(path)
       ownUploads.current.delete(path)
       // eslint-disable-next-line othrys/object-params -- React state setter callback contract.
       setUploads(progress => Object.fromEntries(Object.entries(progress)
         .filter(([key]) => key !== path)))
-    }
-  }
+    },
+  })
 
-  // Each image takes its place at the caret at once, so typing goes on while it uploads.
-  const attach = ({ files }: { files: File[] }) => {
+  const attachTexts = async ({ files }: { files: File[] }) => {
+    const { signal } = uploading.current
     const {
-      images,
+      read,
       failures,
-    } = checkImages({ files })
+    } = await readTextFiles({ files })
+
+    if (signal.aborted) {
+      return
+    }
+
+    const blocks: string[] = []
+    const withBlocks = ({ added }: { added: string[] }) => placeBlock({
+      text: current.current,
+      caret: caret(),
+      block: added.join('\n\n'),
+    })
+
+    for (const {
+      name,
+      block,
+    } of read) {
+      const added = [
+        ...blocks,
+        block,
+      ]
+
+      if (fits({ text: withBlocks({ added }).text })) {
+        blocks.push(block)
+      } else {
+        failures.push(`${name} does not fit: this message would exceed the 64 KiB limit.`)
+      }
+    }
+
+    if (blocks.length) {
+      write(withBlocks({ added: blocks }))
+      input.current?.focus()
+    }
 
     if (failures.length) {
       notify({ text: failures.join(' ') })
     }
+  }
 
-    if (!images.length) {
-      return
+  // The one way files get into a field, whether picked, dropped or pasted.
+  const attach = ({ files }: { files: File[] }) => {
+    const images = files.filter(file => isImage({ file }))
+    const texts = files.filter(file => !isImage({ file }))
+
+    if (images.length) {
+      attachImages({ files: images })
     }
 
-    const placed = images.map(file => ({
-      file,
-      path: pendingImage({ id: crypto.randomUUID() }),
-    }))
-    write(placeImages({
-      text: current.current,
-      caret: input.current ? selectionRange({ field: input.current }).end : undefined,
-      lines: placed.map(({ path }) => imageLine({ path })),
-    }))
-    input.current?.focus()
-
-    // Each upload settles its own placeholder and reports its own failure.
-    for (const image of placed) {
-      void upload(image)
+    if (texts.length) {
+      void attachTexts({ files: texts })
     }
   }
 

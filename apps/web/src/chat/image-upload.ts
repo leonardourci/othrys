@@ -1,26 +1,25 @@
-import { MAX_IMAGE_BYTES, imageExtension } from '#chat/images.ts'
+import { imageLine } from '#chat/images.ts'
+import { pendingImage } from './draft.ts'
+import { fittingImage } from './fitting-image.ts'
 
 // Office apps put a picture of copied text next to the text itself; the text wins.
 export const pastedImages = ({ clipboardData }: { clipboardData: DataTransfer }) =>
   clipboardData.types.includes('text/plain') ? [] : [...clipboardData.files]
 
-// The files Othrys can add as images, and why each other one can't be added.
+export const isImage = ({ file }: { file: File }) => file.type.startsWith('image/')
+
+// Any image counts here; uploadImage makes one that is too large or in another format fit.
 export function checkImages({ files }: { files: File[] }) {
-  const images = files.filter(file => imageExtension({ type: file.type }))
-  const unsupported = images.length < files.length ? ['Only PNG, JPEG, GIF and WebP images can be added here.'] : []
-  const large = images.filter(file => file.size > MAX_IMAGE_BYTES)
+  const images = files.filter(file => isImage({ file }))
 
   return {
-    images: images.filter(file => file.size <= MAX_IMAGE_BYTES),
-    failures: [
-      ...unsupported,
-      ...large.map(file => `${file.name || 'An image'} is over ${MAX_IMAGE_BYTES / 1024 / 1024} MB.`),
-    ],
+    images,
+    failures: images.length < files.length ? ['Only images can be added here.'] : [],
   }
 }
 
 // XMLHttpRequest, because fetch reports no upload progress.
-export function uploadImage({
+export async function uploadImage({
   file,
   progress,
   signal,
@@ -29,6 +28,8 @@ export function uploadImage({
   progress?({ fraction }: { fraction: number }): void
   signal?: AbortSignal
 }) {
+  const image = await fittingImage({ file })
+  signal?.throwIfAborted()
   const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content ?? ''
   const failed = `Could not add ${file.name || 'an image'}.`
 
@@ -47,7 +48,7 @@ export function uploadImage({
     )
     request.setRequestHeader(
       'content-type',
-      file.type,
+      image.type,
     )
     request.upload.addEventListener(
       'progress',
@@ -91,6 +92,98 @@ export function uploadImage({
       'abort',
       () => request.abort(),
     )
-    request.send(file)
+    request.send(image)
   })
+}
+
+// Each image holds its place in the text with a placeholder until its upload ends; one that fails takes
+// only its own placeholder out, and every failure so far is told together.
+export async function addImages({
+  files,
+  signal,
+  notify,
+  place,
+  progress,
+  settle,
+}: {
+  files: File[]
+  signal?: AbortSignal
+  notify({ text }: { text: string }): void
+  place({
+    paths,
+    lines,
+  }: {
+    paths: string[]
+    lines: string[]
+  }): void
+  progress?({
+    path,
+    fraction,
+  }: {
+    path: string
+    fraction: number
+  }): void
+  settle({
+    path,
+    line,
+  }: {
+    path: string
+    line?: string
+  }): void
+}) {
+  const {
+    images,
+    failures,
+  } = checkImages({ files })
+
+  const failed = ({ failure }: { failure: string }) => {
+    failures.push(failure)
+    notify({ text: failures.join(' ') })
+  }
+
+  if (failures.length) {
+    notify({ text: failures.join(' ') })
+  }
+
+  if (!images.length) {
+    return
+  }
+
+  const placed = images.map(file => ({
+    file,
+    path: pendingImage({ id: crypto.randomUUID() }),
+  }))
+  place({
+    paths: placed.map(({ path }) => path),
+    lines: placed.map(({ path }) => imageLine({ path })),
+  })
+
+  await Promise.all(placed.map(async ({
+    file,
+    path,
+  }) => {
+    const track = ({ fraction }: { fraction: number }) => progress?.({
+      path,
+      fraction,
+    })
+    let line: string | undefined
+    track({ fraction: 0 })
+
+    try {
+      line = await uploadImage({
+        file,
+        progress: track,
+        signal,
+      })
+    } catch (error) {
+      if (!signal?.aborted) {
+        failed({ failure: error instanceof Error ? error.message : 'Could not add the image.' })
+      }
+    }
+
+    settle({
+      path,
+      line,
+    })
+  }))
 }
