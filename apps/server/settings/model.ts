@@ -55,6 +55,7 @@ export const HELPER_MODELS = {
 } as const
 
 export interface Settings extends SharedView {
+  workersMemoryTokens: number
   agents: Record<string, CommandAgent>
   quotaWarningPercent: number
   voice: VoiceSettings
@@ -95,6 +96,7 @@ export type PageSettings = Settings & {
 
 export const SETTING_KEYS = [
   'quotaWarningPercent',
+  'workersMemoryTokens',
   ...SHARED_VIEW_KEYS,
   'agents',
   'voice',

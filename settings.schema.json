@@ -241,6 +241,12 @@
       "description": "The settings every Titan shares.",
       "additionalProperties": true,
       "properties": {
+        "workersMemoryTokens": {
+          "type": "integer",
+          "description": "The most estimated tokens the shared memory/workers.md may hold. Every Titan checks this limit during inscribe; one pending question to the owner covers them all.",
+          "minimum": 1,
+          "default": 5000
+        },
         "voice": {
           "type": "object",
           "description": "The transcription server, model, spoken language and idle model unload.",
