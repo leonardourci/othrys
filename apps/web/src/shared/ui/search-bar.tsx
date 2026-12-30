@@ -95,7 +95,6 @@ export function clearOnEscape({
   }
 }
 
-// The Oracle's eye, filter badges inside the field, the query and a result count; every search in the app shares it.
 export function SearchBar({
   label,
   compact = false,

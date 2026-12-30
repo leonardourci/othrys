@@ -15,7 +15,6 @@ export interface FilteredTasks {
   onBoard: Card[]
   offBoard: Card[]
   showsOffBoard: boolean
-  // Families that are in the list only because of a sub-task, which therefore has to show.
   foundInside: ReadonlySet<string>
 }
 

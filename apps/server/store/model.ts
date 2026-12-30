@@ -66,7 +66,6 @@ export type TitanChange = EventBase & (
     data: {
       ranks: Record<string, number | null>
       before?: Record<string, number | null>
-      // When each card was last put in order before this; an undo gives it back as `arrangedAt`.
       arrangedBefore?: Record<string, string>
       arrangedAt?: Record<string, string>
     }

@@ -159,7 +159,6 @@ export const holdsOffBoard = ({ ...place }: {
   return Object.values(knownCards(place)).some(card => isInColumn({ card }))
 }
 
-// Newest first; a sub-task whose parent is in the list shows inside its parent instead.
 export function doneOffBoard({
   onBoard,
   ...place

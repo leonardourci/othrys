@@ -30,7 +30,6 @@ export const scrollParent = ({ element }: { element: HTMLElement }) => parentWhe
   matches: () => true,
 })
 
-// The parent a wheel turned over the element would move: a list at its end hands the wheel on.
 export const wheelParent = ({
   element,
   down,
