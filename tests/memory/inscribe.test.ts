@@ -701,7 +701,9 @@ test.each([
     expect(session.received.filter(text => text === '/compact')).toHaveLength(1)
     const before = session.received.findIndex(text => text.includes(ask))
     expect(before).toBeLessThan(session.received.indexOf('/compact'))
-    expect(loadTitan({ titanId: titan.id }).state.historyMilestones?.some(pass => pass.kind === 'inscribe' && pass.state === 'finished') ?? false).toBe(ending === 'finish')
+    const passes = loadTitan({ titanId: titan.id }).state.historyMilestones ?? []
+    const saved = passes.some(pass => pass.kind === 'inscribe' && pass.state === 'finished')
+    expect(saved).toBe(ending === 'finish')
   },
 )
 
