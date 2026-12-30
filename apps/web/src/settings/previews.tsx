@@ -277,7 +277,7 @@ export function ConversationPreview({
   open?: boolean
 }) {
   const traces = open || !view.focusMode
-  const caption = view.focusMode ? open ? 'How it looks once Focus mode is off.' : 'Focus mode hides tool calls and thinking.' : undefined
+  const caption = view.focusMode ? open ? 'How it looks once Focus mode is off.' : 'Focus mode hides tool history and thinking. The running call’s title stays visible.' : undefined
 
   return (
     <Preview caption={caption}>
