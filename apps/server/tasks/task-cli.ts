@@ -1,3 +1,4 @@
+import { requirePremiumRequest } from '#accounts/premium-request.ts'
 import { requestPause } from '#pauses/request.ts'
 import { inform } from '#cli/command-notices.ts'
 import { taskSessions } from '#workers/session-history.ts'
@@ -214,6 +215,13 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       harness: createHarness,
       ...startOverride({ values }),
     }
+    requirePremiumRequest({
+      titanId,
+      ...m,
+      ...creatingWorker,
+      ask: values.ask as string | undefined,
+      message: values.message as string | undefined,
+    })
     validateCardInput({
       text: createText,
       agent: creatingWorker,
@@ -248,6 +256,8 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     if (creatingWorker) {
       const card = local.card as { id: string }
       const input = await queueCardInput({
+        ask: values.ask as string | undefined,
+        message: values.message as string | undefined,
         titanId,
         task: card.id,
         text: createText,
@@ -336,6 +346,8 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     }
 
     return await queueCardInput({
+      ask: values.ask as string | undefined,
+      message: values.message as string | undefined,
       titanId,
       task: required({
         value: positionals[1],
@@ -420,7 +432,11 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       task: ref,
       replacement: values['replace-session'] as string | undefined,
       folder: values.folder as string | undefined,
-      ...startFlags({ values }),
+      ...startFlags({
+        values,
+        titanId,
+        meta: m,
+      }),
       meta: m,
     })
 

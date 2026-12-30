@@ -1,3 +1,4 @@
+import { requirePremiumRequest } from '#accounts/premium-request.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
@@ -80,6 +81,8 @@ export async function queueCardInput({
   once = false,
   meta,
   afterTurn = false,
+  ask,
+  message,
 }: {
   titanId: string
   task: string
@@ -88,6 +91,8 @@ export async function queueCardInput({
   once?: boolean
   meta: Meta
   afterTurn?: boolean
+  ask?: string
+  message?: string
 }) {
   const byOwner = sentByOwner({ actor: meta.actor })
 
@@ -140,6 +145,13 @@ export async function queueCardInput({
       const agent = withPick({
         present: present?.agent,
         pick,
+      })
+      requirePremiumRequest({
+        titanId,
+        ...meta,
+        ...agent,
+        ask,
+        message,
       })
       const keepsAccount = present !== undefined && agent.account === present.agent.account
       const change = agentChange({

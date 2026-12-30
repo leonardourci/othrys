@@ -32,7 +32,7 @@ import { UsageError } from '#cli/define-command.ts'
 const HELP = `usage: othrys <command> [--titan <id>] [--json]
 
 othrys task create --title <title> --brief <instructions> [--project <name|path>] [--base <branch>] [--level <level>] [--behind <task>] [--no-start]
-othrys task start <task> --level <level> [--ask <owner words>]
+othrys task start <task> --level <level> [--ask <owner words> --message <owner-message-id>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
@@ -43,7 +43,7 @@ othrys task times --from <time> [--to <time>]
   Shows how long a task ran, waited and needed you, why each change came, and its longest
   commands. Without a task it lists what ran in that span on every Titan.
 othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
-othrys send --task <task> [--account <account> [--once]] [--harness <harness>] [--model <model>] [--effort <effort>] --text <message>
+othrys send --task <task> [--account <account> [--once]] [--harness <harness>] [--model <model>] [--effort <effort>] [--ask <owner words> --message <owner-message-id>] --text <message>
   Moves the worker to what you name and keeps the rest: with --account alone it stays on its
   model and effort. --once allows an account that is not one of the Titan's.
 othrys outcome <task> done|cancelled [--note <why>]
@@ -100,7 +100,7 @@ othrys voice [status|install]
 ${COMMANDS.map(command => command.usage).join('\n')}
 othrys help [command]
 
-To start a worker, pass --level simple, medium, hard or premium (premium when
+To start a worker, pass --level simple, medium, hard or premium (premium with --ask and --message when
 the owner asks for it), or choose --harness, --account or --model.
 Adjust the choice with --effort or --fast. An account or folder that is not
 the Titan's needs --account <name> --once, which applies to that one task.
@@ -318,6 +318,8 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         model: { type: 'string' },
         effort: { type: 'string' },
         once: { type: 'boolean' },
+        ask: { type: 'string' },
+        message: { type: 'string' },
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
