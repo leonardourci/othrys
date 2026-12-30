@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/tasks, apps/server/titan, apps/server/workers
+// Runs for: apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/tasks, apps/server/titan, apps/server/workers
 import { join } from 'node:path'
 import { WORKER_RESUME } from '#workers/host.ts'
 import { loadTitan } from '#store/store.ts'
@@ -1324,6 +1324,48 @@ test(
     const main = await titan.chat({ text: 'Look after the past.' })
     const { worker } = await titan.startTask({ key: 'past' })
     const { id: task } = await titan.task({ key: 'past' })
+
+    for (const session of [worker, main]) {
+      const shown = await agentCli({
+        session,
+        titan,
+        args: ['task', '--full', 'show', task],
+      })
+      expect(shown.status, JSON.stringify(shown.output)).toBe(0)
+      expect(shown.output.task).toMatchObject({ id: task, title: 'Task past' })
+      const sessions = await agentCli({
+        session,
+        titan,
+        args: ['task', 'sessions'],
+      })
+      expect(sessions.status, JSON.stringify(sessions.output)).toBe(0)
+      expect(sessions.output.sessions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ task }),
+      ]))
+      for (const command of ['task', 'titan']) {
+        const unknown = await agentCli({
+          session,
+          titan,
+          args: [command, 'not-a-real-action'],
+        })
+        expect(unknown.status).toBe(2)
+        expect(unknown.output).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          error: `unknown ${command} action: not-a-real-action`,
+        })
+      }
+    }
+
+    const protectedUpgrade = await agentCli({
+      session: worker,
+      titan,
+      args: ['titan', 'upgrade'],
+    })
+    expect(protectedUpgrade.status).toBe(2)
+    expect(protectedUpgrade.output).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      error: 'Only Titan or the owner upgrades Othrys',
+    })
 
     const read = async ({
       session,

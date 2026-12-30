@@ -1025,7 +1025,8 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
   if (action !== 'attach' && action !== 'detach') {
     throw new TitanError({
-      message: 'Use task create, list, show, history, updates, messages, rename, parent, arrange, send, start, copy, move, sessions, attach or detach',
+      message: `unknown task action: ${action ?? '(none)'}`,
+      help: ['Run `othrys help task` for task commands'],
       code: 'VALIDATION_ERROR',
     })
   }

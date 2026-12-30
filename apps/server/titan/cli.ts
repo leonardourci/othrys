@@ -648,7 +648,8 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (positionals[0] !== 'send') {
     throw new TitanError({
-      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan agent, titan queue, titan stop, titan upgrade, titan usage, titan messages or titan message',
+      message: `unknown titan action: ${positionals[0] ?? '(none)'}`,
+      help: ['Run `othrys help titan` for Titan commands'],
       code: 'VALIDATION_ERROR',
     })
   }
