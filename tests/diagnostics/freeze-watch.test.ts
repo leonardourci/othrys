@@ -19,7 +19,7 @@ vi.mock(
 
 const FREEZE_MS = 2500
 const SHORT_FREEZE_MS = 500
-const SAMPLE_MS = 1000
+const PROCESS_LINE_EVERY_MS = 1000
 
 afterAll(() => closeLogs())
 
@@ -170,12 +170,12 @@ test(
     setLogMode({ mode: 'on' })
     openLogs()
     const seen = linesOf({ operation: 'process' }).length
-    const samples = startProcessLines({ every: SAMPLE_MS })
+    const samples = startProcessLines({ every: PROCESS_LINE_EVERY_MS })
     // Timers of one length fire in the order they were set, so this one blocks right after both samples were taken.
     // eslint-disable-next-line othrys/test-determinism -- The timer causes the freeze; nothing waits for its time.
     const freeze = setTimeout(
       blockBriefly,
-      SAMPLE_MS,
+      PROCESS_LINE_EVERY_MS,
     )
 
     try {
