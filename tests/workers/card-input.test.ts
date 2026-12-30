@@ -389,6 +389,35 @@ test(
     })
     expect(worker.model).toBe('opus')
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    await othrys.restart({ restored: titan })
+    const { task } = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'model',
+        '--full',
+      ],
+    })
+    expect(task.settings).toMatchObject({
+      model: 'opus',
+      effort: 'high',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'model',
+        '--text',
+        'Continue with the chosen model',
+        '--harness',
+        'claude',
+      ],
+    })
+    const resumed = await until({
+      what: 'the restarted worker receives the follow-up',
+      check: () => othrys.claude.sessions.find(session => session.cwd === folder && session.received.some(text => text.includes('Continue with the chosen model'))),
+    })
+    expect(resumed.model).toBe('opus')
   },
 )
 
