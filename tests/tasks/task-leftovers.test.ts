@@ -1342,7 +1342,7 @@ test.each([
           OTHRYS_CRASH_TITAN: titan.id,
           PATH: pathWith({
             titan,
-            script,
+            script: `case "$*" in *'${copy}'*) ${script};; esac`,
           }),
         },
         stdio: 'ignore',
