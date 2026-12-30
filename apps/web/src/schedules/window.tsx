@@ -200,7 +200,7 @@ function ScheduleBlock({
         <div className="flex flex-wrap gap-x-4 gap-y-0.75">
           {schedule && (
             <>
-              <Fact icon={schedule.when.kind === 'once' ? 'reminder' : 'repeat'}>
+              <Fact icon={schedule.when.kind === 'once' ? 'schedules' : 'repeat'}>
                 <span className="first-letter:uppercase">{deleted && 'Deleted · '}{whenText({
                   entry,
                   when: schedule.when,
@@ -225,7 +225,8 @@ export function SchedulesButton({ open }: { open(): void }) {
     <IconButton
       label={SCHEDULES_LABEL}
       title={`${SCHEDULES_LABEL} ${shortcutLabel({ id: 'schedules' })}`}
-      icon="reminder"
+      icon="schedules"
+      data-ui-action="reminder"
       onClick={open}
     />
   )

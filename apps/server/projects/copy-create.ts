@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
 import { COPY_TIMEOUT_MS, branchExists, branchStart, clearDefaultUpstreams, commonDir, git, createTaskBranch, isGitFolder, readRemoteBranches } from './git.ts'
 import { checkCopy } from './copy-check.ts'
-import { branchTitanName, checkout, copiesDir, freshSlot, liveCopy, recordedBranches, releasedCopyOwner, requireUnlinkedCopyFolder, reusable, slots, take, unclaim } from './copy-pool.ts'
+import { copyReleased, branchTitanName, checkout, copiesDir, freshSlot, liveCopy, recordedBranches, releasedCopyOwner, requireUnlinkedCopyFolder, reusable, slots, take, unclaim } from './copy-pool.ts'
 import { repoProjects, savedWorkNote, type RepoProject, type TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import { runProcess } from '#app/run-process.ts'
@@ -359,6 +359,7 @@ async function worktreeCopy({
       titanId,
       card,
       path,
+      waitForRelease: path === retainedPath,
     })) {
       continue
     }
@@ -384,6 +385,24 @@ async function worktreeCopy({
 
       if (!repository.ok || !ownRoot || !linked) {
         continue
+      }
+
+      const retainedBranch = path === retainedPath && await commonDir({ cwd: path }) === common
+        ? await git({
+          cwd: path,
+          args: [
+            'symbolic-ref',
+            '--quiet',
+            '--short',
+            'HEAD',
+          ],
+        })
+        : undefined
+
+      if (retainedBranch?.ok && retainedBranch.out === branch) {
+        allocated = true
+
+        return made({ path })
       }
 
       const slotBranch = await landedSlotBranch({
@@ -639,7 +658,8 @@ export async function taskFolder({
     return project.path
   }
 
-  const live = liveCopy({ card })
+  const released = card.copy && copyReleased({ copy: card.copy })
+  const live = released ? undefined : liveCopy({ card })
 
   if (live) {
     const pool = copiesDir()

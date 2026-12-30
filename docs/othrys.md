@@ -43,6 +43,8 @@ A job can send its completion message to its own worker without a command-scope 
 
 Set `OTHRYS_ACTOR=agent:claude-cli` when running `othrys send` to identify the sender. Titan and worker chats show `via claude-cli`, and the native log records `agent:claude-cli`. Use 1–64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit.
 
+A follow-up to a finished card whose agent copy was released starts a fresh worker in a copy on the card's old branch. Both a card message and `othrys send --task <task> --text <text>` use this fallback. The old conversation is not loaded into the new session: its brief points to the card record, paged `task history` and bounded byte windows of the task logs and transcripts, read only as needed for the follow-up.
+
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
 
 `othrys agents` lists the coding agents found by this server, their configured accounts, and their sign-in state. Ready requires a real CLI sign-in check or a verified account reading. Without one, sign-in stays unknown; a connected agent with unknown sign-in remains usable. Found agents precede missing installations, with ready accounts first; equally ready configured accounts keep their main account and saved order, and other ties sort by name. Each action carries its command. Install and Sign in show it beside the button; Connect needs only its button. Unknown sign-in has no status label in the page. Listing agents never installs one or starts a conversation.
