@@ -927,7 +927,11 @@ const recordNativeToolMetadata = ({
   tool,
 }: {
   session: Parameters<typeof appendRecords>[0]['session']
-  tool: { id: string; name: string; input: unknown }
+  tool: {
+    id: string
+    name: string
+    input: unknown
+  }
 }) => appendRecords({
   session,
   records: [
