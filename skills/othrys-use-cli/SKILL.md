@@ -45,3 +45,5 @@ Read a task's `state.md` for its current state (its folder is `$OTHRYS_HOME/proj
 Workers report through their assigned `worker.log` using `othrys-report-progress`; `reply: <plain text>` wakes Titan and does not count as a final status. A queued receipt is not proof of delivery. Reconcile the saved record before repeating a side effect.
 
 Save documents in `$OTHRYS_HOME/documents/` (default `~/.othrys/documents/`). Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Have the assigned worker append `link: <path> <label>` to its `worker.log` so the task's card links to the document.
+
+Before making a drawing, run `othrys drawings [--project <name>]` and look for a matching title and description; open only a match. Publish with `--description "what it shows"`. Versions are compressed; all stay during work and only the newest stays after finished-card cleanup. Comments stay on the card.
