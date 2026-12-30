@@ -3423,3 +3423,153 @@ test(
     expect(receipt.schedules[0].runs.map((run: { id: string }) => run.id)).toEqual([runs[6]!.id])
   },
 )
+
+test(
+  'every three days keeps its first date and local time through sleep, restarts, clock changes and daylight saving',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    advance({ at: '2027-03-11T13:00:00.000Z' })
+    const titan = await app.titan()
+    const id = randomUUID()
+    const when = {
+      kind: 'every-days',
+      firstDate: '2027-03-11',
+      time: '09:00',
+      days: 3,
+    }
+    await save({
+      titan,
+      id,
+      when,
+    })
+    advance({ at: '2027-03-11T14:00:00.000Z' })
+    expect(await latest({ id })).toMatchObject({
+      localDate: '2027-03-11',
+      dueAt: '2027-03-11T14:00:00.000Z',
+    })
+    await app.restart({ restored: titan })
+    const next = () => titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+      ],
+    })
+    expect(await titan.owner({ args: ['schedule'] })).toMatchObject({
+      list: [
+        {
+          id,
+          when: 'every 3 days at 09:00',
+        },
+      ],
+    })
+    expect(await next()).toMatchObject({
+      schedule: { when },
+      nextRun: '2027-03-14T13:00:00.000Z',
+    })
+    advance({ at: '2027-03-14T13:00:00.000Z' })
+    expect(await latest({
+      id,
+      count: 2,
+    })).toMatchObject({ localDate: '2027-03-14' })
+    advance({ at: '2027-03-12T14:00:00.000Z' })
+    await app.restart({ restored: titan })
+    expect(await next()).toMatchObject({ nextRun: '2027-03-17T13:00:00.000Z' })
+    expect(saved({ id }).runs).toHaveLength(2)
+    advance({ at: '2027-04-12T15:00:00.000Z' })
+    expect(await latest({
+      id,
+      count: 3,
+    })).toMatchObject({
+      localDate: '2027-04-10',
+      late: true,
+    })
+    expect(await next()).toMatchObject({ nextRun: '2027-04-13T13:00:00.000Z' })
+    await app.restart({ restored: titan })
+    expect(saved({ id }).runs).toHaveLength(3)
+    vi.stubEnv(
+      'TZ',
+      'Europe/Paris',
+    )
+    expect(await next()).toMatchObject({ nextRun: '2027-04-13T07:00:00.000Z' })
+  },
+)
+
+test(
+  'day intervals longer than a week preview, validate and appear in the calendar from their first date',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'UTC',
+    )
+    advance({ at: '2027-01-01T00:00:00.000Z' })
+    const titan = await app.titan()
+    const preview = ({ days }: { days: number }) => titan.owner({
+      args: [
+        'schedule',
+        '--preview',
+        JSON.stringify({
+          kind: 'every-days',
+          date: '2027-01-02',
+          time: '09:00',
+          days,
+        }),
+      ],
+    })
+    expect(await preview({ days: 30 })).toMatchObject({ nextRun: '2027-01-02T09:00:00.000Z' })
+
+    for (const days of [
+      0,
+      -1,
+      1.5,
+      Number.MAX_SAFE_INTEGER,
+    ]) {
+      expect(await titan.ownerRefused({
+        args: [
+          'schedule',
+          '--preview',
+          JSON.stringify({
+            kind: 'every-days',
+            date: '2027-01-02',
+            time: '09:00',
+            days,
+          }),
+        ],
+      })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    }
+
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'every-days',
+        firstDate: '2027-01-02',
+        time: '09:00',
+        days: 30,
+      },
+    })
+    advance({ at: '2027-01-20T00:00:00.000Z' })
+    expect(await latest({ id })).toMatchObject({
+      localDate: '2027-01-02',
+      late: true,
+    })
+    const calendar = await titan.owner({
+      args: [
+        'schedule',
+        '--from',
+        '2027-01-21',
+        '--days',
+        '42',
+      ],
+    }) as { calendar: ScheduleCalendar }
+    const shown = calendar.calendar.find(entry => entry.entry.id === id)
+    expect(shown?.runs.map(run => run.at)).toEqual([
+      '2027-02-01T09:00:00.000Z',
+      '2027-03-03T09:00:00.000Z',
+    ])
+  },
+)

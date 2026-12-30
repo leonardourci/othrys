@@ -16,6 +16,7 @@ Othrys keeps the time, also while no agent runs, the computer sleeps or Othrys r
 2. Look at `othrys schedule` first: change an entry that already does this instead of adding a second one.
 3. Choose when. Times are the computer's:
    - `{ "kind": "once", "at": "2027-01-04T09:00:00-03:00" }`
+   - `{ "kind": "every-days", "firstDate": "2027-01-04", "time": "09:00", "days": 3 }`, anchored to the first date, at the same local time
    - `{ "kind": "daily", "firstDate": "2027-01-04", "time": "09:00" }`
    - `{ "kind": "weekdays", "firstDate": "2027-01-04", "time": "09:00", "days": [1, 2, 3, 4, 5], "also": [{ "days": [6], "time": "11:00" }] }`, Sunday is 0
    - `{ "kind": "interval", "firstAt": "2027-01-04T09:00:00-03:00", "hours": 6 }`, 1 to 23 hours
