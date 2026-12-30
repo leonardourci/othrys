@@ -25,12 +25,12 @@ export const drawingCommand = defineCommand({
     'only-on': {
       type: 'choice',
       values: WIDTHS,
-      description: 'The page was made for this one only, so its Computer / Phone switch is left out.',
+      description: 'The page was made for this one only, so the other button of its Computer / Phone switch is off and says why.',
     },
     'only-in': {
       type: 'choice',
       values: SCHEMES,
-      description: 'The page was made for this one only, so its Light / Dark switch is left out.',
+      description: 'The page was made for this one only, so the other button of its Light / Dark switch is off and says why.',
     },
     task: {
       type: 'string',
@@ -78,7 +78,7 @@ export const drawingCommand = defineCommand({
   },
   hints: () => [
     'Othrys gives every drawing its Play / Comment, Computer / Phone and Light / Dark switches: draw only the content, and every drawing works in light and dark and on a computer and a phone',
-    'A page made for only one of them says so with --only-on or --only-in, and Othrys leaves that switch out',
+    'A page made for only one of them says so with --only-on or --only-in, and Othrys turns the other button off and tells the owner why',
     'tooWide names what runs out of a phone 390 pixels wide',
     'Look at the drawing at its address, which opens only on this computer; the owner opens it on the task in Othrys',
     'A page there has no network, so what it cannot load is named under missing',

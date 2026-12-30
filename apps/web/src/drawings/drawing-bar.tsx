@@ -1,6 +1,6 @@
 import type { MadeFor, Scheme, Width } from '#drawings/model.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
-import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { Segmented, type SegmentedOption } from '#web-shared/ui/segmented.tsx'
 
 type Mode = 'play' | 'comment'
 
@@ -48,6 +48,24 @@ const SCHEMES = [
   },
 ]
 
+const MADE_ONLY = {
+  computer: 'for a computer',
+  phone: 'for a phone',
+  light: 'in light',
+  dark: 'in dark',
+}
+
+const withReasons = ({
+  options,
+  only,
+}: {
+  options: SegmentedOption[]
+  only?: Width | Scheme
+}) => options.map(option => only && option.value !== only ? {
+  ...option,
+  blocked: `Your agent made this drawing ${MADE_ONLY[only]} only. Want a ${option.label.toLowerCase()} version? Ask your agent for one, and this button turns on.`,
+} : option)
+
 export const shownScheme = (): Scheme =>
   getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light'
 
@@ -81,24 +99,26 @@ export function DrawingBar({
         iconsOnPhone
         onChange={({ value }) => change({ base: { mode: value as Mode } })}
       />
-      {!version.onlyOn && (
-        <Segmented
-          label="Computer or phone"
-          value={base.width}
-          options={WIDTHS}
-          iconsOnPhone
-          onChange={({ value }) => change({ base: { width: value as Width } })}
-        />
-      )}
-      {!version.onlyIn && (
-        <Segmented
-          label="Light or dark"
-          value={base.scheme}
-          options={SCHEMES}
-          iconsOnPhone
-          onChange={({ value }) => change({ base: { scheme: value as Scheme } })}
-        />
-      )}
+      <Segmented
+        label="Computer or phone"
+        value={base.width}
+        options={withReasons({
+          options: WIDTHS,
+          only: version.onlyOn,
+        })}
+        iconsOnPhone
+        onChange={({ value }) => change({ base: { width: value as Width } })}
+      />
+      <Segmented
+        label="Light or dark"
+        value={base.scheme}
+        options={withReasons({
+          options: SCHEMES,
+          only: version.onlyIn,
+        })}
+        iconsOnPhone
+        onChange={({ value }) => change({ base: { scheme: value as Scheme } })}
+      />
     </>
   )
 }
