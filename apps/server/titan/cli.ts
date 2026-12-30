@@ -594,7 +594,7 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
       inform({
         audience: 'agent',
         reason: 'Worker refreshed plan limits shared by every Titan',
-        clear: 'othrys titan usage',
+        clear: 'othrys usage',
       })
     }
 
