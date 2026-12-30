@@ -18,7 +18,7 @@ beforeAll(async () => {
         models: [
           {
             harness: 'codex',
-            model: 'gpt-6.3-astra',
+            model: 'gpt-5.6-sol',
           },
         ],
       }
@@ -84,7 +84,7 @@ test(
         '--harness',
         'codex',
         '--model',
-        'gpt-6.3-astra',
+        'gpt-5.6-sol',
       ],
       [
         'send',
@@ -93,7 +93,7 @@ test(
         '--harness',
         'codex',
         '--model',
-        'gpt-6.3-astra',
+        'gpt-5.6-sol',
         '--text',
         'Continue',
       ],
@@ -526,7 +526,7 @@ test(
         instructions: 'Review',
         agent: {
           harness: 'codex',
-          model: 'gpt-6.3-astra',
+          model: 'gpt-5.6-sol',
         },
       },
     }
