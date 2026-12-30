@@ -88,10 +88,20 @@ const pinnedFirst = ({ cards }: { cards: Card[] }) => [
   ...cards.filter(card => !card.pinned),
 ]
 
-export const shownTasks = ({ ...list }: {
+export function shownTasks({
+  state,
+  cards,
+}: {
   state: TitanState
   cards: Card[]
-}): Card[] => pinnedFirst({ cards: orderedTasks(list) })
+}): Card[] {
+  return pinnedFirst({
+    cards: orderedTasks({
+      state,
+      cards,
+    }),
+  })
+}
 
 function orderedTasks({
   state,
