@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import type { Card } from '#tasks/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { TouchSelectionLayer } from '#web-chat/touch-selection-layer.tsx'
@@ -116,7 +116,7 @@ function ActivityFilter({
   )
 }
 
-function ActivityRow({
+const ActivityRow = memo(({
   entry: {
     id,
     at,
@@ -130,7 +130,7 @@ function ActivityRow({
   },
 }: {
   entry: ActivityEntry
-}) {
+}) => {
   const shown = KINDS[kind]
   const aboveList = LIST_START.test(text)
   const markPlace = aboveList ? 'block' : 'float-left mr-1'
@@ -169,7 +169,7 @@ function ActivityRow({
       </UpdateLine>
     </li>
   )
-}
+})
 
 export function TaskActivity({
   card,
