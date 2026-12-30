@@ -48,9 +48,9 @@ export const titanMemory = ({
       ref: card.project,
     })))
     .map(project => projectFile({ project }))
-  const files = new Set([
-    ...onlyOwner ? [OWNER_FILE] : startFiles({ titanId }),
-    ...onlyOwner ? [] : projects,
+  const files = new Set(onlyOwner ? [OWNER_FILE] : [
+    ...startFiles({ titanId }),
+    ...projects,
   ])
 
   return [...files].map(file => ({
