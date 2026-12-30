@@ -441,6 +441,73 @@ test(
 )
 
 test(
+  'an agent restoring a deleted premium schedule needs the saved quote',
+  async () => {
+    const titan = await app.titan()
+    const session = await titan.chat({ text: WORDS })
+    const messages = loadTitan({ titanId: titan.id }).state.titanMessages!
+    const message = messages.find(entry => entry.text === WORDS)!.id
+    const agent = titan.as({ session })
+    const id = randomUUID()
+    const save = [
+      'schedule',
+      '--id',
+      id,
+      '--save',
+      JSON.stringify({
+        title: 'Restored review',
+        enabled: true,
+        when: {
+          kind: 'once',
+          at: '2026-12-30T13:00:00.000Z',
+        },
+        action: {
+          kind: 'worker',
+          instructions: 'Review this',
+          level: 'premium',
+        },
+      }),
+    ]
+    const quote = [
+      '--ask',
+      WORDS,
+      '--message',
+      message,
+    ]
+    await agent.run({
+      args: [
+        ...save,
+        ...quote,
+      ],
+    })
+    await agent.run({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--delete',
+      ],
+    })
+    expect((await agent.refused({ args: save })).code).toBe('VALIDATION_ERROR')
+    await agent.run({
+      args: [
+        ...save,
+        ...quote,
+      ],
+    })
+    expect(readSchedules().some(saved => saved.id === id)).toBe(true)
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--delete',
+      ],
+    })
+  },
+)
+
+test(
   'agents cannot schedule a premium model by name or change a regular schedule to premium',
   async () => {
     const titan = await app.titan()
