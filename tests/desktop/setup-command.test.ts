@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
 import { infoPath } from '#app/server-state.ts'
 import { othrys, parsed } from '../setup/othrys.ts'
+import { gone } from '../setup/runner-agents.ts'
 
 const SERVICE_MANAGERS = {
   darwin: 'launchctl',
@@ -21,15 +22,17 @@ const system = join(
   'system',
 )
 
-afterAll(() => {
+afterAll(async () => {
   if (existsSync(infoPath())) {
+    const { pid } = JSON.parse(readFileSync(
+      infoPath(),
+      'utf8',
+    )) as { pid: number }
     process.kill(
-      (JSON.parse(readFileSync(
-        infoPath(),
-        'utf8',
-      )) as { pid: number }).pid,
+      pid,
       'SIGTERM',
     )
+    await gone({ pid })
   }
 })
 
