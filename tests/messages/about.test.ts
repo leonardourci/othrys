@@ -221,7 +221,7 @@ test(
       'Take the blue one',
       'And make it larger',
     ]) {
-      expect(await inputWith({ text })).toContain(RECORD_ASK)
+      expect((await inputWith({ text })).split(RECORD_ASK)).toHaveLength(2)
     }
 
     await caller.run({
