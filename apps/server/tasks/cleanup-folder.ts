@@ -173,9 +173,12 @@ async function changedSince({
   runQuietly: RunQuietly
 }): Promise<boolean> {
   // KEEP: the move touches only the folder's own entry, and packages share files with the pnpm store, whose links change on their own.
-  const changes = lstatSync(path).isDirectory() ? [
+  const isFolder = lstatSync(path).isDirectory()
+  const skipFolderItself = isFolder ? [
     '-mindepth',
     '1',
+  ] : []
+  const changes = isFolder ? [
     '(',
     '-newer',
     started,
@@ -198,6 +201,7 @@ async function changedSince({
     command: 'find',
     args: [
       path,
+      ...skipFolderItself,
       '-name',
       '.git',
       '-prune',

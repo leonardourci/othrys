@@ -478,10 +478,10 @@ async function disposableDecision({
     }
 
     for (const checkout of nested.checkouts) {
-      const reason = await readableCheckout({ path: checkout })
+      const unreadable = await readableCheckout({ path: checkout })
 
-      if (reason) {
-        return { keep: reason }
+      if (unreadable) {
+        return { keep: unreadable }
       }
     }
 

@@ -73,6 +73,57 @@ const largestFirst = <T extends ListedLeftover>({ items }: { items: T[] }): T[] 
   right,
 ) => (right.bytes ?? 0) - (left.bytes ?? 0))
 
+function unownedFolders(): (ListedLeftover & { reason: string })[] {
+  const cards = titanIds().flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
+  const ownedTasks = new Set(cards.map(({ id }) => id))
+  const copyPaths = cards.flatMap(({ copy }) => copy ? [copy.path] : [])
+  const ownedCopies = new Set(copyPaths.map(path => canonical({ path }) ?? path))
+  const unowned: (ListedLeftover & { reason: string })[] = []
+
+  for (const name of [
+    'copies',
+    'runtime/tasks',
+  ]) {
+    const root = join(
+      othrysHome(),
+      name,
+    )
+    let entries
+
+    try {
+      entries = readdirSync(
+        root,
+        { withFileTypes: true },
+      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        continue
+      }
+
+      throw error
+    }
+
+    for (const entry of entries.filter(entry => entry.isDirectory())) {
+      const path = join(
+        root,
+        entry.name,
+      )
+      const owned = name === 'runtime/tasks' ? ownedTasks.has(entry.name) : ownedCopies.has(canonical({ path }) ?? path)
+
+      if (!owned) {
+        unowned.push({
+          task: '',
+          path,
+          kind: 'unowned folder',
+          reason: 'no task owns this folder; never deleted automatically',
+        })
+      }
+    }
+  }
+
+  return unowned
+}
+
 export async function listLeftovers({
   titanId,
   task,
@@ -181,55 +232,7 @@ export async function listLeftovers({
   }
 
   if (!task) {
-    const cards = titanIds().flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
-    const ownedTasks = new Set(cards.map(({ id }) => id))
-    const copyPaths = cards.flatMap(({ copy }) => copy ? [copy.path] : [])
-    const ownedCopies = new Set(copyPaths.map(path => canonical({ path }) ?? path))
-
-    for (const name of [
-      'copies',
-      'runtime/tasks',
-    ]) {
-      const root = join(
-        othrysHome(),
-        name,
-      )
-      let entries
-
-      try {
-        entries = readdirSync(
-          root,
-          { withFileTypes: true },
-        )
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          continue
-        }
-
-        throw error
-      }
-
-      for (const entry of entries) {
-        if (!entry.isDirectory()) {
-          continue
-        }
-
-        const path = join(
-          root,
-          entry.name,
-        )
-        const owned = name === 'runtime/tasks' ? ownedTasks.has(entry.name) : ownedCopies.has(canonical({ path }) ?? path)
-
-        if (!owned) {
-          stays.push({
-            task: '',
-            path,
-            kind: 'unowned folder',
-            reason: 'no task owns this folder; never deleted automatically',
-          })
-        }
-      }
-    }
+    stays.push(...unownedFolders())
   }
 
   const total = ({ items }: { items: ListedLeftover[] }) => items.reduce(
