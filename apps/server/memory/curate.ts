@@ -4,7 +4,7 @@ import { localDate } from '#schedules/timing.ts'
 import { archiveNotes, type ArchivedNote } from './archive.ts'
 import { readMemory, saveMemory } from './files.ts'
 import { homePath, memoryGroups, noteTokens, startFiles, type MemoryGroup } from './limits.ts'
-import { nativeTitanIds } from '#store/native-read.ts'
+import { titanIds } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { WORKERS_FILE } from './names.ts'
 import { BLOCK_START, noteMarker, withMarker, withoutMarkers, type NoteMarker } from './notes.ts'
@@ -38,23 +38,31 @@ const quotes = ({ text }: { text: string }) => withoutMarkers({ text }).split('\
   .filter(quote => quote.length >= SHORTEST_QUOTE)
 
 const ownerAsked = ({
+  titanId,
   state,
   text,
   shared,
 }: {
+  titanId: string
   state: TitanState
   text: string
   shared: boolean
 }) => {
   const quoted = quotes({ text })
 
-  const hasQuestion = ({ state }: { state: TitanState }) => Object.values(state.cards)
-    .some(({ needsYou }) => needsYou
-    && quoted.some(quote => needsYou.text.includes(quote)))
+  const quotesAsked = ({ cards }: { cards: TitanState['cards'] }) => Object.values(cards)
+    .some(({ needsYou }) => needsYou && quoted.some(quote => needsYou.text.includes(quote)))
 
-  return hasQuestion({ state }) || (shared && nativeTitanIds().some(titanId => hasQuestion({
-    state: loadTitan({ titanId }).state,
-  })))
+  if (quotesAsked({ cards: state.cards })) {
+    return true
+  }
+
+  if (!shared) {
+    return false
+  }
+
+  return titanIds().filter(id => id !== titanId)
+    .some(id => quotesAsked({ cards: loadTitan({ titanId: id }).state.cards }))
 }
 
 function overLimit({
@@ -206,6 +214,7 @@ export function curateMemory({
     }
 
     if (tokens() > group.limit && !ownerAsked({
+      titanId,
       state,
       text: texts().join('\n'),
       shared: group.files.includes(WORKERS_FILE),

@@ -54,7 +54,7 @@ Othrys adds a count, as in `<!--a:2026-12-01/3-->`: the passes that did not use 
 
 ## Limits
 
-A session starts with `owner.md` and this Titan's file, which share one limit. Each project's file has a limit of its own and arrives once per session or compaction, when a supplied card or incoming message names the project, its folder or a task ID. Open-card counts alone do not load it. Changes to supplied notes still arrive. Shared `workers.md` has its own limit of 5000 estimated tokens; workers still load it as before. Tokens are bytes / 3, without markers. The settings `titans.<titan>.memoryTokens` , `projects.<name>.memoryTokens` and `global.workersMemoryTokens` in `settings.json` hold a limit the owner changed.
+A session starts with `owner.md` and this Titan's file, which share one limit. Each project's file has a limit of its own and arrives once per session or compaction, when a supplied card or incoming message names the project, its folder or a task ID. Open-card counts alone do not load it. Changes to supplied notes still arrive. Shared `workers.md` has its own limit of 5000 estimated tokens; workers still load it as before. Tokens are bytes / 3, without markers. The settings `titans.<titan>.memoryTokens`, `projects.<name>.memoryTokens` and `global.workersMemoryTokens` in `settings.json` hold a limit the owner changed.
 
 The finish command does the archiving: it counts the pass on the dated notes this session had, moves the notes that are due to the archive, and over a limit archives the oldest aging notes until the file fits or none are left. Nothing is ever deleted. If a file is still over its limit, it refuses to finish until a card asks the owner about notes it quotes.
 
