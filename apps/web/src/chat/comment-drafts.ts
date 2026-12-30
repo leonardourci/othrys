@@ -156,7 +156,7 @@ export function useCommentDrafts({
     })
 
     if (files.length) {
-      void attach({
+      attach({
         id,
         files,
       })
