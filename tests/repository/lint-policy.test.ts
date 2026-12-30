@@ -391,6 +391,7 @@ const REJECTED_IN_TESTS = [
   "import { setTimeout as sleep } from 'node:timers/promises'",
   'await page.waitForTimeout(500)',
   'vi.useFakeTimers()',
+  'await page.clock.setFixedTime(0)',
   'vi.setSystemTime(0)',
   'vi.runAllTicks()',
   'vi.runToLastTimerAsync()',

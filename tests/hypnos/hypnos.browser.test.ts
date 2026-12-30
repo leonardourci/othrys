@@ -35,7 +35,9 @@ beforeAll(async () => {
   app = await startOthrys({ hypnosKeepAwake: fakeInhibitor().options })
   control = await app.titan()
 })
+// KEEP: Away wakes every Titan of the server and the page draws them all, so those of earlier tests must be gone.
 beforeEach(async () => {
+  await app.restart({ restored: control })
   await control.owner({
     args: [
       'hypnos',
@@ -2387,13 +2389,14 @@ test(
       },
     ).waitFor()
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?notification=${titanNotice}`)
-    await page.getByRole(
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'region',
       {
         name: 'Titan conversation',
         exact: true,
       },
-    ).waitFor()
+    )
+      .waitFor()
     expect(await page.getByRole(
       'region',
       {
@@ -3789,21 +3792,10 @@ test(
 test(
   'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone when the header overflows',
   async () => {
-    const overflow = await Promise.all(Array.from(
+    await Promise.all(Array.from(
       { length: OVERFLOW_TITANS },
       () => app.titan(),
     ))
-    onTestFinished(async () => {
-      for (const titan of overflow) {
-        await titan.owner({
-          args: [
-            'titan',
-            'remove',
-            titan.id,
-          ],
-        })
-      }
-    })
     const searches: string[] = []
     const key = 'discussed-proposal'
     const { titan } = await saveProposal({ key })
