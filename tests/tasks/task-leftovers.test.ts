@@ -1,8 +1,8 @@
 // Runs for: apps/server/tasks, apps/server/projects
-// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer. The copy of a closed task is saved, checked and removed, its card's command brings the work back, a copy that changes during its save or whose save cannot be read back stays, and a server killed in between leaves the copy or the save. Files Git ignores and new files too big for it wait in the task's private `from-copy` folder, old links into a removed copy still open, and a copy that goes back to the pool keeps only what the project folder has too.
+// Holds: the dry-run inventory and automatic saving of closed-task checkouts, generated folders, ignored files, linked results and phone releases; in-use protection, snapshot readback, failure and restart recovery, kept-file links, and reporting unowned folders without deletion.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -251,7 +251,7 @@ const pushedClone = ({
 }
 
 test(
-  'the list names what can be made again and keeps every checkout with work of its own, without deleting anything',
+  'the list names generated folders and the checkouts whose unique work will be saved, without deleting anything',
   async () => {
     const titan = await othrys.titan()
     const { folder } = await saveTask({
@@ -348,23 +348,23 @@ test(
       root: folder,
     })).toEqual({
       goes: [
+        'clones/changed',
+        'clones/local',
         'clones/pushed',
+        'clones/pushed/node_modules',
+        'clones/secret',
+        'clones/stashed',
+        'clones/unpushed',
         'node_modules',
+        'phone/android/app/build',
+        'phone/android/app/build/dist',
+        'phone/build',
+        'phone/ios/build',
         'phone/web/build',
         'rust/target',
         'tools/env',
       ],
-      stays: {
-        phone: 'it has uncommitted changes',
-        'phone/android/app/build': 'it holds a phone app\'s release files',
-        'phone/build': 'it holds a phone app\'s release files',
-        'phone/ios/build': 'it holds a phone app\'s release files',
-        'clones/changed': 'it has uncommitted changes',
-        'clones/local': 'it has no remote outside this computer',
-        'clones/secret': 'git ignores .env, which only exists here',
-        'clones/stashed': 'it has stashed work',
-        'clones/unpushed': 'it has commits no remote branch has',
-      },
+      stays: { phone: 'git cannot read its checkout' },
       whole: undefined,
     })
     expect(existsSync(join(
@@ -376,7 +376,7 @@ test(
 )
 
 test(
-  'a temp folder goes entry by entry, keeps linked files and unsaved checkouts but no file that only a package names, and stays whole while a program has it as TMPDIR',
+  'a temp folder saves linked files and unsaved checkouts entry by entry, ignores package references, and stays whole while a program has it as TMPDIR',
   async () => {
     const titan = await othrys.titan()
     const {
@@ -439,16 +439,15 @@ test(
     })
     expect(await list()).toEqual({
       goes: [
+        'baseline',
+        'baseline/shop',
         'pictures',
+        'report.html',
         'run.log',
         'scratch',
+        'store',
       ],
-      stays: {
-        baseline: 'baseline/shop: it has uncommitted changes',
-        'remote.git': 'it holds a git repository without a checkout',
-        'report.html': 'a card or document links to it',
-        store: 'it holds a phone app\'s release files',
-      },
+      stays: { 'remote.git': 'it holds a git repository without a checkout' },
       whole: undefined,
     })
 
@@ -672,7 +671,7 @@ test(
 )
 
 test(
-  'the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer, and moves what Git ignored in the copy',
+  'the cleanup saves checkouts even when their remotes changed or disappeared, and moves ignored files out of the copy',
   async () => {
     const titan = await othrys.titan()
     const copy = await startCopy({
@@ -783,28 +782,19 @@ test(
         from: string
       }[]
     }
-    const allFiles = () => [
-      copy,
-      folder,
-      temp,
-    ].filter(existsSync).flatMap(root => readdirSync(
-      root,
-      {
-        recursive: true,
-        withFileTypes: true,
-      },
-    ).filter(entry => entry.isFile() && !entry.parentPath.includes('/.git'))
-      .map(entry => join(
-        entry.parentPath,
-        entry.name,
-      )))
-      .filter(path => path !== join(
-        folder,
-        'cleaned.json',
-      ))
-      .sort()
-    const before = allFiles()
     expect(goes.map(({ path }) => path).sort()).toEqual([
+      join(
+        temp,
+        'baseline',
+      ),
+      join(
+        copy,
+        'android/build',
+      ),
+      join(
+        folder,
+        'drafts',
+      ),
       copy,
       join(
         copy,
@@ -846,15 +836,7 @@ test(
       silent,
       worktree,
     ].sort())
-    expect(goes.filter(({ from }) => from.endsWith('asks the remote first')).map(({ path }) => path)
-      .sort()).toEqual([
-      deletedThere,
-      join(
-        folder,
-        'pictures',
-      ),
-      silent,
-    ].sort())
+    expect(goes.find(({ path }) => path === deletedThere)?.from).toContain('saves its files and work first')
 
     git({
       cwd: join(
@@ -874,12 +856,6 @@ test(
       ),
       { recursive: true },
     )
-    const stayed = [
-      deletedThere,
-      silent,
-    ]
-    const gone = goes.map(({ path }) => path).filter(path => !stayed.includes(path))
-
     editSettings({
       change: ({ document }) => {
         document.global.doneAfterHours = 0
@@ -892,25 +868,81 @@ test(
         'cleaned.json',
       )),
     })
-    const moved = [
-      '.env',
-      'android/build/shop.aab',
-    ].map(file => join(
+    const saved = join(
       folder,
       'from-copy',
-      file,
-    ))
-    const left = before.filter(file => !gone.some(path => file === path || file.startsWith(`${path}/`)))
-    expect(allFiles()).toEqual([
-      ...left,
-      ...moved,
-    ].sort())
+    )
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('KEY=1')
+    expect(readFileSync(
+      join(
+        saved,
+        'runtime/android/build/shop.aab',
+      ),
+      'utf8',
+    )).toBe('store package')
+    expect(existsSync(join(
+      copy,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      folder,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      temp,
+      'go',
+    ))).toBe(false)
+    expect(git({
+      cwd: join(
+        saved,
+        'runtime/drafts',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:after.png`,
+      ],
+    })).toBe('new picture')
+    expect(git({
+      cwd: join(
+        saved,
+        'temp/baseline',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:fix.ts`,
+      ],
+    })).toBe('unsaved')
+    expect(git({
+      cwd: join(
+        saved,
+        'runtime/closed-pr',
+      ),
+      args: [
+        'show',
+        'HEAD:before.png',
+      ],
+    })).toBe('picture')
+    expect(git({
+      cwd: join(
+        saved,
+        'temp/silent',
+      ),
+      args: [
+        'show',
+        'HEAD:before.png',
+      ],
+    })).toBe('picture')
     const line = await until({
       what: 'the cleanup to be logged',
       check: async () => (await cleanupLines({ task: id })).at(-1),
     })
-    expect(line.status).toContain('drafts: it has uncommitted changes')
-    expect(line.status).not.toContain('android/build')
+    expect(line.status).toBe('cleaned')
     expect(git({
       cwd: titan.folder({ name: 'cleaned' }),
       args: [
@@ -1054,7 +1086,7 @@ const pathWith = ({
   script,
 }: {
   titan: Titan
-  command?: 'git' | 'du'
+  command?: 'git' | 'du' | 'rm'
   script: string
 }) => {
   const bin = titan.folder({ name: `${command}-bin` })
@@ -1063,7 +1095,7 @@ const pathWith = ({
       bin,
       command,
     ),
-    `#!/bin/sh\n${script}\nexec /usr/bin/${command} "$@"\n`,
+    `#!/bin/sh\n${script}\nexec ${command === 'rm' ? '/bin/rm' : `/usr/bin/${command}`} "$@"\n`,
     { mode: 0o755 },
   )
 
@@ -1944,5 +1976,739 @@ test(
       stays: { node_modules: 'already cleaned; looked at again once the task was opened and closed again' },
       whole: undefined,
     })
+  },
+)
+
+test(
+  'finished tasks save unique checkout work and linked results before removing disposable files',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      folder,
+      temp,
+    } = await saveTask({
+      titan,
+      key: 'save-leftovers',
+    })
+    const { id } = await titan.task({ key: 'save-leftovers' })
+    const checkout = join(
+      folder,
+      'local-work',
+    )
+    pushedClone({ path: checkout })
+    write({
+      root: checkout,
+      files: { 'before.png': 'stashed picture' },
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'stash',
+        'push',
+        '-q',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Local work',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'tag',
+        'local-tag',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'branch',
+        'local-branch',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Reflog work',
+      ],
+    })
+    const reflogCommit = git({
+      cwd: checkout,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'reset',
+        '--hard',
+        'HEAD~1',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'remote',
+        'remove',
+        'origin',
+      ],
+    })
+    write({
+      root: checkout,
+      files: {
+        '.gitignore': 'node_modules\nbuild\n.env\n.deslop\n',
+        'before.png': 'staged picture',
+      },
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    write({
+      root: checkout,
+      files: {
+        'before.png': 'working picture',
+        'new.txt': 'new work',
+        '.env': 'private settings',
+        '.deslop/runs/one/agent-0.log': 'review evidence',
+        '.deslop/tools/node_modules/pkg/index.js': 'installed',
+        'node_modules/pkg/index.js': 'installed',
+        'build/index.js': 'compiled',
+        'build/mapping.txt': 'release symbols',
+        'build/shop.aab': 'store package',
+        'build/Shop.ipa': 'store package',
+        'build/screenshots/home.png': 'screen capture',
+      },
+    })
+    const unreadable = join(
+      temp,
+      'unreadable',
+    )
+    write({
+      root: unreadable,
+      files: {
+        '.git/HEAD': 'invalid',
+        'node_modules/pkg/index.js': 'installed',
+        'node_modules/pkg/report.txt': 'linked package result',
+      },
+    })
+    write({
+      root: temp,
+      files: {
+        'linked/report.html': 'linked report',
+        'reports/source.html': 'linked through symlink',
+        'linked/node_modules/pkg/index.js': 'installed',
+      },
+    })
+    symlinkSync(
+      '../reports/source.html',
+      join(
+        temp,
+        'linked/alias.html',
+      ),
+    )
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: {
+        'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n[Package result](${unreadable}/node_modules/pkg/report.txt)\n`,
+        'copies/unowned-result/only.txt': 'unowned',
+        'runtime/tasks/unowned-task/only.txt': 'unowned task',
+      },
+    })
+    await close({
+      titan,
+      key: 'save-leftovers',
+    })
+    const preview = await titan.owner({
+      args: [
+        'clean',
+        '--task',
+        'save-leftovers',
+      ],
+    })
+    expect(preview.goes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        path: checkout,
+        from: expect.stringContaining('saves'),
+        saves: join(
+          folder,
+          'from-copy/runtime',
+        ),
+      }),
+      expect.objectContaining({
+        path: join(
+          unreadable,
+          'node_modules',
+        ),
+      }),
+    ]))
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('new work')
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'unique work to be saved',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    const saved = readlinkSync(checkout)
+    const ref = `refs/othrys/discarded/${id}`
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        'refs/stash:before.png',
+      ],
+    })).toBe('stashed picture')
+    expect(git({
+      cwd: saved,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        'local-branch',
+      ],
+    })).toBe('Local work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        'local-tag',
+      ],
+    })).toBe('Local work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        reflogCommit,
+      ],
+    })).toBe('Reflog work')
+    const restore = /`(git .+?)`/.exec(readFileSync(
+      join(
+        saved,
+        'saved-work.md',
+      ),
+      'utf8',
+    ))![1]!
+    execFileSync(
+      '/bin/sh',
+      [
+        '-c',
+        restore,
+      ],
+      { stdio: 'ignore' },
+    )
+    expect(readFileSync(
+      join(
+        restore.split(' ').at(-2)!,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('new work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `${ref}:new.txt`,
+      ],
+    })).toBe('new work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `${ref}:before.png`,
+      ],
+    })).toBe('working picture')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `${ref}~1:before.png`,
+      ],
+    })).toBe('staged picture')
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('private settings')
+    expect(readFileSync(
+      join(
+        saved,
+        '.deslop/runs/one/agent-0.log',
+      ),
+      'utf8',
+    )).toBe('review evidence')
+    expect(readFileSync(
+      join(
+        saved,
+        'build/mapping.txt',
+      ),
+      'utf8',
+    )).toBe('release symbols')
+    expect(readFileSync(
+      join(
+        checkout,
+        'before.png',
+      ),
+      'utf8',
+    )).toBe('working picture')
+    expect(readFileSync(
+      join(
+        temp,
+        'linked/report.html',
+      ),
+      'utf8',
+    )).toBe('linked report')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      saved,
+      '.deslop/tools/node_modules',
+    ))).toBe(false)
+    expect(readFileSync(
+      join(
+        saved,
+        'build/shop.aab',
+      ),
+      'utf8',
+    )).toBe('store package')
+    expect(readFileSync(
+      join(
+        saved,
+        'build/Shop.ipa',
+      ),
+      'utf8',
+    )).toBe('store package')
+    expect(existsSync(join(
+      saved,
+      'build/index.js',
+    ))).toBe(false)
+    expect(existsSync(join(
+      temp,
+      'linked/node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/index.js',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      '.git/HEAD',
+    ))).toBe(true)
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/pkg/report.txt',
+      ),
+      'utf8',
+    )).toBe('linked package result')
+    expect((await cleanupLines({ task: id })).at(-1).status).toContain('git cannot read')
+    const all = await titan.owner({ args: ['clean'] })
+    expect(all.stays).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        path: join(
+          process.env.OTHRYS_HOME!,
+          'runtime/tasks/unowned-task',
+        ),
+        reason: expect.stringContaining('no task'),
+      }),
+      expect.objectContaining({
+        path: join(
+          process.env.OTHRYS_HOME!,
+          'copies/unowned-result',
+        ),
+        reason: expect.stringContaining('no task'),
+      }),
+    ]))
+    expect(readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'copies/unowned-result/only.txt',
+      ),
+      'utf8',
+    )).toBe('unowned')
+  },
+)
+
+test.each([
+  {
+    when: 'its files change after the snapshot',
+    script: 'case "$2:$*" in *.checking:*update-ref*) echo later > "$2/new.txt";; esac',
+  },
+  {
+    when: 'its saved objects cannot be read',
+    script: 'case "$*" in *fsck*) exit 1;; esac',
+  },
+  {
+    when: 'a write arrives while saved objects are checked',
+    script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); echo later > "$source/new.txt";; esac',
+  },
+])(
+  'a standalone checkout stays with its unique files when $when',
+  async ({
+    script,
+    when,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'save-refused',
+    })
+    const { id } = await titan.task({ key: 'save-refused' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'new work',
+        '.env': 'unique ignored file',
+      },
+    })
+    await close({
+      titan,
+      key: 'save-refused',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      script,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the save to be refused',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique ignored file')
+    expect(existsSync(join(
+      checkout,
+      '.git/HEAD',
+    ))).toBe(true)
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe(when === 'its saved objects cannot be read' ? 'new work' : 'later\n')
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test.each([
+  {
+    when: 'while checking the snapshot',
+    command: 'git' as const,
+    script: 'case "$*" in *fsck*) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+  },
+  {
+    when: 'before deleting the saved checkout',
+    command: 'rm' as const,
+    script: 'case "$*" in *.removing*) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+  },
+  {
+    when: 'after deleting the saved checkout',
+    command: 'rm' as const,
+    script: 'case "$*" in *.removing*) /bin/rm "$@"; kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+  },
+])(
+  'a standalone snapshot survives a server killed $when',
+  async ({
+    command,
+    script,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'standalone-crash',
+    })
+    const { id } = await titan.task({ key: 'standalone-crash' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unique settings',
+      },
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: { 'documents/crash-link.md': `[Result](${checkout}/new.txt)\n` },
+    })
+    await close({
+      titan,
+      key: 'standalone-crash',
+    })
+    await othrys.stop()
+    onTestFinished(() => othrys.restart())
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    const child = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '../setup/fixtures/handoff-server.ts',
+        ),
+      ],
+      {
+        env: {
+          ...process.env,
+          OTHRYS_CRASH_TITAN: titan.id,
+          PATH: pathWith({
+            titan,
+            command,
+            script,
+          }),
+        },
+        stdio: 'ignore',
+      },
+    )
+    const exited = once(
+      child,
+      'exit',
+    )
+    onTestFinished(async () => {
+      child.kill('SIGKILL'); await exited
+    })
+    await until({
+      what: 'the standalone save to be interrupted',
+      check: () => child.signalCode ?? undefined,
+    })
+    expect(child.signalCode).toBe('SIGKILL')
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = HELD_BACK_HOURS
+      },
+    })
+    await othrys.restart({ restored: titan })
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique settings')
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the interrupted save to finish',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique settings')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    const saved = readlinkSync(checkout)
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+  },
+)
+
+test(
+  'nested repositories in packages and oversized new files in build folders survive cleanup',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'nested-large',
+    })
+    const { id } = await titan.task({ key: 'nested-large' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    const inner = join(
+      checkout,
+      'node_modules/nested',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'build/tour.mp4': 'unique video',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    pushedClone({
+      path: inner,
+      files: { 'new.txt': 'nested unique work' },
+    })
+    await close({
+      titan,
+      key: 'nested-large',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'du',
+      script: 'case "$*" in */build*) /usr/bin/du "$@" | sed \'s#^[0-9]*\\(.*/build\\)$#300000\\1#\'; exit 0;; esac',
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'nested and oversized work to be saved',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    const saved = readlinkSync(checkout)
+    expect(readFileSync(
+      join(
+        saved,
+        'build/tour.mp4',
+      ),
+      'utf8',
+    )).toBe('unique video')
+    expect(existsSync(join(
+      checkout,
+      'node_modules/pkg/index.js',
+    ))).toBe(false)
+    expect(git({
+      cwd: join(
+        folder,
+        'from-copy/runtime/work/node_modules/nested',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('nested unique work')
+  },
+)
+
+test.each([
+  {
+    marker: '.gitmodules',
+    content: '[submodule "source"]\n',
+    reason: 'it has submodules',
+  },
+  {
+    marker: '.git/objects/info/alternates',
+    content: `${remotes}/guarded.git/objects\n`,
+    reason: 'its Git objects depend on another folder',
+  },
+])(
+  'a standalone checkout with $marker stays while its installed packages go',
+  async ({
+    marker,
+    content,
+    reason,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'guarded-checkout',
+    })
+    const { id } = await titan.task({ key: 'guarded-checkout' })
+    const checkout = join(
+      folder,
+      'guarded',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        [marker]: content,
+        'unique.txt': 'keep this work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'guarded-checkout',
+    })
+    expect((await listed({
+      titan,
+      key: 'guarded-checkout',
+      root: folder,
+    })).stays.guarded).toBe(reason)
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'guarded checkout packages to go',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(readFileSync(
+      join(
+        checkout,
+        'unique.txt',
+      ),
+      'utf8',
+    )).toBe('keep this work')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect((await cleanupLines({ task: id })).at(-1).status).toContain(reason)
   },
 )
