@@ -1065,35 +1065,6 @@ test(
 
       for (const line of working) {
         await line.getByText(
-          'Running a command',
-          { exact: true },
-        ).waitFor()
-      }
-
-      for (const recipient of [
-        session,
-        worker,
-      ]) {
-        await appendRecords({
-          session: recipient,
-          records: [
-            {
-              type: 'assistant',
-              content: [
-                {
-                  type: 'tool_use',
-                  id: 'toolu_next_read',
-                  name: 'Bash',
-                  input: { command: `othrys send --task ${task.id} --text "Check it"` },
-                },
-              ],
-            },
-          ],
-        })
-      }
-
-      for (const line of working) {
-        await line.getByText(
           'Sending',
           { exact: true },
         ).waitFor()

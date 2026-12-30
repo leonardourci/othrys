@@ -425,7 +425,7 @@ export const TitanChat = memo(function TitanChat({
             action={action}
             since={since}
             lookup={lookup}
-            titleOnly={view.focusMode}
+            titleOnly={!showsTools}
           />
         )}
       </Running>
