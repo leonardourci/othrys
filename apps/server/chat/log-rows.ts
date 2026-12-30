@@ -60,6 +60,7 @@ export function chatRow({
         reference: line.id,
         kind: milestone ? 'divider' : 'message',
         role: milestone ? 'Othrys' : speaker,
+        sender: line.sender,
         text,
         at: line.at,
       }

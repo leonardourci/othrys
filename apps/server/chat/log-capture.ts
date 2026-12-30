@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
-import { TITAN_ACTOR, ownerActor, reportActor } from '#titan/actors.ts'
+import { TITAN_ACTOR, localAgentName, ownerActor, reportActor } from '#titan/actors.ts'
 import { prepareEvents, scanEvents } from '#store/event-log.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -82,6 +82,7 @@ function messageChat({ message }: { message: TitanMessage }): ChatInput[] {
       id: message.id,
       at: message.at,
       kind: titan ? 'agent' : 'owner',
+      sender: localAgentName({ actor: message.actor }),
       text,
     },
   ]
@@ -268,6 +269,7 @@ export function shownChat({
         id: entry.reference ?? entry.id,
         at: entry.sent ?? entry.at,
         kind: 'owner',
+        sender: entry.sender,
         text: entry.text,
       })
     }
