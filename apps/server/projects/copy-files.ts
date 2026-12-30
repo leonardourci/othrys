@@ -118,7 +118,7 @@ async function moveOutWhatProjectLacks({
     root: from,
     path,
   }))
-  const isFolder = (await lstat(from)).isDirectory()
+  const isFolder = source.isDirectory()
   const alsoInProject = entryAt({ path: inProject })?.isDirectory()
   const alreadyThere = entryAt({ path: to })?.isDirectory()
 
