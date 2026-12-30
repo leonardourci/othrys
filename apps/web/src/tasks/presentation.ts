@@ -28,6 +28,8 @@ const subscribePresentation = (changed: () => void) => {
 
 interface TaskPresentation {
   cardWidth?: number
+  focusWidth?: number
+  focusSummaryWidth?: number
   summaryHeight?: number
 }
 
@@ -73,7 +75,7 @@ function useTaskPresentation() {
   }
 }
 
-export function useCardSize({ field }: { field: 'cardWidth' | 'summaryHeight' }) {
+export function useCardSize({ field }: { field: keyof TaskPresentation }) {
   const {
     preferences,
     change,
