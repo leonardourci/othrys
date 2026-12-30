@@ -306,33 +306,6 @@ function RepeatChip({
               }
             }}
           />
-          <label className={`flex min-h-9 items-center gap-2 rounded-md px-1.75 ${draft.repeat === 'every-days' ? 'bg-gold-wash' : ''}`} onClick={() => change({ patch: repeated({ repeat: 'every-days' }) })}>
-            Every
-            <Input
-              aria-label="Days between runs"
-              className="w-11 px-0! py-0.75! text-center"
-              inputMode="numeric"
-              value={draft.dayInterval}
-              onFocus={event => event.target.select()}
-              onChange={event => change({
-                patch: {
-                  ...repeated({ repeat: 'every-days' }),
-                  dayInterval: event.target.value.replace(
-                    /\D/g,
-                    '',
-                  ),
-                },
-              })}
-              onKeyDown={event => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  change({ patch: repeated({ repeat: 'every-days' }) })
-                  close()
-                }
-              }}
-            />
-            {Number(draft.dayInterval) === 1 ? 'day' : 'days'}
-          </label>
           <div className={`flex min-h-9 items-center gap-2 rounded-md px-1.75 ${draft.repeat === 'interval' ? 'bg-gold-wash' : ''}`}>
             <label className="flex flex-1 items-center gap-2" onClick={() => change({ patch: repeated({ repeat: 'interval' }) })}>
               Every
