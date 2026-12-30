@@ -13,7 +13,7 @@ import { crowdedWords } from './agent-use.ts'
 import { accountStanding, agentsOnAccounts, compareQuota, quotaScopes, startChosen, usedUp } from './account-room.ts'
 import { effortProblem, fallbackAccount, fitEffort, offered } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, listedModels, requireLevel, type LevelName } from './levels.ts'
-import { modelEfforts, storedLoginModels } from './model-catalog.ts'
+import { fullModelName, modelEfforts, modelNames, resolvedModel, storedLoginModels } from './model-catalog.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
 
@@ -185,7 +185,7 @@ function fittedEffort({
       model: candidate.model,
     }),
     effort,
-    name: candidate.model ?? candidate.harness,
+    name: candidate.model ? fullModelName({ model: candidate.model }) : candidate.harness,
   })
 }
 
@@ -372,7 +372,10 @@ function harnessLogins({
   }
 }
 
-const described = ({ override }: { override?: Override }) => Object.entries(override ?? {})
+const described = ({ override }: { override?: Override }) => Object.entries(override?.model ? {
+  ...override,
+  model: fullModelName({ model: override.model }),
+} : override ?? {})
   .map(([
     key,
     value,
@@ -637,13 +640,13 @@ async function chooseCandidate({
     if (available && (!available.length || !listed)) {
       if (!harness) {
         skip({
-          who: `${candidate.harness}/${model}`,
+          who: `${candidate.harness} · ${fullModelName({ model })}`,
           reason: 'not offered',
         })
         continue
       }
 
-      warnings.push(`${candidate.harness}/${model} is not in the model catalog; started anyway`)
+      warnings.push(`${candidate.harness} · ${fullModelName({ model })} is not in the model catalog; started anyway`)
     }
 
     const {
@@ -675,7 +678,7 @@ async function chooseCandidate({
 
     for (const name of lacking) {
       skip({
-        who: `${name}/${model}`,
+        who: `${name} · ${fullModelName({ model })}`,
         reason: 'not offered',
       })
     }
@@ -871,11 +874,12 @@ async function chooseCandidate({
       })
 
       if (!override?.account && out) {
+        const who = model ? `${key} · ${fullModelName({ model })}` : key
         fallbacks.push({
           choice,
-          warning: `${model ? `${key}/${model}` : key} reads as out of quota; started anyway`,
+          warning: `${who} reads as out of quota; started anyway`,
           skipped: {
-            who: model ? `${key}/${model}` : key,
+            who,
             reason: 'quota exhausted',
           },
         })
@@ -964,6 +968,8 @@ async function chooseCandidate({
   })
 
   const changed = described({ override: chosen.override })
+  const chosenModel = chosen.override?.model ?? chosen.candidate.model
+  const runs = chosenModel ? fullModelName({ model: chosenModel }) : `${chosen.provider} default`
   const quoteConfirmsChoice = level === 'premium' || ownerOverride
 
   return {
@@ -984,7 +990,7 @@ async function chooseCandidate({
       ],
     } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
-    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${why}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside Titan ${limit.name}’s folders and accounts` : ''}`,
+    reason: `${label}: ${runs} on ${why}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside Titan ${limit.name}’s folders and accounts` : ''}`,
   }
 }
 
@@ -1119,6 +1125,7 @@ function checkEffort({ choice }: { choice: Pick<DispatchChoice, 'candidate' | 'o
     harness: choice.candidate.harness,
     model: choice.override?.model ?? choice.candidate.model,
     effort,
+    names: modelNames(),
   })
 
   if (problem) {
@@ -1247,7 +1254,13 @@ export function dispatchRecord({ choice }: { choice: DispatchChoice }): Dispatch
     ...(choice.level === undefined ? {} : { level: choice.level }),
     account: choice.account,
     ...(choice.once ? { once: true } : {}),
-    ...(model ? { model } : {}),
+    ...(model ? {
+      model: resolvedModel({
+        harness: choice.provider,
+        folder: choice.folder,
+        model,
+      }),
+    } : {}),
     ...(effort ? { effort } : {}),
     skipped: choice.skipped ?? [],
     lastGood: choice.lastGood ?? [],

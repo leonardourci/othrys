@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, and Start over loads the page fresh and keeps unsent comments and what the bar was set to.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, a version made for one width or look turns the other button off and says why, and Start over loads the page fresh and keeps unsent comments and what the bar was set to.
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,10 +65,12 @@ async function taskWithDrawing({
     body,
     afterNotes,
     page = 'limits.html',
+    madeFor = [],
   }: {
     body: string
     afterNotes?: string
     page?: string
+    madeFor?: string[]
   }) => {
     const file = join(
       folder,
@@ -90,6 +92,7 @@ async function taskWithDrawing({
           '--after-notes',
           afterNotes,
         ] : []),
+        ...madeFor,
       ],
     })
   }
@@ -1005,6 +1008,20 @@ test(
     })
     expect(shown.version).toBe(1)
     expect(shown.tooWide).toEqual([expect.stringMatching(/^div\.row "Resets on Monday" ends at 6\d\d px$/)])
+
+    const onlyOnComputer = await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'limits',
+        '--page',
+        page,
+        '--only-on',
+        'computer',
+      ],
+    })
+    expect(onlyOnComputer.version).toBe(2)
+    expect(onlyOnComputer).not.toHaveProperty('tooWide')
   },
 )
 
@@ -2322,5 +2339,246 @@ test(
     expect(await view.isVisible()).toBe(true)
     await expect.poll(() => trigger.evaluate(element => element === document.activeElement))
       .toBe(true)
+  },
+)
+
+test(
+  'an ordinary page that asks the browser for light or dark follows the Light / Dark switch and not the computer',
+  async () => {
+    const asksTheBrowser = ({ words }: { words: string }) => `<style>
+        body { background: rgb(255, 255, 255) }
+        @media screen and (prefers-color-scheme: dark) { body { background: rgb(0, 0, 0) } }
+        @supports (display: grid) { @media (prefers-color-scheme: dark) { h1 { --nested: dark } } }
+      </style>
+      <h1>${words}</h1>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="data:image/png;base64,dark"><img alt="Chart" src="data:image/png;base64,light"></picture>
+      <p id="started"></p><p id="now"></p>
+      <script>
+        const dark = matchMedia('(prefers-color-scheme: dark)')
+        const say = (id, matches) => { document.getElementById(id).textContent = matches ? 'dark' : 'light' }
+        say('started', dark.matches)
+        say('now', dark.matches)
+        dark.addEventListener('change', event => say('now', event.matches))
+      </script>`
+    const {
+      titan,
+      id,
+      show,
+    } = await taskWithDrawing({ body: asksTheBrowser({ words: 'First' }) })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.emulateMedia({ colorScheme: 'dark' }),
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+
+    const looks = () => inside.locator('body').evaluate(body => ({
+      background: getComputedStyle(body).backgroundColor,
+      nested: getComputedStyle(body.querySelector('h1')!).getPropertyValue('--nested')
+        .trim() || 'light',
+      picture: body.querySelector('img')!.currentSrc.split(',')[1],
+      started: body.querySelector('#started')!.textContent,
+      now: body.querySelector('#now')!.textContent,
+    }))
+    const switchTo = ({ name }: { name: 'Light' | 'Dark' }) => view.getByRole(
+      'radio',
+      {
+        name,
+        exact: true,
+      },
+    ).click()
+    const LIGHT = {
+      background: 'rgb(255, 255, 255)',
+      nested: 'light',
+      picture: 'light',
+      now: 'light',
+    }
+    const DARK = {
+      background: 'rgb(0, 0, 0)',
+      nested: 'dark',
+      picture: 'dark',
+      now: 'dark',
+    }
+    await expect.poll(looks).toEqual({
+      ...DARK,
+      started: 'dark',
+    })
+
+    await switchTo({ name: 'Light' })
+    await expect.poll(looks).toEqual({
+      ...LIGHT,
+      started: 'dark',
+    })
+    const heading = inside.getByRole('heading')
+    await heading.evaluate(() => {
+      const late = document.createElement('style')
+      late.textContent = '@media (prefers-color-scheme: dark) { h1 { font-style: italic } }'
+      document.head.append(late)
+    })
+    const lateStyle = () => heading.evaluate(element => getComputedStyle(element).fontStyle)
+    expect(await lateStyle()).toBe('normal')
+    await switchTo({ name: 'Dark' })
+    await expect.poll(lateStyle).toBe('italic')
+    await switchTo({ name: 'Light' })
+    await expect.poll(lateStyle).toBe('normal')
+
+    await show({ body: asksTheBrowser({ words: 'Second' }) })
+    await inside.getByRole(
+      'heading',
+      { name: 'Second' },
+    ).waitFor()
+    await expect.poll(looks).toEqual({
+      ...LIGHT,
+      started: 'light',
+    })
+
+    await switchTo({ name: 'Dark' })
+    await expect.poll(looks).toEqual({
+      ...DARK,
+      started: 'light',
+    })
+  },
+)
+
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+    onlyOn: 'Phone',
+    other: 'Computer',
+    width: PHONE.width,
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+    onlyOn: 'Computer',
+    other: 'Phone',
+    width: 1200,
+  },
+])(
+  '$name: a version made for one width and one look shows that way, says why the other buttons are off, and the next one has them on again',
+  async ({
+    viewport,
+    touch,
+    onlyOn,
+    other,
+    width,
+  }) => {
+    const body = '<h1>A, B or C</h1>'
+    const {
+      titan,
+      id,
+      show,
+    } = await taskWithDrawing({ body })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+      beforeLoad: ({ page }) => page.emulateMedia({ colorScheme: 'light' }),
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    const shows = async () => ({
+      width: await view.locator('iframe').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth),
+      scheme: await inside.locator('html').evaluate(root => getComputedStyle(root).colorScheme),
+    })
+    const button = ({ name }: { name: string }) => view.getByRole(
+      'radio',
+      {
+        name,
+        exact: true,
+      },
+    )
+    const off = async () => (await view.locator('[role=radio][aria-disabled=true]').allTextContents())
+    const tooltip = page.getByRole('tooltip')
+    await inside.getByRole(
+      'heading',
+      { name: 'A, B or C' },
+    ).waitFor()
+    expect(await off()).toEqual([])
+    await expect.poll(shows).toMatchObject({ scheme: 'light' })
+    const before = await shows()
+
+    const showMadeForOne = () => show({
+      body,
+      madeFor: [
+        '--only-on',
+        onlyOn.toLowerCase(),
+        '--only-in',
+        'dark',
+      ],
+    })
+    expect((await showMadeForOne()).version).toBe(2)
+    await expect.poll(off).toEqual([
+      other,
+      'Light',
+    ])
+    const madeForOneShows = {
+      width,
+      scheme: 'dark',
+    }
+    await expect.poll(shows).toEqual(madeForOneShows)
+
+    const reasons = {
+      [other]: `Your agent made this drawing for a ${onlyOn.toLowerCase()} only. Want a ${other.toLowerCase()} version? Ask your agent for one, and this button turns on.`,
+      Light: 'Your agent made this drawing in dark only. Want a light version? Ask your agent for one, and this button turns on.',
+    }
+
+    for (const [
+      name,
+      reason,
+    ] of Object.entries(reasons)) {
+      expect(await button({ name }).getAttribute('aria-description')).toBe(reason)
+
+      if (touch) {
+        await button({ name }).tap({ force: true })
+      } else {
+        await button({ name }).hover()
+      }
+
+      await expect.poll(() => tooltip.allTextContents()).toEqual([reason])
+    }
+
+    await button({ name: 'Dark' }).press('ArrowLeft')
+    await expect.poll(() => tooltip.allTextContents()).toEqual([reasons.Light])
+    expect(await button({ name: 'Light' }).evaluate(element => element === document.activeElement)).toBe(true)
+    await button({ name: 'Light' }).press('ArrowRight')
+    expect(await button({ name: 'Dark' }).evaluate(element => element === document.activeElement)).toBe(true)
+
+    expect((await show({ body })).version).toBe(3)
+    await expect.poll(off).toEqual([])
+    await expect.poll(shows).toEqual(before)
+
+    await button({ name: onlyOn }).click()
+    await button({ name: 'Dark' }).click()
+    await showMadeForOne()
+    await expect.poll(off).toEqual([
+      other,
+      'Light',
+    ])
+
+    for (const name of Object.keys(reasons)) {
+      await button({ name }).click({ force: true })
+    }
+
+    await show({ body })
+    await expect.poll(off).toEqual([])
+    await expect.poll(shows).toEqual(madeForOneShows)
   },
 )

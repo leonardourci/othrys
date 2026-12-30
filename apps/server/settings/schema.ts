@@ -10,6 +10,7 @@ import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
 import { ACCOUNT_LABEL_MAX } from '#accounts/account-choice.ts'
 import { LEVELS, NAME } from '#accounts/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
+import { PROJECT_MEMORY_TOKENS, START_MEMORY_TOKENS } from '#memory/names.ts'
 import { HARNESSES } from '#agents/providers.ts'
 import { SEND_WAYS, type Settings } from './model.ts'
 import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
@@ -625,6 +626,11 @@ const RAW_TITAN_SCHEMA = {
     description: 'Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.',
     default: true,
   }),
+  memoryTokens: whole({
+    description: 'The most estimated tokens of memory a session of this Titan starts with: the owner file and the Titan’s own file together. An inscribe pass over it must ask you before it can finish.',
+    minimum: 1,
+    default: START_MEMORY_TOKENS,
+  }),
 } satisfies Record<string, DescribedSetting>
 
 export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
@@ -680,6 +686,11 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   deslop: bool({
     description: 'Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.',
     default: true,
+  }),
+  memoryTokens: whole({
+    description: 'The most estimated tokens this project’s memory file may hold. An inscribe pass over it must ask you before it can finish.',
+    minimum: 1,
+    default: PROJECT_MEMORY_TOKENS,
   }),
   startCommand: {
     type: 'object',

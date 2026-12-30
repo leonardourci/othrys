@@ -1,6 +1,7 @@
 import { harnessAccount } from '#accounts/account-choice.ts'
 import { accountOut, tryAgainNow } from '#accounts/account-waits.ts'
 import type { Candidate } from '#accounts/dispatch-config.ts'
+import { fullModelName } from '#accounts/model-catalog.ts'
 import { quotaResetTime } from '#accounts/quota-state.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { decideChatLine } from '#chat/chat-line.ts'
@@ -24,7 +25,7 @@ const QUOTE_LENGTH = 120
 
 function agentWords({ agent }: { agent: AgentConfig }): string {
   const settings = [
-    agent.model,
+    agent.model && fullModelName({ model: agent.model }),
     agent.effort,
   ].filter(Boolean).join(', ')
   const name = agent.account ?? agent.harness

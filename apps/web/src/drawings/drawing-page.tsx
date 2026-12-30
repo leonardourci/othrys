@@ -1,10 +1,9 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
+import type { Scheme } from '#drawings/model.ts'
 import { stepsFrom, type Step } from '#drawings/steps.ts'
 
 const LOCKED_IN = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
 const LONGEST_WORDS = 2000
-
-export type Scheme = 'light' | 'dark'
 
 export interface Place {
   selector: string
@@ -312,6 +311,7 @@ export function DrawingPage({
     <iframe
       ref={frame}
       src={address}
+      name={base.scheme}
       aria-label={title}
       sandbox={LOCKED_IN}
       tabIndex={still ? -1 : undefined}

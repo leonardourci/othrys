@@ -1,5 +1,6 @@
 import { SettingsBox } from '#web-shared/ui/settings-box.tsx'
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
+import { useModelName } from '#web-accounts/model-names.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 
@@ -12,6 +13,7 @@ export function AgentKinds({ command }: {
     effective,
     error,
   } = useTitanDispatch({ command })
+  const nameModel = useModelName()
 
   return (
     <SettingsBox aria-label="Agents">
@@ -37,7 +39,7 @@ export function AgentKinds({ command }: {
               <ol>{rule.candidates.map((
                 candidate,
                 index,
-              ) => <li key={index}>{candidate.harness} · {candidate.model ?? 'default model'}{candidate.effort ? ` · ${candidate.effort}` : ''}</li>)}
+              ) => <li key={index}>{candidate.harness} · {nameModel({ model: candidate.model })}{candidate.effort ? ` · ${candidate.effort}` : ''}</li>)}
               </ol>
             </div>
           ))}

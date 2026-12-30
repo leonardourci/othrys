@@ -2,11 +2,16 @@ import type { ReactNode } from 'react'
 import { statusLabel } from '#tasks/card-status.ts'
 import type { Card } from '#tasks/model.ts'
 import { WorkingDots } from '#web-chat/streaming.tsx'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { momentText } from '#web-shared/time.ts'
 import { relativeTime } from './brief.ts'
 import type { ObservedStatus } from './observed-status.ts'
 import { statusColor } from './status-color.ts'
+
+export const StateDot = ({ tone = '' }: { tone?: string }) => <i className={`size-1.75 shrink-0 rounded-full border border-current ${tone}`} aria-hidden="true" />
+
+const PinMark = () => <span className="card-pin -my-1 inline-flex size-3.5 shrink-0 rotate-30 items-center justify-center overflow-visible text-gold" aria-hidden="true"><Icon name="pinned" size={ICON_SIZE.toolbar} /></span>
 
 // The card and the Oracle's preview share it so their status never drifts apart.
 function StatePill({
@@ -14,6 +19,7 @@ function StatePill({
   cancelled,
   text,
   compact,
+  pinned,
   progress,
   now,
   focusable = false,
@@ -22,6 +28,7 @@ function StatePill({
   cancelled: boolean
   text: string
   compact: boolean
+  pinned: boolean
   progress?: string
   now: number
   focusable?: boolean
@@ -31,10 +38,17 @@ function StatePill({
     status,
     cancelled,
   })
+  const label = [
+    text,
+    status.reason,
+    pinned && 'pinned',
+  ].filter(Boolean).join(' · ')
 
   return (
-    <span className={`agent-activity activity-${status.kind} flex max-w-full min-w-0 items-center overflow-hidden rounded-full bg-activity-fill py-0.5 text-meta font-bold whitespace-nowrap ${color} ${compact ? 'gap-1 px-1.25' : 'gap-1.5 px-1.75'}`} aria-label={status.reason ? `${text} · ${status.reason}` : text} tabIndex={focusable ? 0 : undefined}>
-      {status.kind === 'working' ? <WorkingDots /> : <i className="size-1.75 shrink-0 rounded-full border border-current" aria-hidden="true" />}
+    <span className={`agent-activity activity-${status.kind} flex max-w-full min-w-0 items-center overflow-hidden rounded-full bg-activity-fill py-0.5 text-meta font-bold whitespace-nowrap ${color} ${compact ? 'gap-1 px-1.25' : 'gap-1.5 px-1.75'}`} aria-label={label} tabIndex={focusable ? 0 : undefined}>
+      {pinned && <PinMark />}
+      {status.kind === 'working' && <WorkingDots />}
+      {status.kind !== 'working' && !pinned && <StateDot />}
       <span className="activity-text flex min-w-0 whitespace-pre">
         <span className="shrink-0">{text}</span>
         {status.reason && <span className="min-w-0 truncate font-normal whitespace-pre">{` · ${status.reason}`}</span>}
@@ -87,6 +101,7 @@ export function CardState({
       cancelled={status.kind === 'done' && card.outcome?.state === 'cancelled'}
       text={text}
       compact={compact}
+      pinned={card.pinned === true}
       progress={progress}
       now={now}
       focusable={tooltips}

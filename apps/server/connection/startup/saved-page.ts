@@ -17,6 +17,7 @@ import { wakeQueue } from '#titan/wake-queue.ts'
 import { pageSettings, readSettings, effectiveView } from '#settings/store.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { readSettingsFile } from '#settings/file.ts'
+import { modelNames } from '#accounts/model-catalog.ts'
 import { dispatchOf, pageDocument } from '#accounts/page-dispatch.ts'
 import { pageAccounts } from '#accounts/usage.service.ts'
 import type { TitanState } from '#store/model.ts'
@@ -41,6 +42,7 @@ export async function readSavedHome(): Promise<{
     memory: [],
     accounts: pageAccounts(),
     dispatch: pageDocument(),
+    modelNames: modelNames(),
     hotMachines: [],
     scopes: {},
   }

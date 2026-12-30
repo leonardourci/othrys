@@ -1,3 +1,5 @@
+import { modelName, type ModelNames } from './model-name.ts'
+
 export const PROVIDERS = {
   agent: {
     login: {
@@ -100,14 +102,21 @@ export const providerIdOf = ({ harness }: { harness: Harness }): ProviderId =>
   PROVIDERS[harness].provider
 
 // A card send waiting for its turn names the agent it will reach; the server receipt and the page share it.
-export function queuedAgentLabel({ agent }: {
+export function queuedAgentLabel({
+  agent,
+  names,
+}: {
   agent: {
     harness: string
     model?: string
     effort?: string
   }
+  names?: ModelNames
 }) {
-  const model = agent.model ? ` / ${agent.model}` : ''
+  const model = agent.model ? ` / ${modelName({
+    model: agent.model,
+    names,
+  })}` : ''
   const effort = agent.effort ? ` · ${agent.effort}` : ''
 
   return `Queued · ${agent.harness}${model}${effort}`

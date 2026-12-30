@@ -1,12 +1,12 @@
 import { PROVIDERS, type Harness } from '#agents/providers.ts'
 import { sentComments } from '#chat/comment-message.ts'
 import { mentionId, TASK_MENTION } from '#chat/mentions.ts'
-import { foldKeepingLength, placeInText, textWords } from '#chat/text-matches.ts'
+import { holdsWords, textWords } from '#chat/text-matches.ts'
 import type { OwnerAsk } from '#tasks/model.ts'
 import { MARKS, type MarkedKind } from '#messages/about.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { relevantUpdate, type TaskEvent, type TaskUpdate, type UpdateKind } from '#tasks/updates.ts'
-import { shortModel } from '#web-accounts/model-chip.tsx'
+import type { NameModel } from '#web-accounts/model-names.ts'
 import { cutComment } from '#web-chat/chat.ts'
 import type { AgentLaunch } from '#workers/model.ts'
 
@@ -102,19 +102,20 @@ const withoutOwnChip = ({
 
 const paragraphs = ({ texts }: { texts: (string | undefined)[] }) => texts.filter(Boolean).join('\n\n')
 
-const modelName = ({ model }: { model: string }) => shortModel({ model }).replace(
-  /^[a-z]+$/,
-  name => name.charAt(0).toUpperCase() + name.slice(1),
-)
-
-function launchText({ event }: { event: TaskEvent }): string {
+function launchText({
+  event,
+  nameModel,
+}: {
+  event: TaskEvent
+  nameModel: NameModel
+}): string {
   const {
     harness,
     record,
   } = event.data as unknown as AgentLaunch
   const agent = [
     record?.account ?? PROVIDERS[harness as Harness]?.name,
-    record?.model && modelName({ model: record.model }),
+    record?.model && nameModel({ model: record.model }),
     record?.effort && `${record.effort} effort`,
   ].filter(Boolean).join(' · ')
 
@@ -198,9 +199,11 @@ const saysNothingWithoutText = ({
 function entriesOf({
   cardId,
   event,
+  nameModel,
 }: {
   cardId: string
   event: TaskEvent
+  nameModel: NameModel
 }): ActivityEntry[] {
   const row = relevantUpdate({ event })
 
@@ -221,7 +224,10 @@ function entriesOf({
   }
 
   if (row.kind === 'worker') {
-    entry.text = launchText({ event })
+    entry.text = launchText({
+      event,
+      nameModel,
+    })
   } else if (row.kind === 'created') {
     entry.text = createdText({
       event,
@@ -312,15 +318,18 @@ export function activityEntries({
   cardId,
   events,
   oldestFirst,
+  nameModel,
 }: {
   cardId: string
   events: TaskEvent[]
   oldestFirst: boolean
+  nameModel: NameModel
 }): ActivityEntry[] {
   const direction = oldestFirst ? -1 : 1
   const entries = events.flatMap(event => entriesOf({
     cardId,
     event,
+    nameModel,
   })).sort((
     a,
     b,
@@ -371,12 +380,8 @@ export function matchingEntries({
     return ofKind
   }
 
-  return ofKind.filter(entry => {
-    const folded = foldKeepingLength({ text: shownWords({ entry }).normalize('NFC') })
-
-    return words.every(word => placeInText({
-      folded,
-      word,
-    }))
-  })
+  return ofKind.filter(entry => holdsWords({
+    text: shownWords({ entry }),
+    words,
+  }))
 }

@@ -1,6 +1,23 @@
 import type { EventBase } from '#store/events.ts'
 
-interface DrawingVersion {
+export const WIDTHS = [
+  'computer',
+  'phone',
+] as const
+export const SCHEMES = [
+  'light',
+  'dark',
+] as const
+
+export type Width = typeof WIDTHS[number]
+export type Scheme = typeof SCHEMES[number]
+
+export interface MadeFor {
+  onlyOn?: Width
+  onlyIn?: Scheme
+}
+
+interface DrawingVersion extends MadeFor {
   number: number
   digest: string
 }
