@@ -576,7 +576,9 @@ export function createTitanTurns({
         untaken: untakenByTitan({ live }),
       })
 
-      if (outcome.state === 'failed' && !compactCommand({ text })) {
+      const typedCompact = compactCommand({ text })
+
+      if (outcome.state === 'failed' && !typedCompact) {
         await write({
           fn: ({ writer }) => failTitanInput({
             writer,
@@ -589,15 +591,20 @@ export function createTitanTurns({
         return { state: 'failed' }
       }
 
-      if (outcome.state === 'running' && !compactCommand({ text })) {
+      if (outcome.state === 'running' && !typedCompact) {
         throw new TitanError({
           message: 'Titan must be hosted by Othrys to run /inscribe-compact',
           code: 'VALIDATION_ERROR',
         })
       }
 
-      original ??= text
-      text = compactCommand({ text }) ? text : COMPACT_COMMAND
+      if (original === undefined) {
+        original = text
+      }
+
+      if (!typedCompact) {
+        text = COMPACT_COMMAND
+      }
     }
 
     // While a restart, an upgrade or a compaction stops Titan, everything for it waits in its queue; the recap when it ends tells Titan.
