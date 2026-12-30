@@ -1,15 +1,10 @@
 import { candidates, effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { WRITE, meta, parse, required, type Options, type Output } from '#cli/cli-support.ts'
-import type { Meta } from '#cli/command-meta.ts'
-import { agentRequest } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
-import type { TitanState } from '#store/model.ts'
 import { loadTitan } from '#store/store.ts'
-import type { OwnerAsk } from '#tasks/model.ts'
-import { ownerAsk } from '#tasks/owner-ask.ts'
+import { requireOwnerRequest } from '#tasks/owner-ask.ts'
 import { untilTime } from '#tasks/worker-wait.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
-import { localAgentName, ownerActor } from './actors.ts'
 import { titanAgent } from './agent-choice.ts'
 import { chooseTitanAgent, endLoanNow } from './agent-loan.ts'
 import type { TitanAgentLoan } from './model.ts'
@@ -87,44 +82,6 @@ function untilOf({
   return new Date(time).toISOString()
 }
 
-function permission({
-  state,
-  values,
-  change,
-}: {
-  state: TitanState
-  values: Values
-  change: Meta
-}): OwnerAsk | undefined {
-  const { actor } = change
-  const namesAgent = localAgentName({ actor }) !== undefined
-  const fromAgent = agentRequest() || namesAgent || !ownerActor({ actor })
-
-  if (!fromAgent) {
-    return undefined
-  }
-
-  if (!values.ask || !values.message) {
-    throw refuse({
-      message: 'Titan changes its agent only on the owner’s word: pass their exact words with --ask and the ID of that message with --message',
-    })
-  }
-
-  const ask = ownerAsk({
-    state,
-    text: String(values.ask),
-    message: String(values.message),
-    actor,
-    at: change.at,
-  })
-
-  if (localAgentName({ actor: ask.actor }) !== undefined) {
-    throw refuse({ message: 'That message came from an agent, not from the owner' })
-  }
-
-  return ask
-}
-
 export async function titanAgentAction({ args }: { args: string[] }): Promise<Output> {
   const {
     values,
@@ -188,10 +145,13 @@ export async function titanAgentAction({ args }: { args: string[] }): Promise<Ou
     values,
     at: change.at,
   })
-  const ask = permission({
+  const ask = requireOwnerRequest({
     state,
-    values,
-    change,
+    actor: change.actor,
+    at: change.at,
+    ask: values.ask as string | undefined,
+    message: values.message as string | undefined,
+    reason: 'Titan changes its agent only on the owner’s word',
   })
   const accountHarness = choice.account && effectiveDispatch().accounts[choice.account]?.provider
   const [pick] = candidates({

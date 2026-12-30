@@ -1,5 +1,6 @@
 import { inform } from '#cli/command-notices.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { agentRequest, requestEnv } from '#cli/request-context.ts'
+import { localAgentName, ownerActor } from '#titan/actors.ts'
 import type { TitanState } from '#store/model.ts'
 import { titanIds } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
@@ -91,4 +92,52 @@ export function taskInstructions({ card }: { card: Card }): string {
   }
 
   return parts.join('\n\n')
+}
+
+export function requireOwnerRequest({
+  state,
+  actor,
+  at,
+  ask,
+  message,
+  reason,
+}: {
+  state: TitanState
+  actor: string
+  at: string
+  ask?: string
+  message?: string
+  reason: string
+}): OwnerAsk | undefined {
+  const namesAgent = localAgentName({ actor }) !== undefined
+    || localAgentName({ actor: requestEnv().OTHRYS_ACTOR }) !== undefined
+  const fromAgent = agentRequest() || namesAgent || !ownerActor({ actor })
+
+  if (!fromAgent) {
+    return undefined
+  }
+
+  if (!ask || !message) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: `${reason}: pass the owner’s exact words with --ask and that saved message’s ID with --message`,
+    })
+  }
+
+  const source = ownerAsk({
+    state,
+    actor,
+    at,
+    text: ask,
+    message,
+  })
+
+  if (localAgentName({ actor: source.actor }) !== undefined) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'That message came from an agent, not from the owner',
+    })
+  }
+
+  return source
 }
