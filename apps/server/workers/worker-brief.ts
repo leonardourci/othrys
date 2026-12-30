@@ -136,7 +136,9 @@ export function previousSessionNote({
 }): string | undefined {
   if (ranInReleasedCopy({ card }) || (!card.agent && card.copy)) {
     return [
-      'This is a fresh session without the previous conversation. Read the card record first: state.md. Read only the history this message needs, in small pieces; never read the whole conversation at once.',
+      'This is a fresh session without the previous conversation. Read the card record first: state.md.',
+      `Then read what was decided, learned and left to do: \`othrys task activity ${card.id} --titan ${titanId} --about decision,learning,next\`; without --about it lists everything the card's Activity shows.`,
+      'Only for what this message needs and Activity does not say, read the history, in small pieces; never read the whole conversation at once.',
       `Use \`othrys task history ${card.id} --titan ${titanId} --limit 20\` for events and transcript paths; request another page with its --before cursor only if needed.`,
       'The card\'s task.log, activity.log and worker.log also hold its history. For those files or a transcript, use `dd if="<path>" bs=8192 count=1 skip=0` for one byte window, increasing skip only as needed; never cat or an unbounded tail.',
     ].join(' ')

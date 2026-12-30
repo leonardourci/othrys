@@ -1,6 +1,6 @@
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch, Harness } from '#accounts/dispatch-config.ts'
-import { accountLabel } from '#accounts/account-choice.ts'
+import { accountLabel, shortModel } from '#accounts/account-choice.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { AddChip, Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
@@ -20,11 +20,6 @@ export const modelLine = ({ candidate }: { candidate: Candidate }): Candidate =>
   ...candidate.model ? { model: candidate.model } : {},
   ...candidate.account ? { account: candidate.account } : {},
 })
-
-export const shortModel = ({ model }: { model?: string }) => model?.replace(
-  /^claude-/,
-  '',
-) ?? 'default model'
 
 export function ModelChip({
   candidate,

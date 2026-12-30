@@ -12,6 +12,7 @@ const STEPS_END = ':'
 export const MESSAGE_REFERENCE = 'Message reference: '
 export const MESSAGE_SECTION = '## Message\n'
 const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
+const COMMENT_PREVIEW = 48
 const ESCAPED_LINE = /^(\s*)\\([>#])/
 
 export interface SentPlace {
@@ -287,4 +288,20 @@ export function sentComments({ text }: { text: string }): {
     ],
     message: messageAt < 0 ? '' : text.slice(messageAt + `\n\n${MESSAGE_SECTION}`.length).trim(),
   }
+}
+
+export const cutComment = ({ text }: { text: string }) => {
+  if (text.length <= COMMENT_PREVIEW) {
+    return text
+  }
+
+  const words = text.slice(
+    0,
+    COMMENT_PREVIEW + 1,
+  ).replace(
+    /\s+\S*$/,
+    '',
+  )
+
+  return `${words}…`
 }

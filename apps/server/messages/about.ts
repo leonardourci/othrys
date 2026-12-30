@@ -17,6 +17,24 @@ const KINDS = [
 
 const aboutHelp = `--about takes ${KINDS.join(', ')}, such as --about decision "The owner said: keep the old file"`
 
+export function markedKinds({ about }: { about?: string }): string[] {
+  const kinds = about?.split(',').map(kind => kind.trim()) ?? []
+  const unknown = kinds.find(kind => !Object.hasOwn(
+    MARKS,
+    kind,
+  ))
+
+  if (unknown !== undefined) {
+    throw new TitanError({
+      message: `unknown kind "${unknown}"`,
+      code: 'VALIDATION_ERROR',
+      help: [`--about takes one or more of ${Object.keys(MARKS).join(',')}`],
+    })
+  }
+
+  return kinds
+}
+
 export function requireAbout({ about }: { about?: string }) {
   if (about === undefined) {
     throw new TitanError({

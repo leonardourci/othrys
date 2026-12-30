@@ -50,6 +50,11 @@ export const accountLabel = ({
   account?: Account
 }) => typeof account?.label === 'string' && account.label.trim() ? account.label : name
 
+export const shortModel = ({ model }: { model?: string }) => model?.replace(
+  /^claude-/,
+  '',
+) ?? 'default model'
+
 export function harnessAccount({
   effective,
   harness,

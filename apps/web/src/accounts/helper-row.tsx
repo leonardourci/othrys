@@ -1,3 +1,4 @@
+import { shortModel } from '#accounts/account-choice.ts'
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import { listedModels } from '#accounts/levels.ts'
@@ -5,7 +6,7 @@ import type { HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { HelperEffortPicker } from './effort-picker.tsx'
-import { AddModelChip, ModelChip, modelLine, shortModel } from './model-chip.tsx'
+import { AddModelChip, ModelChip, modelLine } from './model-chip.tsx'
 
 const DEFAULT_EFFORT = 'medium'
 

@@ -1,3 +1,4 @@
+import { shortModel } from '#accounts/account-choice.ts'
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate } from '#accounts/dispatch-config.ts'
 import { LEVEL_DESCRIPTIONS, type LevelName } from '#accounts/levels.ts'
@@ -5,7 +6,7 @@ import type { LevelNow } from '#accounts/dispatch.ts'
 import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipList } from '#web-shared/ui/chip.tsx'
 import { LEVEL_TEXT, LevelBars } from './level-bars.tsx'
-import { AddModelChip, ModelChip, shortModel } from './model-chip.tsx'
+import { AddModelChip, ModelChip } from './model-chip.tsx'
 import { indexOfChip, levelIn, type ChipPlace, type Levels } from './use-levels.ts'
 import { DraggableChip } from './chip-drag.tsx'
 

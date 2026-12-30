@@ -1,3 +1,4 @@
+import { shortModel } from '#accounts/account-choice.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { Candidate, EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import { LEVELS, levelSetting, type LevelName } from '#accounts/levels.ts'
@@ -6,7 +7,6 @@ import { Chip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker, type ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import { providerFor } from '#web-accounts/account-model-picker.tsx'
 import { LevelBars } from '#web-accounts/level-bars.tsx'
-import { shortModel } from '#web-accounts/model-chip.tsx'
 
 type WorkerAction = Extract<Schedule['action'], { kind: 'worker' }>
 export type AgentChoice = Pick<WorkerAction, 'level' | 'agent'>
