@@ -1,5 +1,5 @@
 // Runs for: apps/server/messages, apps/server/tasks, apps/web/src/tasks
-// Holds: the Activity of an open card is one feed, newest first. What a worker's line or Titan's message marks as a decision, a learning or work left to do is an entry of its own, a comment shows the owner's words, search and the filter work together and reach updates that are not loaded yet, and only text beyond five lines folds.
+// Holds: the Activity of an open card is one feed, newest first unless the owner turns it round. What a worker's line or Titan's message marks as a decision, a learning or work left to do is an entry of its own, a comment shows the owner's words, a switch turns the order round, search and the filter work together and reach updates that are not loaded yet, and only text beyond five lines folds.
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator } from 'playwright-core'
 import { drawingSection } from '#chat/comment-message.ts'
@@ -323,7 +323,59 @@ test(
 )
 
 test(
-  'only text beyond five lines folds, behind Show more',
+  'the switch shows the oldest entry first and back, and what one line says stays in its order',
+  async () => {
+    const titan = await othrys.titan()
+    await savedCard({
+      titan,
+      key: 'order',
+    })
+    await workerLine({
+      titan,
+      key: 'order',
+      line: 'note: The start',
+    })
+    await workerLine({
+      titan,
+      key: 'order',
+      line: 'done: The end. Learned: it scrolls. Left to do: the phone.',
+    })
+    const {
+      feed,
+      rows,
+    } = await openActivity({
+      titan,
+      key: 'order',
+    })
+    const end = [
+      'The end.',
+      'Learned · it scrolls.',
+      'Left to do · the phone.',
+    ]
+    await expect.poll(() => texts({ rows })).toEqual([
+      ...end,
+      'The start',
+      'Task order',
+    ])
+    await feed.getByRole(
+      'button',
+      { name: 'Show oldest updates first' },
+    ).click()
+    await expect.poll(() => texts({ rows })).toEqual([
+      'Task order',
+      'The start',
+      ...end,
+    ])
+    await feed.getByRole(
+      'button',
+      { name: 'Show newest updates first' },
+    ).click()
+    await expect.poll(async () => (await texts({ rows }))[0]).toBe('The end.')
+  },
+)
+
+test(
+  'only text beyond five lines folds, behind Show more or a click on the entry',
   async () => {
     const titan = await othrys.titan()
     await savedCard({
@@ -358,6 +410,10 @@ test(
       'button',
       { name: 'Show less' },
     ).click()
+    await expect.poll(lines).toBe(5)
+    await words.click()
+    await expect.poll(lines).toBeGreaterThan(5)
+    await words.click()
     await expect.poll(lines).toBe(5)
     expect(await rows.filter({ hasText: 'A short note that fits' }).getByRole('button')
       .count()).toBe(0)
