@@ -670,6 +670,11 @@ test(
     )
     await page.locator('[data-drag-preview]').waitFor()
     const dropped = 'Job 0, Job 1, Job 2, Job 4, Job 3, Job 5, Job 6, Job 7, Job 8, Job 9'
+    const inspect = async ({ stage }: { stage: string }) => console.log(stage, await list.row.evaluate(row => ({
+      scroll: row.querySelector('.project-list')!.scrollTop,
+      cards: [...row.querySelectorAll('.card')].map(card => ({ title: card.querySelector('.card-open')?.textContent, y: card.getBoundingClientRect().y })),
+    })))
+    await inspect({ stage: 'picked up' })
     await page.mouse.move(
       to.x,
       to.y - 40,
@@ -679,6 +684,7 @@ test(
       list,
       titles: dropped,
     })
+    await inspect({ stage: 'preview before outside' })
     await page.mouse.move(
       below.x,
       below.y,
@@ -688,11 +694,14 @@ test(
       list,
       titles: jobs.join(', '),
     })
+    await page.evaluate(() => new Promise<void>(resolve => { let frames = 30; const tick = () => --frames ? requestAnimationFrame(tick) : resolve(); requestAnimationFrame(tick) }))
+    await inspect({ stage: 'outside before return' })
     await page.mouse.move(
       to.x,
       to.y - 40,
       { steps: 6 },
     )
+    await inspect({ stage: 'returned' })
     await shows({
       list,
       titles: dropped,
