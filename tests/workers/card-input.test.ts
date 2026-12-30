@@ -1239,6 +1239,8 @@ test.each([
         'task',
         'send',
         'finished',
+        '--harness',
+        harness,
         '--text',
         'Check the export again',
       ]
