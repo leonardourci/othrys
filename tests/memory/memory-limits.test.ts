@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { memoryFilePath } from '../setup/memory-path.ts'
-import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
 const TODAY = '2026-12-10'
@@ -149,6 +149,7 @@ test(
     const resting = await addProject({
       titan,
       name: 'limits-resting',
+      card: 'limits-resting-card',
     })
     const recent = '2026-12-07'
     const aged = '2026-11-11'
@@ -217,6 +218,11 @@ test(
       ],
     })
 
+    await titan.chat({ text: 'Use limits-worked notes' })
+    await until({
+      what: 'the project notes reach the session before inscribe',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
     const pass = await start({ titan })
     write({
       file: own,
@@ -303,7 +309,7 @@ test(
     })
 
     const pass = await start({ titan })
-    expect(pass.memory).toEqual([
+    expect(pass.memory).toContainEqual(
       {
         files: [
           'memory/owner.md',
@@ -314,14 +320,14 @@ test(
         over: true,
         setting: `titans.${titan.id}.memoryTokens`,
       },
-    ])
+    )
     const finished = await titan.owner({ args: finishArgs({ pass }) })
-    expect(finished.memory).toMatchObject([
+    expect(finished.memory).toContainEqual(expect.objectContaining(
       {
         tokens: 313,
         over: false,
       },
-    ])
+    ))
     expect(read({ file: 'owner.md' })).toBe(`- Permanent ${filler}\n`)
     expect(read({ file: own })).toContain('- Newest')
     expect(read({ file: own })).toContain('- Perishable')
@@ -395,5 +401,145 @@ test(
     expect(await titan.ownerRefused({ args: finishArgs({ pass: next }) })).toMatchObject({ code: 'CONFLICT' })
     setLimit({ tokens: 200 })
     await titan.owner({ args: finishArgs({ pass: next }) })
+  },
+)
+
+test(
+  'shared worker notes have one global limit, archive oldest notes and reuse a pending owner question across Titans',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'worker-limit-question',
+        '--title',
+        'Shorten shared worker notes',
+      ],
+    })
+    write({
+      file: 'workers.md',
+      lines: ['- Use a separate scratch home for every test.'],
+    })
+    const initial = await start({ titan })
+    expect(initial.memory).toContainEqual(expect.objectContaining({
+      files: ['memory/workers.md'],
+      limit: 5000,
+      over: false,
+      setting: 'global.workersMemoryTokens',
+    }))
+    await titan.owner({ args: finishArgs({ pass: initial }) })
+    editSettings({
+      change: ({ document }) => {
+        document.global.workersMemoryTokens = 100
+      },
+    })
+    const permanent = `- Every worker must use its own scratch home and leave the owner files alone. ${'x'.repeat(400)}`
+    write({
+      file: 'workers.md',
+      lines: [
+        permanent,
+        '- An older worker rule. <!--a:2026-12-05-->',
+      ],
+    })
+    const pass = await start({ titan })
+    const refused = await titan.ownerRefused({ args: finishArgs({ pass }) })
+    expect(refused.error).toContain('memory/workers.md')
+    expect(refused.help?.join('\n')).toContain('global.workersMemoryTokens')
+    await askOwner({
+      titan,
+      task: 'worker-limit-question',
+      text: 'Unrelated worker question about making tea.',
+    })
+    const otherPass = await start({ titan: other })
+    expect(await other.ownerRefused({ args: finishArgs({ pass: otherPass }) })).toMatchObject({ code: 'CONFLICT' })
+    await askOwner({
+      titan,
+      task: 'worker-limit-question',
+      text: 'Raise, trim or move "Every worker must use its own scratch home and leave the owner files alone."?',
+    })
+    const finished = await other.owner({ args: finishArgs({ pass: otherPass }) })
+    expect(finished.memory).toContainEqual(expect.objectContaining({
+      files: ['memory/workers.md'],
+      over: true,
+    }))
+    expect(read({ file: 'workers.md' })).toBe(`${permanent}\n`)
+    expect(read({ file: 'archive.md' })).toContain('An older worker rule.')
+    await titan.owner({
+      args: [
+        'outcome',
+        'worker-limit-question',
+        'done',
+      ],
+    })
+    expect(await titan.ownerRefused({ args: finishArgs({ pass }) })).toMatchObject({ code: 'CONFLICT' })
+    editSettings({
+      change: ({ document }) => {
+        document.global.workersMemoryTokens = 200
+      },
+    })
+    expect((await titan.owner({ args: finishArgs({ pass }) })).memory)
+      .toContainEqual(expect.objectContaining({
+        files: ['memory/workers.md'],
+        limit: 200,
+        over: false,
+      }))
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.workersMemoryTokens = 100
+      },
+    })
+    write({
+      file: 'workers.md',
+      lines: [
+        '- Keep scratch data isolated.',
+        `- Old worker note ${'a'.repeat(300)} <!--a:2026-12-01-->`,
+        '- New worker note. <!--a:2026-12-08-->',
+      ],
+    })
+    const archivePass = await start({ titan: other })
+    await other.owner({ args: finishArgs({ pass: archivePass }) })
+    expect(read({ file: 'workers.md' })).not.toContain('Old worker note')
+    expect(read({ file: 'workers.md' })).toContain('New worker note. <!--a:2026-12-08-->')
+    expect(read({ file: 'archive.md' })).toContain('oldest note over the limit')
+
+    const gone = await othrys.titan()
+    await gone.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'removed-worker-question',
+        '--title',
+        'Shorten shared worker notes before removal',
+      ],
+    })
+    const kept = `- Never share one scratch home between two workers, and keep the owner files untouched. ${'y'.repeat(400)}`
+    write({
+      file: 'workers.md',
+      lines: [kept],
+    })
+    await askOwner({
+      titan: gone,
+      task: 'removed-worker-question',
+      text: 'Raise, trim or move "Never share one scratch home between two workers"?',
+    })
+    const covered = await start({ titan: other })
+    await other.owner({ args: finishArgs({ pass: covered }) })
+    await titan.owner({
+      args: [
+        'titan',
+        'remove',
+        gone.id,
+      ],
+    })
+    const uncovered = await start({ titan: other })
+    expect(await other.ownerRefused({ args: finishArgs({ pass: uncovered }) })).toMatchObject({ code: 'CONFLICT' })
+    expect(read({ file: 'workers.md' })).toBe(`${kept}\n`)
   },
 )

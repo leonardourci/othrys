@@ -74,6 +74,19 @@ test(
       what: 'worker to receive the named local agent message',
       check: () => worker.received.some(message => message.includes('Local agent to worker')),
     })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'agent-recipient',
+        '--actor',
+        'titan',
+        '--about',
+        'update',
+        '--text',
+        'Titan to worker',
+      ],
+    })
     const card = await titan.task({ key: 'agent-recipient' })
     const page = await openTitan({
       port: othrys.port(),
@@ -106,6 +119,14 @@ test(
         { exact: true },
       )
       .waitFor()
+    const fromTitan = page.locator(`[data-task="${card.id}"] [data-entry-id]`).filter({ hasText: 'Titan to worker' })
+    await fromTitan.waitFor()
+    expect(await fromTitan.getAttribute('aria-label')).toBe('Titan')
+    expect(await fromTitan.evaluate(message => getComputedStyle(
+      message,
+      '::before',
+    ).content)).toContain('Titan')
+    expect(await fromTitan.evaluate(message => message.classList.contains('mine'))).toBe(false)
     const titanFolder = join(
       process.env.OTHRYS_HOME!,
       'titans',

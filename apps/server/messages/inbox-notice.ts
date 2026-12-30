@@ -47,7 +47,7 @@ export function steeringMessages({
   const fromOwner = messages.some(message => ownerActor({ actor: message.actor }))
 
   return [
-    `New instructions for task ${task}, in order (Othrys inbox IDs ${JSON.stringify(messages.map(message => message.id))}):`,
+    `${messagesOpening({ task })}${JSON.stringify(messages.map(message => message.id))}):`,
     messages.map(message => message.text).join('\n\n---\n\n'),
     ...fromOwner ? [RECORD_ASK] : [],
     `Othrys marks them read once you receive this. ${recordContext({
@@ -100,6 +100,18 @@ export function steeringNotice({
   })} Read the full instructions before acknowledging these exact IDs with the supplied assignment reference:\n${acknowledgement}\nAn acknowledgement means read, never completed work. Apply the pending messages in order; report progress and blockers separately. A repeated notice is not a new instruction. Do not repeat an effect already checkpointed.`
 }
 
+function readIds({ json }: { json: string }): string[] {
+  try {
+    const ids: unknown = JSON.parse(json)
+
+    return Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : []
+  } catch {
+    return []
+  }
+}
+
+const messagesOpening = ({ task }: { task: string }) => `New instructions for task ${task}, in order (Othrys inbox IDs `
+
 export function readSteeringMessages({
   text,
   task,
@@ -107,21 +119,57 @@ export function readSteeringMessages({
   text: string
   task: string
 }): string[] {
-  const prefix = `New instructions for task ${task}, in order (Othrys inbox IDs `
+  const prefix = messagesOpening({ task })
   const end = text.indexOf('):\n')
 
   if (!text.startsWith(prefix) || end < prefix.length) {
     return []
   }
 
-  try {
-    const ids: unknown = JSON.parse(text.slice(
+  return readIds({
+    json: text.slice(
       prefix.length,
       end,
-    ))
+    ),
+  })
+}
 
-    return Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : []
-  } catch {
-    return []
+export function splitInboxInput({
+  text,
+  task,
+}: {
+  text: string
+  task: string
+}): {
+  before: string
+  ids: string[]
+} {
+  if (text.startsWith(STEERING_NOTICE)) {
+    const [json = ''] = text.slice(STEERING_NOTICE.length).split('. ')
+
+    return {
+      before: '',
+      ids: readIds({ json }),
+    }
+  }
+
+  const start = text.indexOf(messagesOpening({ task }))
+
+  if (start < 0) {
+    return {
+      before: text,
+      ids: [],
+    }
+  }
+
+  return {
+    before: text.slice(
+      0,
+      start,
+    ),
+    ids: readSteeringMessages({
+      text: text.slice(start),
+      task,
+    }),
   }
 }

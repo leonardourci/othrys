@@ -10,6 +10,7 @@ import { CHAT_KIND, type LogFact } from '#store/log.ts'
 import { appendTimes, longCommands, removeTimes } from '#tasks/times-file.ts'
 import { nativeSources, nativeWindow } from './native-window.ts'
 import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './log-capture.ts'
+import { taskInputs } from './task-inputs.ts'
 import { alreadyInLog, ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
 
 const taskFolder = ({
@@ -109,6 +110,7 @@ function appendTaskChat({
           by: 'daemon',
           t: CHAT_KIND,
           kind: line.kind,
+          sender: line.sender,
           text: line.text,
           summary: line.summary,
           src: line.src,
@@ -180,6 +182,12 @@ export async function captureTaskChat({
   }
 
   const state = loadTitan({ titanId }).state
+  const card = state.cards[task]
+
+  if (!card) {
+    return 0
+  }
+
   const newest = load({
     path: join(
       taskFolder({
@@ -203,9 +211,12 @@ export async function captureTaskChat({
     ...scanEvents({
       titanId,
       cardId: task,
-      types: ['titan.message'],
+      types: [
+        'titan.message',
+        'card.replied',
+      ],
     }),
-  ].filter(event => event.type === 'titan.message' && event.data.task === task)
+  ]
 
   return await appendTaskChat({
     titanId,
@@ -220,6 +231,11 @@ export async function captureTaskChat({
         ...transcriptChat({
           entries: transcript,
           state,
+          authored: taskInputs({
+            card,
+            events,
+            state,
+          }),
         }),
       ],
     }),

@@ -1,9 +1,9 @@
 // Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/draft-store.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app, apps/mobile
 import { randomUUID } from 'node:crypto'
 import { deliverNotifications } from '#notifications/delivery.ts'
-import { NOTIFICATION_TEST_POLL_MS, NOTIFICATION_TEST_WAIT_MS } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_TEST_POLL_MS, NOTIFICATION_TEST_WAIT_MS, NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
 import { notificationInbox, notificationPage, notify, readNotification, testNotification } from '#notifications/notifications.service.ts'
-import { clickWorkerNotification, dispatchNotificationPush, registerNotificationWorker, workerNotifications } from '../setup/browser/notification-worker.ts'
+import { clickWorkerNotification, dispatchNotificationPush, holdWorkerDisplay, registerNotificationWorker, workerNotifications } from '../setup/browser/notification-worker.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -1755,6 +1755,82 @@ test(
 )
 
 test(
+  'a read notice is cleared without losing one that is still being shown',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const worker = await registerNotificationWorker({ page })
+    const read = randomUUID()
+    const arriving = randomUUID()
+
+    const push = ({ id }: { id: string }) => dispatchNotificationPush({
+      worker,
+      text: JSON.stringify({
+        notification: {
+          title: 'Example reminder',
+          body: 'Made-up text',
+          navigate: page.url(),
+          data: { id },
+        },
+      }),
+      now: Date.parse('2026-12-28T09:00:00Z'),
+    })
+
+    await push({ id: read })
+    const display = await holdWorkerDisplay({ worker })
+    const pushed = push({ id: arriving })
+    await until({
+      what: 'the second notice to be on its way to the screen',
+      check: async () => (await display.progress()).started,
+    })
+    // KEEP: The answer comes once the read marker is saved, when notices would be listed.
+    await page.evaluate(
+      async ({
+        path,
+        readMessage,
+        checkMessage,
+        id,
+      }) => {
+        const registration = await navigator.serviceWorker.getRegistration(path)
+        const channel = new MessageChannel()
+        const answered = new Promise(resolve => {
+          channel.port1.onmessage = resolve
+        })
+        registration!.active!.postMessage({
+          type: readMessage,
+          ids: [id],
+        })
+        registration!.active!.postMessage(
+          {
+            type: checkMessage,
+            id,
+          },
+          [channel.port2],
+        )
+        await answered
+      },
+      {
+        path: NOTIFICATION_WORKER_PATH,
+        readMessage: NOTIFICATION_READ_MESSAGE,
+        checkMessage: NOTIFICATION_CHECK_MESSAGE,
+        id: read,
+      },
+    )
+    await display.release()
+    await pushed
+    expect((await display.progress()).listedWhileHeld).toBe(0)
+    await until({
+      what: 'the read notice to be cleared',
+      check: async () => (await workerNotifications({ worker })).every(({ tag }) => tag !== read),
+    })
+    expect((await workerNotifications({ worker })).map(({ tag }) => tag)).toEqual([arriving])
+  },
+)
+
+test(
   'notification clicks share one deadline and survive silent windows or read failures',
   async () => {
     const titan = await othrys.titan()
@@ -1818,6 +1894,10 @@ test(
         await until({
           what: 'notification deadline armed after marker writes',
           check: async () => {
+            if (finished) {
+              throw new Error(`The click ended before its deadline: ${JSON.stringify(await opening)}`)
+            }
+
             const pending = await clock.pending()
             const focused = await worker.evaluate(() => (Reflect.get(
               self,

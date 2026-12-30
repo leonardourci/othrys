@@ -1,6 +1,6 @@
 import type { TitanEvent } from '#store/model.ts'
 import { PROVIDERS, type Harness } from '#agents/providers.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { localAgentName, ownerActor } from '#titan/actors.ts'
 import type { RepliedEvent, WorkerCode, WorkerLine } from './model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { reportActor } from '#titan/titan.ts'
@@ -152,6 +152,12 @@ const renamed = ({ data }: { data: Record<string, unknown> }): Row | undefined =
   } : undefined
 }
 
+const askedBy = ({ actor }: { actor?: string }) => {
+  const agent = localAgentName({ actor })
+
+  return agent ? `${agent} asked` : 'You asked'
+}
+
 const replied = ({
   data,
   actor,
@@ -173,7 +179,7 @@ const replied = ({
 
   return ownerActor({ actor }) ? {
     kind: 'ask',
-    state: 'You asked',
+    state: askedBy({ actor }),
     note: data.text,
   } : undefined
 }
@@ -282,7 +288,7 @@ function updateRow({
       if (!event.id.startsWith('task-context:') && ownerMessage && meaningful) {
         return {
           kind: 'ask',
-          state: 'You asked',
+          state: askedBy({ actor: event.actor }),
           note: String(data.text),
         }
       }

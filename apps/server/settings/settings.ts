@@ -1,3 +1,4 @@
+import { WORKERS_MEMORY_TOKENS } from '#memory/names.ts'
 import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE } from '#voice/model.ts'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
@@ -17,6 +18,7 @@ export const HOST_HEADER = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*
 
 export const DEFAULT_SETTINGS: Settings = {
   quotaWarningPercent: 10,
+  workersMemoryTokens: WORKERS_MEMORY_TOKENS,
   ...pickView({ view: DEFAULT_VIEW }),
   voice: DEFAULT_VOICE,
   machines: DEFAULT_MACHINES,

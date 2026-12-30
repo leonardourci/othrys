@@ -24,8 +24,7 @@ import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
 import { automaticInscribeInput } from '#memory/names.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
 import { titanConfig } from './config.ts'
-import { suppliedMemory, titanDigest } from './digest.ts'
-import { memoryParts, titanMemory } from './digest-memory.ts'
+import { titanDigest } from './digest.ts'
 import { titanEvent, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from '#chat/mentions.ts'
@@ -267,22 +266,17 @@ export function createTitanTurns({
     previousDigest,
     checkpointed = false,
     onlyTasks,
+    text,
+    snapshot,
   }: {
     previousDigest?: string
     checkpointed?: boolean
+    text?: string
+    snapshot?: boolean
     onlyTasks?: string[]
   } = {}) => {
     const state = loadTitan({ titanId }).state
-    const memory = titanMemory({
-      titanId,
-      state,
-      supplied: suppliedMemory({
-        titanId,
-        previousDigest,
-      }),
-      onlyOwner: onlyTasks !== undefined,
-    })
-    const parts = memoryParts({ memory })
+    const parts = new Map<string, string>()
     parts.set(
       'hypnos',
       hypnosContext({
@@ -297,6 +291,8 @@ export function createTitanTurns({
         titanId,
         state,
         memory: parts,
+        text,
+        snapshot,
         removedParts: new Map([
           [
             'hypnos',
@@ -321,6 +317,8 @@ export function createTitanTurns({
       titanId,
       state,
       memory: parts,
+      text,
+      snapshot,
       removedParts: new Map([
         [
           'hypnos',
@@ -349,10 +347,12 @@ export function createTitanTurns({
       main: mainAnswers({
         context: createDigestContext({
           agent: () => agent ?? loadTitan({ titanId }).state.cards[TITAN_CARD]?.agent,
+          initialDigest: opensNewSession || switched ? '' : undefined,
           render: async ({
             previousDigest,
             compacted,
             snapshot,
+            text,
           }) => {
             const state = loadTitan({ titanId }).state
             const startsSession = !snapshot && (opensNewSession || switched) && !contextSent
@@ -368,6 +368,8 @@ export function createTitanTurns({
             const memory = await digest({
               previousDigest,
               checkpointed: true,
+              text,
+              snapshot,
             })
 
             if (!compacted && !startsSession && !snapshot) {

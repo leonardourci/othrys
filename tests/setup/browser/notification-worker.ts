@@ -79,6 +79,64 @@ export async function workerNotifications({ worker }: { worker: Worker }) {
   })
 }
 
+export async function holdWorkerDisplay({ worker }: { worker: Worker }) {
+  const hold = await worker.evaluateHandle(() => {
+    const { registration } = self as unknown as ServiceWorkerGlobalScope
+    const show = registration.showNotification.bind(registration)
+    const list = registration.getNotifications.bind(registration)
+    const progress = {
+      started: false,
+      listedWhileHeld: 0,
+    }
+    let held = true
+    let release = () => {}
+    const released = new Promise<void>(resolve => {
+      release = () => {
+        held = false
+        resolve()
+      }
+    })
+
+    // eslint-disable-next-line othrys/object-params -- ServiceWorkerRegistration owns showNotification's positional arguments.
+    const showNotification: typeof show = async (
+      title,
+      options,
+    ) => {
+      progress.started = true
+      await released
+      await show(
+        title,
+        options,
+      )
+    }
+
+    // eslint-disable-next-line othrys/object-params -- ServiceWorkerRegistration owns getNotifications' filter argument.
+    const getNotifications: typeof list = async filter => {
+      progress.listedWhileHeld += held ? 1 : 0
+
+      return list(filter)
+    }
+
+    Object.assign(
+      registration,
+      {
+        showNotification,
+        getNotifications,
+      },
+    )
+
+    return {
+      progress,
+      release: () => release(),
+    }
+  })
+
+  return {
+    progress: () => hold.evaluate(({ progress }) => progress),
+    release: () => hold.evaluate(({ release }) => release()),
+  }
+}
+
 export async function clickWorkerNotification({
   worker,
   tag,

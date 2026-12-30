@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { appendNote } from '#hooks/harvest.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { localAgentName, ownerActor } from '#titan/actors.ts'
 import { liveTask } from '#tasks/select.ts'
 import { taggedParagraphs, taskMentions } from '#chat/mentions.ts'
 import { redact } from '#oracle/text.ts'
@@ -49,8 +49,10 @@ export function copyTagged({
   for (const id of asks) {
     const message = writer.state.titanMessages?.find(item => item.id === id)
 
-    // Workers and Othrys also write Titan messages; only the owner's chat counts as an ask.
-    if (!message || message.action !== 'send' || !ownerActor({ actor: message.actor })) {
+    const fromOwnerChat = message && ownerActor({ actor: message.actor })
+      && !localAgentName({ actor: message.actor })
+
+    if (!message || message.action !== 'send' || !fromOwnerChat) {
       continue
     }
 

@@ -906,6 +906,15 @@ test(
       check: () => main.answered === 1,
     })
 
+    await titan.owner({
+      args: [
+        'send',
+        '--actor',
+        'agent:hades',
+        '--text',
+        'Words of another agent',
+      ],
+    })
     await titan.startTask({ key: 'routine-scope' })
     await workerLine({
       titan,
@@ -917,6 +926,9 @@ test(
       check: () => othrys.codex.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
         && session.env.OTHRYS_ACTOR?.startsWith('helper:') && session.answered > 0),
     })
+    const heard = helper.received.join('\n')
+    expect(heard).toContain('[owner] Watch native helper scope')
+    expect(heard).toContain('[hades] Words of another agent')
 
     expect(helper.config).toMatchObject({
       'features.apps': false,
