@@ -59,7 +59,8 @@ const STATE_SOURCE = {
 const FLOATING_SHELL = 'chat-layout task-chat-layout h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-screen-card-top max-phone:pb-screen-card-bottom'
 const FLOATING_SOURCE = 'border-gold-line!'
 const SUMMARY_AND_CHAT_LAYOUT = '[&>.task-chat]:min-h-card-chat [&>.task-chat]:border-t [&>.task-chat]:pt-2'
-const SUMMARY_BESIDE_CHAT_LAYOUT = '[&>.task-chat]:w-1/2 [&>.task-chat]:flex-none [&>.task-chat]:border-l'
+const SUMMARY_BESIDE_CHAT_LAYOUT = '[&>.task-chat]:min-w-0 [&>.task-chat]:flex-1 [&>.task-chat]:border-l'
+const SMALLEST_FOCUS_PANEL = 240
 const SMALLEST_SUMMARY = 96
 const SUMMARY_ONLY_LAYOUT = '[&>.task-chat]:hidden'
 const CONTEXT_TAB = {
@@ -154,6 +155,20 @@ const cardLayout = ({
   return chatBelow ? SUMMARY_AND_CHAT_LAYOUT : SUMMARY_ONLY_LAYOUT
 }
 
+const detailsLayoutOf = ({
+  chatBelow,
+  chatBeside,
+}: {
+  chatBelow: boolean
+  chatBeside: boolean
+}) => {
+  if (chatBelow) {
+    return 'mb-2 basis-1/2'
+  }
+
+  return chatBeside ? 'min-h-0 flex-none' : 'min-h-0 flex-1'
+}
+
 const summaryHeights = ({ panel }: { panel: HTMLElement }): PanelSize => {
   const chat = panel.nextElementSibling as HTMLElement
   const smallestChat = parseFloat(getComputedStyle(chat).minHeight)
@@ -163,6 +178,20 @@ const summaryHeights = ({ panel }: { panel: HTMLElement }): PanelSize => {
     min: SMALLEST_SUMMARY,
     max: panel.offsetHeight + chat.offsetHeight - smallestChat,
   }
+}
+
+const summaryWidths = ({ panel }: { panel: HTMLElement }): PanelSize => ({
+  now: panel.offsetWidth,
+  min: SMALLEST_FOCUS_PANEL,
+  max: panel.offsetWidth
+    + (panel.nextElementSibling as HTMLElement).offsetWidth - SMALLEST_FOCUS_PANEL,
+})
+
+const summaryBasis = ({ width }: { width?: number }) => {
+  const insets = '2 * var(--chat-inset)'
+  const chosen = width === undefined ? `calc(50% - ${insets})` : `${width}px`
+
+  return `clamp(${SMALLEST_FOCUS_PANEL}px, ${chosen}, calc(100% - ${SMALLEST_FOCUS_PANEL}px - ${insets}))`
 }
 
 export const TitanCard = memo(function TitanCard({
@@ -366,6 +395,20 @@ export const TitanCard = memo(function TitanCard({
     saved: savedHeight,
     save: saveHeight,
   } = useCardSize({ field: 'summaryHeight' })
+  const {
+    saved: savedSummaryWidth,
+    save: saveSummaryWidth,
+  } = useCardSize({ field: 'focusSummaryWidth' })
+  const [
+    draggedSummaryWidth,
+    setDraggedSummaryWidth,
+  ] = useState<number | null>(null)
+  const summaryWidth = draggedSummaryWidth ?? savedSummaryWidth
+  const detailsLayout = detailsLayoutOf({
+    chatBelow,
+    chatBeside,
+  })
+  const besideStyle = chatBeside ? { flexBasis: summaryBasis({ width: summaryWidth }) } : {}
   const [
     draggedHeight,
     setDraggedHeight,
@@ -831,11 +874,11 @@ export const TitanCard = memo(function TitanCard({
           <div className={`card-open-content flex min-h-0 flex-1 pt-1.5 ${chatBeside ? '' : 'flex-col'} ${openLayout}`}>
             <div
               hidden={chatOnly}
-              className={`card-details relative mx-(--chat-inset) flex min-w-0 flex-col [&[hidden]]:hidden ${chatBelow ? 'mb-2 basis-1/2' : 'min-h-0 flex-1'}`}
+              className={`card-details relative mx-(--chat-inset) flex min-w-0 flex-col [&[hidden]]:hidden ${detailsLayout}`}
               style={runtimeStyle(chatBelow ? {
                 flexBasis: draggedHeight ?? savedHeight,
                 minHeight: SMALLEST_SUMMARY,
-              } : {})}
+              } : besideStyle)}
             >
               <CardPanel ref={contextScroll.ref} {...panel({ id: 'context' })}>
                 {card.notices?.map(notice => (
@@ -928,6 +971,18 @@ export const TitanCard = memo(function TitanCard({
               <CardPanel ref={activityScroll.ref} {...panel({ id: 'activity' })}>
                 {showsActivity && children}
               </CardPanel>
+              {chatBeside && (
+                <Resize
+                  label="Resize summary width"
+                  edge="inner-right"
+                  value={savedSummaryWidth}
+                  min={SMALLEST_FOCUS_PANEL}
+                  measure={summaryWidths}
+                  onPreview={({ value }) => setDraggedSummaryWidth(value)}
+                  onCommit={saveSummaryWidth}
+                  onReset={() => saveSummaryWidth({})}
+                />
+              )}
               {chatBelow && (
                 <Resize
                   label="Resize summary"
