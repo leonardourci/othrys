@@ -19,7 +19,7 @@ import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type Contex
 import { agentChangeText } from './agent-change-text.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, runsDifferently, startsFromSummary, titanAgent } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
-import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
+import { heldInscribeCompact, inscribeAsk, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
 import { automaticInscribeInput } from '#memory/names.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -441,14 +441,14 @@ export function createTitanTurns({
 
   const askToInscribe = ({ id }: { id: string }) => {
     const state = loadTitan({ titanId }).state
-    const command = state.titanMessages?.find(message => message.id === id) ?? { id }
+    const command = state.titanMessages?.find(message => message.id === id)
 
     background({
       name: 'inscribe ask',
       run: () => titan({
-        id: inscribeAskId({ message: command }),
+        id: inscribeAskId({ message: command ?? { id } }),
         actor: 'othrys',
-        text: INSCRIBE_ASK,
+        text: inscribeAsk({ text: command?.text ?? '' }),
       }),
     })
   }
@@ -576,7 +576,9 @@ export function createTitanTurns({
         untaken: untakenByTitan({ live }),
       })
 
-      if (outcome.state === 'failed') {
+      const typedCompact = compactCommand({ text })
+
+      if (outcome.state === 'failed' && !typedCompact) {
         await write({
           fn: ({ writer }) => failTitanInput({
             writer,
@@ -589,21 +591,20 @@ export function createTitanTurns({
         return { state: 'failed' }
       }
 
-      if (outcome.state === 'running') {
+      if (outcome.state === 'running' && !typedCompact) {
         throw new TitanError({
           message: 'Titan must be hosted by Othrys to run /inscribe-compact',
           code: 'VALIDATION_ERROR',
         })
       }
 
-      return await titan({
-        text: COMPACT_COMMAND,
-        original: original ?? text,
-        actor,
-        id,
-        release,
-        carried,
-      })
+      if (!typedCompact) {
+        if (original === undefined) {
+          original = text
+        }
+
+        text = COMPACT_COMMAND
+      }
     }
 
     // While a restart, an upgrade or a compaction stops Titan, everything for it waits in its queue; the recap when it ends tells Titan.
@@ -667,8 +668,11 @@ export function createTitanTurns({
         id,
         ...carried,
       ]
-      const bringsNewMessage = state.titanMessages?.some(message => inputs.includes(message.id)
-        && triesAtOnce({ actor: message.actor }) && !waitsForQuota({ message }))
+      const bringsNewMessage = state.titanMessages?.some(message => {
+        const handedNow = inputs.includes(message.id) || id === inscribeAskId({ message })
+
+        return handedNow && triesAtOnce({ actor: message.actor }) && !waitsForQuota({ message })
+      })
 
       if (bringsNewMessage) {
         tryAccount({
