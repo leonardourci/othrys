@@ -2899,9 +2899,6 @@ test(
         exact: true,
       },
     )
-    await expect(tile.locator('iframe')).toHaveAttribute(
-      'src',
-      new RegExp(`/drawings/${id}/`),
-    )
+    await expect.poll(() => tile.locator('iframe').getAttribute('src')).toContain(`/drawings/${id}/`)
   },
 )
