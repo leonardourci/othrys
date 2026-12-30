@@ -16,6 +16,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { localToken } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { nativeHome } from '#store/native-home.ts'
 import type { NativeFact } from '#store/native-state.ts'
 import { EventIndex } from '#store/event-index.ts'
@@ -1699,5 +1700,79 @@ test(
     const drawing = loadTitan({ titanId: titan.id }).state.cards[id]!.drawings![0]!
     expect(drawing.description).toBe('What it shows')
     expect(drawing.versions).toHaveLength(1)
+  },
+)
+
+test(
+  'showing an unchanged page again for a drawing saved before descriptions existed adds no version',
+  async () => {
+    const titan = await othrys.titan()
+    const create = async (key: string) => {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+
+      return (await titan.task({ key })).id
+    }
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'legacy-described' })
+    draw({ body: '<h1>Legacy</h1>' })
+    const measured = await create('legacy-measure')
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        measured,
+        '--page',
+        page,
+      ],
+    })
+    const { digest } = loadTitan({ titanId: titan.id }).state.cards[measured]!.drawings![0]!.versions[0]!
+    const legacy = await create('legacy-card')
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => writer.append({
+        event: {
+          v: 1,
+          id: crypto.randomUUID(),
+          seq: writer.state.seq + 1,
+          at: '2026-01-05T10:00:00Z',
+          actor: 'owner',
+          cardId: legacy,
+          type: 'task.drawing',
+          data: {
+            name: 'legacy-described',
+            title: 'Limits of an account',
+            version: {
+              number: 1,
+              digest,
+            },
+          },
+        },
+      }),
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[legacy]!.drawings![0]!.description).toBeUndefined()
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        legacy,
+        '--page',
+        page,
+      ],
+    })
+    const drawing = loadTitan({ titanId: titan.id }).state.cards[legacy]!.drawings![0]!
+    expect(drawing.versions).toHaveLength(1)
+    expect(drawing.description).toBeUndefined()
   },
 )
