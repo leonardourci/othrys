@@ -112,9 +112,17 @@ export function applyTask({
 
       // The upgrade's own ranks came from card states, and an undo takes a drag back.
       if (event.undoes) {
-        delete card.arranged
+        const arrangedAt = event.data.arrangedAt?.[id]
+
+        if (arrangedAt) {
+          card.arrangedAt = arrangedAt
+        } else {
+          delete card.arranged
+          delete card.arrangedAt
+        }
       } else if (event.actor !== 'migration') {
         card.arranged = true
+        card.arrangedAt = event.at
       }
     }
 

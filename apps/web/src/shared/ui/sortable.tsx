@@ -1029,7 +1029,6 @@ export function SortableWorkspace({
       columnWidth: grid?.getBoundingClientRect().width ?? size.width,
       gap,
       indent,
-      open: item.open,
     }) : size
     let grab: SortItem['grab']
 

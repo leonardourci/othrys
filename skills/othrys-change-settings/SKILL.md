@@ -29,9 +29,9 @@ The project `projects.<name>` stores its memory in `projects/<name>/memory.md`.
 `titans.<id>.folders` names the folders a Titan works in and `titans.<id>.accounts` the accounts it and its workers may use. Without `accounts` the Titan may use every registered account; an empty list starts nothing. A start in a folder that only other Titans have is refused. Run `othrys dispatch --titan <id>` before and after a change to see the accounts.
 
 - Change a Titan's accounts or folders only when the owner asks: they are the owner's own limit.
-- Register an account under `accounts` before naming it at a Titan. A name that is not registered is refused with the valid ones. Removing one with `othrys account remove` takes it from every Titan.
+- Register an account under `accounts` before naming it at a Titan. A name that is not registered is refused with the valid ones. To remove an account, delete its entry under `accounts` and remove its name from every Titan’s `accounts` list in the same edit.
 - A folder is absolute or under `~` and covers everything inside it. The same folder may stand at more than one Titan. `othrys setup check` lists a folder that does not exist.
-- `othrys titan set --titan <id> --folders <folder,...> --accounts <account,...>` replaces the lists; for one folder or account use `--add <folder or account>` or `--drop <folder or account>`, which keep the others. The command runs the same checks as an edit and says what it refused.
+- Edit `titans.<id>.folders` and `titans.<id>.accounts` directly, keeping the other entries when adding or removing one. Follow the settings edit and confirmation steps above.
 - Leave `poleis`, `titans.<id>.polis` and `projects.<name>.poleis` as they are when the file still has them: only the version before reads them.
 
 ## Dispatch levels and a Titan's agents

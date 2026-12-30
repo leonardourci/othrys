@@ -16,8 +16,10 @@ export function ProjectRowHeader({
   toggle,
   create,
   pause,
+  search,
 }: {
   pause?: ReactNode
+  search?: ReactNode
   column: ProjectColumnData
   open: boolean
   drag: RowDrag
@@ -35,7 +37,7 @@ export function ProjectRowHeader({
       data-touch-drag={movable || undefined}
       onPointerDown={drag.pointerDown}
       onTouchStart={drag.listeners?.onTouchStart as TouchEventHandler<HTMLElement> | undefined}
-      className="project-row-heading relative flex min-h-10.75 items-center gap-1 rounded-lg px-1 py-1 hover:bg-hover"
+      className="project-row-heading @container relative mr-(--covered-by-cards) flex min-h-10.75 items-center gap-1 rounded-lg px-1 py-1 hover:bg-hover"
     >
       <Button
         {...sortKeys}
@@ -49,7 +51,8 @@ export function ProjectRowHeader({
       ><Icon name={chevron} size={ICON_SIZE.control} /><strong>{column.title}</strong>
       </Button>
       <ProjectCounts needsYou={column.needsYou} running={column.running} />
-      <div className="flex shrink-0 items-center gap-1">
+      {search}
+      <div className="ml-auto flex shrink-0 items-center gap-1 @max-md:gap-0">
         {pause}
         <IconButton icon="plus" label={`New task in ${column.title}`} onClick={create} />
       </div>

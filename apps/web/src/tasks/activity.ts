@@ -1,7 +1,7 @@
 import { PROVIDERS, type Harness } from '#agents/providers.ts'
 import { sentComments } from '#chat/comment-message.ts'
 import { mentionId, TASK_MENTION } from '#chat/mentions.ts'
-import { foldKeepingLength, placeInText, textWords } from '#chat/text-matches.ts'
+import { holdsWords, textWords } from '#chat/text-matches.ts'
 import type { OwnerAsk } from '#tasks/model.ts'
 import { MARKS, type MarkedKind } from '#messages/about.ts'
 import type { Link } from '#tasks/delivery/model.ts'
@@ -380,12 +380,8 @@ export function matchingEntries({
     return ofKind
   }
 
-  return ofKind.filter(entry => {
-    const folded = foldKeepingLength({ text: shownWords({ entry }).normalize('NFC') })
-
-    return words.every(word => placeInText({
-      folded,
-      word,
-    }))
-  })
+  return ofKind.filter(entry => holdsWords({
+    text: shownWords({ entry }),
+    words,
+  }))
 }

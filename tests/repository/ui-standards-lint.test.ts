@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/chat, apps/web/src/index.css, apps/web/src/shared
+// Runs for: apps/web/src/chat, apps/web/src/index.css, apps/web/src/shared, scripts/eslint
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ESLint } from 'eslint'
@@ -312,5 +312,76 @@ export const deliver = send
       ),
     }))
       .not.toContain('Send messages with useMessageDelivery')
+  },
+)
+
+test(
+  'opening triggers share the disclosure action for clicks and keyboard activation',
+  async () => {
+    for (const event of [
+      'onClick',
+      'onKeyDown',
+      'onContextMenu',
+    ]) {
+      const messages = await messagesFor({
+        source: `import { useState } from 'react'
+export function Probe() {
+  const [open, setOpen] = useState(false)
+  return <button aria-expanded={open} ${event}={() => setOpen(true)}>Open</button>
+}`,
+      })
+      expect(messages).toContain('Use useDisclosure or disclosureValue')
+    }
+
+    const messages = await messagesFor({
+      source: `import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+export function Probe() {
+  const [open, toggle] = useDisclosure()
+  return <button aria-expanded={open} onClick={toggle}>Open</button>
+}`,
+    })
+    expect(messages).not.toContain('Use useDisclosure or disclosureValue')
+  },
+)
+
+test(
+  'disclosure lint accepts openers that go through the shared activation helper',
+  async () => {
+    const messages = await messagesFor({
+      source: `import { activateDisclosure, useDisclosure } from '#web-shared/ui/disclosure.ts'
+export function Probe() {
+  const [open, toggle, close, show] = useDisclosure()
+  return <button aria-expanded={open} onClick={() => activateDisclosure({ open, show, hide: close })}>Open</button>
+}`,
+    })
+    expect(messages).not.toContain('Use useDisclosure or disclosureValue')
+  },
+)
+
+test(
+  'disclosure lint follows named handlers and descriptive state names',
+  async () => {
+    const messages = await messagesFor({
+      source: `import { useState } from 'react'
+export function Probe() {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const open = () => setMenuOpen(true)
+  return <button aria-expanded={menuOpen} onClick={open}>Open</button>
+}`,
+    })
+    expect(messages).toContain('Use useDisclosure or disclosureValue')
+  },
+)
+
+test(
+  'manual opener branches use the shared callback action',
+  async () => {
+    const messages = await messagesFor({
+      source: `export function Probe({ open, hide, show }) {
+  const toggle = () => open ? hide() : show()
+  return <button aria-expanded={open} onClick={toggle}>Open</button>
+}`,
+    })
+    expect(messages).toContain('activateDisclosure')
   },
 )

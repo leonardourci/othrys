@@ -11,7 +11,6 @@ import { markedText } from '#messages/about.ts'
 import { sendWorker, titanSend } from '#messages/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
-import { REPORT_VERBS } from '#messages/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
 import { connectsAgent } from '#setup/agent-action.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
@@ -37,6 +36,8 @@ othrys task start <task> --level <level> [--ask <owner words> --message <owner-m
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
+othrys task pin <task>
+othrys task unpin <task>
 othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
 othrys task history <task> [--limit <n>] [--before <next>] [--full]
@@ -129,6 +130,7 @@ which append the line to their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.
+A pinned task stands on top of its list and stays on the board after it is done.
 `
 
 const CREATE_OPTIONS: Options = {
@@ -161,36 +163,9 @@ const CREATE_OPTIONS: Options = {
 
 const ROUTES: Record<string, {
   run({ args }: { args: string[] }): unknown
-  actions?: string[]
 }> = {
-  task: {
-    run: taskCommand,
-    actions: [
-      'start',
-      'hide',
-      'unhide',
-      'merge',
-      'project',
-      'queued',
-      'history',
-      'times',
-      ...REPORT_VERBS,
-    ],
-  },
-  titan: {
-    run: ({ args }) => titanCommandHandler(args),
-    actions: [
-      'agent',
-      'inscribe',
-      'messages',
-      'message',
-      'chat',
-      'processed',
-      'queue',
-      'upgrade',
-      'cancel',
-    ],
-  },
+  task: { run: taskCommand },
+  titan: { run: ({ args }) => titanCommandHandler(args) },
   outcome: { run: ({ args }) => outcome(args) },
   setup: { run: ({ args }) => setup(args) },
   debug: { run: ({ args }) => debug(args) },
@@ -480,9 +455,8 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     ROUTES,
     command,
   ) ? ROUTES[command] : undefined
-  const allowed = route?.actions === undefined || (action && route.actions.includes(action.value))
 
-  if (!command || !route || !allowed) {
+  if (!command || !route) {
     throw new TitanError({
       message: `unknown command: ${argv.join(' ')}`,
       code: 'VALIDATION_ERROR',

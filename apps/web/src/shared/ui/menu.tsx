@@ -90,10 +90,14 @@ export function ContextMenu({
   label,
   at,
   anchor,
+  opener,
+  contextOpener,
   close,
   children,
 }: MenuPlace & {
   label: string
+  opener?: RefObject<HTMLElement | null>
+  contextOpener?: RefObject<HTMLElement | null>
   close(): void
   children: ReactNode
 }) {
@@ -125,7 +129,13 @@ export function ContextMenu({
   useEffect(
     () => {
       const outside = (event: PointerEvent) => {
-        if (!menu.current?.contains(event.target as Node)) {
+        const target = event.target as Node
+        const reopening = event.button === 2 && contextOpener?.current?.contains(target)
+        const inside = menu.current?.contains(target)
+          || opener?.current?.contains(target)
+          || reopening
+
+        if (!inside) {
           close()
         }
       }
@@ -140,7 +150,11 @@ export function ContextMenu({
         outside,
       )
     },
-    [close],
+    [
+      close,
+      opener,
+      contextOpener,
+    ],
   )
 
   return (

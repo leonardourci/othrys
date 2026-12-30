@@ -95,7 +95,7 @@ async function newTaskForm({
 }
 
 test(
-  'task cards show full titles without project badges',
+  'a closed card wraps a title of up to four lines without cutting it and shows no project badge',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'Workshop' })
@@ -106,7 +106,7 @@ test(
         project,
       ],
     })
-    const title = 'Keep the entire task title readable, including ThisUnbrokenTaskTitleMustWrapEvenWhenItIsWiderThanTheEntireProjectColumnWithoutAnySpacesOrHyphens'
+    const title = 'Keep the task title readable, also ThisUnbrokenTaskTitleThatIsWiderThanTheEntireProjectColumn'
     await titan.owner({
       args: [
         'task',
@@ -448,13 +448,17 @@ test(
 
           for (const element of rows) {
             const box = element.getBoundingClientRect()
+            const own = element.parentElement!.closest('.project-list')?.getBoundingClientRect()
+              ?? screen
             const from = Math.max(
               box.top,
+              own.top,
               screen.top,
               0,
             )
             const to = Math.min(
               box.bottom,
+              own.bottom,
               screen.bottom,
               innerHeight,
             )
@@ -912,7 +916,7 @@ test(
 )
 
 test(
-  'the wheel scrolls the project rows after a floating task closes, and also over the buttons of a card',
+  'the wheel scrolls the list of a card after a floating task closes, also over the buttons of a card, and the rows where the list has nothing to scroll',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -936,6 +940,25 @@ test(
         ),
       }),
     })
+    const folder = titan.folder({ name: 'short' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'The only one here',
+        '--project',
+        folder,
+      ],
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -945,7 +968,7 @@ test(
     const floatingCard = page.locator('[data-floating-card]')
     await floatingCard.waitFor()
     const scrollBeforeWheel = await card.evaluate(element =>
-      element.closest<HTMLElement>('.project-rows')!.scrollTop)
+      element.closest<HTMLElement>('.project-list')!.scrollTop)
     await floatingCard.getByRole(
       'button',
       {
@@ -969,9 +992,9 @@ test(
       40,
     )
     await until({
-      what: 'the wheel to scroll the project rows',
+      what: 'the wheel to scroll the list',
       check: async () => await card.evaluate(element =>
-        element.closest<HTMLElement>('.project-rows')!.scrollTop) > scrollBeforeWheel + 10,
+        element.closest<HTMLElement>('.project-list')!.scrollTop) > scrollBeforeWheel + 10,
     })
 
     const visible = page.locator(`[data-titan-workspace="${titan.id}"] [data-column] .card`).nth(6)
@@ -984,13 +1007,37 @@ test(
       },
     ).hover()
     const scrollBeforeButton = await card.evaluate(element =>
-      element.closest<HTMLElement>('.project-rows')!.scrollTop)
+      element.closest<HTMLElement>('.project-list')!.scrollTop)
     await page.mouse.wheel(
       0,
       40,
     )
     await expect.poll(() => card.evaluate(element =>
-      element.closest<HTMLElement>('.project-rows')!.scrollTop)).toBeGreaterThan(scrollBeforeButton + 10)
+      element.closest<HTMLElement>('.project-list')!.scrollTop)).toBeGreaterThan(scrollBeforeButton + 10)
+
+    await page.setViewportSize({
+      width: 1440,
+      height: 560,
+    })
+    const short = page.locator(`[data-titan-workspace="${titan.id}"] [data-column]`).last()
+      .locator('.card')
+    await short.scrollIntoViewIfNeeded()
+    await short.hover()
+    await short.getByRole(
+      'button',
+      {
+        name: 'Hide',
+        exact: true,
+      },
+    ).hover()
+    const rowsTop = () => short.evaluate(element => element.closest<HTMLElement>('.project-rows')!.scrollTop)
+    const rowsBefore = await rowsTop()
+    expect(rowsBefore).toBeGreaterThan(20)
+    await page.mouse.wheel(
+      0,
+      -20,
+    )
+    await expect.poll(rowsTop).toBeLessThan(rowsBefore)
   },
 )
 
@@ -2942,7 +2989,7 @@ test(
         },
       )
       const promptedCard = cardOf({ id: prompted.id })
-      expect(await promptedCard.innerText()).toContain('Let readers save books.')
+      expect(await promptedCard.innerText()).not.toContain('Let readers save books.')
 
       await promptedCard.locator('.card-open').click()
       await page.locator(`[data-floating-card="${prompted.id}"]`).waitFor()
@@ -3249,7 +3296,10 @@ test(
         'Reach the top shelf.',
       ],
     })
-    await expect.poll(() => shown.innerText()).toContain('Reach the top shelf.')
+    await until({
+      what: 'the new description to be saved',
+      check: () => saved()?.brief === 'Reach the top shelf.',
+    })
 
     await shown.hover()
     await start.dblclick()

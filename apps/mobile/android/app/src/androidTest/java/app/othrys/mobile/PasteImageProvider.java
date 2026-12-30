@@ -27,7 +27,9 @@ public class PasteImageProvider extends ContentProvider {
     @Override public int delete(Uri uri, String where, String[] args) { throw new UnsupportedOperationException(); }
     @Override public int update(Uri uri, ContentValues values, String where, String[] args) { throw new UnsupportedOperationException(); }
     @Override public synchronized ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (isOversized(uri)) return openOversizedImage();
+        if (isOversized(uri)) return openImageOfSize("oversized.png", 12 * 1024 * 1024 + 1);
+        if ("camera.png".equals(uri.getLastPathSegment())) return openImageOfSize("camera.png", 8 * 1024 * 1024);
+        if ("missing.png".equals(uri.getLastPathSegment())) throw new FileNotFoundException("Missing on purpose");
         File file = new File(getContext().getCacheDir(), "paste.png");
         if (file.exists()) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
         Bitmap bitmap = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888);
@@ -47,12 +49,12 @@ public class PasteImageProvider extends ContentProvider {
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
-    private ParcelFileDescriptor openOversizedImage() throws FileNotFoundException {
-        File file = new File(getContext().getCacheDir(), "oversized.png");
+    private ParcelFileDescriptor openImageOfSize(String name, long size) throws FileNotFoundException {
+        File file = new File(getContext().getCacheDir(), name);
         try (RandomAccessFile output = new RandomAccessFile(file, "rw")) {
-            output.setLength(3_932_161);
+            output.setLength(size);
         } catch (IOException error) {
-            FileNotFoundException unavailable = new FileNotFoundException("Could not write the oversized fixture");
+            FileNotFoundException unavailable = new FileNotFoundException("Could not write the large fixture");
             unavailable.initCause(error);
             throw unavailable;
         }

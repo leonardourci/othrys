@@ -1,3 +1,4 @@
+import { activateDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { sessionViewKey } from '#web-app/session-view.ts'
 import { timeUIFlow, finishAfterPaint } from '#web-app/ui-metrics.ts'
@@ -5,8 +6,12 @@ import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { useCallback, type ReactNode } from 'react'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { useDropZone, useSortItem, useSortState, nestingRefusal, type SortItem } from '#web-shared/ui/sortable.tsx'
+import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { useCardSize } from './presentation.ts'
 import { ProjectRowHeader } from './project-row-header.tsx'
 import { SortablePanel } from '#web-shared/ui/sortable-panel.tsx'
+import { ProjectFilters, ProjectSearch } from './project-filter.tsx'
+import { useProjectFilter, type FilteredTasks } from './use-project-filter.ts'
 import { IDEAS_COLUMN, taskSortScope, type ProjectColumnData } from './project-view.ts'
 
 export function ProjectRows({
@@ -39,9 +44,12 @@ export function ProjectRows({
     ],
   )
 
+  const { saved: cardWidth } = useCardSize({ field: 'cardWidth' })
+
   return (
     <div
       ref={ref}
+      style={runtimeStyle({ floatingCard: cardWidth === undefined ? undefined : `${cardWidth}px` })}
       data-sort-surface={`project-rows:${titanId}`}
       className="project-rows flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto p-2 max-phone:bg-raised"
       role="list"
@@ -58,11 +66,15 @@ export function ProjectRow({
   view,
   save,
   dropProject,
+  state,
+  openTasks,
+  statusOf,
   children,
   create,
   pause,
   holdsOpenCard = false,
-}: {
+}: Pick<Parameters<typeof useProjectFilter>[0], 'state' | 'statusOf'> & {
+  openTasks: string[]
   pause?: ReactNode
   holdsOpenCard?: boolean
   column: ProjectColumnData
@@ -70,10 +82,32 @@ export function ProjectRow({
   view: ViewPreferences
   save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
   dropProject?: string
-  children(): ReactNode
+  children({
+    tasks,
+    clearFilter,
+  }: {
+    tasks: FilteredTasks
+    clearFilter(): void
+  }): ReactNode
   create(): void
 }) {
   const open = !view.workspace.foldedProjects.includes(column.id)
+  const {
+    filter,
+    tasks,
+    active: filtered,
+    searchable,
+    search,
+    choose,
+    clear,
+  } = useProjectFilter({
+    titanId,
+    column,
+    state,
+    open: openTasks,
+    statusOf,
+  })
+  const nothingFound = filtered && !tasks.onBoard.length && !tasks.offBoard.length
   const outdentZone = useDropZone({
     item: {
       id: column.id,
@@ -98,21 +132,27 @@ export function ProjectRow({
     disabled: !dropProject,
   })
 
-  const toggle = () => {
+  const changeOpen = ({ open: next }: { open: boolean }) => {
     const finish = timeUIFlow({
       surface: 'workspace',
       titanId,
-      action: open ? 'row.close' : 'row.open',
+      action: next ? 'row.open' : 'row.close',
     })
     void save({
       patch: {
         workspace: {
-          foldedProjects: { [column.id]: open },
+          foldedProjects: { [column.id]: !next },
         },
       },
     })
     finishAfterPaint({ finish })
   }
+
+  const toggle = () => activateDisclosure({
+    open,
+    show: () => changeOpen({ open: true }),
+    hide: () => changeOpen({ open: false }),
+  })
 
   const pinned = column.id === IDEAS_COLUMN
   const sort = useSortItem({
@@ -180,16 +220,34 @@ export function ProjectRow({
         toggle={toggle}
         create={create}
         pause={pause}
+        search={open && searchable && (
+          <ProjectSearch
+            title={column.title}
+            filter={filter}
+            search={search}
+            choose={choose}
+          />
+        )}
       />
+      {open && (
+        <ProjectFilters
+          title={column.title}
+          filter={filter}
+          choose={choose}
+        />
+      )}
       <FoldContent
         open={open}
         keep={holdsOpenCard}
         ref={outdentZone.setNodeRef}
-        data-sort-surface={`tasks:${titanId}:${column.id}`}
         className="project-row-cards block min-w-0 px-2 pt-4 pb-2 not-has-[[data-task],.task-create]:p-0"
       >
         <div className="project-card-grid relative flex w-full flex-col gap-2">
-          {children()}
+          {children({
+            tasks,
+            clearFilter: clear,
+          })}
+          {nothingFound && <p className="empty" role="status">No matching tasks.</p>}
         </div>
       </FoldContent>
     </SortablePanel>

@@ -304,10 +304,7 @@ function WorkText({
         onBlur={commit}
       />
       <ComposerBar className="justify-end">
-        <ComposerAdd
-          field={field}
-          insert={({ block }) => void field.current?.insertBlock({ block })}
-        />
+        <ComposerAdd field={field} />
         <VoiceControl voice={voice} label="Dictate" />
       </ComposerBar>
     </ComposerFrame>
