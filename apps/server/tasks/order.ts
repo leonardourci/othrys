@@ -271,12 +271,12 @@ export function listArrangement({
     0,
     card,
   )
-  const moved = ordered.some((
+  const isSaved = ordered.every((
     item,
     index,
-  ) => item.id !== shown[index]?.id)
+  ) => item.id === siblings[index]?.id)
 
-  return moved ? {
+  return isSaved ? undefined : {
     ranks: Object.fromEntries(ordered.map((
       item,
       index,
@@ -285,7 +285,7 @@ export function listArrangement({
       index,
     ])),
     arrangedBefore,
-  } : undefined
+  }
 }
 
 export function placedByChoice({

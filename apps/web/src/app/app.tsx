@@ -379,6 +379,14 @@ export function App() {
         ...preview,
         key: ({ item }) => item.id,
       })
+
+      if (ordered.every((
+        item,
+        index,
+      ) => item.id === siblings[index]?.id)) {
+        return
+      }
+
       const next = ordered[ordered.findIndex(item => item.id === card.id) + 1]
       const args = [
         'arrange',
