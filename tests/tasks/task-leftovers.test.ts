@@ -2625,6 +2625,10 @@ test(
       titan,
       key: 'owned-folder',
     })
+    const ownedCopy = await startCopy({
+      titan,
+      key: 'owned-copy',
+    })
     const home = process.env.OTHRYS_HOME!
     onTestFinished(() => {
       rmSync(
@@ -2694,6 +2698,7 @@ test(
     ]))
     const unownedPaths = all.stays.filter((entry: { kind: string }) => entry.kind === 'unowned folder').map((entry: { path: string }) => entry.path)
     expect(unownedPaths).not.toContain(folder)
+    expect(unownedPaths.map(path => basename(path))).not.toContain(basename(ownedCopy))
     expect(readFileSync(
       join(
         process.env.OTHRYS_HOME!,
@@ -4240,7 +4245,15 @@ test(
       ],
     })
     expect(shown.task.notes).toEqual([expect.objectContaining({ source: 'task.cleanup' })])
-    expect(JSON.stringify(shown)).toContain(`Kept ${temp}: its temporary folder root is a Git repository; unique work stays here.`)
+    const history = await titan.owner({
+      args: [
+        'task',
+        'history',
+        key,
+        '--full',
+      ],
+    })
+    expect(JSON.stringify(history)).toContain(`Kept ${temp}: its temporary folder root is a Git repository; unique work stays here.`)
   },
 )
 
