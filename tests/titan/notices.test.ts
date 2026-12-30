@@ -20,6 +20,7 @@ const timers = new Set<{
   at: number
   fire(): void
 }>()
+const trace: unknown[] = []
 const clock = {
   now: () => now,
   schedule: ({
@@ -34,8 +35,26 @@ const clock = {
       fire,
     }
     timers.add(timer)
+    trace.push({
+      action: 'arm',
+      now,
+      at,
+      stack: new Error().stack?.split('\n').slice(
+        1,
+        7,
+      ),
+    })
 
     return () => {
+      trace.push({
+        action: 'cancel',
+        now,
+        at,
+        stack: new Error().stack?.split('\n').slice(
+          1,
+          7,
+        ),
+      })
       timers.delete(timer)
     }
   },
@@ -57,6 +76,11 @@ beforeEach(() => {
 })
 
 function advance({ ms }: { ms: number }) {
+  trace.push({
+    action: 'advance',
+    now,
+    ms,
+  })
   now += ms
   date.set({ at: new Date(now).toISOString() })
 
@@ -535,6 +559,11 @@ test(
     })
     onTestFinished(busy.release)
     await titan.chat({ text: 'Hold while schedules run.' })
+    trace.length = 0
+    onTestFinished(() => console.log(
+      'NOTICE CLOCK TRACE',
+      JSON.stringify(trace),
+    ))
     const broken = randomUUID()
     const active = randomUUID()
     const hold = app.claude.plan({
