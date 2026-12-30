@@ -1,10 +1,11 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
 // Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode shows only the running tool title in the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
+import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
@@ -926,6 +927,7 @@ test(
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'build' })
+    const task = await titan.task({ key: 'build' })
     await setFocusMode({
       titan,
       on: false,
@@ -1069,8 +1071,8 @@ test(
                 {
                   type: 'tool_use',
                   id: 'toolu_next_read',
-                  name: 'Read',
-                  input: { file_path: '/shop/plan.md' },
+                  name: 'Bash',
+                  input: { command: `othrys send --task ${task.id} --text "Check it"` },
                 },
               ],
             },
@@ -1080,14 +1082,96 @@ test(
 
       for (const line of working) {
         await line.getByText(
-          'Reading plan.md',
+          'Sending',
           { exact: true },
         ).waitFor()
+        await line.getByText(
+          'Task build',
+          { exact: true },
+        ).waitFor()
+        expect(await line.locator('.action-bubble button, .action-bubble a').count()).toBe(0)
         expect(await line.getByText(
           'Running a command',
           { exact: true },
         ).count()).toBe(0)
       }
+
+      const pictures = join(
+        othrysHome(),
+        'screenshots',
+      )
+      mkdirSync(
+        pictures,
+        { recursive: true },
+      )
+
+      const capture = async ({
+        recipient,
+        line,
+      }: {
+        recipient: string
+        line: Locator
+      }) => {
+        for (const theme of [
+          'light',
+          'dark',
+        ]) {
+          await titan.owner({
+            args: [
+              'settings',
+              'set',
+              '--json',
+              JSON.stringify({ theme }),
+            ],
+          })
+
+          for (const width of [
+            390,
+            1440,
+          ]) {
+            await page.setViewportSize({
+              width,
+              height: 900,
+            })
+            await until({
+              what: 'the selected theme',
+              check: () => page.evaluate(
+                theme => document.documentElement.dataset.theme === theme,
+                theme,
+              ),
+            })
+            await line.getByText(
+              'Task build',
+              { exact: true },
+            ).waitFor()
+            const box = await line.locator('.action-bubble').boundingBox()
+            expect(box).not.toBeNull()
+            expect(box!.x).toBeGreaterThanOrEqual(0)
+            expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+            expect(await line.locator('.action-bubble button, .action-bubble a').count()).toBe(0)
+            expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
+            await page.screenshot({
+              path: join(
+                pictures,
+                `focus-${recipient}-${width}-${theme}.png`,
+              ),
+            })
+          }
+        }
+      }
+
+      await capture({
+        recipient: 'worker',
+        line: working[1]!,
+      })
+      await activeTask.getByText(
+        'Task build',
+        { exact: true },
+      ).click()
+      await capture({
+        recipient: 'titan',
+        line: working[0]!,
+      })
     } finally {
       titanTurn.release()
       workerTurn.release()
