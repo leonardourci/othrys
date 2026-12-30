@@ -17,8 +17,11 @@ const NAMED_ACTORS: Record<string, string> = {
   [OTHRYS_ACTOR]: 'Othrys',
 }
 
+// KEEP: older logs name the owner by the word itself.
+export const ownerWrote = ({ actor }: { actor: string }) => actor === 'owner' || ownerActor({ actor })
+
 export const chatRole = ({ actor }: { actor: string }) =>
-  ownerActor({ actor }) ? 'You' : NAMED_ACTORS[actor] ?? actor
+  ownerWrote({ actor }) ? 'You' : NAMED_ACTORS[actor] ?? actor
 
 export const agentActor = ({ actor }: { actor: string }) => /^(othrys$|hook:|session:|worker:)/.test(actor)
 

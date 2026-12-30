@@ -4,7 +4,7 @@ import { startedByOthrys } from '#messages/task-messages.ts'
 import { redact, withoutInjected } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { OTHRYS_ACTOR, localAgentName, ownerActor } from '#titan/actors.ts'
+import { OTHRYS_ACTOR, localAgentName, ownerWrote } from '#titan/actors.ts'
 import type { ChatInput } from './log.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 
@@ -22,7 +22,7 @@ const PARAGRAPH = '\n\n'
 const comparable = ({ text }: { text: string }) => redact({ text: withoutInjected({ text }) })
 
 export function chatAuthor({ actor }: { actor: string }): Pick<ChatInput, 'kind' | 'sender'> {
-  if (ownerActor({ actor })) {
+  if (ownerWrote({ actor })) {
     return {
       kind: 'owner',
       sender: localAgentName({ actor }),
