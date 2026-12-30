@@ -3123,7 +3123,7 @@ test.for([
       touch,
       reducedMotion: true,
     })
-    const titanChat = page.getByRole(
+    const titanChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'complementary',
       { name: 'Titan’s chat' },
     )

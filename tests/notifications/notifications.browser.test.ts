@@ -1628,13 +1628,14 @@ test(
       { exact: true },
     ).waitFor({ state: 'visible' })
     await page.reload()
-    await page.getByRole(
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'textbox',
       {
         name: 'Reply to Titan',
         exact: true,
       },
-    ).waitFor({ state: 'visible' })
+    )
+      .waitFor({ state: 'visible' })
     expect(await page.getByText(
       'This notification is no longer available',
       { exact: true },
