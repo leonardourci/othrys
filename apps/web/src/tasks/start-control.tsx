@@ -1,9 +1,9 @@
-import { disclosureValue } from '#web-shared/ui/disclosure.ts'
-import { useRef, useState, type ReactNode } from 'react'
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { useRef, type ReactNode } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { ContextMenu, menuPoint } from '#web-shared/ui/menu.tsx'
+import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Composer } from '#web-chat/composer.tsx'
@@ -42,11 +42,9 @@ export function StartControl({
 }) {
   const [
     menu,
-    setMenu,
-  ] = useState<{
-    x: number
-    y: number
-  } | null>(null)
+    toggleMenu,
+    closeMenu,
+  ] = useDisclosure()
 
   const trigger = useRef<HTMLButtonElement>(null)
 
@@ -71,26 +69,18 @@ export function StartControl({
         ref={trigger}
         aria-label="More start options"
         aria-haspopup="menu"
-        aria-expanded={!!menu}
+        aria-expanded={menu}
         disabled={disabled}
 
-        onClick={event => {
-          const point = menuPoint({ event })
-          setMenu(current => disclosureValue({
-            current,
-            opened: point,
-            closed: null,
-            same: () => current !== null,
-          }))
-        }}
+        onClick={toggleMenu}
       ><Icon name="chevron_down" />
       </Button>
       {menu && (
         <ContextMenu
           label="Start options"
-          at={menu}
+          anchor={trigger}
           opener={trigger}
-          close={() => setMenu(null)}
+          close={closeMenu}
         >
           <Button onClick={start}>{label}</Button>
           <Button onClick={prompt}>Start with a prompt</Button>
