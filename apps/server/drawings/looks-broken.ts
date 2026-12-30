@@ -81,8 +81,7 @@ export const LOOKS_BROKEN = String.raw`
       const below = Math.max(box.top - line.top, line.bottom - box.bottom)
       return !isOutside(line, box) && (across && beside > TOLERANCE || down && below > (line.bottom - line.top) * CUTS_A_LINE)
     }
-    // With other words wholly outside, the box is a strip or a screen that moves, and its edge cuts on purpose.
-    const moves = (holder, box, element) => texts.some(other => other.element !== element && holder.contains(other.element)
+    const isStripThatMoves = (holder, box, element) => texts.some(other => other.element !== element && holder.contains(other.element)
       && other.lines.every(line => isOutside(line, box)))
     const cutBy = ({ element, lines }) => {
       const drawing = element.ownerSVGElement && ancestorsOf(element).findLast(above => above.matches('svg'))
@@ -97,7 +96,7 @@ export const LOOKS_BROKEN = String.raw`
         across &&= !['auto', 'scroll'].includes(styleOf(holder).overflowX)
         down &&= !['auto', 'scroll'].includes(styleOf(holder).overflowY)
         const isCut = lines.some(line => isCutBy(line, box, across && cutsAcross(holder), down && cutsDown(holder)))
-        if (isCut) return moves(holder, box, element) ? undefined : holder
+        if (isCut) return isStripThatMoves(holder, box, element) ? undefined : holder
       }
     }
     for (const text of texts) {
@@ -117,10 +116,9 @@ export const LOOKS_BROKEN = String.raw`
       }
       return part.right - part.left > 2 && part.bottom - part.top > 2 ? [part] : []
     }
-    // In the middle of the screen a bar that stays at its edge covers nothing the reader cannot scroll away from it.
     const layersAt = (x, y) => {
-      const isAtTheEdge = y - scrollY < innerHeight * 0.25 || y - scrollY > innerHeight * 0.75
-      if (isAtTheEdge) scrollTo({ left: 0, top: y - innerHeight / 2, behavior: 'instant' })
+      const isNearAScreenEdge = y - scrollY < innerHeight * 0.25 || y - scrollY > innerHeight * 0.75
+      if (isNearAScreenEdge) scrollTo({ left: 0, top: y - innerHeight / 2, behavior: 'instant' })
       return document.elementsFromPoint(x - scrollX, y - scrollY)
     }
     const alphaOf = color => color.startsWith('rgba') || color.includes('/') ? parseFloat(color.split(/[,/]/).at(-1)) : 1
