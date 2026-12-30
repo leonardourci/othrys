@@ -34,7 +34,6 @@ export function heldInscribeCompact({ state }: { state: TitanState }) {
     && ownerActor({ actor: input.actor }) && inscribeCompactCommand({ text: input.text }))
 }
 
-// The request waits on its own, so a Stop that takes the command back leaves it in line.
 export function inscribeAskWithdrawn({
   state,
   id,
