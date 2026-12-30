@@ -143,7 +143,7 @@ export const harvest = guard({
 
         out.help = [
           ...(unread.length ? ['GitHub did not give those pull requests; check `gh-axi pr view <number> --repo <owner/repo>`'] : []),
-          values.card ? `Read task ${cards[0]!.id} state.md to see its notes` : 'Read a task’s state.md to see its notes',
+          values.card ? `Run \`othrys card ${cards[0]!.id}\` to see its notes` : "Run `othrys card <id>` to see a card's notes",
         ]
 
         return out

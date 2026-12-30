@@ -90,7 +90,7 @@ const WAIT_RECEIPTS: Record<Wait, ({ card }: { card: Card }) => Output> = {
   hold: ({ card }) => ({
     launch: 'held',
     hold: card.pause?.reason ?? 'released',
-    help: [`Resume task ${card.id} with othrys resume --task ${card.id}`],
+    help: [`Release the hold with othrys task release ${card.id}`],
   }),
   queue: ({ card }) => ({
     launch: 'queued',

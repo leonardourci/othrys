@@ -236,7 +236,7 @@ export const agent = guard({
     } else if (receipt.state !== 'delivered') {
       out.help = [`The change may have landed${receipt.detail ? ` (${receipt.detail})` : ''}; check the session before sending again`]
     } else if (!confirmed) {
-      out.help = [`The session has not reported its new ${setting} yet; it does on its next hook or turn. Read task ${card.id} state.md to check`]
+      out.help = [`The session has not reported its new ${setting} yet; it does on its next hook or turn. Run \`othrys card ${card.id}\` to check`]
     }
 
     return out

@@ -1025,8 +1025,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
 
   if (action !== 'attach' && action !== 'detach') {
     throw new TitanError({
-      message: `unknown task action: ${action ?? '(none)'}`,
-      help: ['Run `othrys help task` for task commands'],
+      message: 'Use task create, list, show, history, updates, messages, rename, parent, arrange, send, start, copy, move, sessions, attach or detach',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -1054,7 +1053,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         }),
       })) {
         throw new TitanError({
-          message: 'choose an explicit task; edit titans in settings.json to configure Titan',
+          message: 'choose an explicit task; use titan set to configure Titan',
           code: 'VALIDATION_ERROR',
         })
       }
