@@ -61,7 +61,12 @@ export function sessionInputs({
 
         if (contextSource) {
           try {
-            keepContext({ context: await contextSource.ask({ kind: 'context' }) })
+            keepContext({
+              context: await contextSource.ask({
+                kind: 'context',
+                text: input.text,
+              }),
+            })
           } catch (error) {
             onTheWay.delete(input.id)
             throw error

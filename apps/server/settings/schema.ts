@@ -10,7 +10,7 @@ import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
 import { ACCOUNT_LABEL_MAX } from '#accounts/account-choice.ts'
 import { LEVELS, NAME } from '#accounts/dispatch-check.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
-import { PROJECT_MEMORY_TOKENS, START_MEMORY_TOKENS } from '#memory/names.ts'
+import { PROJECT_MEMORY_TOKENS, START_MEMORY_TOKENS, WORKERS_MEMORY_TOKENS } from '#memory/names.ts'
 import { HARNESSES } from '#agents/providers.ts'
 import { SEND_WAYS, type Settings } from './model.ts'
 import { ACCOUNTS_DESCRIPTION, noted, PAGE_WIDGETS, SETTINGS_SECTIONS, type PageNote } from './page-notes.ts'
@@ -170,6 +170,11 @@ const CHANNEL_OPTIONS = UPGRADE_CHANNELS.toSorted((
 ) => Number(right === 'stable') - Number(left === 'stable'))
 
 const RAW_GLOBAL_SCHEMA = {
+  workersMemoryTokens: whole({
+    description: 'The most estimated tokens the shared memory/workers.md may hold. Every Titan checks this limit during inscribe; one pending question to the owner covers them all.',
+    minimum: 1,
+    default: WORKERS_MEMORY_TOKENS,
+  }),
   voice: {
     type: 'object',
     description: 'The transcription server, model, spoken language and idle model unload.',

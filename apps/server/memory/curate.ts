@@ -2,8 +2,10 @@ import type { TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { localDate } from '#schedules/timing.ts'
 import { archiveNotes, type ArchivedNote } from './archive.ts'
-import { projectFile, readMemory, saveMemory } from './files.ts'
-import { homePath, memoryGroups, noteTokens, openProjects, startFiles, type MemoryGroup } from './limits.ts'
+import { readMemory, saveMemory } from './files.ts'
+import { homePath, memoryGroups, noteTokens, startFiles, type MemoryGroup } from './limits.ts'
+import { titanIds } from '#store/home-migration.ts'
+import { loadTitan } from '#store/store.ts'
 import { WORKERS_FILE } from './names.ts'
 import { BLOCK_START, noteMarker, withMarker, withoutMarkers, type NoteMarker } from './notes.ts'
 
@@ -36,16 +38,31 @@ const quotes = ({ text }: { text: string }) => withoutMarkers({ text }).split('\
   .filter(quote => quote.length >= SHORTEST_QUOTE)
 
 const ownerAsked = ({
+  titanId,
   state,
   text,
+  shared,
 }: {
+  titanId: string
   state: TitanState
   text: string
+  shared: boolean
 }) => {
   const quoted = quotes({ text })
 
-  return Object.values(state.cards).some(({ needsYou }) => needsYou
-    && quoted.some(quote => needsYou.text.includes(quote)))
+  const quotesAsked = ({ cards }: { cards: TitanState['cards'] }) => Object.values(cards)
+    .some(({ needsYou }) => needsYou && quoted.some(quote => needsYou.text.includes(quote)))
+
+  if (quotesAsked({ cards: state.cards })) {
+    return true
+  }
+
+  if (!shared) {
+    return false
+  }
+
+  return titanIds().filter(id => id !== titanId)
+    .some(id => quotesAsked({ cards: loadTitan({ titanId: id }).state.cards }))
 }
 
 function overLimit({
@@ -75,10 +92,12 @@ export function curateMemory({
   titanId,
   state,
   startedAt,
+  supplied,
 }: {
   titanId: string
   state: TitanState
   startedAt: string
+  supplied: string[]
 }): ArchivedNote[] {
   const today = localDate({ at: Date.now() })
   const startDay = localDate({ at: Date.parse(startedAt) })
@@ -89,12 +108,9 @@ export function curateMemory({
   // KEEP: A pass counts only against notes its own session had, so a resting project and workers' rules age by date alone.
   const loaded = new Set([
     ...startFiles({ titanId }),
-    ...openProjects({ state }).map(project => projectFile({ project })),
+    ...supplied.filter(file => groups.some(group => group.files.includes(file))),
   ])
-  const blocks = new Map([
-    ...groups.flatMap(({ files }) => files),
-    WORKERS_FILE,
-  ].map(file => [
+  const blocks = new Map(groups.flatMap(({ files }) => files).map(file => [
     file,
     readMemory({ file }).split(BLOCK_START),
   ]))
@@ -198,8 +214,10 @@ export function curateMemory({
     }
 
     if (tokens() > group.limit && !ownerAsked({
+      titanId,
       state,
       text: texts().join('\n'),
+      shared: group.files.includes(WORKERS_FILE),
     })) {
       throw overLimit({
         group,

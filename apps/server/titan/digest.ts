@@ -6,6 +6,7 @@ import { titanDir } from '#store/home-migration.ts'
 import { replaceFile } from '#store/storage.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
+import { titanMemory, memoryParts } from './digest-memory.ts'
 import { memoryGroups } from '#memory/limits.ts'
 import { changedMemoryText, memoryContextParts, memorySourceHashes, MEMORY_SOURCE } from '#memory/context.ts'
 import type { TitanState } from '#store/model.ts'
@@ -701,6 +702,8 @@ export function titanDigest({
   checkpointed = false,
   onlyTasks,
   removedParts,
+  text,
+  snapshot = false,
 }: {
   titanId: string
   records: string
@@ -710,6 +713,8 @@ export function titanDigest({
   previousDigest?: string
   checkpointed?: boolean
   onlyTasks?: string[]
+  text?: string
+  snapshot?: boolean
   removedParts?: ReadonlyMap<string, string>
 }): string {
   const parts = digestParts({
@@ -718,52 +723,15 @@ export function titanDigest({
     memory,
     setup,
   })
-  const memoryFiles = [...parts].filter(([key]) => key.startsWith(MEMORY_PART))
-    .map(([
-      key,
-      text,
-    ]) => ({
-      file: key.slice(MEMORY_PART.length),
-      text,
-    }))
-  const selectedMemory = memoryGroups({
-    titanId,
-    state,
-  }).flatMap(({
-    files,
-    limit,
-  }) => [
-    ...memoryContextParts({
-      memory: memoryFiles.filter(({ file }) => files.includes(file)),
-      tokens: limit,
-    }),
-  ])
-  const sources = memorySourceHashes({ memory: memoryFiles })
-
-  for (const [
-    key,
-    text,
-  ] of selectedMemory) {
-    parts.set(
-      key,
-      text,
-    )
-  }
-
   const previousId = digestId({ digest: previousDigest })
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
   const previous = previousId ? checkpoints.get(previousId) : undefined
-  const before = previous?.hashes
+  const before = snapshot ? undefined : previous?.hashes
   const omitUnstartedCards = !before && !onlyTasks
-  const hashes: DigestHashes = Object.fromEntries([...sources].map(([
-    key,
-    text,
-  ]) => [
-    key,
-    digestHash({ text }),
-  ]))
+  const hashes: DigestHashes = {}
   const changed: string[] = []
   const cards: string[] = []
+  const suppliedTasks: string[] = []
   let omitted = 0
 
   for (const [
@@ -813,6 +781,7 @@ export function titanDigest({
         })] !== settledStateHash({ link }))
 
       if (hash !== previousHash && !omitBacklogCard) {
+        suppliedTasks.push(card.id)
         cards.push(`- ${taskStateLines({
           state,
           card,
@@ -827,24 +796,6 @@ export function titanDigest({
           link,
         })] = settledStateHash({ link })
       }
-    } else if (key.startsWith(MEMORY_PART)) {
-      const file = key.slice(MEMORY_PART.length)
-      const source = `${MEMORY_SOURCE}${file}`
-      const changedSource = before?.[source] !== undefined && before[source] !== hashes[source]
-
-      if (hash !== previousHash || changedSource) {
-        const change = changedMemoryText({
-          file,
-          text,
-          saved: memory.get(key) ?? '',
-          before: previous?.memory[key],
-          changedSource,
-        })
-
-        if (change) {
-          changed.push(change)
-        }
-      }
     } else if (text && hash !== previousHash && key !== 'totals') {
       changed.push(text)
     } else if (!text && previousHash && hash !== previousHash) {
@@ -856,6 +807,83 @@ export function titanDigest({
     }
 
     hashes[identity] = hash
+  }
+
+  const memoryFiles = titanMemory({
+    titanId,
+    state,
+    supplied: suppliedMemory({
+      titanId,
+      previousDigest,
+    }),
+    tasks: suppliedTasks,
+    text,
+    onlyOwner: onlyTasks !== undefined,
+  })
+
+  const savedMemory = memoryParts({ memory: memoryFiles })
+  const instructions = savedMemory.get('memory')!
+
+  if (!onlyTasks) {
+    const hash = digestHash({ text: instructions })
+    hashes.memory = hash
+
+    if (hash !== before?.memory) {
+      changed.push(instructions)
+    }
+  }
+
+  const selectedMemory = memoryGroups({
+    titanId,
+    state,
+  }).flatMap(({
+    files,
+    limit,
+  }) => [
+    ...memoryContextParts({
+      memory: memoryFiles.filter(({ file }) => files.includes(file)),
+      tokens: limit,
+    }),
+  ])
+  const sources = memorySourceHashes({ memory: memoryFiles })
+
+  for (const [
+    key,
+    source,
+  ] of sources) {
+    hashes[key] = digestHash({ text: source })
+  }
+
+  for (const [
+    key,
+    text,
+  ] of selectedMemory) {
+    parts.set(
+      key,
+      text,
+    )
+    const hash = digestHash({ text })
+    const previousHash = before?.[key]
+
+    const file = key.slice(MEMORY_PART.length)
+    const source = `${MEMORY_SOURCE}${file}`
+    const changedSource = before?.[source] !== undefined && before[source] !== hashes[source]
+
+    if (hash !== previousHash || changedSource) {
+      const change = changedMemoryText({
+        file,
+        text,
+        saved: savedMemory.get(key) ?? '',
+        before: snapshot ? undefined : previous?.memory[key],
+        changedSource,
+      })
+
+      if (change) {
+        changed.push(change)
+      }
+    }
+
+    hashes[key] = hash
   }
 
   if (before) {
