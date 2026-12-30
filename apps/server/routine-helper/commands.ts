@@ -137,7 +137,9 @@ function commandLease({
   }
 
   // A message from main or the owner queues for the agent; it never waits on or takes the helper's lease.
-  if (!helper && name === 'reply') {
+  const message = name === 'reply' || (name === 'task' && action === 'send')
+
+  if (!helper && message) {
     return () => {}
   }
 

@@ -1,3 +1,7 @@
+import { copySettling } from '#projects/copy-lease.ts'
+import { taskLease } from '#routine-helper/leases.ts'
+import { decideSession } from './sessions.ts'
+import { ranInReleasedCopy } from '#projects/copy-pool.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
@@ -301,7 +305,7 @@ function agentChange({
   agent: AgentConfig
   effective: EffectiveDispatch
 }) {
-  if (!card.agent || accountTakenFrom({
+  if (!card.agent || ranInReleasedCopy({ card }) || accountTakenFrom({
     card,
     effective,
   })) {
@@ -456,6 +460,7 @@ export function createCardInputs({
     reply: Reply
   }) => {
     let failed = false
+    let releaseStart = () => {}
 
     const effective = titanDispatch({ state: loadTitan({ titanId }).state })
     const agent = inputAgent({
@@ -499,7 +504,21 @@ export function createCardInputs({
       }
 
       if (change === 'session') {
-        const previous = current && sessionId({ agent: current })
+        if (copySettling({
+          titanId,
+          task: card.id,
+        })) {
+          return
+        }
+
+        releaseStart = taskLease({
+          titanId,
+          task: card.id,
+          actor: 'main',
+          message: true,
+        })
+        let previous = current && sessionId({ agent: current })
+        const restoresCopy = ranInReleasedCopy({ card })
 
         if (previous) {
           const released = await host().release({ task: card.id })
@@ -507,6 +526,40 @@ export function createCardInputs({
           if ('busy' in released) {
             return
           }
+        }
+
+        if (previous && restoresCopy) {
+          const releasedSession = previous
+          await withWriter({
+            titanId,
+            fn: ({ writer }) => {
+              const target = writer.state.cards[card.id]
+              const session = writer.state.sessions?.[releasedSession]
+
+              if (session?.taskId !== card.id || target?.sessionIds?.[0] !== releasedSession
+                || !ranInReleasedCopy({ card: target })) {
+                throw new TitanError({
+                  code: 'SESSION_CONFLICT',
+                  message: 'The worker changed; retry the message',
+                })
+              }
+
+              return applyDecision({
+                writer,
+                decision: decideSession({
+                  state: writer.state,
+                  ref: releasedSession,
+                  task: null,
+                  meta: {
+                    actor: 'othrys',
+                    at: new Date().toISOString(),
+                    id: `card:${reply.id}:released-session`,
+                  },
+                }),
+              })
+            },
+          })
+          previous = undefined
         }
 
         const {
@@ -614,6 +667,7 @@ export function createCardInputs({
         detail: error instanceof Error ? error.message : String(error),
       })
     } finally {
+      releaseStart()
       sending.delete(card.id)
 
       // KEEP: A message that came while this one failed was passed over.
