@@ -1,3 +1,4 @@
+import { LIGHT_OR_DARK } from './light-or-dark.ts'
 import { LONGEST_SELECTOR, MOST_STEPS } from './steps.ts'
 
 // KEEP: Added to the start of each page as it is served, so a press counts from the moment its button shows. Othrys cannot reach into a page without an origin, so this is its hand inside:
@@ -10,7 +11,7 @@ export const IN_THE_PAGE = `<script>
   const APPLE_PLATFORM = /Mac|iPhone|iPad/.test(navigator.platform)
   let commenting = false, hasComposer = false, repeating = false, marks = [], steps = [], pressed, asked
   const commented = new Map()
-
+${LIGHT_OR_DARK}
   const layer = document.createElement('div')
   layer.popover = 'manual'
   layer.style.cssText = 'display:block;position:absolute;inset:0 auto auto 0;width:0;height:0;margin:0;border:0;padding:0;overflow:visible;background:none;z-index:2147483647;pointer-events:none'
@@ -276,7 +277,10 @@ export const IN_THE_PAGE = `<script>
     addEventListener(type, ({ target }) => { if (target !== layer) drawSoon() }, { capture: true, passive: true })
   }
   new ResizeObserver(drawSoon).observe(document.documentElement)
-  new MutationObserver(drawSoon).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  new MutationObserver(changes => {
+    drawSoon()
+    if (changes.some(({ type }) => type !== 'attributes')) answerStyles()
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
   addEventListener('message', ({ source, data }) => {
     const base = source === parent && data?.othrys
     if (!base) return
@@ -284,7 +288,7 @@ export const IN_THE_PAGE = `<script>
     hasComposer = base.hasComposer === true
     marks = base.marks ?? []
     near.hidden = true
-    document.documentElement.style.colorScheme = base.scheme
+    follow(base.scheme)
     document.documentElement.style.cursor = commenting ? 'crosshair' : ''
     draw()
     // KEEP: a page that has just loaded can still have no size, and then it cannot scroll.

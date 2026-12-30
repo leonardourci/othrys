@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { MadeFor } from '#drawings/model.ts'
 import type { HypnosDrawing } from '#hypnos/page.ts'
 import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { chatAround } from '#web-chat/composer-shortcut.ts'
-import { DrawingBar, shownScheme, StartOverButton, type Base } from '#web-drawings/drawing-bar.tsx'
+import { DrawingBar, madeFor, shownScheme, StartOverButton, type Base } from '#web-drawings/drawing-bar.tsx'
 import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page.tsx'
 import { drawingMark, drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
 import { useDrawingPages } from '#web-drawings/use-addresses.ts'
@@ -36,9 +37,11 @@ function DrawingFrame({
   card,
   titanId,
   connected,
+  version,
   picked,
   change,
 }: PinnedDrawing & DrawingOwner & {
+  version: MadeFor
   picked: Partial<Base>
   change({ base }: { base: Partial<Base> }): void
 }) {
@@ -62,12 +65,15 @@ function DrawingFrame({
 
   const address = shownAddress.current
   const phone = phoneLayout({ width: useWorkspaceViewport().width })
-  const base: Base = {
-    mode: 'play',
-    width: phone ? 'phone' : 'computer',
-    scheme: shownScheme(),
-    ...picked,
-  }
+  const base = madeFor({
+    base: {
+      mode: 'play',
+      width: phone ? 'phone' : 'computer',
+      scheme: shownScheme(),
+      ...picked,
+    },
+    version,
+  })
   const { comments } = useDraftSnapshot({ drafts })
   const drawing = {
     name: pin.name,
@@ -169,7 +175,7 @@ function DrawingFrame({
   return (
     <>
       <div ref={controls} className="flex flex-wrap items-center gap-2">
-        <DrawingBar base={base} change={change} />
+        <DrawingBar base={base} version={version} change={change} />
         <StartOverButton startOver={() => setStarts(count => count + 1)} />
       </div>
       <div className="flex overflow-x-auto rounded-lg border border-line bg-raised">
@@ -207,7 +213,7 @@ export function SummaryDrawing({
     ...base,
   }))
   const drawing = owner?.card.drawings?.find(item => item.name === pin.name)
-  const saved = drawing?.versions.some(version =>
+  const saved = drawing?.versions.find(version =>
     version.number === pin.number && version.digest === pin.digest)
 
   return (
@@ -223,6 +229,7 @@ export function SummaryDrawing({
           {...props}
           {...owner}
           pin={pin}
+          version={saved}
           picked={picked}
           change={change}
         />

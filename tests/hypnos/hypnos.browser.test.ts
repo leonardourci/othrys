@@ -3232,10 +3232,12 @@ async function saveProposal({
   key = 'saved-proposal',
   below = '',
   variant,
+  variantMadeFor = [],
 }: {
   key?: string
   below?: string
   variant?: string
+  variantMadeFor?: string[]
 } = {}) {
   const titan = await app.titan()
   const {
@@ -3249,11 +3251,13 @@ async function saveProposal({
     words,
     title = 'Proposal',
     content = below,
+    madeFor = [],
   }: {
     owner: TestTitan
     words: string
     title?: string
     content?: string
+    madeFor?: string[]
   }) => {
     const file = join(
       folder,
@@ -3271,6 +3275,7 @@ async function saveProposal({
         task,
         '--page',
         file,
+        ...madeFor,
       ],
     })
   }
@@ -3292,6 +3297,7 @@ async function saveProposal({
       title: 'Variant',
       words: 'Which variant?',
       content: variant,
+      madeFor: variantMadeFor,
     })
   }
 
@@ -3554,6 +3560,12 @@ test(
     } = await saveProposal({
       below: `<p>Which layout?</p>${option({ text: 'Grid' })}${option({ text: 'Rows' })}<p>Closing words</p>`,
       variant: `${option({ text: 'Compact' })}${option({ text: 'Full' })}`,
+      variantMadeFor: [
+        '--only-on',
+        'phone',
+        '--only-in',
+        'light',
+      ],
     })
     const page = await openTitan({
       port: app.port(),
@@ -3626,6 +3638,14 @@ test(
     })
 
     await other.getByText('Which variant?').waitFor()
+    const off = ({ shown }: { shown: Locator }) => shown.locator('[role=radio][aria-disabled=true]').allTextContents()
+    expect(await off({ shown: drawing })).toEqual([])
+    expect(await off({ shown: variant })).toEqual([
+      'Computer',
+      'Dark',
+    ])
+    expect(await variant.locator('iframe').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth)).toBe(390)
+    await expect.poll(() => other.locator('html').evaluate(root => getComputedStyle(root).colorScheme)).toBe('light')
     const headline = 'Keep this headline.'
     await annotateProposal({
       page,
