@@ -196,10 +196,7 @@ test.for([
       'heading',
       { name: 'A, B or C' },
     ).waitFor()
-    const navigation = page.getByRole(
-      'banner',
-      { name: 'Othrys navigation' },
-    )
+    const navigation = page.locator('header[aria-label="Othrys navigation"]')
     const pictures = join(
       othrysHome(),
       'screenshots',
