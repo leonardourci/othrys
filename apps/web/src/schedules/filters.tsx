@@ -1,13 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
-import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
-import { ChipOptions, type ChipOption } from '#web-shared/ui/chip-picker.tsx'
+import { ICON_SIZE } from '#web-shared/icons.tsx'
+import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
+import type { ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import { Button, Switch } from '#web-shared/ui/controls.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
 import { FilterButton } from '#web-shared/ui/filter-button.tsx'
-import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
+import { ClearFilters, FilterChip, FilterChoices, toggledFilter } from '#web-shared/ui/filter-choices.tsx'
 import type { ScheduleTitan } from './editor.tsx'
 
 export const DELETED = 'deleted'
@@ -104,45 +103,6 @@ interface FilterProps {
   change({ filters }: { filters: string[] }): void
 }
 
-const toggled = ({
-  filters,
-  value,
-}: {
-  filters: string[]
-  value: string
-}) => filters.includes(value) ? filters.filter(filter => filter !== value) : [
-  ...filters,
-  value,
-]
-
-function FilterChip({
-  option: {
-    label,
-    icon,
-  },
-  remove,
-  ...props
-}: Omit<ComponentProps<typeof Chip>, 'remove'> & {
-  option: ChipOption
-  remove(): void
-}) {
-  return (
-    <Chip
-      {...props}
-      icon={icon}
-      remove={{
-        label: `Remove the filter ${label}`,
-        run: remove,
-      }}
-    >{label}
-    </Chip>
-  )
-}
-
-function ClearAll({ ...props }: ComponentProps<typeof Button>) {
-  return <Button {...props} className="min-h-0 flex-none px-1 py-0.75 text-meta text-muted disabled:opacity-45">Clear all</Button>
-}
-
 function FilterSelect({
   kind: {
     name,
@@ -162,18 +122,7 @@ function FilterSelect({
   toggle({ value }: { value: string }): void
   remove({ value }: { value: string }): void
 }) {
-  const search = useListSearch()
   const chosen = options.filter(({ value }) => filters.includes(value))
-  const found = filterRows({
-    rows: options.map(option => prepareRow({
-      item: {
-        ...option,
-        title: option.label,
-        detail: filters.includes(option.value) && <span className="flex-none! text-gold"><Icon name="check" size={ICON_SIZE.inline} /></span>,
-      },
-    })),
-    query: search.query,
-  }).map(match => match.row.item)
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -183,10 +132,7 @@ function FilterSelect({
           className="absolute inset-0 rounded-card px-2.5"
           aria-label={chosen.length ? `${name}: ${chosen.map(({ label }) => label).join(', ')}` : `${name}: all`}
           aria-expanded={open}
-          onClick={() => {
-            search.type({ query: '' })
-            setOpen({ open: !open })
-          }}
+          onClick={() => setOpen({ open: !open })}
         >
           <span className="flex-1 text-left">{!chosen.length && `All ${many}`}</span>
           <DisclosureChevron expanded={open} size={ICON_SIZE.inline} />
@@ -205,25 +151,13 @@ function FilterSelect({
         )}
       </div>
       {open && (
-        <SearchedList
-          inline
-          focused
-          label={`Search ${many}`}
-          search={search}
-          hits={found.length}
-          open={({ index }) => found[index] && toggle(found[index])}
-        >
-          <div className="max-h-42 overflow-y-auto overscroll-contain">
-            <ChipOptions
-              several
-              label={name}
-              options={found}
-              chosen={filters}
-              row={search.row}
-              choose={toggle}
-            />
-          </div>
-        </SearchedList>
+        <FilterChoices
+          label={name}
+          searchLabel={`Search ${many}`}
+          options={options}
+          filters={filters}
+          toggle={toggle}
+        />
       )}
     </div>
   )
@@ -241,7 +175,7 @@ function FilterPanel({
   ] = useState<string>()
 
   const toggle = ({ value }: { value: string }) => change({
-    filters: toggled({
+    filters: toggledFilter({
       filters,
       value,
     }),
@@ -253,7 +187,8 @@ function FilterPanel({
     <div ref={panel} tabIndex={-1} className="flex flex-col gap-3.5 outline-0">
       <div className="-mb-1 flex items-center justify-between">
         <h2 className="font-brand">Filters</h2>
-        <ClearAll
+        <ClearFilters
+          text="Clear all"
           disabled={!filters.length}
           onClick={() => {
             keepFocusInPanel()
@@ -289,7 +224,7 @@ function FilterPanel({
 }
 
 export function FilterPicker({
-  chip,
+  chip = false,
   button,
   ...props
 }: FilterProps & {
@@ -302,7 +237,7 @@ export function FilterPicker({
     <FilterButton
       label={active ? `Filter, ${active} active` : 'Filter'}
       active={active}
-      chip={chip}
+      look={chip ? 'chip' : 'field'}
       button={button}
     >{() => <FilterPanel {...props} />}
     </FilterButton>
@@ -366,7 +301,7 @@ export function ActiveFilters({
             inert={index >= chosen.length - hidden}
             option={option}
             remove={() => change({
-              filters: toggled({
+              filters: toggledFilter({
                 filters,
                 value: option.value,
               }),
@@ -375,7 +310,7 @@ export function ActiveFilters({
         ))}
       </div>
       {!!hidden && <ChipButton className="flex-none" aria-label={`${hidden} more filters`} onClick={showAll}>+{hidden}</ChipButton>}
-      <ClearAll onClick={() => change({ filters: [] })} />
+      <ClearFilters text="Clear all" onClick={() => change({ filters: [] })} />
     </div>
   )
 }

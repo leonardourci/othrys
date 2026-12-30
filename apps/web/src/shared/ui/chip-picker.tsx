@@ -13,6 +13,7 @@ export interface ChipOption {
   label: string
   icon?: string
   mark?: ReactNode
+  tone?: string
   detail?: ReactNode
 }
 
@@ -54,7 +55,7 @@ export function ChipOptions({
         >
           {option.icon && <Icon name={option.icon} size={ICON_SIZE.inline} />}
           {option.mark}
-          <span>{option.label}</span>
+          <span className={option.tone}>{option.label}</span>
           {option.detail}
         </Button>
       ))}
