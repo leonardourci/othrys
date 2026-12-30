@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/pauses, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/memory, apps/server/messages, apps/server/pauses, apps/server/titan, apps/server/workers, apps/web/src/tasks
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -2446,6 +2446,68 @@ test(
       titan,
       texts,
     })).toEqual(texts)
+  },
+)
+
+test(
+  'a /compact whose save the limit refuses saves and compacts after the reset',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    await send({
+      titan,
+      text: 'Open the session',
+    })
+    await titanSettled({ titan })
+    await runOutOfQuota({
+      titan,
+      key: 'refused-save',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    const save = 'Run the inscribe skill now'
+    const behind = 'Sent behind the refused save'
+    refuse({
+      titan,
+      text: save,
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    app.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 100,
+    })
+    await send({
+      titan,
+      text: '/compact',
+    })
+    await until({
+      what: 'the save to be tried and refused',
+      check: () => titanStopped({ titan }) && titanSessions({ titan }).some(session =>
+        session.refused?.some(index => session.received[index]?.includes(save))),
+    })
+    await send({
+      titan,
+      text: behind,
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the message behind the compaction to get its receipt',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.some(message => message.text === behind && message.received),
+    })
+    await titanSettled({ titan })
+    const steps = [
+      save,
+      '/compact',
+      behind,
+    ]
+    const order = taken({ titan: titan.id })
+      .flatMap(input => steps.find(step => input.includes(step)) ?? [])
+    expect(order).toEqual(steps)
   },
 )
 
