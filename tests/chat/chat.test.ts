@@ -3860,12 +3860,8 @@ test(
       titanId: titan.id,
       records: 'Read the records.',
       state,
-      memory: new Map([
-        [
-          'memory:owner.md',
-          `Owner memory ${version}`,
-        ],
-      ]),
+      memory: new Map(),
+      setup: [`Setup note ${version}`],
       previousDigest,
       checkpointed: true,
     })

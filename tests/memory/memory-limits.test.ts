@@ -506,5 +506,40 @@ test(
     expect(read({ file: 'workers.md' })).not.toContain('Old worker note')
     expect(read({ file: 'workers.md' })).toContain('New worker note. <!--a:2026-12-08-->')
     expect(read({ file: 'archive.md' })).toContain('oldest note over the limit')
+
+    const gone = await othrys.titan()
+    await gone.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'removed-worker-question',
+        '--title',
+        'Shorten shared worker notes before removal',
+      ],
+    })
+    const kept = `- Never share one scratch home between two workers, and keep the owner files untouched. ${'y'.repeat(400)}`
+    write({
+      file: 'workers.md',
+      lines: [kept],
+    })
+    await askOwner({
+      titan: gone,
+      task: 'removed-worker-question',
+      text: 'Raise, trim or move "Never share one scratch home between two workers"?',
+    })
+    const covered = await start({ titan: other })
+    await other.owner({ args: finishArgs({ pass: covered }) })
+    await titan.owner({
+      args: [
+        'titan',
+        'remove',
+        gone.id,
+      ],
+    })
+    const uncovered = await start({ titan: other })
+    expect(await other.ownerRefused({ args: finishArgs({ pass: uncovered }) })).toMatchObject({ code: 'CONFLICT' })
+    expect(read({ file: 'workers.md' })).toBe(`${kept}\n`)
   },
 )
