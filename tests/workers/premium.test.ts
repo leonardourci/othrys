@@ -498,12 +498,7 @@ test(
       '--message',
       message,
     ]
-    await agent.run({
-      args: [
-        ...save,
-        ...quote,
-      ],
-    })
+    await titan.owner({ args: save })
     await agent.run({
       args: [
         'schedule',
