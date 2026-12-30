@@ -6,6 +6,7 @@ import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { askAgainAfterStop } from '#memory/inscribe-compact.ts'
 import { queuedTitanMessages } from '#messages/queue/state.ts'
 import { titanAgent } from '#titan/agent-choice.ts'
 import { accountUsers } from './account-users.ts'
@@ -88,10 +89,16 @@ function recordRefusedInput({
   })
 
   if (task === TITAN_CARD) {
+    const unsavedCompact = askAgainAfterStop({
+      writer,
+      at: new Date().toISOString(),
+    })
+    const unsavedCompacts = unsavedCompact === undefined ? [] : [unsavedCompact]
     markQuotaWaiting({
       writer,
       inputs: [
         ...inputs,
+        ...unsavedCompacts,
         ...queuedTitanMessages({ state: writer.state }).map(message => message.id),
       ],
     })

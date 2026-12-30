@@ -14,6 +14,7 @@ import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { scopeIncludes, workToResume } from './gate.ts'
 import type { Card } from '#tasks/model.ts'
+import { askAgainAfterStop } from '#memory/inscribe-compact.ts'
 import { pendingSteering } from '#messages/steering.ts'
 
 export function requirePauseAuthority({
@@ -210,6 +211,13 @@ export function recordPause({
     }),
   })
   const stoppedTasks = new Set(stopped.map(work => work.task))
+
+  if (stoppedTasks.has(TITAN_CARD)) {
+    askAgainAfterStop({
+      writer,
+      at: meta.at,
+    })
+  }
 
   const cards = Object.values(writer.state.cards).filter(card => scopeIncludes({
     scope,
