@@ -52,6 +52,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'pending',
         '--title',
         'Pending',
@@ -62,6 +63,7 @@ test(
       [
         'task',
         'create',
+        '--key',
         'premium',
         '--title',
         'Premium',
@@ -156,12 +158,13 @@ test(
         ...quote,
       ],
     })).launch).toBeDefined()
-    await titan.as({ session }).run({
+    const moved = await titan.as({ session }).run({
       args: [
         ...commands[3]!,
         ...quote,
       ],
     })
+    expect(moved.reply).toBeDefined()
   },
 )
 
@@ -185,6 +188,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'forged',
         '--title',
         'Forged',
@@ -303,6 +307,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'owner-premium',
         '--title',
         'Owner premium',
@@ -315,6 +320,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'regular',
         '--title',
         'Regular',
@@ -335,6 +341,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'owner-effort',
         '--title',
         'Owner effort',
@@ -356,7 +363,7 @@ test(
         'Continue',
       ],
     })
-    expect(sent).toBeDefined()
+    expect(sent.reply).toBeDefined()
   },
 )
 
