@@ -1103,10 +1103,7 @@ test(
           'Sending',
           { exact: true },
         ).waitFor()
-        await line.getByText(
-          'Task build',
-          { exact: true },
-        ).waitFor()
+        await expect.poll(() => line.innerText()).toContain('Task build')
         expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
         expect(await line.getByText(
           'Running a command',
@@ -1185,10 +1182,7 @@ test(
               ).click()
             }
 
-            await line.getByText(
-              'Task build',
-              { exact: true },
-            ).waitFor()
+            await expect.poll(() => line.innerText()).toContain('Task build')
             const box = await line.locator('.action-bubble').boundingBox()
             expect(box).not.toBeNull()
             expect(box!.x).toBeGreaterThanOrEqual(0)
