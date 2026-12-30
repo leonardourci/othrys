@@ -2,7 +2,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { AboveModalCard } from '#web-shared/ui/modal-card.ts'
+import { createPortal } from 'react-dom'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
 import { useTouch } from '#web-shared/screen.ts'
@@ -166,16 +166,15 @@ export function Panel({
   )
 
   if (compact && !phone) {
-    return touch ? (
-      <AboveModalCard>
-        <NavChip label={titanLabel} waiting={waiting} reveal={reveal} />
-      </AboveModalCard>
+    return touch ? createPortal(
+      <NavChip label={titanLabel} waiting={waiting} reveal={reveal} />,
+      document.body,
     ) : null
   }
 
   if (compact) {
-    return (
-      <AboveModalCard>
+    return createPortal(
+      <>
         <header className={`${BAR} phone-header`} aria-label="Othrys navigation">
           {settings ? (
             <IconButton
@@ -193,12 +192,13 @@ export function Panel({
           {mainPages}
         </header>
         {navigationSheet}
-      </AboveModalCard>
+      </>,
+      document.body,
     )
   }
 
-  return (
-    <AboveModalCard>
+  return createPortal(
+    <>
       <motion.header
         layoutScroll
         className={BAR}
@@ -209,6 +209,7 @@ export function Panel({
         {mainPages}
       </motion.header>
       {navigationSheet}
-    </AboveModalCard>
+    </>,
+    document.body,
   )
 }
