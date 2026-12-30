@@ -11,6 +11,7 @@ import { FilterButton } from '#web-shared/ui/filter-button.tsx'
 import { ChosenFilters, FilterChoices, toggledFilter } from '#web-shared/ui/filter-choices.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
+import { useModelName } from '#web-accounts/model-names.ts'
 import { activityEntries, matchingEntries, type ActivityEntry, type ActivityKind } from '#tasks/activity.ts'
 import { LinkChip } from './card-links.tsx'
 import { OwnTask } from './task-reference.tsx'
@@ -211,16 +212,19 @@ export function TaskActivity({
     oldestFirst,
     setOldestFirst,
   ] = useState(false)
+  const nameModel = useModelName()
   const entries = useMemo(
     () => activityEntries({
       cardId: card.id,
       events: list?.events ?? [],
       oldestFirst,
+      nameModel,
     }),
     [
       card.id,
       list,
       oldestFirst,
+      nameModel,
     ],
   )
   const shown = useMemo(

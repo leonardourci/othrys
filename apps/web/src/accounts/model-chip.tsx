@@ -1,11 +1,12 @@
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch, Harness } from '#accounts/dispatch-config.ts'
-import { accountLabel, shortModel } from '#accounts/account-choice.ts'
+import { accountLabel } from '#accounts/account-choice.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { AddChip, Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { providerFor, SelectionMenu } from './account-model-picker.tsx'
 import { ModelPicker } from './model-menu.tsx'
+import { useModelName } from './model-names.ts'
 import { runOrder } from './run-order.ts'
 
 const PROVIDER_SHORT: Record<Harness, string> = {
@@ -45,7 +46,8 @@ export function ModelChip({
   }
 }) {
   const provider = providerFor({ harness: candidate.harness })
-  const model = shortModel({ model: candidate.model })
+  const nameModel = useModelName()
+  const model = nameModel({ model: candidate.model })
   const accounts = effective && runOrder({
     effective,
     candidate,

@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { defaultLogin, loginFolder, type Harness } from './dispatch-config.ts'
-import { accountsChanged } from './usage.service.ts'
+import { accountsChanged, accountsVersion } from './usage.service.ts'
 import { othrysHome } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { modelIds, modelOption, type HostedSession, type ModelOption, type Provider } from '#agents/provider.ts'
+import { modelName, namesOf, optionName, type ModelNames } from '#agents/model-name.ts'
 import { harnessValues } from './dispatch-check.ts'
 import { HARNESSES, harnessOf, PROVIDERS, providerIdOf, type ProviderId } from '#agents/providers.ts'
 import type { Host } from '#workers/hosting/host-types.ts'
@@ -52,6 +53,42 @@ export function storedOffers(): Partial<Record<Harness, string[]>> {
 
   return offers
 }
+
+let shownNames: {
+  version: number
+  names: ModelNames
+} | undefined
+
+export function modelNames(): ModelNames {
+  const version = accountsVersion()
+
+  if (shownNames?.version !== version) {
+    shownNames = {
+      version,
+      names: namesOf({ options: HARNESSES.flatMap(harness => storedOptions({ harness })) }),
+    }
+  }
+
+  return shownNames.names
+}
+
+export const fullModelName = ({ model }: { model?: string }): string => modelName({
+  model,
+  names: modelNames(),
+})
+
+export const resolvedModel = ({
+  harness,
+  folder,
+  model,
+}: {
+  harness: Harness
+  folder?: string
+  model: string
+}): string => modelOption({
+  models: folder === undefined ? storedOptions({ harness }) : storedModels({ key: `${harness}:${folder}` }) ?? [],
+  model,
+})?.resolvedModel ?? model
 
 export function modelEfforts({
   harness,
@@ -269,11 +306,18 @@ export function createCatalogs({
     const provider = providers[providerIdOf({ harness })]
     const cwd = titanDir({ titanId })
 
-    const withFolderDefaults = async ({ models }: { models: ModelOption[] }) => provider.defaults({
-      cwd,
-      env,
-      models,
-    })
+    const withFolderDefaults = async ({ models }: { models: ModelOption[] }) => {
+      const offered = await provider.defaults({
+        cwd,
+        env,
+        models,
+      })
+
+      return offered.map(option => ({
+        ...option,
+        label: optionName({ option }),
+      }))
+    }
 
     const readHarness = () => provider.models({
       cwd,

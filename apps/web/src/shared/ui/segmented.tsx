@@ -9,6 +9,7 @@ export interface SegmentedOption {
   label: string
   icon?: string
   hint?: string
+  blocked?: string
 }
 
 const STEPS: Record<string, number> = {
@@ -43,11 +44,13 @@ export function Segmented({
     options.findIndex(option => option.value === value),
   )
 
+  const radios = () => [...group.current?.querySelectorAll<HTMLButtonElement>('[role=radio]') ?? []]
+
   const choose = ({ index }: { index: number }) => {
     const option = options[(index + options.length) % options.length]!
-    group.current?.querySelectorAll<HTMLButtonElement>('[role=radio]')[options.indexOf(option)]?.focus()
+    radios()[options.indexOf(option)]?.focus()
 
-    if (option.value !== value) {
+    if (option.value !== value && !option.blocked) {
       run({ save: () => onChange({ value: option.value }) })
     }
   }
@@ -64,7 +67,8 @@ export function Segmented({
 
         if (step) {
           event.preventDefault()
-          choose({ index: chosen + step })
+          const focused = radios().findIndex(radio => radio === event.target)
+          choose({ index: focused + step })
         }
       }}
     >
@@ -83,12 +87,19 @@ export function Segmented({
         >{option.label}
         </ChipButton>
       ) : (
-        <Tooltip key={option.value} asChild content={option.hint}>
+        <Tooltip
+          key={option.value}
+          asChild
+          pressable={!!option.blocked}
+          content={option.blocked ?? option.hint}
+        >
           <button
             type="button"
-            className="inline-flex min-h-6 cursor-pointer items-center gap-1.25 rounded-compact border-0 bg-transparent px-2.5 py-0.75 text-ui text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-line aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-segment aria-checked:[&_svg]:text-gold"
+            className="inline-flex min-h-6 cursor-pointer items-center gap-1.25 rounded-compact border-0 bg-transparent px-2.5 py-0.75 text-ui text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-line aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-segment aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-checked:[&_svg]:text-gold"
             role="radio"
             aria-checked={index === chosen}
+            aria-disabled={option.blocked ? true : undefined}
+            aria-description={option.blocked}
             tabIndex={index === chosen ? 0 : -1}
             onClick={() => choose({ index })}
           >

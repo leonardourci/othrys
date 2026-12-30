@@ -2,6 +2,7 @@ import { removedFromQueue } from '#messages/queue/order.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { steeringHeld } from '#messages/steering.ts'
 import { queuedAgentLabel } from '#agents/providers.ts'
+import { modelNames } from '#accounts/model-catalog.ts'
 import type { Card } from '#tasks/model.ts'
 import { stoppedOnRequest } from '#workers/activity.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
@@ -113,7 +114,10 @@ export function taskReceipt({
   let waiting = state === 'queued' ? waitingReason({ card }) : receipt.detail
 
   if (state === 'queued' && receipt.worker) {
-    waiting = queuedAgentLabel({ agent: receipt.worker.agent })
+    waiting = queuedAgentLabel({
+      agent: receipt.worker.agent,
+      names: modelNames(),
+    })
   }
 
   const entry: Pick<ThreadEntry, 'receipt' | 'received' | 'waiting' | 'delivery' | 'targetAgent'> = { receipt: state }

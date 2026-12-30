@@ -58,7 +58,7 @@ const DESLOP_LINE = 'This project reviews its changes with deslop. Start it with
 
 const DESLOP_OFF_LINE = 'deslop is switched off for this task. Do not run it, also where the project\'s instructions ask for it.'
 
-const DRAWINGS_HINT = 'Othrys can show drawings. When something is easier to see than to read, or the owner asks for something visual, you can write an HTML page and run `othrys drawing --page <file.html>`: it opens on your task, and what the owner marks and writes on it reaches you as a message. A picture or a small drawing in the chat is just as fine.'
+const DRAWINGS_HINT = 'Othrys can show drawings. When something is easier to see than to read, or the owner asks for something visual, you can write an HTML page and run `othrys drawing --page <file.html>`: it opens on your task, and what the owner marks and writes on it reaches you as a message. Every drawing works in light and dark and on a computer and a phone. A picture or a small drawing in the chat is just as fine.'
 
 function workerHeader({
   titanId,

@@ -1,6 +1,8 @@
 export const OWNER_FILE = 'owner.md'
 export const WORKERS_FILE = 'workers.md'
 export const ARCHIVE_FILE = 'archive.md'
+export const START_MEMORY_TOKENS = 7500
+export const PROJECT_MEMORY_TOKENS = 5000
 export const BEFORE_TITANS_FILE = 'backups/before-titans.json'
 export const INSCRIBE_COMPACT_COMMAND = '/inscribe-compact'
 export const AUTOMATIC_INSCRIBE_PREFIX = 'inscribe:auto:'

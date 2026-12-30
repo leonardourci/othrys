@@ -1,3 +1,4 @@
+import { fullModelName } from '#accounts/model-catalog.ts'
 import type { Output } from '#cli/cli-support.ts'
 import { markedKinds } from '#messages/about.ts'
 import { clip } from '#oracle/text.ts'
@@ -62,6 +63,7 @@ export function taskActivity({
       cardId: page.task,
       events: page.events as TaskEvent[],
       oldestFirst: false,
+      nameModel: fullModelName,
     }),
     query: '',
     kinds,

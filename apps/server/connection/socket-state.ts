@@ -7,6 +7,7 @@ import type { PageSettings } from '#settings/model.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import type { PageDispatchDocument, TitanDispatchPage } from '#accounts/page-dispatch.ts'
+import type { ModelNames } from '#agents/model-name.ts'
 import type { PageAccounts } from '#accounts/usage.service.ts'
 import type { NotificationPage } from '#notifications/model.ts'
 import type { SocketCursor } from './socket-history.ts'
@@ -33,6 +34,7 @@ export interface HomePage {
   memory: MemoryFile[]
   accounts: PageAccounts
   dispatch: PageDispatchDocument
+  modelNames: ModelNames
   hotMachines: string[]
   scopes: Record<string, TitanPage>
 }
