@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks, apps/server/projects, apps/server/workers
-// Holds: what a card's copy loses after a day without work and what stays in it, that the project's install command or its lock file brings the packages back before the agent starts, that a copy Othrys took nothing from is left alone, and what the agent hears when packages are not back.
+// Holds: what a card's copy loses after a day without work and what stays in it, that every version of the card's drawings stays, that the project's install command or its lock file brings the packages back before the agent starts, that a copy Othrys took nothing from is left alone, and what the agent hears when packages are not back.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -298,6 +298,57 @@ test(
     })).toEqual([PACKAGE])
     expect(message).toContain('Not there now: dist.')
     expect(message).not.toContain('failed')
+  },
+)
+
+test(
+  'a waiting card whose copy was cleaned keeps every version of its drawings',
+  async () => {
+    const clock = startClock()
+    const titan = await othrys.titan()
+    const { id } = await idleCard({
+      titan,
+      key: 'drawn',
+      files: ['dist/index.js'],
+    })
+    const page = join(
+      titan.folder({ name: 'limits' }),
+      'index.html',
+    )
+
+    const show = ({ body }: { body: string }) => {
+      writeFileSync(
+        page,
+        `<!doctype html><title>Limits</title>${body}`,
+      )
+
+      return titan.owner({
+        args: [
+          'drawing',
+          '--task',
+          id,
+          '--page',
+          page,
+        ],
+      })
+    }
+
+    const first = await show({ body: '<h1>First</h1>' })
+    await show({ body: '<h1>Second</h1>' })
+    const drawings = () => loadTitan({ titanId: titan.id }).state.cards[id]?.drawings
+    const shown = drawings()
+    expect(shown?.[0]?.versions).toHaveLength(2)
+
+    await hoursLater({
+      clock,
+      titan,
+    })
+    expect(await cleanedUp({ id })).toMatchObject({
+      name: 'idle copy',
+      count: 1,
+    })
+    expect(drawings()).toEqual(shown)
+    expect(await (await fetch(first.address)).text()).toContain('<h1>First</h1>')
   },
 )
 
