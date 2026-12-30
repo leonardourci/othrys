@@ -1033,7 +1033,7 @@ test(
                 cardId: id,
                 meta: {
                   actor: 'web',
-                  at: new Date().toISOString(),
+                  at: '2026-01-05T10:00:00.000Z',
                 },
               }),
               type: 'task.edited',
