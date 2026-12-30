@@ -10,7 +10,6 @@ type Installed = 'packages' | 'python environment'
 
 interface LockFile {
   file: string
-  // Another file that must lie beside it.
   beside?: string
   installs: Installed
   command: string
@@ -91,7 +90,6 @@ export interface Install {
   from: 'settings' | 'lock file'
 }
 
-// The command that installs what the lock files of a folder ask for.
 export function lockFileInstall({ folder }: { folder: string }): string | undefined {
   const commands = INSTALLED.flatMap(installs => lockFileIn({
     folder,
@@ -101,7 +99,6 @@ export function lockFileInstall({ folder }: { folder: string }): string | undefi
   return commands.join(' && ') || undefined
 }
 
-// The command that installs a project's packages in a folder of it: the project's own setting, or what its lock files ask for.
 export function installOf({
   project,
   folder,
@@ -129,7 +126,6 @@ export function installOf({
   } : undefined
 }
 
-// Whether the install brings these packages back. A command read from the lock files knows only what the folder's own ones cover.
 export function installBrings({
   install,
   root,

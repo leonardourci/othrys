@@ -19,7 +19,7 @@ const IDLE_HOURS = 25
 const HOLD_POLLS = WAIT_MS / 50
 const PACKAGE = 'node_modules/pkg/index.js'
 const INSTALL = `mkdir -p node_modules/pkg && echo installed > ${PACKAGE}`
-// Later than any real day, and only forward from test to test, so the server never meets a time ahead of it.
+// KEEP: later than any real day, and only forward from test to test, so the server never meets a time ahead of it.
 let now = Date.parse('2040-01-05T10:00:00Z')
 let othrys: Othrys
 
@@ -75,7 +75,6 @@ const left = ({
   file,
 )))
 
-// A card whose worker finished its turn and closed, in a copy with these files.
 const idleCard = async ({
   titan,
   key,
@@ -160,7 +159,6 @@ const hoursLater = async ({
 }) => {
   now += hours * HOUR_MS
   clock.set({ at: new Date(now).toISOString() })
-  // A saved change makes the server look at what is due.
   await titan.owner({
     args: [
       'task',
@@ -534,7 +532,6 @@ test(
   },
 )
 
-// Holds a program of the cleanup when its arguments name this, and notes when it is done.
 const hold = ({
   titan,
   command,
@@ -591,7 +588,6 @@ const hold = ({
   }
 }
 
-// Where the record of a copy's removed packages lies.
 const recordOf = ({ copy }: { copy: string }) => join(
   git({
     cwd: copy,

@@ -114,7 +114,6 @@ export const copyFolder = ({ path }: { path: string }): TaskFolder => sharedPare
   temp: false,
 })
 
-// The task's copy when Othrys made it in its own pool.
 export function poolCopy({ card }: { card: Card }): TaskFolder | undefined {
   if (card.copy?.via !== 'worktree') {
     return undefined

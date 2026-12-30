@@ -29,11 +29,9 @@ export interface Cleaned {
   later?: string
 }
 
-// How the copy of a card that only waits is cleaned: its packages and builds go, and everything else stays.
 export interface IdleCleanup {
   copy: TaskFolder
   reasonToStay({ leftover }: { leftover: Leftover }): string | undefined
-  // Runs the removal of one folder, so its caller can record it before and hold others back meanwhile.
   remove({
     leftover,
     run,
@@ -259,7 +257,6 @@ async function removeLeftover({
   deletedBeside,
 }: {
   leftover: Leftover
-  // The folder it is deleted beside; its own place when left out.
   deletedBeside?: string
   kept?: string
   attempt: SaveAttempt

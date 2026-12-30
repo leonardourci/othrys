@@ -11,14 +11,10 @@ export const IDLE_MS = 24 * HOUR_MS
 const REMOVED_FILE = 'othrys-removed-packages.json'
 const WORKTREE_GIT_DIR = /^gitdir: (.+)$/m
 
-// What went from a copy while its card was idle, so Othrys puts it back before an agent starts in it.
 export interface RemovedPackages {
   project: string
-  // The folders to bring back, relative to the copy.
   folders: string[]
-  // Since when the card was idle, saved once its cleanup ended, so a restart does not repeat it.
   idleSince?: string
-  // What the next agent in the copy must hear, kept until it did.
   note?: string
 }
 
@@ -146,7 +142,6 @@ async function ended({ work }: { work?: Promise<unknown> }): Promise<void> {
   }
 }
 
-// Takes one folder out of a copy; starts, settlements and handovers of the copy wait for its end.
 export async function removingFrom<T>({
   copy,
   run,
@@ -172,7 +167,6 @@ export const removalEnded = ({ copy }: { copy: string }): Promise<void> =>
 
 export const agentStartsIn = ({ copy }: { copy: string }): boolean => starting.has(copy)
 
-// Prepares a copy for an agent. No folder leaves it meanwhile, and a second start waits for the first.
 export async function preparingCopy({
   copy,
   run,

@@ -80,7 +80,6 @@ export function cleanupDeadline({
 
 interface Planned {
   at: number
-  // When the task was done, or when its card went idle. Another moment means another cleanup.
   since: string
   idle: boolean
 }

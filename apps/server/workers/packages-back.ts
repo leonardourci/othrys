@@ -11,7 +11,6 @@ const NAMED_FOLDERS = 5
 interface AgentStart {
   titanId: string
   task: string
-  // The folder the agent starts in.
   folder: string
   env: NodeJS.ProcessEnv
   signal?: AbortSignal
@@ -68,7 +67,7 @@ async function putBack({
     name,
   )))
   const facts = [
-    status === 'failed' && `\`${install!.command}\` failed to bring them back; its output is in ${logFile}.`,
+    install && status === 'failed' && `\`${install.command}\` failed to bring them back; its output is in ${logFile}.`,
     missing.length > 0 && `Not there now: ${missingText({ missing })}.`,
   ].filter(Boolean)
   const note = facts.length
@@ -102,7 +101,6 @@ async function putBack({
   } : line)
 }
 
-// Installs again what an idle copy lost, before an agent starts in it. The agent starts even when that fails.
 export async function bringPackagesBack({
   folder,
   ...start
@@ -133,7 +131,6 @@ export async function bringPackagesBack({
   }
 }
 
-// What an agent in this folder must still hear about packages Othrys removed.
 export function packagesNote({ folder }: { folder?: string }): {
   text: string
   heard(): void

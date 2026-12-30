@@ -40,7 +40,6 @@ function idleReasonToStay({
   return madeAgain ? undefined : 'its task goes on'
 }
 
-// Takes the packages and builds from the copy of a card that waits, and records each folder before it goes.
 export async function cleanIdleCopy({
   card,
   copy,
