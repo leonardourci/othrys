@@ -865,11 +865,16 @@ export async function leftoversIn({
       runQuietly,
     })
 
-    const decidedBelow = ({ path }: { path: string }) => nested.some(child => child.path === path && (child.kind === 'clone' || child.kind === 'cut-off cleanup'))
+    const decidedBelow = ({ path }: { path: string }) => nested.some(child => {
+      const checkoutOrCutOff = child.kind === 'clone' || child.kind === 'cut-off cleanup'
+
+      return child.path === path && checkoutOrCutOff
+    })
+    const sharesTempEntry = ({ path }: { path: string }) => items.some(item => item.path === path)
 
     return sizes({
       items: [
-        ...nested.filter(child => decidedBelow({ path: child.path }) || !items.some(item => item.path === child.path)),
+        ...nested.filter(child => decidedBelow({ path: child.path }) || !sharesTempEntry({ path: child.path })),
         ...items.filter(item => !decidedBelow({ path: item.path })),
       ],
       runQuietly,
