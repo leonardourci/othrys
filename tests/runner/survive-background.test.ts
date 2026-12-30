@@ -37,9 +37,13 @@ beforeAll(async () => {
 
 afterEach(forgetHeard)
 
-test(
-  'a worker that waits on its background command goes on with it through a restart, and closes only after the command ended',
-  async () => {
+test.each([
+  { version: 'before' },
+  { version: 'after' },
+])(
+  'a worker keeps its background command through a restart into version $version, and closes only after the command ended',
+  async ({ version }) => {
+    await othrys.restart({ runnerVersion: 'before' })
     const titan = await othrys.titan()
     const worker = await startWorker({
       titan,
@@ -64,7 +68,10 @@ test(
       what: 'the turn to end',
       check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.sessionActivity === 'finished',
     })
-    await othrys.restart({ restored: { id: titan.id } })
+    await othrys.restart({
+      runnerVersion: version,
+      restored: { id: titan.id },
+    })
     const control = await startWorker({
       titan,
       key: 'idle-control',
@@ -78,6 +85,51 @@ test(
     letGo({ hold: 'build' })
     await gone({ pid: job })
     await gone({ pid: worker.pid })
+  },
+)
+
+test(
+  'an interrupted turn in an old runner retires when settled and the next message resumes its conversation',
+  async () => {
+    await othrys.restart({ runnerVersion: 'before' })
+    const titan = await othrys.titan()
+    const worker = await startWorker({
+      titan,
+      key: 'interrupted-old-runner',
+      brief: 'Work through an upgrade until stopped [hold:old-runner-stop]',
+    })
+    await othrys.restart({
+      runnerVersion: 'after',
+      restored: { id: titan.id },
+    })
+    expect(await alive({ pid: worker.pid })).toBe(true)
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'interrupted-old-runner',
+      ],
+    })
+    await gone({ pid: worker.pid })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'interrupted-old-runner',
+        '--text',
+        'Continue in the new runner',
+        '--harness',
+        'codex',
+      ],
+    })
+    const next = await until({
+      what: 'the message to resume in the new runner',
+      check: () => heardWith({ text: 'Continue in the new runner' })[0],
+    })
+    expect(next.thread).toBe(worker.thread)
+    expect(next.parent).not.toBe(worker.parent)
+    expect(heardWith({ text: 'Continue in the new runner' })).toHaveLength(1)
+    letGo({ hold: 'old-runner-stop' })
   },
 )
 
