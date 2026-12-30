@@ -59,7 +59,6 @@ let shownNames: {
   names: ModelNames
 } | undefined
 
-// What every model an agent listed is called, shared with the page.
 export function modelNames(): ModelNames {
   const version = accountsVersion()
 

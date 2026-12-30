@@ -30,6 +30,10 @@ const names = namesOf({
       resolvedModel: 'claude-sonnet-5-6',
     },
     {
+      value: 'haiku',
+      label: 'Haiku 5.5',
+    },
+    {
       value: 'google/gemini-9-pro',
       label: 'Gemini 9 Pro',
     },
@@ -68,6 +72,10 @@ test.each([
   {
     model: 'sonnet[1m]',
     name: 'Claude Sonnet 5.6 (1M context)',
+  },
+  {
+    model: 'haiku',
+    name: 'Claude Haiku 5.5',
   },
   {
     model: 'google/gemini-9-pro',

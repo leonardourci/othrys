@@ -87,6 +87,21 @@ export function modelName({
   return id === model ? name : `${name} (1M context)`
 }
 
+// An alias listed without its model may still say the version in its label, as in “Opus 5.5”.
+function nameByLabel({ label }: { label: string }): string | undefined {
+  const words = label.toLowerCase().replace(
+    /^claude /,
+    '',
+  )
+
+  return nameById({
+    id: `claude-${words.replaceAll(
+      ' ',
+      '-',
+    )}`,
+  })
+}
+
 // The full name of a model in an agent's list, by the model it resolves to.
 export function optionName({ option }: { option: ModelOption }): string {
   const id = option.resolvedModel ?? option.value
@@ -94,7 +109,8 @@ export function optionName({ option }: { option: ModelOption }): string {
     ONE_MILLION,
     '',
   )
-  const name = nameById({ id: runs }) ?? option.label
+  const versioned = CLAUDE_ALIASES.includes(runs) ? nameByLabel({ label: option.label }) : undefined
+  const name = versioned ?? nameById({ id: runs }) ?? option.label
   const extended = [
     id,
     option.value,
