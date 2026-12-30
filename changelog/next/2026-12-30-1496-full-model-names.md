@@ -18,7 +18,7 @@ Nothing.
 
 ## For agents
 
-- Receipts, `state.md`, `othrys dispatch` and `othrys task show` give the full model name; use it with the owner. `othrys titan agent` adds `runs`. `--model` still takes an id or alias.
+- Receipts, `state.md`, `othrys dispatch` and `othrys card` give the full model name; use it with the owner. `othrys titan agent` adds `runs`. `--model` still takes an id or alias.
 
 ## Internal
 

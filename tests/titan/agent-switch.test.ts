@@ -227,7 +227,7 @@ test(
 )
 
 test(
-  'the state file and `task show` of a worker started on an alias name the version that alias ran',
+  'the state file and `othrys card` of a worker started on an alias name the version that alias ran',
   async () => {
     const page = await titan.page()
     await page.send({
@@ -269,10 +269,9 @@ test(
       check: () => taskStateText({ task: id }).includes('agent: Claude Opus 5.5, effort high, account claude:test'),
     })
     expect((await cardOf({ key: 'named-model' })).launch?.record?.model).toBe('claude-opus-5-5')
-    const { task: shown } = await titan.owner({
+    const { card: shown } = await titan.owner({
       args: [
-        'task',
-        'show',
+        'card',
         'named-model',
       ],
     })
