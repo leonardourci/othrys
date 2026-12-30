@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-**Room for the summary.** Widening a focused task card gives its summary more room instead of squeezing it.
+- **Room for the summary.** Widening a focused task card gives its summary more room instead of squeezing it.
 
 ## Upgrade notes
 
