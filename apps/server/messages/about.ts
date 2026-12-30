@@ -15,7 +15,7 @@ const KINDS = [
   UPDATE,
 ]
 
-export const aboutHelp = `--about takes ${KINDS.join(', ')}, such as --about decision "The owner said: keep the old file"`
+const aboutHelp = `--about takes ${KINDS.join(', ')}, such as --about decision "The owner said: keep the old file"`
 
 export function markedText({
   about,
