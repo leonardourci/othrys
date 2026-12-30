@@ -2341,7 +2341,7 @@ test.for([
     name: 'computer',
     viewport: COMPUTER,
     touch: false,
-    onlyOn: 'phone',
+    onlyOn: 'Phone',
     other: 'Computer',
     width: PHONE.width,
   },
@@ -2349,7 +2349,7 @@ test.for([
     name: 'phone',
     viewport: PHONE,
     touch: true,
-    onlyOn: 'computer',
+    onlyOn: 'Computer',
     other: 'Phone',
     width: 1200,
   },
@@ -2404,16 +2404,16 @@ test.for([
     await expect.poll(shows).toMatchObject({ scheme: 'light' })
     const before = await shows()
 
-    const madeForOne = await show({
+    const showMadeForOne = () => show({
       body,
       madeFor: [
         '--only-on',
-        onlyOn,
+        onlyOn.toLowerCase(),
         '--only-in',
         'dark',
       ],
     })
-    expect(madeForOne.version).toBe(2)
+    expect((await showMadeForOne()).version).toBe(2)
     await expect.poll(off).toEqual([
       other,
       'Light',
@@ -2425,7 +2425,7 @@ test.for([
     await expect.poll(shows).toEqual(madeForOneShows)
 
     const reasons = {
-      [other]: `Your agent made this drawing for a ${onlyOn} only. Want a ${other.toLowerCase()} version? Ask your agent for one, and this button turns on.`,
+      [other]: `Your agent made this drawing for a ${onlyOn.toLowerCase()} only. Want a ${other.toLowerCase()} version? Ask your agent for one, and this button turns on.`,
       Light: 'Your agent made this drawing in dark only. Want a light version? Ask your agent for one, and this button turns on.',
     }
 
@@ -2442,9 +2442,6 @@ test.for([
       }
 
       await expect.poll(() => tooltip.allTextContents()).toEqual([reason])
-      await button({ name }).click({ force: true })
-      expect(await button({ name }).getAttribute('aria-checked')).toBe('false')
-      expect(await shows()).toEqual(madeForOneShows)
     }
 
     await button({ name: 'Dark' }).press('ArrowLeft')
@@ -2456,5 +2453,21 @@ test.for([
     expect((await show({ body })).version).toBe(3)
     await expect.poll(off).toEqual([])
     await expect.poll(shows).toEqual(before)
+
+    await button({ name: onlyOn }).click()
+    await button({ name: 'Dark' }).click()
+    await showMadeForOne()
+    await expect.poll(off).toEqual([
+      other,
+      'Light',
+    ])
+
+    for (const name of Object.keys(reasons)) {
+      await button({ name }).click({ force: true })
+    }
+
+    await show({ body })
+    await expect.poll(off).toEqual([])
+    expect(await shows()).toEqual(madeForOneShows)
   },
 )
