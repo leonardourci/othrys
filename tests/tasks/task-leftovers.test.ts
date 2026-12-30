@@ -3892,7 +3892,6 @@ test(
       },
     })
     onTestFinished(() => othrys.restart({
-      restored: titan,
       whileStopped: () => {
         unlinkSync(runtimeParent)
         renameSync(
