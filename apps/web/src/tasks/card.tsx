@@ -174,6 +174,13 @@ const summaryWidths = ({ panel }: { panel: HTMLElement }): PanelSize => ({
     + (panel.nextElementSibling as HTMLElement).offsetWidth - SMALLEST_FOCUS_PANEL,
 })
 
+const summaryBasis = ({ width }: { width?: number }) => {
+  const insets = '2 * var(--chat-inset)'
+  const chosen = width === undefined ? `calc(50% - ${insets})` : `${width}px`
+
+  return `clamp(${SMALLEST_FOCUS_PANEL}px, ${chosen}, calc(100% - ${SMALLEST_FOCUS_PANEL}px - ${insets}))`
+}
+
 function startedText({ card }: { card: CardData }): string {
   const {
     model = card.settings?.model,
@@ -409,9 +416,7 @@ export const TitanCard = memo(function TitanCard({
     detailsLayout = 'min-h-0 flex-none'
   }
 
-  const besideStyle = chatBeside ? {
-    flexBasis: `clamp(${SMALLEST_FOCUS_PANEL}px, ${summaryWidth === undefined ? 'calc(50% - 2 * var(--chat-inset))' : `${summaryWidth}px`}, calc(100% - ${SMALLEST_FOCUS_PANEL}px - 2 * var(--chat-inset)))`,
-  } : {}
+  const besideStyle = chatBeside ? { flexBasis: summaryBasis({ width: summaryWidth }) } : {}
   const [
     draggedHeight,
     setDraggedHeight,
