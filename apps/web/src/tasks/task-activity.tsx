@@ -12,7 +12,7 @@ import { ChosenFilters, FilterChoices, toggledFilter } from '#web-shared/ui/filt
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
 import { useModelName } from '#web-accounts/model-names.ts'
-import { activityEntries, matchingEntries, type ActivityEntry, type ActivityKind } from './activity.ts'
+import { activityEntries, matchingEntries, type ActivityEntry, type ActivityKind } from '#tasks/activity.ts'
 import { LinkChip } from './card-links.tsx'
 import { OwnTask } from './task-reference.tsx'
 import { shortTime, UpdateLine } from './update-rows.tsx'

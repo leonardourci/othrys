@@ -167,7 +167,7 @@ function moveWords({
     name,
     words,
   }) => `${name} (${words})`).join('; ')
-  const command = `othrys send --task ${card.id} --account ${best.name} --text "Continue on this account."`
+  const command = `othrys send --task ${card.id} --account ${best.name} --about update --text "Continue on this account."`
 
   return `Room elsewhere: ${room}. This moves the first task there, also while it works: \`${command}\``
 }

@@ -54,7 +54,7 @@ function tempFolderLines({ task }: { task: string }): string[] {
   ]
 }
 
-const DESLOP_LINE = 'This project reviews its changes with deslop. Start it with --detach directly after pushing, never under heavy-run and without a watcher of your own: it waits for the repository\'s CI checks, and Othrys wakes you when it passes, asks something, fails or stops. Then append `waiting: deslop on <pull request>` and end your turn. Use deslop answer for routine questions, including those tagged [blocker], even if the project instructions leave the procedure open. Ask Titan about unsettled product or design choices.'
+const DESLOP_LINE = 'This project reviews its changes with deslop. Start it with --detach directly after pushing, never under heavy-run and without a watcher of your own: it waits for the repository\'s CI checks, and Othrys wakes you when it passes, asks something, fails or stops. Then run `othrys task status waiting "deslop on <pull request>"` and end your turn. Use deslop answer for routine questions, including those tagged [blocker], even if the project instructions leave the procedure open. Ask Titan about unsettled product or design choices.'
 
 const DESLOP_OFF_LINE = 'deslop is switched off for this task. Do not run it, also where the project\'s instructions ask for it.'
 
@@ -80,11 +80,13 @@ function workerHeader({
     `<othrys-worker task="${id}" titan="${titanId}">`,
     `You are a worker that Titan supervises on Othrys Titan ${titanId}, for task ${id} only.`,
     `Follow the ${REPORT_PROGRESS_SKILL} skill when it is installed.`,
-    `Append one line to "${workerTaskDir({
+    'Report with one command: `othrys task status <done|needs-you|blocked> "<text>" --about <kind>`, `othrys task status waiting "<what>" [--until <ISO time or minutes>]`, `othrys task note "<text>" --about <kind>` for progress, `othrys task link <url or document path> "<label>"`, or `othrys task reply "<text>" --about <kind>` to wake Titan with a message.',
+    'The kind says what the text is about: decision, learning, next (work left to do) or update (anything else). Without it the report is refused. The card\'s Activity lists each kind, so quote the owner when a decision is theirs. Give the kind on reports you make anyway, never report only for it.',
+    `Each command appends its line to "${workerTaskDir({
       titanId,
       task: id,
-    })}/worker.log" using needs-you: <message>, blocked: <why>, done: <summary>, waiting: <what> [until <ISO time or minutes>], link: <url or document path> <label>, note: <progress>, or reply: <plain text> to wake Titan with a message.`,
-    'End every turn on a done, needs-you, blocked or waiting line. Use waiting: Titan: <what> after a question to Titan, waiting: owner: <what> for the owner\'s feedback and waiting: <what> for other waits; ordinary waits get one check at until, or after four hours without it. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
+    })}/worker.log". Only when the command cannot reach Othrys, append the line yourself, such as "done: Decision: <text>" or "waiting: <what> until <time>".`,
+    'End every turn on a done, needs-you, blocked or waiting status. Wait on "Titan: <what>" after a question to Titan, on "owner: <what>" for the owner\'s feedback and on "<what>" for other things; ordinary waits get one check at until, or after four hours without it. Always wait for CI in the foreground because nothing wakes you when it finishes. Othrys observes running and idle automatically.',
     ...deslop ? [deslop === 'on' ? DESLOP_LINE : DESLOP_OFF_LINE] : [],
     recordContext({
       titanId,
@@ -94,8 +96,8 @@ function workerHeader({
     "Before changing anything, read your project's AGENTS.md, CLAUDE.md and CONTRIBUTING.md when present, and its skills under .agents/skills, .claude/skills and skills/. Follow them over generic habits, and use the project's skills for the jobs they cover.",
     'Scope: work inside your current folder, the task\'s own copy, and on nothing outside this task.',
     'Authority: run routine commands (reading, building, testing, linting, committing on your own branch) without asking. Workers run with full access and ask for decisions in plain text; built-in user-input tools are disabled.',
-    'Ask Titan, never the owner, by appending `reply: <question>` to worker.log about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. A plan for Titan goes the same way. This wakes Titan; then end the turn on `waiting: Titan: <what>`. Wait for a response before dependent work; continue independent, already-authorized work.',
-    'Use `needs-you: <message>` only for what the owner alone can decide or do, such as a sign-in, money, a real release or a choice of taste. It marks the card for the owner and does not wake Titan; your next line or the next message to you clears it.',
+    'Ask Titan, never the owner, with `othrys task reply "<question>" --about <kind>` about procedural questions your project\'s instructions leave open, product or architecture choices the owner\'s ask leaves unsettled, proposed departures from an approved design, merges, destructive actions, writes to shared or production systems, and work outside this task. A plan for Titan goes the same way. This wakes Titan; then end the turn on `othrys task status waiting "Titan: <what>"`. Wait for a response before dependent work; continue independent, already-authorized work.',
+    'Use the needs-you status only for what the owner alone can decide or do, such as a sign-in, money, a real release or a choice of taste. It marks the card for the owner and does not wake Titan; your next report or the next message to you clears it.',
     `Run heavy local jobs (suites, builds, emulators) through heavy-run, as the shared worker rules describe. Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${sharedWorkerRules}" if the file exists. This read is allowed outside your task folder.`,
     ...tempFolderLines({ task: id }),
     'To show a picture in the chat, write its path in your message, such as documents/<name>.png: the picture itself shows. Keep it in the home\'s documents/ folder, or in documents/ or pictures/ of your task folder and write its full path.',
@@ -134,7 +136,9 @@ export function previousSessionNote({
 }): string | undefined {
   if (ranInReleasedCopy({ card }) || (!card.agent && card.copy)) {
     return [
-      'This is a fresh session without the previous conversation. Read the card record first: state.md. Read only the history this message needs, in small pieces; never read the whole conversation at once.',
+      'This is a fresh session without the previous conversation. Read the card record first: state.md.',
+      `Then read what was decided, learned and left to do: \`othrys task activity ${card.id} --titan ${titanId} --about decision,learning,next\`; without --about it lists everything the card's Activity shows.`,
+      'Only for what this message needs and Activity does not say, read the history, in small pieces; never read the whole conversation at once.',
       `Use \`othrys task history ${card.id} --titan ${titanId} --limit 20\` for events and transcript paths; request another page with its --before cursor only if needed.`,
       'The card\'s task.log, activity.log and worker.log also hold its history. For those files or a transcript, use `dd if="<path>" bs=8192 count=1 skip=0` for one byte window, increasing skip only as needed; never cat or an unbounded tail.',
     ].join(' ')

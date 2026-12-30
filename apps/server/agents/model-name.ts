@@ -55,6 +55,8 @@ function nameById({ id }: { id: string }): string | undefined {
   ].join('-')
 }
 
+export type NameModel = ({ model }: { model?: string }) => string
+
 export function modelName({
   model,
   names = {},

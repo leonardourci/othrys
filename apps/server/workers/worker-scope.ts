@@ -245,7 +245,7 @@ function checkWorkerScope({
     inform({
       audience: 'agent',
       reason: 'Worker requested a Titan action',
-      clear: 'Append a note line to the assigned worker.log for a progress report.',
+      clear: 'Report progress with `othrys task note "<text>" --about <kind>`.',
     })
   }
 

@@ -1,6 +1,6 @@
 import { summaryComment } from '#web-hypnos/summary-reference.ts'
 import { NOTE_METADATA } from '#chat/note-reference.ts'
-import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, cutComment, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
 import { messageLookupCommand } from '#chat/message-reference.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -13,7 +13,6 @@ import type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
 const SURROUNDING_MESSAGES = 'Read surrounding messages: '
-const COMMENT_PREVIEW = 48
 
 // Edits read the newest list and write through, so a removed comment stays removed and back-to-back edits all land.
 export function commentUpdates({
@@ -286,22 +285,6 @@ export function commentReply({
   }
 
   return sections.join('\n\n')
-}
-
-export const cutComment = ({ text }: { text: string }) => {
-  if (text.length <= COMMENT_PREVIEW) {
-    return text
-  }
-
-  const words = text.slice(
-    0,
-    COMMENT_PREVIEW + 1,
-  ).replace(
-    /\s+\S*$/,
-    '',
-  )
-
-  return `${words}…`
 }
 
 const plainMarkdown = ({ text }: { text: string }) => text.replace(

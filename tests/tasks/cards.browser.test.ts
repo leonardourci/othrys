@@ -2046,6 +2046,8 @@ test(
         task.id,
         '--text',
         'Continue independent investigation',
+        '--about',
+        'update',
         '--actor',
         'titan',
       ],
