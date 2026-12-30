@@ -54,7 +54,7 @@ Othrys adds a count, as in `<!--a:2026-12-01/3-->`: the passes that did not use 
 
 ## Limits
 
-A session starts with `owner.md` and this Titan's file, which share one limit. Each project's file has a limit of its own and is loaded only while the project has an open card. Tokens are bytes / 3, without markers. The settings `titans.<titan>.memoryTokens` and `projects.<name>.memoryTokens` in `settings.json` hold a limit the owner changed.
+A session starts with `owner.md` and this Titan's file, which share one limit. Each project's file has a limit of its own and arrives once per session or compaction, when a supplied card or incoming message names the project, its folder or a task ID. Open-card counts alone do not load it. Changes to supplied notes still arrive. Shared `workers.md` has its own limit of 5000 estimated tokens; workers still load it as before. Tokens are bytes / 3, without markers. The settings `titans.<titan>.memoryTokens` , `projects.<name>.memoryTokens` and `global.workersMemoryTokens` in `settings.json` hold a limit the owner changed.
 
 The finish command does the archiving: it counts the pass on the dated notes this session had, moves the notes that are due to the archive, and over a limit archives the oldest aging notes until the file fits or none are left. Nothing is ever deleted. If a file is still over its limit, it refuses to finish until a card asks the owner about notes it quotes.
 
@@ -82,7 +82,7 @@ The finish command does the archiving: it counts the pass on the dated notes thi
    - Match the layout above: bullets under the right section, one fact each. When `archive.md` still holds a section that came from your own files, move it whole to `archive/titans/<titan>.md`: write it there first, check that it is there, then take it out. Leave a section of another Titan alone.
 8. Run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through> --json` and keep its `memory` and `archived` fields. When it refuses because of a limit:
    - Shorten the named files further, or move notes for a single situation to a document, and finish again.
-   - Only when nothing more can go, ask the owner on a card of that project, or on a new card without a worker: `othrys send --task <task> --to-owner --text "<question>" --idempotency-key <stable-key> --titan <titan>`. Quote the beginning of each note in question word for word, the first 40 characters (the whole note when it is shorter, at least 20), and offer to raise the limit, trim those notes or move them. Then finish again. While that card still waits for the owner, later passes finish on it, so never ask twice. Carry out the answer once it comes.
+   - Only when nothing more can go, ask the owner on a card of that project, or on a new card without a worker: `othrys send --task <task> --to-owner --text "<question>" --idempotency-key <stable-key> --titan <titan>`. Quote the beginning of each note in question word for word, the first 40 characters (the whole note when it is shorter, at least 20), and offer to raise the limit, trim those notes or move them. Then finish again. While that card still waits for the owner, later passes finish on it, so never ask twice. A pending question about shared worker notes covers passes of every Titan. Carry out the answer once it comes.
 
    If any part of the sweep or save could not complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` to preserve the previous sweep cursor.
 
