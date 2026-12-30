@@ -1,6 +1,7 @@
 import type { AgentConfig } from '#workers/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { useModels } from './agent-picker.tsx'
+import { useModelName } from '#web-accounts/model-names.ts'
 import { modelOptions } from '#web-accounts/model-options.ts'
 import { resolvedAccount, useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 
@@ -14,6 +15,7 @@ export function useAgentLabel({
   connected: boolean
 }) {
   const { effective } = useTitanDispatch({ command })
+  const nameModel = useModelName()
   const account = resolvedAccount({
     effective,
     agent,
@@ -33,7 +35,7 @@ export function useAgentLabel({
   const effort = agent.effort ?? model?.defaultEffort
 
   return [
-    model?.label ?? agent.model ?? agent.harness,
+    picker.value ? nameModel({ model: picker.value }) : agent.harness,
     effort,
   ].filter(Boolean).join(', ')
 }

@@ -7,6 +7,7 @@ import { Button, type Option } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, hasIcon, Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { PickerField, PickerShell, useModels, type CellMark } from './agent-picker.tsx'
+import { useModelName } from '#web-accounts/model-names.ts'
 import { modelOptions } from '#web-accounts/model-options.ts'
 import { AccountModelPicker, accountName, type Selection } from '#web-accounts/account-model-picker.tsx'
 import { AgentSettingsMenu, choiceIcon, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
@@ -84,6 +85,7 @@ export function AgentPickers({
     command,
     connected: connected && !!account,
   })
+  const nameModel = useModelName()
   const picker = modelOptions({
     models: catalog.models ?? [],
     selected: agent.model,
@@ -170,7 +172,7 @@ export function AgentPickers({
     }
   }
 
-  const modelLabel = picker.options.find(option => option.value === picker.value)?.label ?? agent.model ?? 'Model'
+  const modelLabel = picker.value ? nameModel({ model: picker.value }) : 'Model'
   const locked = !connected || disabled
   const startChoosesAccount = notStarted && runOrder({
     effective,

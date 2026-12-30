@@ -1732,8 +1732,7 @@ test(
       { name: 'Activity' },
     ).click()
     await details.getByText(
-      'claude:test · Opus · high effort',
-      { exact: true },
+      /^claude:test · Claude Opus .+ · high effort$/,
     ).waitFor()
     const created = details.locator('.update-row').filter({ hasText: 'Created' })
     await created.getByText('Initial request: “The photos take too long.”').waitFor()

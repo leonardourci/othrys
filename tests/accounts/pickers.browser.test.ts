@@ -203,14 +203,14 @@ test(
       },
     )
     await openModels()
-    await option({ name: 'Haiku 5.5' }).waitFor()
+    await option({ name: 'Claude Haiku 5.5' }).waitFor()
     const search = page.getByRole(
       'combobox',
       { name: 'Search models' },
     )
     await search.fill('5.5 haiku')
     await expect.poll(() => models.getByRole('option').count()).toBe(1)
-    await option({ name: 'Haiku 5.5' }).waitFor()
+    await option({ name: 'Claude Haiku 5.5' }).waitFor()
     await search.fill('')
 
     await page.getByRole(
@@ -236,10 +236,10 @@ test(
       )
     })
     await openModels()
-    await option({ name: 'Haiku 5.5' }).waitFor()
+    await option({ name: 'Claude Haiku 5.5' }).waitFor()
     expect(await page.locator('body').getAttribute('data-loading-seen')).toBeNull()
 
-    await option({ name: 'Sonnet 5.5' }).evaluate(row => {
+    await option({ name: 'Claude Sonnet 5.5' }).evaluate(row => {
       row.dataset.seen = 'kept'
     })
     const recorded = othrys.claude.models.list
@@ -258,8 +258,8 @@ test(
         { name: 'Reload models' },
       ).click()
       await option({ name: 'Lyra' }).waitFor()
-      await option({ name: 'Haiku 5.5' }).waitFor({ state: 'detached' })
-      expect(await option({ name: 'Sonnet 5.5' }).getAttribute('data-seen')).toBe('kept')
+      await option({ name: 'Claude Haiku 5.5' }).waitFor({ state: 'detached' })
+      expect(await option({ name: 'Claude Sonnet 5.5' }).getAttribute('data-seen')).toBe('kept')
 
       othrys.claude.models.failure = 'Claude Code could not list its models'
       await page.getByRole(

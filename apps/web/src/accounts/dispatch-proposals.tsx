@@ -5,8 +5,37 @@ import type { DispatchChange } from '#accounts/dispatch-check.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-connection/connection.ts'
 import { useTitanDispatch } from './heads-dispatch.ts'
+import { useModelName, type NameModel } from './model-names.ts'
 
-const shown = ({ value }: { value: unknown }) => value === undefined ? 'none' : JSON.stringify(value)
+function shown({
+  path,
+  value,
+  nameModel,
+}: {
+  path: string
+  value: unknown
+  nameModel: NameModel
+}): string {
+  if (value === undefined) {
+    return 'none'
+  }
+
+  const field = path.split('/').at(-1)
+
+  return JSON.stringify(
+    value,
+    // eslint-disable-next-line othrys/object-params -- JSON.stringify calls its replacer with a key and a value.
+    (
+      key,
+      part: unknown,
+    ) => {
+      const isModel = (key || field) === 'model' && typeof part === 'string'
+
+      return isModel ? nameModel({ model: part }) : part
+    },
+  )
+}
+
 const COMMAND_PREVIEW_FIELDS = [
   'name',
   'args',
@@ -93,6 +122,8 @@ export function DispatchProposals({
     notify,
   })
 
+  const nameModel = useModelName()
+
   return proposals.map(({
     proposal,
     status,
@@ -123,9 +154,17 @@ export function DispatchProposals({
           <ul>
             {changes.map(change => (
               <li key={change.path}>
-                <code>{change.path}</code> {shown({ value: change.before })}
+                <code>{change.path}</code> {shown({
+                  path: change.path,
+                  value: change.before,
+                  nameModel,
+                })}
                 {' → '}
-                {shown({ value: change.after })}
+                {shown({
+                  path: change.path,
+                  value: change.after,
+                  nameModel,
+                })}
               </li>
             ))}
           </ul>
