@@ -2698,7 +2698,7 @@ test(
     ]))
     const unownedPaths = all.stays.filter((entry: { kind: string }) => entry.kind === 'unowned folder').map((entry: { path: string }) => entry.path)
     expect(unownedPaths).not.toContain(folder)
-    expect(unownedPaths.map(path => basename(path))).not.toContain(basename(ownedCopy))
+    expect(unownedPaths.map((path: string) => basename(path))).not.toContain(basename(ownedCopy))
     expect(readFileSync(
       join(
         process.env.OTHRYS_HOME!,
