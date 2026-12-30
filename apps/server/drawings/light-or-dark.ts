@@ -1,7 +1,7 @@
 // KEEP: Chromium answers a page's light or dark questions with the computer's setting, not its frame's, so this part of the script in frame.ts answers them. The frame's name says how to start, since a page's script can ask before Othrys can send a message.
 export const LIGHT_OR_DARK = String.raw`
   let scheme = ['light', 'dark'].find(known => known === window.name)
-  const ALWAYS = '(min-width: 0px)', NEVER = '(max-width: -1px)'
+  const ALWAYS = '(min-width: 0px)', NEVER = '(width < 0px)'
   const answer = query => query.replace(/\(\s*prefers-color-scheme\s*(?::\s*([\w-]+)\s*)?\)/gi,
     (_, wanted) => !wanted || wanted.toLowerCase() === scheme ? ALWAYS : NEVER)
   const answers = new Map()
