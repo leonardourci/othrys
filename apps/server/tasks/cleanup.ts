@@ -117,6 +117,51 @@ function plannedCleanup({
   }
 }
 
+async function dropOlderDrawings({
+  titanId,
+  task,
+  due,
+}: {
+  titanId: string
+  task: string
+  due(): boolean
+}): Promise<void> {
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      if (!due()) {
+        return
+      }
+
+      const card = writer.state.cards[task]!
+      pruneDrawingFiles({
+        home: othrysHome(),
+        titan: titanId,
+        card,
+      })
+
+      if (!card.drawings?.some(drawing => drawing.versions.length > 1)) {
+        return
+      }
+
+      writer.append({
+        event: {
+          ...base({
+            state: writer.state,
+            meta: {
+              actor: 'othrys',
+              at: new Date().toISOString(),
+            },
+            cardId: task,
+          }),
+          type: 'task.drawings-pruned',
+          data: {},
+        },
+      })
+    },
+  })
+}
+
 let lastTurn: Promise<void> = Promise.resolve()
 
 export function createTaskCleanup({
@@ -278,40 +323,13 @@ export function createTaskCleanup({
         return
       }
 
-      await withWriter({
-        titanId,
-        fn: ({ writer }) => {
-          if (!due()) {
-            return
-          }
-
-          const card = writer.state.cards[task]!
-          pruneDrawingFiles({
-            home: othrysHome(),
-            titan: titanId,
-            card,
-          })
-
-          if (!card.drawings?.some(drawing => drawing.versions.length > 1)) {
-            return
-          }
-
-          writer.append({
-            event: {
-              ...base({
-                state: writer.state,
-                meta: {
-                  actor: 'othrys',
-                  at: new Date().toISOString(),
-                },
-                cardId: task,
-              }),
-              type: 'task.drawings-pruned',
-              data: {},
-            },
-          })
-        },
-      })
+      if (!idle) {
+        await dropOlderDrawings({
+          titanId,
+          task,
+          due,
+        })
+      }
 
       const folder = taskRuntimeDir({ task })
       const entry = lstatSync(
