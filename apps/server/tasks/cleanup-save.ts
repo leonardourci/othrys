@@ -254,14 +254,6 @@ export async function saveLeftover({
   }
 
   if (leftover.kind === 'clone') {
-    mkdirSync(
-      to,
-      {
-        recursive: true,
-        mode: 0o700,
-      },
-    )
-
     const reason = await readableCheckout({ path })
 
     if (reason) {
@@ -270,6 +262,14 @@ export async function saveLeftover({
         message: reason,
       })
     }
+
+    mkdirSync(
+      to,
+      {
+        recursive: true,
+        mode: 0o700,
+      },
+    )
 
     const clone = lstatSync(join(
       path,
@@ -364,8 +364,7 @@ export async function saveLeftover({
     return
   }
 
-  // KEEP: files in disposable folders can still be results; keep those without retaining their generated neighbours.
-  const names = new Set(linksInto({
+  const linkedResultNames = new Set(linksInto({
     folder,
     links,
   }).filter(name => within({
@@ -435,7 +434,7 @@ export async function saveLeftover({
     }
 
     const result = /\.(?:aab|ipa|log)$/i.test(from) || basename(from) === 'mapping.txt' || /screenshot/i.test(inside)
-    const linked = [...names].some(name => (!name && leftover.kind !== 'packages') || (Boolean(name) && (inside === name || inside.startsWith(`${name}/`))))
+    const linked = [...linkedResultNames].some(name => (!name && leftover.kind !== 'packages') || (Boolean(name) && (inside === name || inside.startsWith(`${name}/`))))
 
     if (result || linked) {
       await copyEntry({

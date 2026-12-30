@@ -75,11 +75,8 @@ export async function readableCheckout({ path }: { path: string }): Promise<stri
     return 'git cannot read its checkout'
   }
 
-  if (existsSync(join(
-    path,
-    '.gitmodules',
-  ))) {
-    return 'it has submodules'
+  if (hasSubmodules({ path })) {
+    return SUBMODULES_REASON
   }
 
   const common = await commonDir({ cwd: path })

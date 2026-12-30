@@ -866,12 +866,11 @@ export async function leftoversIn({
       links,
       runQuietly,
     })
-    const disposable = nested
 
     return sizes({
       items: [
-        ...disposable,
-        ...items.filter(item => !disposable.some(child => child.path === item.path)),
+        ...nested,
+        ...items.filter(item => !nested.some(child => child.path === item.path)),
       ],
       runQuietly,
     })
