@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
+import { until } from '../until.ts'
 import { writeRecord } from './write-record.ts'
 
 const [
@@ -20,6 +21,37 @@ const path = join(
   'systemd/user',
   name || '',
 )
+const serverFile = join(
+  process.env.OTHRYS_HOME,
+  'server.json',
+)
+
+// As systemd does, returns only once the server's process has ended.
+const stopServer = async () => {
+  const { pid } = JSON.parse(readFileSync(
+    serverFile,
+    'utf8',
+  ))
+  process.kill(
+    pid,
+    'SIGTERM',
+  )
+  await until({
+    what: 'the service to stop',
+    check: () => {
+      try {
+        process.kill(
+          pid,
+          0,
+        )
+
+        return false
+      } catch {
+        return true
+      }
+    },
+  })
+}
 
 if (action === 'show' && existsSync(join(
   process.env.OTHRYS_HOME,
@@ -42,26 +74,17 @@ if (action === 'show' && existsSync(join(
     'utf8',
   )
   const server = JSON.parse(readFileSync(
-    join(
-      process.env.OTHRYS_HOME,
-      'server.json',
-    ),
+    serverFile,
     'utf8',
   ))
   console.log(`FragmentPath=${path}\nNeedDaemonReload=${unit === current ? 'no' : 'yes'}\nDropInPaths=\nMainPID=${server.pid}`)
 } else if (action === 'stop') {
-  const server = JSON.parse(readFileSync(
-    join(
-      process.env.OTHRYS_HOME,
-      'server.json',
-    ),
-    'utf8',
-  ))
-  process.kill(
-    server.pid,
-    'SIGTERM',
-  )
+  await stopServer()
 } else if (action === 'restart' || action === 'start') {
+  if (action === 'restart' && existsSync(serverFile)) {
+    await stopServer()
+  }
+
   const unit = readFileSync(
     path,
     'utf8',
