@@ -243,7 +243,7 @@ test(
         message,
       ],
     })
-    expect((await agent.refused({
+    await agent.run({
       args: [
         'schedule',
         '--id',
@@ -251,12 +251,85 @@ test(
         '--change',
         JSON.stringify({ title: 'Changed' }),
       ],
-    })).code).toBe('VALIDATION_ERROR')
-    await titan.owner({
+    })
+    await agent.run({
       args: [
         'schedule',
         '--id',
         id,
+        '--enabled',
+        'off',
+      ],
+    })
+    expect(readSchedules().find(saved => saved.id === id)!.schedule!.enabled).toBe(false)
+    const changes = [
+      [
+        '--enabled',
+        'on',
+      ],
+      [
+        '--change',
+        JSON.stringify({
+          when: {
+            kind: 'once',
+            at: '2026-12-30T14:00:00.000Z',
+          },
+        }),
+      ],
+      [
+        '--change',
+        JSON.stringify({
+          action: {
+            ...schedule.action,
+            instructions: 'Another review',
+          },
+        }),
+      ],
+    ]
+
+    for (const change of changes) {
+      expect((await agent.refused({
+        args: [
+          'schedule',
+          '--id',
+          id,
+          ...change,
+        ],
+      })).code).toBe('VALIDATION_ERROR')
+    }
+
+    await agent.run({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--enabled',
+        'on',
+        '--ask',
+        WORDS,
+        '--message',
+        message,
+      ],
+    })
+    expect(readSchedules().find(saved => saved.id === id)!.schedule!.enabled).toBe(true)
+    const destination = await app.titan()
+    await agent.run({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--move-to',
+        destination.id,
+      ],
+    })
+    expect(readSchedules().find(saved => saved.id === id)!.schedule!.titanId).toBe(destination.id)
+    await agent.run({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--titan',
+        destination.id,
         '--delete',
       ],
     })
