@@ -12,7 +12,7 @@ import { findCard } from '#tasks/push-rules.ts'
 import { drawingAddress, saveDrawing } from './files.ts'
 import type { MadeFor } from './model.ts'
 import { packDrawingPage } from './pack.ts'
-import { tooWideOnPhone } from './too-wide.ts'
+import { showsNothing } from './shows-nothing.ts'
 
 const TITLE = /<title>([^<]+)<\/title>/i
 const DIGEST_LENGTH = 16
@@ -160,7 +160,7 @@ export async function showDrawing({
     name,
   })
 
-  const tooWide = onlyOn === 'computer' ? [] : await tooWideOnPhone({ html })
+  const isEmpty = await showsNothing({ html })
   const server = await readServer({ titanId })
   const address = drawingAddress({
     token: localToken(),
@@ -178,6 +178,6 @@ export async function showDrawing({
       server.url,
     ).href : address,
     ...(missing.length ? { missing } : {}),
-    ...(tooWide.length ? { tooWide } : {}),
+    ...(isEmpty ? { showsNothing: true } : {}),
   }
 }
