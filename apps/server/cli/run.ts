@@ -37,6 +37,8 @@ othrys task start <task> --level <level> [--ask <owner words> --message <owner-m
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
+othrys task pin <task>
+othrys task unpin <task>
 othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
 othrys task times <task> [--from <time>] [--to <time>]
@@ -126,6 +128,7 @@ which append the line to their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.
+A pinned task stands on top of its list and stays on the board after it is done.
 `
 
 const CREATE_OPTIONS: Options = {
@@ -166,6 +169,8 @@ const ROUTES: Record<string, {
       'start',
       'hide',
       'unhide',
+      'pin',
+      'unpin',
       'merge',
       'project',
       'queued',
