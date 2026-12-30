@@ -385,7 +385,7 @@ test(
 )
 
 test(
-  'an explicit owner wait stays quiet past its time and is listed with the next owner message',
+  'an explicit owner wait and Titan\'s own question stay quiet past their time and are listed with the next owner message',
   async () => {
     const {
       titan,
@@ -402,27 +402,11 @@ test(
         'Choose a format',
       ],
     })
-    const attention=await titan.owner({
-      args:[
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'owner-attention',
-        '--title',
-        'Approve an example',
-      ],
-    })
     const before=heard({titan}).length
     await workerLine({
       titan,
       key:task.id,
       line:'waiting: owner: Feedback on the synthetic export until 2000-01-01T00:00:00Z',
-    })
-    await workerLine({
-      titan,
-      key:attention.card.id,
-      line:'needs-you: Approve the synthetic example',
     })
     await titan.owner({
       args:[
@@ -449,7 +433,6 @@ test(
       && input.includes('Waiting on the owner') && input.includes('Feedback on the synthetic export')),
     })
     const ownerInput=main.received.find(input=>input.includes('Show what is waiting for my feedback.'))!
-    expect(ownerInput).toContain('Approve the synthetic example')
     expect(ownerInput).toContain('Choose the synthetic export format')
     await titan.owner({
       args:[
@@ -465,11 +448,6 @@ test(
       titan,
       key:task.id,
       line:'waiting: Export approved until 2099-01-01T00:00:00Z',
-    })
-    await workerLine({
-      titan,
-      key:attention.card.id,
-      line:'waiting: Example approved until 2099-01-01T00:00:00Z',
     })
     await titan.chat({text:'Read the cleared owner decisions.'})
     const cleared=main.received.find(input=>input.includes('Read the cleared owner decisions.'))!

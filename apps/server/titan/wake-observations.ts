@@ -1,3 +1,4 @@
+import { newsIsOver } from './card-feed.ts'
 import { isNotice, staleNotice } from './notices.ts'
 import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
@@ -22,6 +23,9 @@ export function observeWakeEvent({
       state,
       note,
       event,
+    }) && !newsIsOver({
+      state,
+      note,
     }))
 
     if (current.length !== notes.length) {
@@ -92,7 +96,8 @@ export function observeWakeEvent({
     const card = state.cards[event.cardId]
 
     if (card && taskDone({card})) {
-      state.contextNotes = state.contextNotes?.filter(note => note.task !== card.id)
+      state.contextNotes = state.contextNotes?.filter(note => note.recorded
+        || note.task !== card.id)
     }
   }
 
@@ -123,10 +128,6 @@ export function observeWakeEvent({
       continue
     }
 
-    if (event.type === 'task.worker-line' && event.data.code === 'needs-you') {
-      continue
-    }
-
     const titanOwnFact = !reason.card && event.cardId === TITAN_CARD
     const aboutNoTask = reason.kind === 'slot free' || titanOwnFact
 
@@ -142,7 +143,6 @@ export function observeWakeEvent({
           ...reason,
         }),
         report: !isNotice({ note: { wake: reason } }),
-        ...(event.type === 'task.done-checked' ? {topic:'report:done'} : {}),
         wake: reason,
         from: event.actor,
       },

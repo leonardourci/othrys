@@ -77,6 +77,7 @@ export interface Reply {
   updatedSeq?: number
   turnStartedAt?: string
   worker?: CardWorkerInput
+  fromOwner?: boolean
   accepted?: boolean
   text?: string
   context?: string
