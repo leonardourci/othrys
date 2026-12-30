@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useState } from 'react'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { pickName } from '#titan/titan-names.ts'
@@ -32,8 +33,8 @@ function AccountsSelect({
 }) {
   const [
     open,
-    setOpen,
-  ] = useState(false)
+    toggleOpen,
+  ] = useDisclosure({ initial: false })
 
   const toggle = ({ account }: { account: string }) => change({
     chosen: chosen.includes(account) ? chosen.filter(other => other !== account) : [
@@ -49,7 +50,7 @@ function AccountsSelect({
         className="min-h-7.5 flex-wrap justify-start gap-1.5 bg-surface px-2 py-1"
         aria-label="Accounts"
         aria-expanded={open}
-        onClick={() => setOpen(value => !value)}
+        onClick={() => toggleOpen()}
       >
         {chosen.length ? chosen.map(account => <Chip key={account}>{account}</Chip>) : <span className="text-muted">Every account</span>}
       </Button>

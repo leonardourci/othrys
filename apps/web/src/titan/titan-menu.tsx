@@ -76,6 +76,7 @@ export function OtherTitanMenu({
 export function TitanMenu({
   titan,
   at,
+  opener,
   close,
   rename,
   changeIcon,
@@ -83,6 +84,7 @@ export function TitanMenu({
 }: {
   titan: TitanSummary
   at: TitanMenuPlace['at']
+  opener: HTMLElement
   close(): void
   rename(): void
   changeIcon(): void
@@ -91,7 +93,12 @@ export function TitanMenu({
   const hypnos = useHypnosView()
 
   return (
-    <ContextMenu label={`${titanTitle(titan)} menu`} at={at} close={close}>
+    <ContextMenu
+      label={`${titanTitle(titan)} menu`}
+      at={at}
+      trigger={{ current: opener }}
+      close={close}
+    >
       <MenuTitle titan={titan} />
       <Button
         role="menuitem"
