@@ -8,24 +8,22 @@ import type { ContextNote } from './context-notes.ts'
 
 interface Hearing {
   wakes: boolean
-  // Stays open until Titan marks it processed; all other news is only told.
-  processed: boolean
+  staysOpenUntilProcessed: boolean
 }
 
 const WAKES_UNTIL_PROCESSED: Hearing = {
   wakes: true,
-  processed: true,
+  staysOpenUntilProcessed: true,
 }
 const WAKES_ONCE: Hearing = {
   wakes: true,
-  processed: false,
+  staysOpenUntilProcessed: false,
 }
 const WITH_THE_NEXT_TURN: Hearing = {
   wakes: false,
-  processed: false,
+  staysOpenUntilProcessed: false,
 }
 
-// Everything a Titan hears of its cards. A new kind is one line here and its words in newsOf.
 const CARD_NEWS = {
   done: WAKES_UNTIL_PROCESSED,
   blocked: WAKES_UNTIL_PROCESSED,
@@ -112,9 +110,9 @@ function newsOf({ event }: { event: TitanEvent }): News[] {
     ] : []
   })
   const kind = newsKind({ kind: code })
+  const toldAfterCopyCheck = !!checkCopy
 
-  // A done line of a task with a copy is told once Othrys checked the copy.
-  return kind && !checkCopy ? [
+  return kind && !toldAfterCopyCheck ? [
     {
       id: event.id,
       kind,
@@ -131,7 +129,6 @@ export function cardNews({ event }: { event: TitanEvent }): CardNews[] {
   }))
 }
 
-// The owner answered or looked at the drawing, or the card went to another Titan.
 export function newsIsOver({
   state,
   note,

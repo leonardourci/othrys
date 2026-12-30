@@ -125,7 +125,6 @@ export function taskStateLines({
   card: Card
   links?: Link[]
   queued?: TitanState
-  // The owner's words to the worker and its progress notes, which stay on the card and never reach Titan's turns.
   conversation?: boolean
 }): string[] {
   const status = cardStatus({

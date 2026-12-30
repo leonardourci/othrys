@@ -10,7 +10,7 @@ export const MARKS = {
 
 export type MarkedKind = keyof typeof MARKS
 
-// Every reader of a transcript leaves an othrys-context block out, so it never shows as the owner's words.
+// KEEP: Every reader of a transcript leaves an othrys-context block out, so the line never shows as the owner's words.
 export const askToRecord = ({ text }: { text: string }) =>
   `${text}\n\n<othrys-context>If this decides or changes something, record it in your next report with --about decision.</othrys-context>`
 

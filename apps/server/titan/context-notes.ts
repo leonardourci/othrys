@@ -273,7 +273,7 @@ export function applyContextNotes({
     text,
     topic,
     wakes,
-    processed,
+    staysOpenUntilProcessed,
   } of cardNews({ event })) {
     add({
       id,
@@ -281,7 +281,7 @@ export function applyContextNotes({
       topic,
       report: wakes,
       recorded: !wakes,
-      heardOnce: !processed,
+      heardOnce: !staysOpenUntilProcessed,
       mainOnly: kind === 'reply',
     })
   }
@@ -569,7 +569,6 @@ function newestLines({
   ] : lines
 }
 
-// A report that already comes whole in this turn holds its own decisions, so they are not said twice.
 function cardNewsLines({
   given: {
     updates,
@@ -582,14 +581,15 @@ function cardNewsLines({
   state: TitanState
 }): string[] {
   const whole = updates.filter(note => inFull.has(note.id))
+  const notInAWholeReport = ({ note }: { note: ContextNote }) =>
+    !whole.some(report => report.task === note.task && report.text.includes(note.text))
   const lines = [
     ...updates.filter(note => note.heardOnce).map(note => cardLine({
       note,
       state,
     })),
     ...newestLines({
-      notes: recorded.filter(note => !whole.some(report => report.task === note.task
-        && report.text.includes(note.text))),
+      notes: recorded.filter(note => notInAWholeReport({ note })),
       state,
       chars: RECORDED_TURN_CHARS,
       omittedText: 'older ones omitted; `othrys task activity <task> --about decision,learning,next` lists them',
