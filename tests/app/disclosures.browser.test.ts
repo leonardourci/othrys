@@ -110,7 +110,8 @@ test(
     await oracle.getByRole(
       'option',
       { name: /Accounts/ },
-    ).first().click()
+    ).first()
+      .click()
     await page.locator('.settings-route').waitFor()
     await page.keyboard.press(shortcut)
     await page.locator('.settings-route').waitFor({ state: 'hidden' })
