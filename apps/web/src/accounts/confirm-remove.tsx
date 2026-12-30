@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { useEffect, useRef } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 
@@ -19,8 +20,9 @@ export function ConfirmRemove({
 }) {
   const [
     open,
-    setOpen,
-  ] = useState(false)
+    toggleOpen,
+    closeOpen,
+  ] = useDisclosure({ initial: false })
   const trigger = useRef<HTMLButtonElement>(null)
   const keep = useRef<HTMLButtonElement>(null)
 
@@ -34,7 +36,7 @@ export function ConfirmRemove({
   )
 
   const cancel = () => {
-    setOpen(false); trigger.current?.focus()
+    closeOpen(); trigger.current?.focus()
   }
 
   return (
@@ -53,7 +55,7 @@ export function ConfirmRemove({
         title={label}
         aria-expanded={open}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={() => toggleOpen()}
       ><Icon name={icon} size={ICON_SIZE.inline} />
       </Button>
       <div
@@ -68,7 +70,7 @@ export function ConfirmRemove({
         <Button
           variant="primary"
           onClick={() => {
-            setOpen(false)
+            closeOpen()
             trigger.current?.closest(`:has(${then})`)?.querySelector<HTMLElement>(then)
               ?.focus()
             remove()
