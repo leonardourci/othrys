@@ -1,6 +1,5 @@
 import type { ModelOption } from './provider.ts'
 
-// What the agents' own model lists add to the rules below, such as the version `opus` runs now.
 export type ModelNames = Record<string, string>
 
 export const CLAUDE_ALIASES = [
@@ -56,7 +55,6 @@ function nameById({ id }: { id: string }): string | undefined {
   ].join('-')
 }
 
-// The full name of a model from its id or alias. A model nobody knows shows its whole id.
 export function modelName({
   model,
   names = {},
@@ -87,7 +85,6 @@ export function modelName({
   return id === model ? name : `${name} (1M context)`
 }
 
-// An alias listed without its model may still say the version in its label, as in “Opus 5.5”.
 function nameByLabel({ label }: { label: string }): string | undefined {
   const words = label.toLowerCase().replace(
     /^claude /,
@@ -102,7 +99,6 @@ function nameByLabel({ label }: { label: string }): string | undefined {
   })
 }
 
-// The full name of a model in an agent's list, by the model it resolves to.
 export function optionName({ option }: { option: ModelOption }): string {
   const id = option.resolvedModel ?? option.value
   const runs = id.replace(
@@ -126,14 +122,13 @@ export function namesOf({ options }: { options: ModelOption[] }): ModelNames {
     const isDefault = option.value === 'default'
     const known = names[option.value]
     const name = optionName({ option })
-    // Logins can list one alias differently after an update; the newest version is the one in use.
-    const isNewer = known === undefined || name.localeCompare(
+    const isNewestVersionListed = known === undefined || name.localeCompare(
       known,
       'en',
       { numeric: true },
     ) > 0
 
-    if (!isDefault && isNewer && name !== modelName({ model: option.value })) {
+    if (!isDefault && isNewestVersionListed && name !== modelName({ model: option.value })) {
       names[option.value] = name
     }
   }

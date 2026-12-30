@@ -52,7 +52,6 @@ interface PickerPlace {
 // The menu shows one arrow for all its settings, where the effort has an arrow and side spacing of its own.
 const EFFORT_ARROW = 24
 
-// In a message box the pickers share a line with its buttons, fold into one menu when that is enough, and otherwise take a line of their own.
 function placeInBar({
   bar,
   room,
@@ -81,9 +80,9 @@ function placeInBar({
   const fast = row.querySelector<HTMLElement>('.fast-toggle')?.offsetWidth ?? 0
   const effort = row.querySelector('.select') ? EFFORT_ARROW : 0
   const menu = full - fast - effort
-  // Room for Stop is kept, so the box does not grow when a turn starts.
-  const stop = buttons.some(button => button.matches('.composer-stop')) ? 0 : parseFloat(minHeight) + gap
-  const ownLine = menu > beside - stop
+  const stopShown = buttons.some(button => button.matches('.composer-stop'))
+  const roomKeptForStop = stopShown ? 0 : parseFloat(minHeight) + gap
+  const ownLine = menu > beside - roomKeptForStop
 
   return {
     ownLine,
@@ -91,7 +90,6 @@ function placeInBar({
   }
 }
 
-// Elsewhere the pickers only fold, once their row is wider than the room it gets.
 export function usePickerPlace({
   room,
   row,

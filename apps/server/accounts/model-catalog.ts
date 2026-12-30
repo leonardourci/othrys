@@ -77,7 +77,6 @@ export const fullModelName = ({ model }: { model?: string }): string => modelNam
   names: modelNames(),
 })
 
-// The model an alias stands for right now, on one login or on any, so a record keeps saying what ran.
 export const resolvedModel = ({
   harness,
   folder,
