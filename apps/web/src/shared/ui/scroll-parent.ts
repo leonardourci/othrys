@@ -8,8 +8,17 @@ const parentWhere = ({
   matches({ parent }: { parent: HTMLElement }): boolean
 }) => {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    if (SCROLLS.test(getComputedStyle(parent).overflowY) && matches({ parent })) {
+    const {
+      overflowY,
+      position,
+    } = getComputedStyle(parent)
+
+    if (SCROLLS.test(overflowY) && matches({ parent })) {
       return parent
+    }
+
+    if (position === 'fixed') {
+      return null
     }
   }
 
