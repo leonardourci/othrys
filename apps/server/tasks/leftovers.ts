@@ -579,6 +579,8 @@ export async function packagesIn({
     command: 'find',
     args: [
       path,
+      '-mindepth',
+      '1',
       '-type',
       'd',
       '-name',
@@ -798,8 +800,6 @@ export async function leftoversIn({
 }): Promise<Leftover[]> {
   const items: Omit<Leftover, 'bytes'>[] = []
 
-  const cloneReason = ({ path }: { path: string }) => readableCheckout({ path })
-
   const tempReason = async ({
     checkouts,
     bare,
@@ -906,7 +906,14 @@ export async function leftoversIn({
       continue
     }
 
-    const kind = kindOf({ path })
+    const checkout = lstatSync(
+      join(
+        path,
+        '.git',
+      ),
+      { throwIfNoEntry: false },
+    ) !== undefined
+    const kind = checkout ? undefined : kindOf({ path })
 
     if (kind) {
       items.push({
@@ -921,16 +928,13 @@ export async function leftoversIn({
           runQuietly,
         }),
       })
-    } else if (existsSync(join(
-      path,
-      '.git',
-    ))) {
+    } else if (checkout) {
       items.push({
         path,
         kind: 'clone',
         checkouts: [path],
         save: 'saves its files and work first',
-        keep: await cloneReason({ path }),
+        keep: await readableCheckout({ path }),
       })
     }
   }

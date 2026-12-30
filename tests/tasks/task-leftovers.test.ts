@@ -2627,6 +2627,17 @@ test(
       path: inner,
       files: { 'new.txt': 'nested unique work' },
     })
+    const direct = join(
+      folder,
+      'node_modules',
+    )
+    pushedClone({
+      path: direct,
+      files: {
+        'unique.txt': 'repository named node_modules',
+        'deps/node_modules/pkg/index.js': 'installed',
+      },
+    })
     await close({
       titan,
       key: 'nested-large',
@@ -2649,6 +2660,19 @@ test(
       )),
     })
     const saved = readlinkSync(checkout)
+    const directSaved = readlinkSync(direct)
+    expect(git({
+      cwd: directSaved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:unique.txt`,
+      ],
+    })).toBe('repository named node_modules')
+    expect(existsSync(join(
+      directSaved,
+      'deps/node_modules',
+    ))).toBe(false)
+
     expect(readFileSync(
       join(
         saved,
