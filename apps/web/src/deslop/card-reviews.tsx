@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useState } from 'react'
 import type { PageReview } from '#deslop/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -100,7 +101,11 @@ export function CardReviews({
           review={review}
           named={reviews.length > 1}
           now={now}
-          open={() => setOpened(review.run)}
+          open={() => setOpened(disclosureValue({
+            current: opened,
+            opened: review.run,
+            closed: undefined,
+          }))}
         />
       ))}
       {shown?.run && (

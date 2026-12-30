@@ -54,6 +54,8 @@ const send = ({
     text,
     '--actor',
     actor,
+    '--about',
+    'update',
   ],
 })
 
