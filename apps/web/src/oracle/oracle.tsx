@@ -354,7 +354,7 @@ export function Oracle({
     }
   }
 
-  const show = ({
+  const toggle = ({
     target,
   }: {
     target: HTMLElement
@@ -951,7 +951,7 @@ export function Oracle({
         label="Oracle"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={({ currentTarget }) => show({ target: currentTarget })}
+        onClick={({ currentTarget }) => toggle({ target: currentTarget })}
       />
       {layer && createPortal(
         palette,
