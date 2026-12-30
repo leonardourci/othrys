@@ -53,7 +53,6 @@
   --spacing: .25rem;
   --spacing-line: 1lh;
   --spacing-card-min: 260px;
-  --spacing-card-closed-height: 96px;
   --spacing-subtask-indent: 26px;
   --spacing-disclosure: 3lh;
   --spacing-disclosure-tall: 5lh;
@@ -589,6 +588,8 @@ kbd {
 @utility whitespace-inherit { white-space: inherit; }
 
 @theme inline {
+  --spacing-project-list: calc(3 * var(--card-closed-height) + --spacing(12.5));
+  --spacing-project-list-phone: calc(3 * var(--card-closed-height) + --spacing(7.5));
   --spacing-subtask: calc(var(--subtask-indent) - --spacing(.25));
   --spacing-settings-scroll: calc(var(--settings-search-height, --spacing(30)) + --spacing(2));
   --grid-template-columns-dispatch: repeat(3, max-content minmax(calc(var(--settings-column-gap) / 2), 1fr)) max-content;
@@ -630,6 +631,18 @@ kbd {
 
 @utility skip-offscreen-row { content-visibility: auto; contain-intrinsic-size: auto var(--spacing-chat-row); }
 .project-rows { container-type: size; }
+.project-rows { --covered-by-cards: 0px; }
+.floating-cards:has(> [data-floating-card]) ~ .project-rows {
+  --floating: 1;
+  --covered-by-cards: calc(var(--floating) * (var(--spacing-floating-card) + --spacing(3)));
+  @variant max-phone { --covered-by-cards: 0px; }
+}
+.floating-cards:has(> [data-floating-card]:nth-of-type(2)) ~ .project-rows { --floating: 2; }
+.floating-cards:has(> [data-floating-card]:nth-of-type(3)) ~ .project-rows { --floating: 3; }
+.project-rows, .card {
+  --card-title-lines: 4;
+  --card-closed-height: calc(var(--card-title-lines) * var(--text-ui) * var(--leading-detail) + var(--text-ui) * 9 / 7 + --spacing(7.75));
+}
 
 .messages :is(.comment-card, .comment-pill, .comment-annotations, .code-language, .trace summary) { user-select: none; }
 ::highlight(othrys-comments) { background-color: var(--comment-highlight); }

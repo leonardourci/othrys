@@ -55,7 +55,6 @@ export function CardSummary({
   card,
   status,
   now,
-  colors,
   progress,
   hasChildren,
   childrenOpen,
@@ -69,7 +68,6 @@ export function CardSummary({
   card: Card
   status: ObservedStatus
   now: number
-  colors?: SavedLabelColor[]
   progress?: string
   hasChildren?: boolean
   childrenOpen?: boolean
@@ -127,10 +125,6 @@ export function CardSummary({
           />
         )}
       </CardHeading>
-      <TaskLabels
-        card={card}
-        colors={colors}
-      />
     </>
   )
 }

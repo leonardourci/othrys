@@ -462,7 +462,6 @@ export const TitanCard = memo(function TitanCard({
       card={card}
       status={status}
       now={now}
-      colors={labelColors}
       progress={progress}
       hasChildren={hasChildren}
       childrenOpen={childrenOpen}
@@ -482,7 +481,6 @@ export const TitanCard = memo(function TitanCard({
         card={card}
         status={status}
         now={now}
-        colors={labelColors}
         progress={progress}
         hasChildren={hasChildren}
         childrenOpen={childrenOpen}
@@ -497,7 +495,6 @@ export const TitanCard = memo(function TitanCard({
       card,
       status,
       now,
-      labelColors,
       progress,
       hasChildren,
       childrenOpen,
@@ -606,6 +603,15 @@ export const TitanCard = memo(function TitanCard({
           crypto.randomUUID(),
         ],
       }).catch((error: Error) => notify({ text: error.message })),
+      pin: () => command({
+        name: 'task',
+        args: [
+          card.pinned ? 'unpin' : 'pin',
+          card.id,
+          '--event-id',
+          crypto.randomUUID(),
+        ],
+      }).catch((error: Error) => notify({ text: error.message })),
       removeParent: () => command({
         name: 'task',
         args: [
@@ -646,10 +652,12 @@ export const TitanCard = memo(function TitanCard({
     },
   })
   const savedForStart = awaitsStart({ card }) && !card.hidden && !card.outcome && !card.needsYou
+  const canPause = !card.hidden && (!savedForStart || Boolean(card.pause))
+  const pinLabel = card.pinned ? 'Unpin' : 'Pin'
   const hoverActions = useMemo(
     () => (
       <HoverActions key={focused ? 'focused' : 'floating'} anchor={element}>
-        {!selected && (
+        {!selected && !card.hidden && (
           <TaskDragHandle
             className="max-phone:hidden"
             label={`Move ${card.title}`}
@@ -658,14 +666,25 @@ export const TitanCard = memo(function TitanCard({
             size="compact"
           />
         )}
-        {savedForStart && !card.pause ? (
+        <Tooltip content={pinLabel}>
+          <IconButton
+            label={pinLabel}
+            className={card.pinned ? 'bg-gold-wash text-gold' : ''}
+            disabled={!connected}
+            onClick={menuActions.pin}
+            icon={card.pinned ? 'pinned' : 'pin'}
+            size="compact"
+          />
+        </Tooltip>
+        {savedForStart && !card.pause && (
           <StartTip
             card={card}
             command={command}
             connected={connected}
             notify={notify}
           />
-        ) : (
+        )}
+        {canPause && (
           <Tooltip content={card.pause ? 'Resume task' : 'Pause task'}>
             <IconButton
               label={card.pause ? 'Resume task' : 'Pause task'}
@@ -719,21 +738,25 @@ export const TitanCard = memo(function TitanCard({
             />
           </Tooltip>
         )}
-        <Tooltip content="Hide">
-          <IconButton
-            label="Hide"
-            disabled={!connected}
-            onClick={menuActions.hide}
-            icon="hide"
-            size="compact"
-          />
-        </Tooltip>
+        {!card.hidden && (
+          <Tooltip content="Hide">
+            <IconButton
+              label="Hide"
+              disabled={!connected}
+              onClick={menuActions.hide}
+              icon="hide"
+              size="compact"
+            />
+          </Tooltip>
+        )}
       </HoverActions>
     ),
     [
       element,
       card,
       savedForStart,
+      canPause,
+      pinLabel,
       command,
       notify,
       selected,
@@ -766,8 +789,8 @@ export const TitanCard = memo(function TitanCard({
         ),
       }}
       disabled={{
-        draggable: !connected,
-        droppable: !connected,
+        draggable: !connected || card.hidden === true,
+        droppable: !connected || card.hidden === true,
       }}
       floating={floating}
       layout={false}
@@ -782,7 +805,7 @@ export const TitanCard = memo(function TitanCard({
       data-sort-id={floating ? undefined : card.id}
       data-sort-kind={floating ? undefined : 'task'}
       data-sort-scope={floating ? undefined : sortScope}
-      data-sort-disabled={!connected}
+      data-sort-disabled={!connected || card.hidden === true}
       data-parent={card.parentId}
       data-has-children={hasChildren}
 
@@ -793,7 +816,6 @@ export const TitanCard = memo(function TitanCard({
           className={floating ? 'mx-(--chat-inset) flex shrink-0 flex-col gap-1.5' : 'contents'}
         >
           {!floating && closedSummary}
-          {!floating && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
           {floating && (
             <>
               <CardState
