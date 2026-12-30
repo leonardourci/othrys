@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { WRITE, parse, meta, required, commit, explained, integer, HISTORY_LIMIT, clip, type Options, type Output } from '#cli/cli-support.ts'
 import { sourceCommand } from '#task-sources/cli.ts'
 import { inboxCommand } from '#messages/inbox-cli.ts'
+import { markedText, requireAbout } from '#messages/about.ts'
 import { isReportVerb, reportCommand } from '#messages/report-cli.ts'
 import { taskLandingCommand } from '#tasks/delivery/task-delivery.ts'
 import { mergeCommand } from '#tasks/delivery/merge.ts'
@@ -47,7 +48,7 @@ import { readEvents, scanEventFacts } from '#store/event-log.ts'
 import { taskReadiness } from './dependencies.ts'
 import { readThread } from '#chat/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { TITAN_ACTOR, ownerActor } from '#titan/actors.ts'
 import { moveTask } from './move.ts'
 import { requireStopAuthority } from '#workers/stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
@@ -339,6 +340,12 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       })
     }
 
+    const about = values.about as string | undefined
+
+    if (m.actor === TITAN_ACTOR) {
+      requireAbout({ about })
+    }
+
     if (!ownerActor({ actor: m.actor })) {
       inform({
         audience: 'agent',
@@ -355,9 +362,12 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         value: positionals[1],
         what: 'task id',
       }),
-      text: required({
-        value: values.text as string | undefined,
-        what: '--text',
+      text: markedText({
+        about,
+        text: required({
+          value: values.text as string | undefined,
+          what: '--text',
+        }),
       }),
       pick: {
         harness,
