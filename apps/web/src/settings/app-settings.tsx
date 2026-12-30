@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { viewFor } from '#preferences/view.ts'
@@ -52,8 +53,14 @@ export function useSettingsPage({
       harness,
     })
 
-    if (!shown) {
+    if (disclosureValue({
+      current: shown && request.query === query,
+      opened: true,
+      closed: false,
+    })) {
       void go({ url: sectionUrl({ section: '' }) })
+    } else {
+      close()
     }
   }
 
@@ -70,7 +77,7 @@ export function useSettingsPage({
   useShortcut({
     id: 'settings',
     enabled: true,
-    run: () => shown ? close() : open(),
+    run: () => open(),
   })
   useEffect(() => {
     const addAccount = (event: Event) => {

@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useState } from 'react'
 import { VOICE_IDLE_OPTIONS, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
 import { deleteModel, readStatus, startDownload } from '#web-voice/voice-api.ts'
@@ -56,8 +57,9 @@ export function VoiceSettingsEditor({
   ] = useState(false)
   const [
     confirmDelete,
-    setConfirmDelete,
-  ] = useState(false)
+    toggleConfirmDelete,
+    closeConfirmDelete,
+  ] = useDisclosure({ initial: false })
   const [
     refresh,
     setRefresh,
@@ -147,7 +149,7 @@ export function VoiceSettingsEditor({
       setError(message({ error: failure }))
     } finally {
       setPending(false)
-      setConfirmDelete(false)
+      closeConfirmDelete()
     }
   }
 
@@ -185,7 +187,7 @@ export function VoiceSettingsEditor({
               label="Delete model"
               title="Delete model"
               disabled={pending || busy}
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => toggleConfirmDelete()}
             />
           )}
         </li>
@@ -210,7 +212,7 @@ export function VoiceSettingsEditor({
         />
       </SettingRow>
       {confirmDelete && (
-        <Dialog title="Delete voice model?" close={() => setConfirmDelete(false)}>
+        <Dialog title="Delete voice model?" close={() => closeConfirmDelete()}>
           <p>
             This removes {status?.model.name} from the server’s cache.
             {!value.serverUrl && 'Other apps, including Handy, will need to download it again.'}
@@ -221,7 +223,7 @@ export function VoiceSettingsEditor({
             onClick={() => act({ request: deleteModel })}
           >Delete model
           </Button>
-          <Button disabled={pending} onClick={() => setConfirmDelete(false)}>Cancel</Button>
+          <Button disabled={pending} onClick={() => closeConfirmDelete()}>Cancel</Button>
         </Dialog>
       )}
     </SettingStack>
