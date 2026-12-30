@@ -1140,9 +1140,14 @@ test.each([
   '$command to a done card with a released copy starts a fresh session on its old branch',
   async ({ command }) => {
     const titan = await othrys.titan()
+    const name = `follow-up-${command.replaceAll(
+      ' ',
+      '-',
+    )}`
     await createProject({
       titan,
       landing: 'branch',
+      name,
     })
     await titan.owner({
       args: [
@@ -1153,13 +1158,15 @@ test.each([
         '--title',
         'Finished work',
         '--project',
-        'shop',
+        name,
         '--harness',
         'claude',
       ],
     })
     const card = await titan.task({ key: 'finished' })
-    const original = await titan.agent({ cwd: card.folder! })
+    const original = await titan.agent({
+      cwd: loadTitan({ titanId: titan.id }).state.cards[card.id]!.folder!,
+    })
     await until({
       what: 'the original turn finishes',
       check: () => original.answered === 1,
@@ -1196,6 +1203,8 @@ test.each([
         'send',
         '--task',
         'finished',
+        '--actor',
+        'titan',
         '--text',
         'Check the export again',
       ]
@@ -1213,7 +1222,7 @@ test.each([
       ],
     })).toBe(branch)
     expect(fresh.received[0]).toContain('Read the card record first')
-    expect(fresh.received[0]).toContain('task chat')
+    expect(fresh.received[0]).toContain('bs=8192 count=1 skip=0')
     expect(fresh.received[0]).toContain('--before')
     expect(fresh.received[0]).toContain('never read the whole conversation')
     await until({
