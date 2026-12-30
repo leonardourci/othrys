@@ -1708,7 +1708,7 @@ test(
   async () => {
     const titan = await othrys.titan()
 
-    const create = async (key: string) => {
+    const create = async ({ key }: { key: string }) => {
       await titan.owner({
         args: [
           'task',
@@ -1729,7 +1729,7 @@ test(
       draw,
     } = pageIn({ folder: 'legacy-described' })
     draw({ body: '<h1>Legacy</h1>' })
-    const measured = await create('legacy-measure')
+    const measured = await create({ key: 'legacy-measure' })
     await titan.owner({
       args: [
         'drawing',
@@ -1739,8 +1739,9 @@ test(
         page,
       ],
     })
-    const { digest } = loadTitan({ titanId: titan.id }).state.cards[measured]!.drawings![0]!.versions[0]!
-    const legacy = await create('legacy-card')
+    const measuredDrawing = loadTitan({ titanId: titan.id }).state.cards[measured]!.drawings![0]!
+    const { digest } = measuredDrawing.versions[0]!
+    const legacy = await create({ key: 'legacy-card' })
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => writer.append({
@@ -1763,7 +1764,8 @@ test(
         },
       }),
     })
-    expect(loadTitan({ titanId: titan.id }).state.cards[legacy]!.drawings![0]!.description).toBeUndefined()
+    const seeded = loadTitan({ titanId: titan.id }).state.cards[legacy]!.drawings![0]!
+    expect(seeded.description).toBeUndefined()
     await titan.owner({
       args: [
         'drawing',
