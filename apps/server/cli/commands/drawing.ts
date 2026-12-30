@@ -77,7 +77,7 @@ export const drawingCommand = defineCommand({
     })
   },
   hints: () => [
-    'Othrys gives every drawing its Play / Comment, Computer / Phone and Light / Dark switches: draw only the content, and every drawing works in light and dark and on a computer and a phone',
+    'Othrys gives every drawing its Play / Comment, Computer / Phone and Light / Dark switches and a button that starts it over: draw only the content, and every drawing works in light and dark and on a computer and a phone',
     'A page made for only one of them says so with --only-on or --only-in, and Othrys turns the other button off and tells the owner why',
     'tooWide names what runs out of a phone 390 pixels wide',
     'Look at the drawing at its address, which opens only on this computer; the owner opens it on the task in Othrys',

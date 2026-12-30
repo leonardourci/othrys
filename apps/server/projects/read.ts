@@ -88,7 +88,7 @@ export function taskProject({
       throw new TitanError({
         message: `project not attached: ${ref}`,
         code: 'NOT_FOUND',
-        help: ['Run `othrys project list` for attached projects. Attach a project in the UI.'],
+        help: ['Read projects in settings.json for attached projects. Attach a project in the UI.'],
       })
     }
 

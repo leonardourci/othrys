@@ -221,7 +221,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
     const { state } = loadTitan({ titanId })
     const help = [
       'Titan names a level; task start --level <name> selects a usable model from dispatch.levels without downgrading',
-      'Run `othrys rule show` for the editable document and its revision',
+      'Read dispatch in settings.json for the editable rules',
     ]
 
     return {

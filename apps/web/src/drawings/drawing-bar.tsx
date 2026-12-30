@@ -1,6 +1,8 @@
 import type { MadeFor, Scheme, Width } from '#drawings/model.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
+import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Segmented, type SegmentedOption } from '#web-shared/ui/segmented.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 
 type Mode = 'play' | 'comment'
 
@@ -80,6 +82,14 @@ export const madeFor = ({
   width: version.onlyOn ?? base.width,
   scheme: version.onlyIn ?? base.scheme,
 })
+
+export function StartOverButton({ startOver }: { startOver(): void }) {
+  return (
+    <Tooltip asChild content="Start over">
+      <IconButton icon="reset" label="Start drawing over" onClick={startOver} />
+    </Tooltip>
+  )
+}
 
 export function DrawingBar({
   base,

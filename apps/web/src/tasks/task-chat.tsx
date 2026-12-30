@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#chat/message-parts.ts'
@@ -127,8 +128,10 @@ export function TaskChat({
   ] = useState('')
   const [
     assigning,
-    setAssigning,
-  ] = useState(false)
+    ,
+    closeAssigning,
+    showAssigning,
+  ] = useDisclosure({ initial: false })
   const answeringTitan = card.needsYou?.audience === 'owner'
   const showRepository = !answeringTitan && !outside && !project
   const repositories = (state.projects ?? []).filter(project => !project.detached)
@@ -338,7 +341,7 @@ export function TaskChat({
             disabled={!connected || assigning || card.createdSeq === 0}
             change={async ({ value }) => {
               chooseRepository(value)
-              setAssigning(true)
+              showAssigning()
 
               try {
                 const receipt = await command({
@@ -361,7 +364,7 @@ export function TaskChat({
                 chooseRepository('')
                 notify({ text: error instanceof Error ? error.message : String(error) })
               } finally {
-                setAssigning(false)
+                closeAssigning()
               }
             }}
           />

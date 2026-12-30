@@ -3725,6 +3725,19 @@ test(
     const scheme = dark === 'true' ? 'Light' : 'Dark'
     await setting({ name: 'Phone' }).click()
     await setting({ name: scheme }).click()
+    await inside.getByText('First proposal').evaluate(heading => {
+      heading.textContent = 'Changed by a press'
+    })
+    await drawing.getByRole(
+      'button',
+      { name: 'Start drawing over' },
+    ).click()
+    await inside.getByText('First proposal').waitFor()
+    await expect.poll(marks).toEqual([
+      '1',
+      '2',
+      '3',
+    ])
     await notes.filter({ hasText: 'Which layout?' }).locator('.composer-text')
       .fill('Rows, with labels.')
     expect((await draw({

@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, and a version made for one width or look turns the other button off and says why.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, a version made for one width or look turns the other button off and says why, and Start over loads the page fresh and keeps unsent comments and what the bar was set to.
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
-import { nextFrames, openShadows, openTitan, pressableAround, takesPresses } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan, pressableAround, pressInFrame, takesPresses } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -1451,6 +1451,117 @@ test(
     ).click()
     await page.getByText('This part of the drawing did not open again').waitFor()
     expect(await written.innerText()).toBe('Keep this one')
+  },
+)
+
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+    otherWidth: 'Phone',
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+    otherWidth: 'Computer',
+  },
+])(
+  '$name: Start over shows the drawing as it first opened and keeps the unsent comment and what the bar was set to',
+  async ({
+    viewport,
+    touch,
+    otherWidth,
+  }) => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({
+      body: `<style>@keyframes grow { to { width: 100% } } hr { width: 0; animation: grow 1000s linear }</style>
+<hr><button onclick="document.querySelector('p').hidden = false">Open the plan</button><p hidden>Paint it blue</p><div style="height: 3000px"></div>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = await openDrawing({ page })
+    const comment = page.locator(`[data-floating-card="${id}"] .comment-card`)
+    const plan = inside.getByText('Paint it blue')
+    const setting = ({ name }: { name: string }) => view.getByRole(
+      'radio',
+      { name },
+    )
+    const animatedFor = () => inside.locator('hr').evaluate(line => Number(line.getAnimations()[0]!.currentTime))
+
+    await pressInFrame({
+      target: inside.getByRole(
+        'button',
+        { name: 'Open the plan' },
+      ),
+    })
+    await setting({ name: 'Comment' }).click()
+    await pageIsIn({
+      inside,
+      mode: 'Comment',
+    })
+    await pressInFrame({ target: plan })
+    await comment.locator('.composer-text').fill('Rather green')
+    await comment.getByRole(
+      'button',
+      { name: 'Show Paint it blue in the drawing' },
+    ).click()
+    await setting({ name: otherWidth }).click()
+    await setting({ name: 'Dark' }).click()
+    await inside.locator('hr').evaluate(line => {
+      line.getAnimations()[0]!.currentTime = 500_000
+      scrollTo(
+        0,
+        700,
+      )
+    })
+    expect(await plan.isVisible()).toBe(true)
+
+    await view.getByRole(
+      'button',
+      { name: 'Start drawing over' },
+    ).click()
+    await expect.poll(animatedFor).toBeLessThan(500_000)
+    await pageIsIn({
+      inside,
+      mode: 'Comment',
+    })
+    await nextFrames({
+      page,
+      count: 5,
+    })
+    expect(await plan.isVisible()).toBe(false)
+    expect(await inside.locator('html').evaluate(root => [
+      scrollY,
+      root.style.colorScheme,
+    ])).toEqual([
+      0,
+      'dark',
+    ])
+
+    for (const name of [
+      'Comment',
+      otherWidth,
+      'Dark',
+    ]) {
+      expect(await setting({ name }).getAttribute('aria-checked')).toBe('true')
+    }
+
+    expect(await comment.locator('.composer-text').allTextContents()).toEqual(['Rather green'])
   },
 )
 
