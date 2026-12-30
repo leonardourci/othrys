@@ -83,9 +83,9 @@ const finished = ({ main }: { main: AgentSession }) => until({
   check: () => main.answered === main.received.length
     && loadTitan({ titanId: main.env.OTHRYS_TITAN! }).state.cards[TITAN_CARD]?.sessionActivity === 'finished',
 })
-const quietTimer = () => until({
+const quietTimer = ({ before = new Set() }: { before?: typeof timers } = {}) => until({
   what: 'the quiet minute to be armed',
-  check: () => [...timers].some(timer => timer.at === now + NOTICE_QUIET_MS),
+  check: () => [...timers].find(timer => timer.at === now + NOTICE_QUIET_MS && !before.has(timer)),
 })
 
 async function watching() {
@@ -221,9 +221,10 @@ test(
     advance({ ms: NOTICE_QUIET_MS })
     await quietTimer()
     expect(main.received).toHaveLength(before)
+    const busyTimers = new Set(timers)
     busy.release()
     await finished({ main })
-    await quietTimer()
+    await quietTimer({ before: busyTimers })
     advance({ ms: NOTICE_QUIET_MS - 1 })
     expect(main.received).toHaveLength(before)
     advance({ ms: 1 })
@@ -610,9 +611,10 @@ test(
     })
     expect(notices({ titan }).filter(note => note.episode?.endsWith(':notice'))).toHaveLength(3)
     const before = main.received.length
+    const busyTimers = new Set(timers)
     busy.release()
     await finished({ main })
-    await quietTimer()
+    await quietTimer({ before: busyTimers })
     advance({ ms: NOTICE_QUIET_MS })
     await until({
       what: 'the scheduled outcomes to reach Titan together',
@@ -777,9 +779,10 @@ test(
     })
     expect(told()).toEqual([expect.stringMatching(/Update the packages.* · new · Mon, Thu at 14:00 · new worker$/)])
     const before = main.received.length
+    const busyTimers = new Set(timers)
     busy.release()
     await finished({ main })
-    await quietTimer()
+    await quietTimer({ before: busyTimers })
     advance({ ms: NOTICE_QUIET_MS })
     await until({
       what: 'the new schedule to reach Titan',
