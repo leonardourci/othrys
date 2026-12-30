@@ -1188,14 +1188,6 @@ export function createTitanTurns({
         }
 
         const recap = takeRecap({ id })
-        const inputText = [
-          ownerBatch?.text,
-          recap?.text ?? (wake ? currentWakeText({
-            state: loadTitan({ titanId }).state,
-            titanId,
-          }) : text),
-        ].filter(Boolean).join('\n\n')
-
         const helperState = loadTitan({ titanId }).state
         const compacting = compactCommand({ text })
         const pendingBatches = compacting ? [] : pendingHelperBatches({ state: helperState })
@@ -1230,7 +1222,7 @@ export function createTitanTurns({
             && note.id.endsWith(`:${note.task}`) && note.text.startsWith('Routine helper, ')
 
           const card = contextState.cards[note.task ?? '']
-          const available = !card || !card.hidden && mayRun({
+          const available = note.recorded || !card || !card.hidden && mayRun({
             state:contextState,
             card,
             account:null,
@@ -1262,6 +1254,7 @@ export function createTitanTurns({
         const {
           updates,
           context: asides,
+          recorded,
           routine,
         } = given
 
@@ -1278,6 +1271,7 @@ export function createTitanTurns({
         const shownNotes = [
           ...updates,
           ...asides.filter(note => !isUpdate({ note })),
+          ...recorded,
           ...routine,
         ]
 
@@ -1308,6 +1302,14 @@ export function createTitanTurns({
           })
         }
 
+        const inputText = [
+          ownerBatch?.text,
+          recap?.text ?? (wake ? currentWakeText({
+            state: contextState,
+            titanId,
+            toProcess: updates.some(note => !note.heardOnce) || helperPending(),
+          }) : text),
+        ].filter(Boolean).join('\n\n')
         const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
           ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
 

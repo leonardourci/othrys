@@ -601,7 +601,7 @@ test(
     await workerLine({
       titan,
       key: task,
-      line: 'needs-you: Decide on the audit scope',
+      line: 'waiting: owner: Decide on the audit scope',
     })
     advance({ ms: HOUR })
     await until({

@@ -3490,6 +3490,11 @@ test.each([
       key: task.id,
       line: 'waiting: The sample choice',
     })
+    await until({
+      what: 'Titan to have heard that the card needs the owner',
+      check: () => heard().some(text => text.includes('needs-you: Which synthetic sample should I use?'))
+        && main.answered === main.received.length,
+    })
     const before = heard().length
     stallClockOffsetMs = FOUR_HOURS + MINUTE
     await observeStallChecks({ titan })

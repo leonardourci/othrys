@@ -329,7 +329,7 @@ export function createWakeQueue({
         text:currentWakeText({
           state,
           titanId,
-          informational,
+          toProcess: due.some(note => !note.heardOnce) || helperPending(),
         }),
         wake:true,
       })
