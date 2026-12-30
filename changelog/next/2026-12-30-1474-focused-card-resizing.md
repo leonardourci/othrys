@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-**A focused card fits your reading.** Drag its right edge or the line between Summary and chat; both widths stay on this device.
+- **A focused card fits your reading.** Drag its right edge or the line between Summary and chat; both widths stay on this device.
 
 ## Fixed
 
