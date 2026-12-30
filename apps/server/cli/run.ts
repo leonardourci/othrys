@@ -36,6 +36,8 @@ othrys task start <task> --level <level> [--ask <owner words> --message <owner-m
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
+othrys task pin <task>
+othrys task unpin <task>
 othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
 othrys task history <task> [--limit <n>] [--before <next>] [--full]
@@ -56,6 +58,8 @@ othrys titan inscribe start
   Titans also inscribe and compact between turns at 85% of their reported context window.
   Waiting owner messages go first; an automatic pass failure still compacts.
 othrys titan inscribe finish --key <milestone> --through <n>
+  Moves dated notes that are due to the archive. While a memory file is over its limit, it finishes
+  only once a card asks the owner about notes it quotes (send --task <id> --to-owner).
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
@@ -128,6 +132,7 @@ which append the line to their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.
+A pinned task stands on top of its list and stays on the board after it is done.
 `
 
 const CREATE_OPTIONS: Options = {

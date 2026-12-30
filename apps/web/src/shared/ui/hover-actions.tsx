@@ -3,7 +3,7 @@ import { applyRuntimeStyle } from './runtime-style.ts'
 import { useId, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode, type RefObject } from 'react'
 import { frame, cancelFrame } from 'motion/react'
 import { HOVER_CLAIM, TOOLTIP_ANCHOR } from './tooltip.tsx'
-import { scrollParent } from './scroll-parent.ts'
+import { scrollParent, wheelParent } from './scroll-parent.ts'
 
 export const ACTIONS_TRIGGER = 'data-actions-trigger'
 const VIEWPORT_GAP = 8
@@ -19,6 +19,7 @@ export function HoverActions({
 }) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLElement | null>(null)
   const prepared = useRef(false)
   const opening = useRef<(() => void) | null>(null)
   const [
@@ -34,6 +35,11 @@ export function HoverActions({
       }
 
       const rect = card.getBoundingClientRect()
+      const listTop = list.current?.getBoundingClientRect().top ?? 0
+      const cardTop = Math.max(
+        rect.top,
+        listTop,
+      )
       const left = Math.max(
         VIEWPORT_GAP,
         Math.min(
@@ -44,7 +50,7 @@ export function HoverActions({
       const top = Math.max(
         VIEWPORT_GAP,
         Math.min(
-          rect.top + FIRST_LINE_FROM_TOP - element.offsetHeight,
+          cardTop + FIRST_LINE_FROM_TOP - element.offsetHeight,
           innerHeight - element.offsetHeight - VIEWPORT_GAP,
         ),
       )
@@ -116,6 +122,7 @@ export function HoverActions({
 
         const open = () => {
           if (card.isConnected && element.isConnected) {
+            list.current = scrollParent({ element: card })
             element.showPopover()
             position()
           }
@@ -180,7 +187,10 @@ export function HoverActions({
 
       const passWheelToCardList = (event: WheelEvent) => {
         if (!event.ctrlKey) {
-          scrollParent({ element: card })?.scrollBy({
+          wheelParent({
+            element: card,
+            down: event.deltaY > 0,
+          })?.scrollBy({
             top: event.deltaY,
             behavior: 'instant',
           })

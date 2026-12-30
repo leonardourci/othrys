@@ -21,7 +21,6 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputContentInfo;
 import com.getcapacitor.CapacitorWebView;
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
@@ -36,7 +35,7 @@ import java.util.function.Consumer;
 public final class ImageWebView extends CapacitorWebView {
     private static final String IMAGE_MIME_TYPE = "image/*";
     private static final String LOG_TAG = "OthrysPaste";
-    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024 * 3 / 4;
+    private static final int MAX_IMAGE_BYTES = 12 * 1024 * 1024;
     private static final int IMAGE_PASTE_MENU_GROUP = 1;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private BooleanSupplier imagePasteAllowed = () -> false;
@@ -109,11 +108,9 @@ public final class ImageWebView extends CapacitorWebView {
                                 content.requestPermission();
                                 permissionRequested = true;
                             }
-                            JSONArray images = new JSONArray();
                             String type = imageType(uri);
                             if (type == null) throw new IOException("Image is unavailable");
-                            appendImage(images, uri, type, MAX_IMAGE_BYTES);
-                            deliverImages(page, generation, images);
+                            deliverImage(page, generation, readImage(uri, type));
                         } catch (IOException | JSONException | RuntimeException error) {
                             failed(page, generation, error);
                         } finally {
@@ -163,6 +160,8 @@ public final class ImageWebView extends CapacitorWebView {
     }
 
     @Override public ActionMode startActionMode(ActionMode.Callback callback, int type) {
+        boolean windowIsGone = !isAttachedToWindow();
+        if (windowIsGone) return null;
         if (!imagePasteAllowed.getAsBoolean()) return super.startActionMode(callback, type);
         int generation = pageGeneration;
         return super.startActionMode(new ActionMode.Callback2() {
@@ -220,48 +219,47 @@ public final class ImageWebView extends CapacitorWebView {
         if (!canDeliverTo(page, generation)) return;
         reader.execute(() -> {
             if (generation != pageGeneration) return;
-            try {
-                JSONArray images = new JSONArray();
-                int remainingBytes = MAX_IMAGE_BYTES;
-                for (int index = 0; index < clip.getItemCount(); index++) {
+            boolean foundImage = false;
+            for (int index = 0; index < clip.getItemCount(); index++) {
+                try {
                     Uri uri = clip.getItemAt(index).getUri();
                     String type = imageType(uri);
                     if (type == null) continue;
-                    remainingBytes -= appendImage(images, uri, type, remainingBytes);
+                    foundImage = true;
+                    deliverImage(page, generation, readImage(uri, type));
+                } catch (IOException | JSONException | RuntimeException error) {
+                    foundImage = true;
+                    failed(page, generation, error);
                 }
-                if (images.length() == 0) throw new IOException("Image is unavailable");
-                deliverImages(page, generation, images);
-            } catch (IOException | JSONException | RuntimeException error) {
-                failed(page, generation, error);
             }
+            if (!foundImage) failed(page, generation, new IOException("Image is unavailable"));
         });
     }
 
-    private int appendImage(JSONArray images, Uri uri, String type, int remainingBytes) throws IOException, JSONException {
+    private JSONObject readImage(Uri uri, String type) throws IOException, JSONException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (InputStream input = getContext().getContentResolver().openInputStream(uri)) {
             if (input == null) throw new IOException("Image is unavailable");
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) != -1) {
-                if (bytes.size() + count > remainingBytes) throw new IOException("Pasted images exceed 3.75 MiB");
+                if (bytes.size() + count > MAX_IMAGE_BYTES) throw new IOException("It is over 12 MiB.");
                 bytes.write(buffer, 0, count);
             }
         }
         if (bytes.size() == 0) throw new IOException("Image is empty");
-        images.put(new JSONObject().put("type", type).put("bytes", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)));
-        return bytes.size();
+        return new JSONObject().put("type", type).put("bytes", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
     }
 
-    private void deliverImages(String page, int generation, JSONArray images) {
+    private void deliverImage(String page, int generation, JSONObject image) {
         post(() -> {
             if (!canDeliverTo(page, generation)) return;
             String script = "(()=>{if(location.href!==" + JSONObject.quote(page) + ")return;"
                     + "const target=document.activeElement;if(!target||!target.isContentEditable)return false;"
-                    + "const clipboard=new DataTransfer();for(const image of " + images + "){"
+                    + "const image=" + image + ";const clipboard=new DataTransfer();"
                     + "const decoded=atob(image.bytes);const bytes=new Uint8Array(decoded.length);"
                     + "for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);"
-                    + "clipboard.items.add(new File([bytes],'Pasted image',{type:image.type}));}"
+                    + "clipboard.items.add(new File([bytes],'Pasted image',{type:image.type}));"
                     + "return !target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));})()";
             evaluateJavascript(script, accepted -> {
                 if ("false".equals(accepted) && canDeliverTo(page, generation)) {

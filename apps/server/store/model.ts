@@ -66,6 +66,8 @@ export type TitanChange = EventBase & (
     data: {
       ranks: Record<string, number | null>
       before?: Record<string, number | null>
+      arrangedBefore?: Record<string, string>
+      arrangedAt?: Record<string, string>
     }
   }
   | {

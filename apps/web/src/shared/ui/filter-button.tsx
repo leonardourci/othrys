@@ -38,7 +38,7 @@ export function FilterButton({
       trigger={(
         <>
           <Icon name="filter" size={look === 'chip' ? ICON_SIZE.badge : ICON_SIZE.inline} />
-          <span className={look === 'bare' ? 'max-phone:hidden' : undefined}>Filter</span>
+          <span className={look === 'bare' ? '@max-md:hidden' : undefined}>Filter</span>
           {!!active && <span className="hidden h-4.5 min-w-4.5 place-items-center rounded-full bg-gold-fill px-1 text-count font-bold text-gold-ink max-phone:grid">{active}</span>}
         </>
       )}

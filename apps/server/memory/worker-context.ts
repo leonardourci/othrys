@@ -13,8 +13,9 @@ import { matchesProject } from '#projects/identity.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { injectedDigest } from '#agents/transcript-content.ts'
 import { changedMemoryText, memoryContextParts, memorySourceHashes, WORKER_MEMORY_CONTEXT_TOKENS, MEMORY_SOURCE, MEMORY_CONTEXT_INSTRUCTIONS, MEMORY_CHANGE_INSTRUCTIONS } from './context.ts'
-import { projectFile, readMemory, titanFile } from './files.ts'
+import { projectFile, titanFile } from './files.ts'
 import { WORKERS_FILE } from './names.ts'
+import { readNotes } from './notes.ts'
 import { workerSection } from './worker-section.ts'
 
 const CHECKPOINT_LIMIT = 20
@@ -91,10 +92,10 @@ export function workerMemoryContext({
       ref: card.project,
     }))
   const fromTitan = titanFile({ titanId: owner })
-  const section = workerSection({ text: readMemory({ file: fromTitan }) })
+  const section = workerSection({ text: readNotes({ file: fromTitan }) })
   const wholeFile = ({ file }: { file: string }) => ({
     file,
-    text: readMemory({ file }),
+    text: readNotes({ file }),
   })
   const memory = [
     ...project ? [wholeFile({ file: projectFile({ project }) })] : [],

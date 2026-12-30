@@ -7,7 +7,6 @@ import { nextRepoRefresh, REPO_STATE_POLL_MS } from '#github/repo-state-refresh.
 import { refreshRepoState } from '#github/repo-state.ts'
 import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
 import { ingestSpool } from '#hooks/ingest.ts'
-import { startupGrowthCheck } from '#memory/growth.ts'
 import { settleDone, settles } from '#projects/copies.ts'
 import { readSettings } from '#settings/store.ts'
 import type { createSourceRunner } from '#task-sources/runner.ts'
@@ -372,17 +371,6 @@ export function createServerTick({
         background({
           name: 'diagnostic reconcile',
           run: recover,
-          context: {
-            titanId,
-            eventSeq: state().seq,
-          },
-        })
-        background({
-          name: 'startup growth',
-          run: () => startupGrowthCheck({
-            titanId,
-            daily: true,
-          }),
           context: {
             titanId,
             eventSeq: state().seq,
