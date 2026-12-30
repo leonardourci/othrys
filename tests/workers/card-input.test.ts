@@ -1254,7 +1254,10 @@ test.each([
     await titan.owner({ args })
 
     if (held) {
-      await held.entered()
+      await until({
+        what: 'the fresh provider to start opening',
+        check: held.entered,
+      })
       const opening = othrys.codex.sessions.find(session =>
         session.env.OTHRYS_TASK === card.id && session.id !== original.id)!
       await opening.die!({ code: 1 })
