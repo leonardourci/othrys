@@ -315,9 +315,9 @@ export function DrawingView({
     showVersion({})
   }
 
-  // Showing the version anew lets go of a comment's place, so the fresh page does not go back there.
+  const letGoOfCommentPlace = () => showVersion({ version })
   const startOver = () => {
-    showVersion({ version })
+    letGoOfCommentPlace()
     setStarts(count => count + 1)
   }
 
