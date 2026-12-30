@@ -1905,7 +1905,12 @@ test(
         }),
     })
     expect(main.received.find(text => text.includes('Check the invoice report while the helper works')))
-      .toContain('latest: New invoice progress during the helper lease')
+      .not.toContain('New invoice progress during the helper lease')
+    const { state: leased } = loadTitan({ titanId: titan.id })
+    expect(taskStateLines({
+      state: leased,
+      card: leased.cards[id]!,
+    })).toContain('latest: New invoice progress during the helper lease')
     reportHelperTurn.release()
     await until({
       what: 'helper to finish the worker report',
@@ -3418,9 +3423,8 @@ test.each([
       changed.indexOf('</othrys-digest>'),
     )
     expect(digest).toContain('Task cards (changed since your last turn):')
-    expect(digest).toContain('Review page is ready')
-    expect(digest).toContain('owner: Use the blue layout on the review page')
-    expect(digest.indexOf('owner: Use the blue layout')).toBeLessThan(digest.indexOf('latest: Review page is ready'))
+    expect(changed).not.toContain('Use the blue layout on the review page')
+    expect(changed).not.toContain('Review page is ready')
     expect(digest).toContain('https://example.com/drawing')
     expect(digest).toContain('https://example.com/preview')
     expect(digest).not.toContain('unchanged-card')
@@ -3435,7 +3439,6 @@ test.each([
       0,
       unchanged.indexOf('</othrys-digest>'),
     )
-    expect(nextDigest).not.toContain('Review page is ready')
     expect(nextDigest).not.toContain('Use the blue layout on the review page')
     expect(nextDigest).not.toContain('https://example.com/drawing')
     expect(nextDigest).not.toContain('Open cards:')
@@ -3465,7 +3468,7 @@ test.each([
     await workerLine({
       titan,
       key: 'review-page',
-      line: 'note: Review page was updated after the first turn',
+      line: 'note: Decision: Review page was updated after the first turn',
     })
     await titan.chat({ text: 'Read the second review update' })
     const secondUpdate = session.received.find(text => text.endsWith('Read the second review update'))!
@@ -3778,12 +3781,13 @@ test(
 )
 
 test(
-  'a digest shows what the owner wrote to a worker whole, and a comment as its place and words',
+  'a task\'s state file shows what the owner wrote to its worker whole, and a comment as its place and words',
   async () => {
     const titan = await othrys.titan()
     await titan.startTask({ key: 'owner-words' })
+    const { id } = await titan.task({ key: 'owner-words' })
 
-    const digestAfter = async ({ text }: { text: string }) => {
+    const stateAfter = async ({ text }: { text: string }) => {
       await titan.owner({
         args: [
           'task',
@@ -3796,16 +3800,16 @@ test(
         ],
       })
 
-      return titanDigest({
-        titanId: titan.id,
-        records: 'Read the records.',
-        state: loadTitan({ titanId: titan.id }).state,
-        memory: new Map(),
-      })
+      const { state } = loadTitan({ titanId: titan.id })
+
+      return taskStateLines({
+        state,
+        card: state.cards[id]!,
+      }).join('\n')
     }
 
     const long = `Keep the rows as they are${', and look at them on a phone too'.repeat(8)}. Take the blue one`
-    expect(await digestAfter({ text: long })).toContain(`owner: ${long}`)
+    expect(await stateAfter({ text: long })).toContain(`owner: ${long}`)
 
     const comment = {
       messageId: 'reply-1',
@@ -3814,7 +3818,7 @@ test(
       offset: 0,
       at: '2026-12-25T07:08:45.000Z',
     }
-    const commented = await digestAfter({
+    const commented = await stateAfter({
       text: commentReply({
         draft: 'Then build it.',
         card: 'owner-words',

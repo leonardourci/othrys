@@ -16,6 +16,7 @@ import { queuePosition, workerQueue } from '#workers/queue.ts'
 import { ownerWords } from '#chat/owner-words.ts'
 import { pendingSteering } from '#messages/steering.ts'
 import { titanConfig } from './config.ts'
+import { ownerActor } from './actors.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
@@ -103,19 +104,29 @@ function settledCount({ links }: { links: Link[] }): string[] {
   })
 }
 
-const unheardMessages = ({ card }: { card: Card }) => pendingSteering({ card })
+const unheardMessages = ({
+  card,
+  conversation,
+}: {
+  card: Card
+  conversation: boolean
+}) => pendingSteering({ card })
   .filter(message => card.replies?.some(reply => reply.id === message.reply && reply.state === 'queued'))
+  .filter(message => conversation || !ownerActor({ actor: message.source }))
 
 export function taskStateLines({
   state,
   card,
   links = card.links,
   queued = state,
+  conversation = true,
 }: {
   state: TitanState
   card: Card
   links?: Link[]
   queued?: TitanState
+  // The owner's words to the worker and its progress notes, which stay on the card and never reach Titan's turns.
+  conversation?: boolean
 }): string[] {
   const status = cardStatus({
     card,
@@ -126,7 +137,8 @@ export function taskStateLines({
     card,
     workerOnly: true,
   })
-  const ownerMessage = latestOwnerMessage({ card })
+  const ownerMessage = conversation ? latestOwnerMessage({ card }) : undefined
+  const progressNote = card.workerLog?.latest.code === 'note'
   const activity = card.sessionActivity ?? card.activity
   const worker = card.agent ? `${card.agent.provider} ${workerWord({
     status,
@@ -166,7 +178,10 @@ export function taskStateLines({
     ...(card.pause ? [`paused: ${card.pause.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
-    ...unheardMessages({ card }).map(({
+    ...unheardMessages({
+      card,
+      conversation,
+    }).map(({
       id,
       source,
       text,
@@ -203,7 +218,7 @@ export function taskStateLines({
     })}`)
   }
 
-  if (latest) {
+  if (latest && (conversation || !progressNote)) {
     lines.push(`latest: ${clip({
       text: latest.text,
       size: 160,
@@ -414,6 +429,7 @@ function digestParts({
       `- ${taskStateLines({
         state,
         card,
+        conversation: false,
       }).join(' · ')}`,
     )
   }
@@ -727,17 +743,7 @@ export function titanDigest({
   ] of parts) {
     const card = key.startsWith('task:') ? state.cards[key.slice('task:'.length)] : undefined
     const identity = card ? `task:${digestHash({ text: card.id })}` : key
-    let fingerprint = text
-
-    if (card) {
-      const ownerMessage = latestOwnerMessage({ card })
-
-      if (ownerMessage) {
-        fingerprint += ownerMessage.id
-      }
-    }
-
-    const hash = digestHash({ text: fingerprint })
+    const hash = digestHash({ text })
     const previousHash = before?.[identity]
 
     if (card) {
@@ -782,6 +788,7 @@ export function titanDigest({
           state,
           card,
           links: card.links.filter(link => !settled.includes(link) || news.includes(link)),
+          conversation: false,
         }).join(' · ')}`)
       }
 
