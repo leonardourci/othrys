@@ -1190,6 +1190,7 @@ test(
             expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
             expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
             await page.screenshot({
+              animations: 'disabled',
               path: join(
                 pictures,
                 `focus-${recipient}-${width}-${theme}.png`,
