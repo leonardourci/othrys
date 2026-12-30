@@ -1489,9 +1489,10 @@ test.each([
         env: {
           ...process.env,
           OTHRYS_CRASH_TITAN: titan.id,
+          OTHRYS_CRASH_COPY: copy,
           PATH: pathWith({
             titan,
-            script,
+            script: `case "$*" in *"$OTHRYS_CRASH_COPY"*) ${script};; esac`,
           }),
         },
         stdio: 'ignore',
