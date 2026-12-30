@@ -5,6 +5,7 @@ import { notificationSeen, notificationShown, rememberNotification } from './mar
 
 const worker = self as unknown as ServiceWorkerGlobalScope
 const pending = new Map<string, Promise<void>>()
+const showing = new Set<Promise<void>>()
 
 async function inOrder({
   id,
@@ -32,6 +33,35 @@ async function inOrder({
       pending.delete(id)
     }
   }
+}
+
+async function showNotice({
+  title,
+  options,
+}: {
+  title: string
+  options: NotificationOptions
+}) {
+  const shown = worker.registration.showNotification(
+    title,
+    options,
+  )
+  showing.add(shown)
+
+  try {
+    await shown
+  } finally {
+    showing.delete(shown)
+  }
+}
+
+// KEEP: Listing notices makes Chrome forget one it is still putting on the screen; pressing that notice then does nothing.
+async function shownNotices() {
+  while (showing.size > 0) {
+    await Promise.allSettled(showing)
+  }
+
+  return worker.registration.getNotifications()
 }
 
 function parseUrlOrUndefined({ value }: { value: string }): URL | undefined {
@@ -76,9 +106,9 @@ async function pushNotice({ value }: { value: unknown }) {
   const url = safeUrl({ value: notice?.navigate })
 
   if (!notice || typeof id !== 'string' || id.length === 0 || id.length > 200 || typeof notice.title !== 'string' || typeof notice.body !== 'string' || !url) {
-    await worker.registration.showNotification(
-      'Othrys',
-      {
+    await showNotice({
+      title: 'Othrys',
+      options: {
         body: 'Open Othrys to see the update.',
         tag: 'othrys-update',
         data: {
@@ -86,7 +116,7 @@ async function pushNotice({ value }: { value: unknown }) {
           url: worker.location.origin + '/',
         },
       },
-    )
+    })
 
     return
   }
@@ -109,9 +139,9 @@ async function pushNotice({ value }: { value: unknown }) {
         dueAt,
         now: Date.now(),
       })
-      await worker.registration.showNotification(
+      await showNotice({
         title,
-        {
+        options: {
           body: timing ? `${timing}\n${body}` : body,
           tag: id,
           silent: seen,
@@ -120,7 +150,7 @@ async function pushNotice({ value }: { value: unknown }) {
             url,
           },
         },
-      )
+      })
 
       try {
         await rememberNotification({
@@ -167,7 +197,7 @@ async function readNotices({ ids }: { ids: string[] }) {
   })))
   const read = new Set(ids)
 
-  const shown = await worker.registration.getNotifications().catch(() => {
+  const shown = await shownNotices().catch(() => {
     console.warn('Displayed Othrys notifications could not be cleared')
 
     return []
