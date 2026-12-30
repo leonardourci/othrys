@@ -66,6 +66,7 @@ describe(
               'with',
               'for',
               'again',
+              'as',
               'prints',
               'action',
             ].includes(word))
