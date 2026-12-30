@@ -1,5 +1,5 @@
 // Runs for: apps/web/src/tasks, apps/web/src/shared/ui, apps/server/tasks
-// Holds: closed cards share one height with four title lines, no description and no labels, three whole ones fit in a project's list on a phone and three rows of two at 1440 px, and each list scrolls without moving the others; the search of a project finds words in any order without accents and opens a family for its sub-task, the filter picks several states and shows them with Clear below the header, both stay through a reload, and an open card stays until it closes; All done cards brings back cards that left the board, which open and can be pinned back; a pin from a card's buttons, with a mouse and on a phone, puts it on top; a card dragged in a scrolled list lands where it is dropped and never beside a card scrolled out of sight.
+// Holds: closed cards share one height with four title lines, no description and no labels, three whole ones fit in a project's list on a phone and three rows of two at 1440 px, and each list scrolls without moving the others; the search of a project finds words in any order without accents and opens a family for its sub-task, the filter picks several states and shows them with Clear below the header, both stay through a reload, and an open card stays until it closes; All done cards brings back cards that left the board, which open and can be pinned back; a pin from a card's buttons, with a mouse and on a phone, puts it on top; a card dragged in a scrolled list lands where it is dropped and never beside a card scrolled out of sight; a done sub-task that left the board shows once, inside its parent, and an old card stays open whatever the list has loaded; the search keeps its field beside a floating card, and saving a new task clears the filter and shows it.
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
@@ -219,8 +219,14 @@ test(
       what: 'the first list to scroll',
       check: async () => await scrolled({ row: garden }) > 0,
     })
+    const placeBeforeReload = await scrolled({ row: garden })
     expect(await scrolled({ row: kitchen })).toBe(0)
     expect(await page.locator(`[data-titan-workspace="${titan.id}"] .project-rows`).evaluate(rows => rows.scrollTop)).toBe(0)
+    await page.reload()
+    await until({
+      what: 'the list to be where it was after a reload',
+      check: async () => await scrolled({ row: garden }) === placeBeforeReload,
+    })
   },
 )
 
@@ -664,6 +670,16 @@ test(
       from.y,
     )
     await page.locator('[data-drag-preview]').waitFor()
+    const dropped = 'Job 0, Job 1, Job 2, Job 4, Job 3, Job 5, Job 6, Job 7, Job 8, Job 9'
+    await page.mouse.move(
+      to.x,
+      to.y - 40,
+      { steps: 6 },
+    )
+    await shows({
+      list,
+      titles: dropped,
+    })
     await page.mouse.move(
       below.x,
       below.y,
@@ -678,7 +694,6 @@ test(
       to.y - 40,
       { steps: 6 },
     )
-    const dropped = 'Job 0, Job 1, Job 2, Job 4, Job 3, Job 5, Job 6, Job 7, Job 8, Job 9'
     await shows({
       list,
       titles: dropped,
@@ -698,6 +713,251 @@ test(
     await shows({
       list,
       titles: dropped,
+    })
+  },
+)
+
+test(
+  'a done sub-task that left the board shows once inside its parent, an old card stays open past what the list has loaded, and a drag works beside it',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (let index = 0; index < 43; index++) {
+      await create({
+        titan,
+        key: `old-${index}`,
+        title: `Old job ${index}`,
+      })
+      await finish({
+        titan,
+        key: `old-${index}`,
+      })
+    }
+
+    await create({
+      titan,
+      key: 'beds',
+      title: 'Plant the beds',
+    })
+    await create({
+      titan,
+      key: 'dig',
+      title: 'Dig a trench',
+      extra: [
+        '--parent',
+        'beds',
+      ],
+    })
+    await finish({
+      titan,
+      key: 'dig',
+    })
+    await hideDone({
+      titanId: titan.id,
+      at: '2099-01-01T00:00:00.000Z',
+    })
+    await create({
+      titan,
+      key: 'water',
+      title: 'Water the beds',
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ rowsWidth: 900 }),
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const list = projectList({
+      page,
+      titan,
+    })
+    const floating = page.locator('[data-floating-card]')
+    await list.filter.click()
+    await list.choose({ state: 'All done cards' })
+    await page.keyboard.press('Escape')
+
+    await list.search.fill('trench')
+    await shows({
+      list,
+      titles: 'Plant the beds, Dig a trench',
+    })
+    await list.row.getByRole(
+      'button',
+      {
+        name: 'Dig a trench',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Dig a trench' },
+    ).waitFor()
+    expect(await floating.count()).toBe(1)
+    await page.keyboard.press('Escape')
+    await floating.waitFor({ state: 'detached' })
+
+    await list.search.fill('old job 0')
+    await list.row.getByRole(
+      'button',
+      {
+        name: 'Old job 0',
+        exact: true,
+      },
+    ).click()
+    const oldest = page.getByRole(
+      'dialog',
+      {
+        name: 'Old job 0',
+        exact: true,
+      },
+    )
+    await oldest.waitFor()
+    await list.search.focus()
+    await page.keyboard.press('Escape')
+    await list.row.getByRole(
+      'button',
+      {
+        name: 'Old job 42',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await oldest.isVisible()).toBe(true)
+
+    await list.row.getByRole(
+      'button',
+      { name: 'Clear filters' },
+    ).click()
+    await list.row.getByRole(
+      'button',
+      {
+        name: 'Water the beds',
+        exact: true,
+      },
+    ).waitFor()
+    const from = (await list.row.locator(
+      '.card',
+      { hasText: 'Water the beds' },
+    ).boundingBox())!
+    const to = (await list.row.locator(
+      '.card',
+      { hasText: 'Plant the beds' },
+    ).boundingBox())!
+    await page.mouse.move(
+      from.x + 40,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      from.x + 52,
+      from.y + from.height / 2,
+    )
+    await page.locator('[data-drag-preview]').waitFor()
+    await page.mouse.move(
+      to.x + to.width - 20,
+      to.y + to.height - 12,
+      { steps: 6 },
+    )
+    await until({
+      what: 'the card to stand behind the other one',
+      check: async () => (await list.titles()).startsWith('Plant the beds, Water the beds'),
+    })
+    await page.mouse.up()
+    await until({
+      what: 'the drop to be saved beside an open old card',
+      check: () => {
+        const { state } = loadTitan({ titanId: titan.id })
+        const card = ({ key }: { key: string }) => state.cards[state.keys[key]!]!
+
+        return card({ key: 'beds' }).arranged === true
+          && card({ key: 'beds' }).rank! < card({ key: 'water' }).rank!
+      },
+    })
+    expect(await oldest.isVisible()).toBe(true)
+  },
+)
+
+test(
+  'the search keeps its field while a card floats beside it, and a new task shows although the list was filtered',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (let index = 7; index >= 0; index--) {
+      await create({
+        titan,
+        key: `job-${index}`,
+        title: `Job ${index}`,
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const list = projectList({
+      page,
+      titan,
+    })
+    await list.search.fill('job 5')
+    await shows({
+      list,
+      titles: 'Job 5',
+    })
+    await list.row.locator('.card-open').click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Job 5' },
+    ).waitFor()
+    await list.search.click()
+    await page.keyboard.press('Escape')
+    await until({
+      what: 'the whole list after Escape',
+      check: async () => await list.row.locator('.card').count() === 8,
+    })
+    await page.keyboard.type('job 6')
+    await until({
+      what: 'typing to go on in the search',
+      check: async () => (await list.titles()).includes('Job 6') && await list.row.locator('.card').count() === 2,
+    })
+
+    await list.row.getByRole(
+      'button',
+      { name: 'New task in Ideas' },
+    ).click()
+    await list.row.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Something new')
+    await list.row.getByRole(
+      'button',
+      {
+        name: 'Save',
+        exact: true,
+      },
+    ).click()
+    const added = list.row.locator(
+      '.card',
+      { hasText: 'Something new' },
+    )
+    await added.waitFor()
+    await until({
+      what: 'the new card to be inside the list',
+      check: () => added.evaluate(card => {
+        const box = card.getBoundingClientRect()
+        const view = card.closest('.project-list')!.getBoundingClientRect()
+
+        return box.top >= view.top - 1 && box.bottom <= view.bottom + 1
+      }),
     })
   },
 )

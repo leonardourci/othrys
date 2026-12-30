@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { knownCards } from '#tasks/select.ts'
@@ -15,6 +14,7 @@ const EVERYTHING: TaskFilter = {
 export interface FilteredTasks {
   onBoard: Card[]
   offBoard: Card[]
+  showsOffBoard: boolean
   // Families that are in the list only because of a sub-task, which therefore has to show.
   foundInside: ReadonlySet<string>
 }
@@ -45,17 +45,6 @@ export function useProjectFilter({
   })
   const active = filtersTasks(filter)
   const showsOffBoard = filter.states.includes(ALL_DONE)
-  const old = useMemo(
-    () => showsOffBoard ? doneOffBoard({
-      state,
-      column: column.id,
-    }) : [],
-    [
-      showsOffBoard,
-      state,
-      column.id,
-    ],
-  )
 
   const filtered = (): FilteredTasks => {
     const matches = matchesFilter({
@@ -75,7 +64,10 @@ export function useProjectFilter({
 
       const children = parts.get(card.id) ?? []
 
-      if (children.some(child => !child.hidden && matches({ card: child }))) {
+      const listed = children.filter(child =>
+        !child.hidden || showsOffBoard && leftBoard({ card: child }))
+
+      if (listed.some(child => matches({ card: child }))) {
         foundInside.add(card.id)
 
         return true
@@ -89,9 +81,16 @@ export function useProjectFilter({
 
     const onBoard = showsOffBoard ? column.cards.filter(card => !leftBoard({ card })) : column.cards
 
+    const offBoard = showsOffBoard ? doneOffBoard({
+      state,
+      column: column.id,
+      onBoard,
+    }) : []
+
     return {
       onBoard: onBoard.filter(card => isShown({ card })),
-      offBoard: old.filter(card => isShown({ card })),
+      offBoard: offBoard.filter(card => isShown({ card })),
+      showsOffBoard,
       foundInside,
     }
   }
@@ -103,6 +102,7 @@ export function useProjectFilter({
   const tasks: FilteredTasks = active ? filtered() : {
     onBoard: column.cards,
     offBoard: [],
+    showsOffBoard,
     foundInside: new Set(),
   }
 
@@ -119,5 +119,6 @@ export function useProjectFilter({
       ...filter,
       states,
     }),
+    clear: () => setFilter(EVERYTHING),
   }
 }

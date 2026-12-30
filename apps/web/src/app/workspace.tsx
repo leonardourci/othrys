@@ -1024,6 +1024,12 @@ export function TitanView({
     actions,
   }).status
 
+  const showNewTask = async ({ attempt }: { attempt: string }) => {
+    if (await afterTaskLayout({ signal: new AbortController().signal })) {
+      rowList?.querySelector(`[data-task="${CSS.escape(`task:${attempt}`)}"]`)?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+
   const renderCard = ({
     column,
     card: item,
@@ -1465,8 +1471,10 @@ export function TitanView({
                                   tasks: {
                                     onBoard,
                                     offBoard,
+                                    showsOffBoard,
                                     foundInside,
                                   },
+                                  clearFilter,
                                 }) => (
                                   <>
                                     {creatingTask?.group === c.id && (
@@ -1499,8 +1507,14 @@ export function TitanView({
                                             expanded: view.expanded.filter(id => id !== key),
                                           }))
                                         }}
-                                        submitted={({ away }) => {
+                                        submitted={({
+                                          away,
+                                          attempt,
+                                        }) => {
+                                          clearFilter()
+
                                           if (!away) {
+                                            showNewTask({ attempt })
                                             focusElement({ selector: `[data-titan-workspace="${CSS.escape(navigation.titanId)}"] [data-column-heading="${CSS.escape(c.id)}"]` })
                                           }
 
@@ -1514,6 +1528,7 @@ export function TitanView({
                                         column={c.id}
                                         onBoard={onBoard}
                                         offBoard={offBoard}
+                                        openTasks={expandedIds}
                                         render={({ card: item }) => (
                                           <TaskFamily
                                             card={item}
@@ -1522,6 +1537,7 @@ export function TitanView({
                                             actions={actions}
                                             selected={expandedIds}
                                             preview={preview}
+                                            showsOffBoard={showsOffBoard}
                                             foundInside={foundInside.has(item.id)}
                                             renderCard={({ ...family }) => renderCard({
                                               ...family,

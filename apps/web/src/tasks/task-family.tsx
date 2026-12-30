@@ -11,6 +11,7 @@ import type { Card } from '#tasks/model.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import { movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { taskRollup } from './project-view.ts'
+import { leftBoard } from './task-filter.ts'
 import type { ObservedStatus } from './observed-status.ts'
 
 function Subtasks({
@@ -76,6 +77,7 @@ export function TaskFamily({
   actions,
   selected,
   preview,
+  showsOffBoard,
   foundInside,
   renderCard,
 }: {
@@ -85,6 +87,7 @@ export function TaskFamily({
   actions: Record<string, CurrentAction>
   selected: string[]
   preview: SortMove | null
+  showsOffBoard: boolean
   foundInside: boolean
 } & FamilyRenderer) {
   const [
@@ -152,6 +155,13 @@ export function TaskFamily({
     [children.length],
   )
   const childSelected = children.some(child => selected.includes(child.id))
+
+  const isListed = ({ child }: { child: Card }) => {
+    const wasPicked = selected.includes(child.id) || showsOffBoard && leftBoard({ card: child })
+
+    return !child.hidden || card.hidden || wasPicked
+  }
+
   const childrenOpen = expanded || childSelected || foundInside
     || children.length > previousCount.current
   const showsSubtasks = childrenOpen && children.length > 0
@@ -173,7 +183,7 @@ export function TaskFamily({
           progress: children.length ? `${done}/${children.length}` : undefined,
           hasChildren: children.length > 0,
           childrenOpen,
-          toggleChildren,
+          toggleChildren: foundInside ? undefined : toggleChildren,
         }}
       />
       {children.length > 0 && (
@@ -181,8 +191,7 @@ export function TaskFamily({
           <Subtasks data-sort-surface={`children:${card.id}`}>
             <SortGroup namespace={`tasks:${titanId}`} id={`children:${card.id}`} items={shown.map(child => child.id)}>
               <SubtaskList
-                items={shown.filter(child =>
-                  !child.hidden || card.hidden || selected.includes(child.id))}
+                items={shown.filter(child => isListed({ child }))}
                 render={({ card: child }) => (
                   <DraggableFamily
                     id={child.id}

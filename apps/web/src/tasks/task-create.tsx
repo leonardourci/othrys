@@ -71,7 +71,13 @@ export function TaskCreate({
   parent?: string
   command: Command
   connected: boolean
-  submitted({ away }: { away: boolean }): void
+  submitted({
+    away,
+    attempt,
+  }: {
+    away: boolean
+    attempt: string
+  }): void
   reopen({ attempt }: { attempt: string }): void
   savedCard({ attempt }: { attempt: string }): Card | undefined
   close(): void
@@ -259,7 +265,10 @@ export function TaskCreate({
       args,
     })
     const submittedDraft = drafts.read()
-    submitted({ away })
+    submitted({
+      away,
+      attempt,
+    })
 
     try {
       await saving

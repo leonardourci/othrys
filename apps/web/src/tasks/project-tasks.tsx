@@ -25,12 +25,14 @@ export function ProjectTasks({
   column,
   onBoard,
   offBoard,
+  openTasks,
   render,
 }: RendersCard & {
   titanId: string
   column: string
   onBoard: Card[]
   offBoard: Card[]
+  openTasks: string[]
 }) {
   const scroll = useRememberedScroll({
     key: sessionViewKey({
@@ -54,10 +56,10 @@ export function ProjectTasks({
         {cardsOf({
           items: [
             ...onBoard,
-            ...offBoard.slice(
-              0,
-              room,
-            ),
+            ...offBoard.filter((
+              { id },
+              index,
+            ) => index < room || openTasks.includes(id)),
           ],
           render,
         })}

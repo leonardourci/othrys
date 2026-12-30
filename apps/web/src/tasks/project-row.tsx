@@ -81,7 +81,13 @@ export function ProjectRow({
   view: ViewPreferences
   save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
   dropProject?: string
-  children({ tasks }: { tasks: FilteredTasks }): ReactNode
+  children({
+    tasks,
+    clearFilter,
+  }: {
+    tasks: FilteredTasks
+    clearFilter(): void
+  }): ReactNode
   create(): void
 }) {
   const open = !view.workspace.foldedProjects.includes(column.id)
@@ -92,6 +98,7 @@ export function ProjectRow({
     searchable,
     search,
     choose,
+    clear,
   } = useProjectFilter({
     titanId,
     column,
@@ -229,7 +236,10 @@ export function ProjectRow({
         className="project-row-cards block min-w-0 px-2 pt-4 pb-2 not-has-[[data-task],.task-create]:p-0"
       >
         <div className="project-card-grid relative flex w-full flex-col gap-2">
-          {children({ tasks })}
+          {children({
+            tasks,
+            clearFilter: clear,
+          })}
           {nothingFound && <p className="empty" role="status">No matching tasks.</p>}
         </div>
       </FoldContent>

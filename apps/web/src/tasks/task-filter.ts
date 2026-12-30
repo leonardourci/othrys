@@ -159,15 +159,23 @@ export const holdsOffBoard = ({ ...place }: {
   return Object.values(knownCards(place)).some(card => isInColumn({ card }))
 }
 
-export function doneOffBoard({ ...place }: {
+// Newest first; a sub-task whose parent is in the list shows inside its parent instead.
+export function doneOffBoard({
+  onBoard,
+  ...place
+}: {
   state: TitanState
   column: string
+  onBoard: Card[]
 }): Card[] {
   const isInColumn = offBoardIn(place)
   const old = Object.values(knownCards(place)).filter(card => isInColumn({ card }))
-  const ids = new Set(old.map(card => card.id))
+  const listed = new Set([
+    ...onBoard,
+    ...old,
+  ].map(card => card.id))
 
-  return old.filter(card => !card.parentId || !ids.has(card.parentId))
+  return old.filter(card => !card.parentId || !listed.has(card.parentId))
     .sort((
       a,
       b,

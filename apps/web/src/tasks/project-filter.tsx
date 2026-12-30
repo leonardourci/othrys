@@ -50,7 +50,7 @@ export function ProjectSearch({
 }: ProjectFilterProps & { search({ query }: { query: string }): void }) {
   return (
     <>
-      <div className={`min-w-16 flex-1 basis-16 ${query ? '' : '@max-2xs:hidden'}`}>
+      <div className={`min-w-16 flex-1 basis-16 ${query ? '' : '@max-2xs:not-focus-within:hidden'}`}>
         <SearchBar
           compact
           label={`Search ${title}`}
