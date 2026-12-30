@@ -598,11 +598,11 @@ export function createTitanTurns({
         })
       }
 
-      if (original === undefined) {
-        original = text
-      }
-
       if (!typedCompact) {
+        if (original === undefined) {
+          original = text
+        }
+
         text = COMPACT_COMMAND
       }
     }
