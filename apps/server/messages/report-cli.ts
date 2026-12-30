@@ -4,6 +4,7 @@ import { COMMON, parse, type Options, type Output } from '#cli/cli-support.ts'
 import { loadTitan } from '#store/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
+import { markedText } from './about.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { REPORT_VERBS } from './report-verbs.ts'
 import { untilTime } from '#tasks/worker-wait.ts'
@@ -16,17 +17,23 @@ const STATES = [
   'blocked',
 ]
 
+const KINDLESS = [
+  'waiting',
+  'link',
+]
+
 export const REPORT_OPTIONS: Options = {
   ...COMMON,
   task: { type: 'string' },
   until: { type: 'string' },
+  about: { type: 'string' },
 }
 
 const USAGE: Record<string, string> = {
-  status: `othrys task status <${STATES.join('|')}> "<text>" [--until <ISO time|minutes>]`,
-  note: 'othrys task note "<text>"',
+  status: `othrys task status <${STATES.join('|')}> "<text>" [--about <kind>] [--until <ISO time|minutes>]`,
+  note: 'othrys task note "<text>" [--about <kind>]',
   link: 'othrys task link <url or document path> "<label>"',
-  reply: 'othrys task reply "<text>"',
+  reply: 'othrys task reply "<text>" [--about <kind>]',
 }
 
 const VERBS = new Set<string>(REPORT_VERBS)
@@ -79,17 +86,31 @@ function reportLine({
   verb,
   words,
   until,
+  about,
 }: {
   verb: string
   words: string[]
   until?: string
+  about?: string
 }): string {
   const status = verb === 'status'
   const code = status ? knownState({
     verb,
     state: words[0],
   }) : verb
-  const text = (status ? words.slice(1) : words).join(' ')
+  const said = (status ? words.slice(1) : words).join(' ')
+  const text = markedText({
+    about,
+    text: said,
+  })
+
+  if (text !== said && KINDLESS.includes(code)) {
+    throw invalid({
+      message: `a ${code} line cannot be about something else`,
+      verb,
+      hint: 'say it in a note, or in the done, blocked or reply line',
+    })
+  }
 
   if (until !== undefined && code !== 'waiting') {
     throw invalid({
@@ -112,7 +133,7 @@ function reportLine({
   }
 
   const line = `${code}: ${lineText}`
-  const oneLine = text.trim() !== '' && !line.includes('\n')
+  const oneLine = said.trim() !== '' && !line.includes('\n')
 
   if (!oneLine) {
     throw invalid({
@@ -154,6 +175,7 @@ export function reportCommand({
     verb,
     words: positionals,
     until: typeof values.until === 'string' ? values.until : undefined,
+    about: typeof values.about === 'string' ? values.about : undefined,
   })
   const card = findCard({
     state: loadTitan({ titanId }).state,

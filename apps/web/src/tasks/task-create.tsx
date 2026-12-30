@@ -12,7 +12,7 @@ import { hasPendingImage } from '#web-chat/draft.ts'
 import { useCardAgent, RepositoryPicker, type RepositoryOption } from '#web-agents/card-agent.tsx'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
+import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, INSTRUCTIONS_LABEL, taskDescription } from './description.ts'
 import { AgentStartLabel, StartComposer, StartControl } from './start-control.tsx'
 import { useClickAway } from './click-away.ts'
 
@@ -351,9 +351,9 @@ export function TaskCreate({
           change={({ value }) => chooseProject(value)}
         />
       )}
-      <span className="eyebrow">Description</span>
+      <span className="eyebrow">{INSTRUCTIONS_LABEL}</span>
       <ComposerField
-        label="Description"
+        label={INSTRUCTIONS_LABEL}
         placeholder="What should happen?"
         value={description}
         change={({ text }) => setDescription(text)}

@@ -133,7 +133,7 @@ test(
     await activity()
     const updates = page.getByRole(
       'region',
-      { name: 'Task updates' },
+      { name: 'Task activity' },
     )
     await updates.getByText('Created').first()
       .waitFor()
