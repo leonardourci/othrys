@@ -10,6 +10,7 @@ import { editSettings } from '../setup/settings-file.ts'
 
 const TODAY = '2026-12-10'
 let othrys: Othrys
+let clock: ReturnType<typeof useFakeClock>
 
 beforeAll(async () => {
   othrys = await startOthrys()
@@ -43,7 +44,7 @@ const write = ({
 }
 
 beforeEach(() => {
-  useFakeClock({
+  clock = useFakeClock({
     now: `${TODAY}T12:00:00.000Z`,
     dateOnly: true,
   })
@@ -150,7 +151,8 @@ test(
       name: 'limits-resting',
     })
     const recent = '2026-12-07'
-    const aged = '2026-11-09'
+    const aged = '2026-11-11'
+    const nextDay = '2026-12-11'
     const restingLines = [
       '# Project limits-resting',
       '',
@@ -178,7 +180,10 @@ test(
         '',
         `- Unused for the tenth time. <!--a:${recent}/9-->`,
         `- Unused for the ninth time. <!--a:${recent}/8-->`,
-        '- Holds until version 9. <!--p:2026-12-02-->',
+        '- Holds until version 9. <!--p:2026-12-04-->',
+        '- Holds until version 10. <!--p:2026-12-05-->',
+        '- A permanent rule with parts:',
+        `  - one part is dated. <!--a:${aged}-->`,
         `- Used in this pass. <!--a:${recent}/9-->`,
       ],
     })
@@ -219,6 +224,7 @@ test(
         .split('\n')
         .map(line => line.includes('Used in this pass') ? `- Used in this pass. <!--a:${TODAY}/9-->` : line),
     })
+    clock.set({ at: `${nextDay}T12:00:00.000Z` })
     const finished = await titan.owner({ args: finishArgs({ pass }) })
     const afterPass = {
       owner: read({ file: 'owner.md' }),
@@ -229,7 +235,7 @@ test(
     }
     expect(afterPass).toEqual({
       owner: '# Owner\n\n## Preferences\n\n- A permanent rule.\n\n## Know-how\n\n- Confirmed in time. <!--a:2026-11-12/1-->\n',
-      own: `# Titan\n\n- Unused for the ninth time. <!--a:${recent}/9-->\n- Used in this pass. <!--a:${TODAY}-->\n`,
+      own: `# Titan\n\n- Unused for the ninth time. <!--a:${recent}/9-->\n- Holds until version 10. <!--p:2026-12-05/1-->\n- A permanent rule with parts:\n  - one part is dated. <!--a:${aged}-->\n- Used in this pass. <!--a:${TODAY}-->\n`,
       worked: `- First pass without it. <!--p:${recent}/1-->\n`,
       resting: `${restingLines.join('\n')}\n`,
       workers: `- Only workers see its use. <!--a:${recent}/9-->\n`,
@@ -240,8 +246,8 @@ test(
       `## titans/${titan.id}/memory.md`,
       '',
       '- An earlier note.',
-      `- Unused for the tenth time. <!--a:${recent}/10--> (archived ${TODAY}: unused for 10 passes)`,
-      `- Holds until version 9. <!--p:2026-12-02/1--> (archived ${TODAY}: unconfirmed for 8 days)`,
+      `- Unused for the tenth time. <!--a:${recent}/10--> (archived ${nextDay}: unused for 10 passes)`,
+      `- Holds until version 9. <!--p:2026-12-04/1--> (archived ${nextDay}: unconfirmed for 7 days)`,
       '',
       '## Something else',
       '',
@@ -343,6 +349,7 @@ test(
     setLimit({ tokens: 100 })
     const lines = [
       `- The release waits for a green run on every platform. ${'x'.repeat(400)}`,
+      '- Use pnpm',
       '- An aging note. <!--a:2026-12-08-->',
     ]
     write({
@@ -356,11 +363,12 @@ test(
     expect(refusal.error).toContain('of 100 estimated tokens')
     expect(refusal.help?.join('\n')).toContain('projects.limits-asking.memoryTokens')
     expect(read({ file })).toBe(`${lines.join('\n')}\n`)
+    expect(read({ file: `archive/titans/${titan.id}.md` })).toBe('')
 
     await askOwner({
       titan,
       task: card,
-      text: 'Memory is over its limit. What now?',
+      text: 'Use pnpm 10 or 11 for the release?',
     })
     expect(await titan.ownerRefused({ args: finishArgs({ pass }) })).toMatchObject({ code: 'CONFLICT' })
 
@@ -374,7 +382,7 @@ test(
       files: ['projects/limits-asking/memory.md'],
       over: true,
     }))
-    expect(read({ file })).toBe(`${lines[0]}\n`)
+    expect(read({ file })).toBe(`${lines[0]}\n${lines[1]}\n`)
 
     await titan.owner({
       args: [

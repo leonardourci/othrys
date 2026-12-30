@@ -5,7 +5,7 @@ import { archiveNotes, type ArchivedNote } from './archive.ts'
 import { projectFile, readMemory, saveMemory } from './files.ts'
 import { homePath, memoryGroups, noteTokens, openProjects, startFiles, type MemoryGroup } from './limits.ts'
 import { WORKERS_FILE } from './names.ts'
-import { BLOCK_START, isNote, noteMarker, withMarker, withoutMarkers, type NoteMarker } from './notes.ts'
+import { BLOCK_START, noteMarker, withMarker, withoutMarkers, type NoteMarker } from './notes.ts'
 
 const UNUSED_PASSES = 10
 const STALE_DAYS = {
@@ -14,6 +14,8 @@ const STALE_DAYS = {
 }
 const DAY_MS = 86_400_000
 const QUOTE_LENGTH = 40
+const SHORTEST_QUOTE = 20
+const LIST_MARK = /^\s*(?:[-*+]|\d+\.)\s+/
 
 interface DatedNote {
   file: string
@@ -21,24 +23,30 @@ interface DatedNote {
   marker: NoteMarker
 }
 
-const quotes = ({ blocks }: { blocks: string[] }) => blocks.filter(block => isNote({ block }))
-  .map(block => withoutMarkers({ text: block }).slice('- '.length)
-    .split('\n')[0]!
-    .slice(
-      0,
-      QUOTE_LENGTH,
-    )
+const quotes = ({ text }: { text: string }) => withoutMarkers({ text }).split('\n')
+  .filter(line => !line.startsWith('#'))
+  .map(line => line.replace(
+    LIST_MARK,
+    '',
+  ).slice(
+    0,
+    QUOTE_LENGTH,
+  )
     .trim())
-  .filter(Boolean)
+  .filter(quote => quote.length >= SHORTEST_QUOTE)
 
 const ownerAsked = ({
   state,
-  notes,
+  text,
 }: {
   state: TitanState
-  notes: string[]
-}) => Object.values(state.cards).some(({ needsYou }) => needsYou?.audience === 'owner'
-  && notes.some(note => needsYou.text.includes(note)))
+  text: string
+}) => {
+  const quoted = quotes({ text })
+
+  return Object.values(state.cards).some(({ needsYou }) => needsYou
+    && quoted.some(quote => needsYou.text.includes(quote)))
+}
 
 function overLimit({
   group: {
@@ -58,7 +66,7 @@ function overLimit({
     message: `${names} would still hold ${tokens} of ${limit} estimated tokens with every aging note archived, so this pass cannot finish`,
     help: [
       'Merge and shorten the notes, permanent ones too, or move one that matters in a single situation to a document and leave a line that points there; then finish again',
-      `If they cannot get shorter, ask the owner on a card with othrys send --task <task> --to-owner: quote the start of each note in question and offer to raise ${setting} in settings.json, trim them or move them; then finish again`,
+      `If they cannot get shorter, ask the owner on a card with othrys send --task <task> --to-owner: quote the start of each note in question word for word and offer to raise ${setting} in settings.json, trim them or move them; then finish again`,
     ],
   })
 }
@@ -169,7 +177,8 @@ export function curateMemory({
   }
 
   for (const group of groups) {
-    const tokens = () => noteTokens({ texts: group.files.map(file => blocks.get(file)!.join('')) })
+    const texts = () => group.files.map(file => blocks.get(file)!.join(''))
+    const tokens = () => noteTokens({ texts: texts() })
     const aging = dated({ files: group.files }).filter(({ marker }) => marker.tier === 'a')
       .sort((
         left,
@@ -190,7 +199,7 @@ export function curateMemory({
 
     if (tokens() > group.limit && !ownerAsked({
       state,
-      notes: quotes({ blocks: group.files.flatMap(file => blocks.get(file)!) }),
+      text: texts().join('\n'),
     })) {
       throw overLimit({
         group,

@@ -12,14 +12,15 @@ export interface NoteMarker {
   passes: number
 }
 
-export const isNote = ({ block }: { block: string }) => /^[-*] /.test(block)
+// KEEP: A marker on a later line may belong to only a part of the note, so such a note counts as permanent.
+const ONE_LINE_NOTE = /^[-*] [^\n]*\s*$/
 
 export function noteMarker({ block }: { block: string }): NoteMarker | undefined {
   const [
     , tier,
     date,
     passes,
-  ] = isNote({ block }) ? MARKER.exec(block) ?? [] : []
+  ] = ONE_LINE_NOTE.test(block) ? MARKER.exec(block) ?? [] : []
 
   return tier && date ? {
     tier: tier as Tier,
