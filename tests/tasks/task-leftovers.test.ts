@@ -2780,7 +2780,8 @@ test.each([
       folder,
       'cleanup-links',
     )
-    const recorded = existsSync(linksFolder) ? readdirSync(linksFolder).flatMap(name => JSON.parse(readFileSync(
+    const recordNames = existsSync(linksFolder) ? readdirSync(linksFolder) : []
+    const recorded = recordNames.flatMap(name => JSON.parse(readFileSync(
       join(
         linksFolder,
         name,
@@ -2789,7 +2790,7 @@ test.each([
     )) as {
       path: string
       target: string
-    }[]) : []
+    }[])
     expect(line.status).toContain('it changed while its work was saved')
     expect(readlinkSync(join(
       checkout,
