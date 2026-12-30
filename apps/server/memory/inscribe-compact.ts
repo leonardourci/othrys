@@ -1,3 +1,4 @@
+import { compactCommand } from '#agents/compact-command.ts'
 import { ownerActor } from '#titan/actors.ts'
 import type { TitanState } from '#store/model.ts'
 import { titanWorking } from '#messages/chat-queue.ts'
@@ -11,7 +12,7 @@ export const INSCRIBE_ASK = `<othrys-wake>Run the inscribe skill now: the owner 
 const NO_PASS_ERROR = 'Titan ended its turn without finishing an inscribe pass, so Othrys did not compact'
 
 export const inscribeCompactCommand = ({ text }: { text: string }) =>
-  text.trim() === INSCRIBE_COMPACT_COMMAND
+  text.trim() === INSCRIBE_COMPACT_COMMAND || compactCommand({ text })
 
 const ASK_PREFIX = 'inscribe:compact:'
 

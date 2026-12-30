@@ -441,14 +441,19 @@ export function createTitanTurns({
 
   const askToInscribe = ({ id }: { id: string }) => {
     const state = loadTitan({ titanId }).state
-    const command = state.titanMessages?.find(message => message.id === id) ?? { id }
+    const command = state.titanMessages?.find(message => message.id === id) ?? {
+      id,
+      text: '',
+    }
 
     background({
       name: 'inscribe ask',
       run: () => titan({
         id: inscribeAskId({ message: command }),
         actor: 'othrys',
-        text: INSCRIBE_ASK,
+        text: compactCommand({ text: command.text ?? '' })
+          ? `<othrys-wake>Run the inscribe skill now: the owner sent ${command.text}. Othrys compacts this session after the pass, even if saving fails. Its sweep starts at the last inscribe.</othrys-wake>`
+          : INSCRIBE_ASK,
       }),
     })
   }
@@ -576,7 +581,7 @@ export function createTitanTurns({
         untaken: untakenByTitan({ live }),
       })
 
-      if (outcome.state === 'failed') {
+      if (outcome.state === 'failed' && !compactCommand({ text })) {
         await write({
           fn: ({ writer }) => failTitanInput({
             writer,
@@ -596,14 +601,8 @@ export function createTitanTurns({
         })
       }
 
-      return await titan({
-        text: COMPACT_COMMAND,
-        original: original ?? text,
-        actor,
-        id,
-        release,
-        carried,
-      })
+      original ??= text
+      text = compactCommand({ text }) ? text : COMPACT_COMMAND
     }
 
     // While a restart, an upgrade or a compaction stops Titan, everything for it waits in its queue; the recap when it ends tells Titan.
