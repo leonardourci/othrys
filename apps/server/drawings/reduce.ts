@@ -66,6 +66,7 @@ export function applyDrawing({
   const {
     name,
     title,
+    description,
     version,
   } = event.data
   const drawings = card.drawings ?? []
@@ -74,6 +75,7 @@ export function applyDrawing({
     ...known,
     name,
     title,
+    description,
     versions: [
       ...known?.versions ?? [],
       {

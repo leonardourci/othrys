@@ -25,6 +25,7 @@ interface DrawingVersion extends MadeFor {
 export interface Drawing {
   name: string
   title: string
+  description?: string
   versions: (DrawingVersion & { at: string })[]
   // KEEP: The newest version the owner looked at, or that was there when they last wrote on the task.
   seen?: number
@@ -36,6 +37,7 @@ export type DrawingEvent = EventBase & (
     data: {
       name: string
       title: string
+      description?: string
       version: DrawingVersion
     }
   }

@@ -1,12 +1,15 @@
-// Runs for: apps/server/tasks, apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
+// Runs for: apps/server/tasks, apps/server/cli/commands, apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { gunzipSync } from 'node:zlib'
 import { drawingFile } from '#drawings/files.ts'
+import { createProject } from '../setup/projects.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { readSettings } from '#settings/store.ts'
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, and a choice tag from before choices were comments stays readable.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -31,7 +34,7 @@ import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { CLI, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -1362,6 +1365,160 @@ test(
     ]) {
       expect(saved({ steps })).toBeUndefined()
     }
+  },
+)
+
+test(
+  'finished cards keep only their newest compressed drawing, and the project catalog needs no HTML',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'catalog',
+        '--title',
+        'Catalog card',
+        '--project',
+        project,
+      ],
+    })
+    const { id } = await titan.task({ key: 'catalog' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'catalog' })
+    const show = () => titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+        '--description',
+        'Comparison of account limits',
+      ],
+    })
+    draw({ body: '<h1>First</h1>' })
+    const first = await show()
+    draw({ body: '<h1>Latest</h1>' })
+    await show()
+    draw({ body: '<h1>First</h1>' })
+    await show()
+    draw({ body: '<h1>Latest</h1>' })
+    const second = await show()
+    const card = loadTitan({ titanId: titan.id }).state.cards[id]!
+    const latest = card.drawings![0]!.versions.at(-1)!
+    const place = {
+      titan: titan.id,
+      task: id,
+      name: 'catalog',
+      digest: latest.digest,
+    }
+    const file = drawingFile({
+      home: othrysHome(),
+      place,
+    })
+    expect(existsSync(file)).toBe(false)
+    expect(gunzipSync(readFileSync(`${file}.gz`)).toString()).toContain('<h1>Latest</h1>')
+    expect((await fetch(first.address)).status).toBe(200)
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    await until({
+      what: 'zero cleanup delay',
+      check: () => readSettings().settings.doneAfterHours === 0,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+      ],
+    })
+    await until({
+      what: 'only the newest drawing version',
+      check: () => {
+        const drawings = loadTitan({ titanId: titan.id }).state.cards[id]?.drawings
+
+        return drawings?.[0]?.versions.length === 1
+      },
+    })
+    expect(readdirSync(dirname(file))).toEqual([`${latest.digest}.html.gz`])
+    expect((await fetch(first.address)).status).toBe(404)
+    expect(await (await fetch(second.address)).text()).toContain('<h1>Latest</h1>')
+    const catalog = await titan.owner({
+      args: [
+        'drawings',
+        '--project',
+        project,
+      ],
+    })
+    expect(catalog.drawings).toEqual([
+      expect.objectContaining({
+        title: 'Limits of an account',
+        description: 'Comparison of account limits',
+        card: id,
+      }),
+    ])
+    expect((await titan.owner({
+      args: [
+        'drawings',
+        '--actor',
+        `worker:${id}`,
+      ],
+    })).drawings).toEqual(catalog.drawings)
+    const terminal = ({ cwd }: { cwd: string }) => promisify(execFile)(
+      process.execPath,
+      [
+        CLI,
+        'drawings',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      {
+        cwd,
+        env: process.env,
+      },
+    )
+    expect(JSON.parse((await terminal({ cwd: project })).stdout).drawings).toEqual(catalog.drawings)
+    await expect(terminal({ cwd: tmpdir() })).rejects.toMatchObject({ stderr: expect.stringContaining('no matching project') })
+    expect((await titan.ownerRefused({
+      args: [
+        'drawings',
+        '--project',
+        'unknown',
+      ],
+    })).error).toContain('no matching project')
+    const otherProject = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'other',
+    })
+    expect((await titan.owner({
+      args: [
+        'drawings',
+        '--project',
+        otherProject,
+      ],
+    })).drawings).toEqual([])
+    unlinkSync(`${file}.gz`)
+    expect((await titan.owner({
+      args: [
+        'drawings',
+        '--project',
+        project,
+      ],
+    })).drawings).toEqual(catalog.drawings)
   },
 )
 

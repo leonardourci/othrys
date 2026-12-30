@@ -17,6 +17,10 @@ export const drawingCommand = defineCommand({
       placeholder: '<file.html>',
       description: 'The page. The pictures, fonts and scripts its markup loads are packed into it, so keep them beside it.',
     },
+    description: {
+      type: 'string',
+      description: 'A short description of what the drawing shows, for finding it again without opening it.',
+    },
     'after-notes': {
       type: 'string',
       placeholder: '<UUID>,<UUID>',
@@ -65,6 +69,7 @@ export const drawingCommand = defineCommand({
         requestCwd(),
         input.page,
       ),
+      description: input.description,
       afterNotes: input['after-notes'],
       onlyOn: input['only-on'],
       onlyIn: input['only-in'],
