@@ -6,7 +6,8 @@ import { Chip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker, type ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import { providerFor } from '#web-accounts/account-model-picker.tsx'
 import { LevelBars } from '#web-accounts/level-bars.tsx'
-import { useModelName, type NameModel } from '#web-accounts/model-names.ts'
+import type { NameModel } from '#agents/model-name.ts'
+import { useModelName } from '#web-accounts/model-names.ts'
 
 type WorkerAction = Extract<Schedule['action'], { kind: 'worker' }>
 export type AgentChoice = Pick<WorkerAction, 'level' | 'agent'>

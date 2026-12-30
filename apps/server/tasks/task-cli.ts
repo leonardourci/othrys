@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { WRITE, parse, meta, required, commit, explained, integer, HISTORY_LIMIT, clip, type Options, type Output } from '#cli/cli-support.ts'
 import { sourceCommand } from '#task-sources/cli.ts'
 import { inboxCommand } from '#messages/inbox-cli.ts'
+import { markedText, requireAbout } from '#messages/about.ts'
 import { isReportVerb, reportCommand } from '#messages/report-cli.ts'
 import { taskLandingCommand } from '#tasks/delivery/task-delivery.ts'
 import { mergeCommand } from '#tasks/delivery/merge.ts'
@@ -32,6 +33,7 @@ import { createCommand } from '#workers/create.ts'
 import { continueInProject } from '#workers/project-attach.ts'
 import { workerGap } from './card-status.ts'
 import { timesCommand } from './times.ts'
+import { taskActivity } from './activity-cli.ts'
 import { taskUpdates } from './updates-page.ts'
 import { taskFields, attentionLabel, cardRow, taskHistory, type TaskField } from './cli.ts'
 import { startOverride, startFlags, sessionRef, afterAttach } from '#workers/cli.ts'
@@ -47,7 +49,7 @@ import { readEvents, scanEventFacts } from '#store/event-log.ts'
 import { taskReadiness } from './dependencies.ts'
 import { readThread } from '#chat/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { ownerActor } from '#titan/actors.ts'
+import { TITAN_ACTOR, ownerActor } from '#titan/actors.ts'
 import { moveTask } from './move.ts'
 import { requireStopAuthority } from '#workers/stop-authority.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
@@ -87,6 +89,7 @@ export const TASK_OPTIONS: Options = {
   note: { type: 'string' },
   limit: { type: 'string' },
   before: { type: 'string' },
+  about: { type: 'string' },
   saved: { type: 'boolean' },
   from: { type: 'string' },
   to: { type: 'string' },
@@ -338,11 +341,17 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       })
     }
 
+    const about = values.about as string | undefined
+
+    if (m.actor === TITAN_ACTOR) {
+      requireAbout({ about })
+    }
+
     if (!ownerActor({ actor: m.actor })) {
       inform({
         audience: 'agent',
         reason: 'Message sent from a card by an agent',
-        clear: 'othrys send --task <task> --text "<message>"',
+        clear: 'othrys send --task <task> --about <kind> --text "<message>"',
       })
     }
 
@@ -354,9 +363,12 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         value: positionals[1],
         what: 'task id',
       }),
-      text: required({
-        value: values.text as string | undefined,
-        what: '--text',
+      text: markedText({
+        about,
+        text: required({
+          value: values.text as string | undefined,
+          what: '--text',
+        }),
       }),
       pick: {
         harness,
@@ -627,6 +639,21 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       values,
       ref: positionals[1],
       titanId,
+    })
+  }
+
+  if (action === 'activity') {
+    return taskActivity({
+      titanId,
+      ref: required({
+        value: positionals[1],
+        what: 'task id',
+      }),
+      about: values.about as string | undefined,
+      before: integer({
+        value: values.before,
+        flag: '--before',
+      }),
     })
   }
 

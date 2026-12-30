@@ -1274,6 +1274,8 @@ test.each([
         'titan',
         '--text',
         'Check the export again',
+        '--about',
+        'update',
       ]
     await titan.owner({ args })
 
@@ -1325,6 +1327,26 @@ test.each([
     expect(fresh.received[0]).toContain('bs=8192 count=1 skip=0')
     expect(fresh.received[0]).toContain('--before')
     expect(fresh.received[0]).toContain('never read the whole conversation')
+    const named = [...fresh.received[0]!.matchAll(/`othrys (task (?:activity|history) [^`]+)`/g)]
+      .map(match => match[1]!.split(' '))
+    expect(named.map(([
+      , action,
+    ]) => action)).toEqual([
+      'activity',
+      'history',
+    ])
+
+    for (const args of named) {
+      const answer = await installedCli({
+        args,
+        env: fresh.env,
+      })
+      expect(
+        answer.status,
+        answer.stderr,
+      ).toBe(0)
+    }
+
     await until({
       what: 'the follow-up receipt is delivered',
       check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.some(reply => reply.text === 'Check the export again' && reply.state === 'delivered'),

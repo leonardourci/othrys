@@ -44,7 +44,7 @@ export async function toolsCommand({
       task: card.id,
       selection,
       tools: card.tools ?? [],
-      help: ['Append reply: I need an isolated browser to <action> to worker.log'],
+      help: ['Run `othrys task reply "I need an isolated browser to <action>" --about update`'],
     }
   }
 

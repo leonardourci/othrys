@@ -113,7 +113,7 @@ function workerNews({
   }
 
   if (checks && checks.failed > failedChecks({ checks: link.checks })) {
-    news.push(`Checks failed on ${observed.url}: ${checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
+    news.push(`Checks failed on ${observed.url}: ${checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, run \`othrys task status blocked "<why>" --about <kind>\` with what you found.`)
   }
 
   if (checks?.cancelledRun && observed.cancelledRun !== link.cancelledRun) {
@@ -122,7 +122,7 @@ function workerNews({
 
   if (link.comments !== undefined && status.comments > link.comments) {
     const count = status.comments - link.comments
-    news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, ask Titan: append \`reply: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`, and end the turn on \`waiting: Titan: <what>\`.`)
+    news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, ask Titan with \`othrys task reply "<question>" --about <kind>\`, and end the turn on \`othrys task status waiting "Titan: <what>"\`.`)
   }
 
   const finished = checks && link.checks !== undefined

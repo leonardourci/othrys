@@ -2468,6 +2468,8 @@ const instructWorker = ({
     ...(actor ? [
       '--actor',
       actor,
+      '--about',
+      'update',
     ] : []),
   ],
 })

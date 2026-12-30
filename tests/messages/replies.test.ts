@@ -29,6 +29,8 @@ test(
         task,
         '--text',
         'Which port does it use?',
+        '--about',
+        'update',
         '--idempotency-key',
         'port-instruction',
       ],
@@ -43,6 +45,8 @@ test(
         task,
         '--text',
         'Which port does it use?',
+        '--about',
+        'update',
         '--needs-reply',
       ],
     })
