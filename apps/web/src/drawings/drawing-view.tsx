@@ -16,6 +16,7 @@ import { focusChatComposer } from '#web-chat/composer-shortcut.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, madeFor, shownScheme, StartOverButton, type Base } from './drawing-bar.tsx'
 import { drawingMark, markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
+import { useDrawingWarnings } from './drawing-warnings.tsx'
 import { DrawingPage, type Choice, type Mark, type Place, type ShownPlace } from './drawing-page.tsx'
 
 const NO_DRAFTS = () => () => {}
@@ -118,6 +119,7 @@ function useMarks({
 
   return {
     drafts,
+    comments: comments ?? [],
     marksOn,
   }
 }
@@ -240,6 +242,7 @@ export function DrawingView({
   const newest = drawing.versions.at(-1)!
   const {
     drafts,
+    comments,
     marksOn,
   } = useMarks({
     titanId,
@@ -291,6 +294,19 @@ export function DrawingView({
     version: shown.number,
   }
 
+  const warnings = useDrawingWarnings({
+    address: nextPage,
+    version: shown,
+    base,
+    phone,
+    drafts,
+    comments,
+    drawing: shownDrawing,
+    change,
+  })
+  const warningPressedLast = (warnings.place?.pressedAt ?? 0) > (place?.pressedAt ?? 0)
+  const lastPressed = warningPressedLast ? warnings.place : place
+
   const comment = ({ place }: { place: Place }) => {
     if (!drafts) {
       return
@@ -330,6 +346,7 @@ export function DrawingView({
 
   const startOver = () => {
     letGoOfCommentPlace()
+    warnings.forgetPlace()
     setStarts(count => count + 1)
   }
 
@@ -350,6 +367,7 @@ export function DrawingView({
           />
         </div>
         {!phone && bar}
+        {warnings.control}
         <StartOverButton startOver={startOver} />
         <IconButton
           icon="close"
@@ -365,7 +383,7 @@ export function DrawingView({
           <Button className="min-h-0 border-0 px-1 py-0 font-bold text-gold" onClick={showNewest}>Show version {newest.number}</Button>
         </p>
       )}
-      <div className={`flex min-h-0 flex-1 ${narrow ? 'justify-center bg-raised' : ''} ${wide ? 'overflow-x-auto' : ''}`}>
+      <div className={`relative isolate flex min-h-0 flex-1 ${narrow ? 'justify-center bg-raised' : ''} ${wide ? 'overflow-x-auto' : ''}`}>
         {page.current && (
           <DrawingPage
             key={starts}
@@ -378,7 +396,8 @@ export function DrawingView({
             }}
             className={`h-full ${narrow ? 'w-drawing-phone border-x border-line' : ''} ${wide ? 'w-drawing-computer flex-none' : ''} ${narrow || wide ? '' : 'w-full'}`}
             coversBottom={phone}
-            shownPlace={nextPage ? place : undefined}
+            shownPlace={nextPage ? lastPressed : undefined}
+            onPageOpened={warnings.pageOpened}
             onPlace={comment}
             onChoice={choose}
             onLost={lost}
@@ -387,6 +406,7 @@ export function DrawingView({
             onComposer={focusComposer}
           />
         )}
+        {warnings.check}
       </div>
       {phone && (
         <footer className="flex items-center gap-2 border-t border-line px-3 pt-2 pb-screen-card-bottom [&_.segmented>button]:min-h-10 [&_.segmented>button]:px-3">

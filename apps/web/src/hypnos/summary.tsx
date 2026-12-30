@@ -14,6 +14,7 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { clock } from '#web-shared/time.ts'
 import { periodLabel, SummaryHistory } from './history.tsx'
 import { useHypnos } from './resource.ts'
+import { PLACE_LOST } from '#web-drawings/drawing-page.tsx'
 import { SummaryDrawing, type DrawingOwner } from './summary-drawing.tsx'
 import { SummaryFacts } from './summary-facts.tsx'
 import { usePeriodRead } from './summary-read.ts'
@@ -237,6 +238,7 @@ function PeriodConversation({
             drafts={messages.drafts}
             period={period}
             revision={saved?.revision ?? 0}
+            lost={() => messages.notify({ text: PLACE_LOST })}
           />
         ))}
         {value && <SummaryFacts receipt={value} />}

@@ -5,6 +5,7 @@ import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { chatAround } from '#web-chat/composer-shortcut.ts'
 import { DrawingBar, madeFor, shownScheme, StartOverButton, type Base } from '#web-drawings/drawing-bar.tsx'
+import { useDrawingWarnings } from '#web-drawings/drawing-warnings.tsx'
 import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page.tsx'
 import { drawingMark, drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
 import { useDrawingPages } from '#web-drawings/use-addresses.ts'
@@ -21,6 +22,7 @@ interface PinnedDrawing {
   period: string
   revision: number
   drafts: ChatDrafts
+  lost(): void
 }
 
 export interface DrawingOwner {
@@ -34,6 +36,7 @@ function DrawingFrame({
   period,
   revision,
   drafts,
+  lost,
   card,
   titanId,
   connected,
@@ -90,6 +93,17 @@ function DrawingFrame({
   const places = numberedPlaces({ comments }).filter(({ comment }) => comment.messageId === reply)
   const marks = places.map(drawingMark)
 
+  const warnings = useDrawingWarnings({
+    address,
+    version,
+    base,
+    phone,
+    drafts,
+    comments,
+    drawing,
+    change,
+  })
+
   const comment = ({ place }: { place: Place }) => {
     const id = markPlace({
       drafts,
@@ -113,6 +127,12 @@ function DrawingFrame({
     starts,
     setStarts,
   ] = useState(0)
+
+  const startOver = () => {
+    warnings.forgetPlace()
+    setStarts(count => count + 1)
+  }
+
   const commenting = base.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const controls = useRef<HTMLDivElement>(null)
@@ -176,9 +196,10 @@ function DrawingFrame({
     <>
       <div ref={controls} className="flex flex-wrap items-center gap-2">
         <DrawingBar base={base} version={version} change={change} />
-        <StartOverButton startOver={() => setStarts(count => count + 1)} />
+        {warnings.control}
+        <StartOverButton startOver={startOver} />
       </div>
-      <div className="flex overflow-x-auto rounded-lg border border-line bg-raised">
+      <div className="relative isolate flex overflow-x-auto rounded-lg border border-line bg-raised">
         <DrawingPage
           key={starts}
           title={pin.title}
@@ -189,11 +210,15 @@ function DrawingFrame({
             commenting,
             marks,
           }}
+          shownPlace={warnings.place}
+          onPageOpened={warnings.pageOpened}
           onPlace={comment}
           onChoice={choose}
+          onLost={lost}
           onEscape={() => change({ base: { mode: 'play' } })}
           onToggle={toggleComment}
         />
+        {warnings.check}
       </div>
     </>
   )
