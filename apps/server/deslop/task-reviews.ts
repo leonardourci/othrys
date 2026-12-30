@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { git } from '#projects/git.ts'
 import type { Card } from '#tasks/model.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
-import { repositoryFolder, type Review } from './review.ts'
+import { isFolderOf, repositoryFolder, type Review } from './review.ts'
 import { finishedRecords, readReviewRecord, reviewsFolder, type FinishedRecord, type KnownRecords, type ReviewRecord } from './review-record.ts'
 import { readRun, runsIn, type DeslopRun, type KnownRuns } from './run-file.ts'
 import { runProcessGone } from './run-process.ts'
@@ -285,11 +285,13 @@ export async function taskReviews({
     repository: repo,
     branch,
   }) => {
-    const repository = repositoryFolder({ repo })
-    const hasRun = runs.some(run => run.repository === repository && run.branch === branch)
+    const hasRun = runs.some(run => run.branch === branch && isFolderOf({
+      repo,
+      folder: run.repository,
+    }))
 
     return hasRun ? undefined : reviewFromRecordInHome({
-      repository,
+      repository: repositoryFolder({ repo }),
       branch,
       known: reader.records,
     })

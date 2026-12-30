@@ -82,9 +82,11 @@ const pullRequest = ({
 const startedTask = async ({
   titan,
   project,
+  origin = ORIGIN,
 }: {
   titan: Titan
   project: string
+  origin?: string
 }) => {
   const path = await createProject({
     titan,
@@ -98,11 +100,11 @@ const startedTask = async ({
   ] of [
       [
         `url.${path}.git.insteadOf`,
-        ORIGIN,
+        origin,
       ],
       [
         'remote.origin.url',
-        ORIGIN,
+        origin,
       ],
     ] as const) {
     git({
@@ -767,6 +769,71 @@ test(
       name: 'look-after-restart',
     })
     expect(heard({ task })).toHaveLength(1)
+  },
+)
+
+test(
+  'a review that is still running is not called stopped when the owner of the repository is written with capitals',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      id,
+      checkout,
+      branch,
+    } = await startedTask({
+      titan,
+      project: 'capitals',
+      origin: 'https://github.com/O/Shop.git',
+    })
+    const url = pullRequest({
+      number: 36,
+      head: REVIEWED,
+    })
+    await link({
+      titan,
+      task: id,
+      url,
+    })
+    await until({
+      what: 'the branch to be recorded on the task',
+      check: () => taskStateText({ task: id }).includes(`branch: o/shop ${branch}`),
+    })
+    await workerLine({
+      titan,
+      key: id,
+      line: `waiting: deslop on ${url}`,
+    })
+    const review = {
+      checkout,
+      repository: 'O--Shop',
+      branch,
+      id: randomUUID(),
+      head: REVIEWED,
+      number: 36,
+    }
+    deslopRun({
+      ...review,
+      kind: 'reviewed',
+    })
+    await stateSays({
+      task: id,
+      lines: [`deslop on ${url}: running since 2099-01-01T10:00:00.000Z, step checks`],
+    })
+    await oneMoreLook({
+      task: id,
+      name: 'look-while-running',
+    })
+    expect(heard({ task: id })).toEqual([])
+
+    deslopRun({
+      ...review,
+      kind: 'passed',
+      updatedAt: '2099-01-01T10:05:00.000Z',
+    })
+    await hears({
+      task: id,
+      text: `deslop passed ${url} at aaaaaaa.`,
+    })
   },
 )
 

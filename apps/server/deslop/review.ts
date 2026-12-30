@@ -31,6 +31,15 @@ export const repositoryFolder = ({ repo }: { repo: string }) => repo.replace(
   '--',
 )
 
+// KEEP: deslop names the folder as the origin is written, and Othrys saves repositories in lowercase.
+export const isFolderOf = ({
+  repo,
+  folder,
+}: {
+  repo: string
+  folder: string
+}) => repositoryFolder({ repo }).toLowerCase() === folder.toLowerCase()
+
 export function reviewedLink({
   review,
   links,
@@ -41,7 +50,10 @@ export function reviewedLink({
   return links.find(link => {
     const pr = link.kind === 'github_pr' ? pullRequestRef({ url: link.url }) : undefined
 
-    if (!pr || repositoryFolder({ repo: pr.repo }) !== review.repository) {
+    if (!pr || !isFolderOf({
+      repo: pr.repo,
+      folder: review.repository,
+    })) {
       return false
     }
 

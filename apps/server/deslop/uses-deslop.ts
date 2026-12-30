@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { TitanProject } from '#projects/model.ts'
-import { repositoryFolder } from './review.ts'
+import { isFolderOf } from './review.ts'
 
 const CONFIG = 'deslop.config.json'
 
@@ -22,10 +22,10 @@ function foldersOf({ repositories }: { repositories: string[] }): string[] {
     return []
   }
 
-  // KEEP: deslop names the folder as the origin is written, and Othrys saves repositories in lowercase.
-  const wanted = new Set(repositories.map(repo => repositoryFolder({ repo }).toLowerCase()))
-
-  return readdirSync(root).filter(name => wanted.has(name.toLowerCase()))
+  return readdirSync(root).filter(folder => repositories.some(repo => isFolderOf({
+    repo,
+    folder,
+  })))
     .map(name => join(
       root,
       name,
