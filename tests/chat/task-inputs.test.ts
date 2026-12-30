@@ -6,6 +6,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { taskInputs } from '#chat/task-inputs.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import { steeringMessages } from '#messages/inbox-notice.ts'
+import { copyTagged } from '#messages/tagged-updates.ts'
 import { STEERING_NOTICE } from '#messages/steering-text.ts'
 import { enqueueSteering } from '#messages/inbox.ts'
 import { readEvents } from '#store/event-log.ts'
@@ -15,6 +16,9 @@ import { withWriter } from '#store/writer.ts'
 import { relevantUpdate } from '#tasks/updates.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { scratchHome, taskFolder } from '../setup/task-folder.ts'
+
+const INSTRUCTIONS = 40
+const INSTRUCTION_WORDS = 2000
 
 let othrys: Othrys
 
@@ -28,6 +32,11 @@ interface SavedLine {
   sender?: string
   text: string
 }
+
+const replyId = ({ text }: { text: string }) => text.toLowerCase().replaceAll(
+  ' ',
+  '-',
+)
 
 const sendAs = ({
   titan,
@@ -46,6 +55,8 @@ const sendAs = ({
     task,
     '--text',
     text,
+    '--idempotency-key',
+    replyId({ text }),
     '--about',
     'update',
     ...(actor ? [
@@ -173,6 +184,25 @@ test(
       text,
     })))
 
+    const lookedUp = await Promise.all(senders.map(async ({ text }) => {
+      const id = `reply:${replyId({ text })}`
+      const { messages } = await titan.owner({
+        args: [
+          'task',
+          'messages',
+          task,
+          '--id',
+          id,
+        ],
+      })
+
+      return (messages as {
+        id: string
+        role: string
+      }[]).find(message => message.id === id)?.role
+    }))
+    expect(lookedUp).toEqual(senders.map(({ actor }) => actor ?? 'owner'))
+
     const asked = readEvents({
       titanId: titan.id,
       cardId: task,
@@ -190,28 +220,41 @@ test(
 )
 
 test(
-  'a message another agent sent to Titan is looked up under that agent, not as the owner\'s',
+  'a task Titan names in its answer keeps the owner\'s question in its history, and never another agent\'s as the owner\'s',
   async () => {
     const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Named in an answer',
+        '--key',
+        'named',
+      ],
+    })
+    const card = await titan.task({ key: 'named' })
+    const asks = [
+      {
+        id: 'owner-question',
+        actor: 'cli',
+      },
+      {
+        id: 'agent-question',
+        actor: 'agent:hades',
+      },
+    ]
 
     for (const {
       id,
       actor,
-    } of [
-        {
-          id: 'from-owner',
-          actor: 'cli',
-        },
-        {
-          id: 'from-agent',
-          actor: 'agent:hades',
-        },
-      ]) {
+    } of asks) {
       await titan.owner({
         args: [
           'send',
           '--text',
-          `Message ${id}`,
+          `Text of ${id}`,
           '--actor',
           actor,
           '--idempotency-key',
@@ -220,24 +263,92 @@ test(
       })
     }
 
-    const roleOf = async ({ id }: { id: string }) => {
-      const found = await titan.owner({
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => copyTagged({
+        writer,
+        texts: [`[@Named in an answer](othrys-task:${card.id}) is ready.`],
+        asks: asks.map(({ id }) => id),
+        at: '2026-12-30T10:00:00.000Z',
+      }),
+    })
+    const kept = readEvents({
+      titanId: titan.id,
+      cardId: card.id,
+      types: ['card.noted'],
+    }).flatMap(event => event.type === 'card.noted' && event.data.source === 'owner' ? [event.data.text] : [])
+    expect(kept).toEqual(['Text of owner-question'])
+  },
+)
+
+test(
+  'a card\'s long history of instructions opens on a page of the same length whoever sent them',
+  async () => {
+    const titan = await othrys.titan()
+
+    const pageOf = async ({ actor }: { actor: string }) => {
+      const key = `long-${actor}`
+      await titan.owner({
         args: [
-          'titan',
-          'message',
-          '--id',
-          id,
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          key,
+          '--key',
+          key,
+        ],
+      })
+      const card = await titan.task({ key })
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          for (let number = 1; number <= INSTRUCTIONS; number++) {
+            writer.append({
+              event: {
+                v: 1,
+                id: `${key}:${number}`,
+                seq: writer.state.seq + 1,
+                at: new Date(Date.UTC(
+                  2026,
+                  11,
+                  30,
+                  10,
+                  number,
+                )).toISOString(),
+                actor,
+                cardId: card.id,
+                type: 'card.replied',
+                data: {
+                  reply: `${key}:${number}`,
+                  state: 'delivered',
+                  route: 'othrys',
+                  text: `Instruction ${number} ${'long '.repeat(INSTRUCTION_WORDS)}`,
+                },
+              },
+            })
+          }
+        },
+      })
+      const { thread } = await titan.owner({
+        args: [
+          'task',
+          'chat',
+          key,
         ],
       })
 
-      return (found.messages as {
-        id: string
-        role: string
-      }[]).find(message => message.id === id)?.role
+      return (thread.entries as ThreadEntry[]).map(entry => entry.text.slice(
+        0,
+        'Instruction 00'.length,
+      ))
     }
 
-    expect(await roleOf({ id: 'from-owner' })).toBe('owner')
-    expect(await roleOf({ id: 'from-agent' })).toBe('agent:hades')
+    const fromOwner = await pageOf({ actor: 'cli' })
+    const fromTitan = await pageOf({ actor: 'titan' })
+
+    expect(fromOwner.length).toBeLessThan(INSTRUCTIONS)
+    expect(fromTitan).toEqual(fromOwner)
   },
 )
 
