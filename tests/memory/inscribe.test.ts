@@ -5,7 +5,6 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { memoryPath } from '#memory/files.ts'
 import { loadTitan } from '#store/store.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 
@@ -332,17 +331,6 @@ test(
     await until({
       what: 'the command to fail when the ask turn ends without a pass',
       check: () => failure()?.includes('without finishing an inscribe pass') === true,
-    }).catch(error => {
-      const state = loadTitan({ titanId: titan.id }).state
-      throw new Error(
-        JSON.stringify({
-          queue: queue({ titan }),
-          messages: state.titanMessages,
-          card: state.cards[TITAN_CARD],
-          milestones: state.historyMilestones,
-        }),
-        { cause: error },
-      )
     })
     expect(compacts()).toBe(2)
   },
