@@ -2,18 +2,14 @@ import { openedNativeHome } from '#store/native-home.ts'
 import { takeReadTotals } from '#store/event-log.ts'
 import { takePushTotals } from './push-totals.ts'
 import { getHeapSpaceStatistics } from 'node:v8'
-import { monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks'
+import { performance, PerformanceObserver } from 'node:perf_hooks'
 import { logFiles } from './log-files.ts'
 import { background } from '#app/background.ts'
 import { log } from './diagnostics.ts'
 import { oneDecimal, SAMPLE_MS } from './log-line.ts'
 import { logAgentMemory } from '#agents/agent-memory.ts'
-import { startLoopDelayTicks } from './loop-delay.ts'
+import { sampleLoopDelay, startLoopDelayTicks } from './loop-delay.ts'
 
-// How often the event-loop delay histogram samples; a stall shorter than this is not seen.
-const LOOP_DELAY_RESOLUTION_MS = 20
-const LOOP_DELAY_PERCENTILE = 99
-const NS_PER_MS = 1e6
 const US_PER_MS = 1000
 const PERCENT = 100
 // The loop's share of time keeps two decimals.
@@ -21,7 +17,7 @@ const SHARE_DECIMALS = 100
 
 export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
   const controller = new AbortController()
-  const delay = monitorEventLoopDelay({ resolution: LOOP_DELAY_RESOLUTION_MS })
+  const delay = sampleLoopDelay()
   const gc = {
     count: 0,
     ms: 0,
@@ -42,18 +38,8 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
   let loop = performance.eventLoopUtilization()
   let cpu = process.cpuUsage()
 
-  delay.enable()
   const ticks = startLoopDelayTicks()
   observer.observe({ entryTypes: ['gc'] })
-
-  // The histogram records the time between its timer's firings, so the interval itself is taken off; a timer that
-  // fired a little early reads as no delay.
-  const loopDelay = ({ ns }: { ns: number }) => oneDecimal({
-    value: Math.max(
-      0,
-      ns / NS_PER_MS - LOOP_DELAY_RESOLUTION_MS,
-    ),
-  })
 
   const sample = () => {
     const now = performance.now()
@@ -69,9 +55,9 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
       // Percent of one core, so it can pass 100.
       cpuPercent: oneDecimal({ value: (used.user + used.system) / US_PER_MS / span * PERCENT }),
       loopUtilization: Math.round(loopShare * SHARE_DECIMALS) / SHARE_DECIMALS,
-      loopDelayMs: loopDelay({ ns: delay.mean }),
-      loopDelayP99Ms: loopDelay({ ns: delay.percentile(LOOP_DELAY_PERCENTILE) }),
-      loopDelayMaxMs: loopDelay({ ns: delay.max }),
+      loopDelayMs: oneDecimal({ value: delay.meanMs() }),
+      loopDelayP99Ms: oneDecimal({ value: delay.p99Ms() }),
+      loopDelayMaxMs: oneDecimal({ value: delay.maxMs() }),
       activeResources: process.getActiveResourcesInfo().length,
       heapUsed: memory.heapUsed,
       heapTotal: memory.heapTotal,
@@ -143,7 +129,7 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
       controller.abort()
       clearInterval(timer)
       ticks.stop()
-      delay.disable()
+      delay.stop()
       observer.disconnect()
     },
   }
