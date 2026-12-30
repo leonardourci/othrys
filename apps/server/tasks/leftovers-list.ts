@@ -1,11 +1,14 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { titanIds } from '#store/home-migration.ts'
 import { programsInUse } from '#app/process-paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { readSettings } from '#settings/store.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
-import { taskRuntimeDir } from '#store/paths.ts'
+import { canonical, othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { cleanupDeadline, cleanupMark, type CleanupMark } from './cleanup.ts'
-import { folderInUse, isClone, leftoversIn, searchLinksOnce, taskFolders } from './leftovers.ts'
+import { folderInUse, leftoversIn, searchLinksOnce, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
 import { quietRunner } from './run-quietly.ts'
@@ -87,7 +90,10 @@ export async function listLeftovers({
   const linksTo = searchLinksOnce({ runQuietly })
   const links = await linksTo({ folders: closed.flatMap(({ folders }) => folders) })
   const programs = await programsInUse()
-  const goes: (ListedLeftover & { from: string })[] = []
+  const goes: (ListedLeftover & {
+    from: string
+    saves?: string
+  })[] = []
   const stays: (ListedLeftover & { reason: string })[] = []
 
   for (const {
@@ -129,7 +135,7 @@ export async function listLeftovers({
         kind,
         bytes,
         keep,
-        checkouts,
+        save,
       } of found) {
         const listed = {
           task: card.id,
@@ -148,8 +154,8 @@ export async function listLeftovers({
         } else {
           const steps = [from]
 
-          if (checkouts.some(path => isClone({ path }))) {
-            steps.push('asks the remote first')
+          if (save) {
+            steps.push(save)
           }
 
           if (kind === 'copy') {
@@ -159,6 +165,60 @@ export async function listLeftovers({
           goes.push({
             ...listed,
             from: steps.join(', '),
+            saves: save ? join(
+              taskRuntimeDir({ task: card.id }),
+              'from-copy',
+              folder.temp ? 'temp' : 'runtime',
+            ) : undefined,
+          })
+        }
+      }
+    }
+  }
+
+  if (!task) {
+    const cards = titanIds().flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
+
+    for (const name of [
+      'copies',
+      'runtime/tasks',
+    ]) {
+      const root = join(
+        othrysHome(),
+        name,
+      )
+      let entries
+
+      try {
+        entries = readdirSync(
+          root,
+          { withFileTypes: true },
+        )
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          continue
+        }
+
+        throw error
+      }
+
+      for (const entry of entries) {
+        if (!entry.isDirectory()) {
+          continue
+        }
+
+        const path = join(
+          root,
+          entry.name,
+        )
+        const owned = name === 'runtime/tasks' ? cards.some(card => card.id === entry.name) : cards.some(card => card.copy && (canonical({ path: card.copy.path }) ?? card.copy.path) === (canonical({ path }) ?? path))
+
+        if (!owned) {
+          stays.push({
+            task: '',
+            path,
+            kind: 'unowned folder',
+            reason: 'no task owns this folder; never deleted automatically',
           })
         }
       }

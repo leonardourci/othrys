@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -8,12 +8,12 @@ import { copySettling } from '#projects/copy-lease.ts'
 import { settleCopy } from '#projects/copy-settle.ts'
 import { git } from '#projects/git.ts'
 import { TitanError } from '#store/errors.ts'
-import { othrysHome, taskRuntimeDir } from '#store/paths.ts'
+import { othrysHome, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { candidates, folderInUse, isClone, isCopy, leftoversIn, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
+import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
-import { missingOnRemote } from './unsaved-work.ts'
+import { keptLeftover, saveLeftover } from './cleanup-save.ts'
 
 const STARTED_FILE = 'cleanup-started'
 const ACTIVE_AGAIN = 'the task is active again'
@@ -34,6 +34,7 @@ interface Move {
   from: string
   checking: string
   removing: string
+  kept?: string
 }
 
 let moving = false
@@ -79,6 +80,13 @@ function savedMove(): Move | undefined {
 }
 
 function putBack({ move }: { move: Move }): void {
+  if (move.kept && lstatSync(
+    move.from,
+    { throwIfNoEntry: false },
+  )?.isSymbolicLink() && readlinkSync(move.from) === move.kept) {
+    unlinkSync(move.from)
+  }
+
   if (exists({ path: move.from })) {
     log({
       level: 'error',
@@ -101,6 +109,8 @@ export function putBackCutOffMove(): void {
 
   if (move && exists({ path: move.checking })) {
     putBack({ move })
+  } else if (move && !exists({ path: move.removing })) {
+    forgetMove()
   }
 }
 
@@ -113,6 +123,13 @@ async function deleteAside({
   due(): boolean
   runQuietly: RunQuietly
 }): Promise<boolean> {
+  if (move.kept && !exists({ path: move.from })) {
+    symlinkSync(
+      move.kept,
+      move.from,
+    )
+  }
+
   const remove = () => runQuietly({
     command: 'rm',
     args: [
@@ -158,8 +175,10 @@ async function changedSince({
   path,
   started,
   runQuietly,
+  changedByCleanup,
 }: {
   path: string
+  changedByCleanup: string[]
   started: string
   runQuietly: RunQuietly
 }): Promise<boolean> {
@@ -189,7 +208,19 @@ async function changedSince({
     command: 'find',
     args: [
       path,
+      '-name',
+      '.git',
+      '-prune',
+      '-o',
       ...changes,
+      ...changedByCleanup.flatMap(name => [
+        '!',
+        '-path',
+        join(
+          path,
+          name,
+        ),
+      ]),
       '-print',
       '-quit',
     ],
@@ -204,8 +235,14 @@ async function removeLeftover({
   due,
   inUse,
   runQuietly,
+  save,
+  kept,
+  changedByCleanup,
 }: {
   leftover: Leftover
+  kept?: string
+  changedByCleanup: string[]
+  save?({ path }: { path: string }): Promise<void>
   started: string
   due(): boolean
   inUse(): Promise<string | undefined>
@@ -237,6 +274,7 @@ async function removeLeftover({
       path: move.checking,
       started,
       runQuietly,
+      changedByCleanup,
     })
     reason = changed ? 'it changed while it was checked' : await inUse()
   } catch (error) {
@@ -255,6 +293,37 @@ async function removeLeftover({
     return reason
   }
 
+  try {
+    await save?.({ path: move.checking })
+    move.kept = kept && existsSync(kept) ? kept : undefined
+    replaceFile({
+      path: movePath(),
+      text: JSON.stringify(move),
+    })
+
+    const changed = await changedSince({
+      path: move.checking,
+      started,
+      runQuietly,
+      changedByCleanup,
+    })
+
+    if (changed) {
+      putBack({ move })
+
+      return 'it changed while its work was saved'
+    }
+
+    if (!due() || await inUse()) {
+      putBack({ move })
+
+      return ACTIVE_AGAIN
+    }
+  } catch (error) {
+    putBack({ move })
+    throw error
+  }
+
   renameSync(
     move.checking,
     move.removing,
@@ -266,18 +335,6 @@ async function removeLeftover({
   })
 
   return deleted ? undefined : 'it could not be deleted'
-}
-
-async function clonesStay({ leftover }: { leftover: Leftover }): Promise<string | undefined> {
-  for (const path of leftover.checkouts.filter(path => isClone({ path }))) {
-    const reason = await missingOnRemote({ path })
-
-    if (reason) {
-      return reason
-    }
-  }
-
-  return undefined
 }
 
 async function worktreeRecords({ leftover }: { leftover: Leftover }): Promise<string[]> {
@@ -493,6 +550,8 @@ async function clean({
     })
 
     let cloneThatStays: string | undefined
+    const changedByCleanup = new Set<string>()
+    const keptRoots: string[] = []
 
     for (const leftover of leftovers) {
       const name = join(
@@ -503,10 +562,18 @@ async function clean({
         ),
       )
 
-      const keep = leftover.keep ?? await clonesStay({ leftover })
+      const heldChild = keptRoots.find(path => within({
+        root: leftover.path,
+        path,
+      }))
+      const keep = leftover.keep ?? (heldChild ? 'it holds a folder that could not be saved' : undefined)
 
       if (keep) {
         result.kept.push(`${name}: ${keep}`)
+
+        if (keep !== 'git does not ignore it' && keep !== 'no git checkout says it is a build') {
+          keptRoots.push(leftover.path)
+        }
 
         if (leftover.kind === 'clone') {
           cloneThatStays = name
@@ -552,13 +619,52 @@ async function clean({
       }
 
       const records = await worktreeRecords({ leftover })
-      const stayed = due() ? await removeLeftover({
-        leftover,
-        started,
-        due,
-        inUse,
-        runQuietly,
-      }) : ACTIVE_AGAIN
+      const kept = leftover.save ? keptLeftover({
+        task: card.id,
+        folder,
+        path: leftover.path,
+      }) : undefined
+      let stayed: string | undefined
+
+      try {
+        stayed = due() ? await removeLeftover({
+          leftover,
+          started,
+          due,
+          inUse,
+          runQuietly,
+          changedByCleanup: [...changedByCleanup].filter(path => within({
+            root: leftover.path,
+            path,
+          })).map(path => relative(
+            leftover.path,
+            path,
+          )),
+          kept,
+          save: leftover.save ? ({ path }) => saveLeftover({
+            task: card.id,
+            folder,
+            leftover,
+            path,
+            links,
+            to: kept!,
+          }) : undefined,
+        }) : ACTIVE_AGAIN
+      } catch (error) {
+        if (!(error instanceof TitanError) || error.code !== 'COPY_FAILED') {
+          throw error
+        }
+
+        result.kept.push(`${name}: ${error.message}`)
+        result.refused = true
+        keptRoots.push(leftover.path)
+
+        if (leftover.kind === 'clone') {
+          cloneThatStays = name
+        }
+
+        continue
+      }
 
       if (stayed === ACTIVE_AGAIN) {
         result.later = stayed
@@ -568,7 +674,17 @@ async function clean({
 
       if (stayed) {
         result.later = `${name}: ${stayed}`
+        keptRoots.push(leftover.path)
         continue
+      }
+
+      changedByCleanup.add(leftover.path)
+
+      for (let parent = dirname(leftover.path); within({
+        root: folder.path,
+        path: parent,
+      }); parent = dirname(parent)) {
+        changedByCleanup.add(parent)
       }
 
       for (const record of records) {
@@ -581,11 +697,18 @@ async function clean({
         )
       }
 
+      const savedSizes = kept && existsSync(kept) ? await bytesOf({
+        paths: [kept],
+        runQuietly,
+      }) : new Map<string, number>()
       result.count++
-      result.bytes += leftover.bytes
+      result.bytes += Math.max(
+        0,
+        leftover.bytes - (savedSizes.get(kept ?? '') ?? 0),
+      )
     }
 
-    if (folder.temp && !readdirSync(folder.path).length) {
+    if (folder.temp && existsSync(folder.path) && !readdirSync(folder.path).length) {
       rmdirSync(folder.path)
     }
   }

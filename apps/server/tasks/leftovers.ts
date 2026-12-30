@@ -11,7 +11,7 @@ import type { Card } from './model.ts'
 import { quietRunner, type RunQuietly } from './run-quietly.ts'
 import { taskDone } from './select.ts'
 import { tempFolderName, tempFolderPath } from './temp-folder.ts'
-import { hasSubmodules, SUBMODULES_REASON, unsavedWork } from './unsaved-work.ts'
+import { hasSubmodules, SUBMODULES_REASON, readableCheckout } from './unsaved-work.ts'
 
 const PACKAGES = 'node_modules'
 const BUILDS = [
@@ -57,6 +57,7 @@ export interface Leftover {
   kind: LeftoverKind
   bytes: number
   keep?: string
+  save?: string
   checkouts: string[]
 }
 
@@ -398,7 +399,7 @@ async function reasonToKeep({
 
   const onlyPackages = HOLDS_NOTHING_BUT_PACKAGES.includes(kind)
 
-  if (!onlyPackages && await holdsReleaseFiles({
+  if (await holdsReleaseFiles({
     path,
     runQuietly,
   })) {
@@ -428,6 +429,58 @@ async function reasonToKeep({
   })
 
   return result ? 'it holds a checkout, log or screenshot' : undefined
+}
+
+async function disposableDecision({
+  folder,
+  path,
+  kind,
+  links,
+  runQuietly,
+}: {
+  folder: TaskFolder
+  path: string
+  kind: LeftoverKind
+  links: string
+  runQuietly: RunQuietly
+}): Promise<{
+  keep?: string
+  save?: string
+}> {
+  const reason = await reasonToKeep({
+    folder,
+    path,
+    kind,
+    links,
+    runQuietly,
+  })
+
+  if (reason === RELEASE_REASON || reason === 'a card or document links to it' || reason === 'it holds a checkout, log or screenshot') {
+    const nested = await checkoutsIn({
+      path,
+      runQuietly,
+    })
+
+    if (nested.bare) {
+      return { keep: 'it holds a git repository without a checkout' }
+    }
+
+    for (const checkout of nested.checkouts) {
+      const reason = await readableCheckout({ path: checkout })
+
+      if (reason) {
+        return { keep: reason }
+      }
+    }
+
+    return { save: 'saves linked files, logs, screenshots and phone releases first' }
+  }
+
+  if (reason === 'git cannot read its checkout' && kind === 'packages') {
+    return {}
+  }
+
+  return { keep: reason }
 }
 
 export async function candidates({
@@ -541,6 +594,8 @@ async function checkoutsIn({
     command: 'find',
     args: [
       path,
+      '-mindepth',
+      '1',
       '-type',
       'd',
       '-name',
@@ -615,10 +670,47 @@ async function sizes({
     runQuietly,
   })
 
-  return items.map(item => ({
-    ...item,
-    bytes: sized.get(item.path) ?? 0,
-  }))
+  const contains = ({
+    parent,
+    child,
+  }: {
+    parent: string
+    child: string
+  }) => parent !== child && within({
+    root: parent,
+    path: child,
+  })
+  const directChildren = ({ path }: { path: string }) => items.filter(child => contains({
+    parent: path,
+    child: child.path,
+  }) && !items.some(parent => contains({
+    parent: path,
+    child: parent.path,
+  }) && contains({
+    parent: parent.path,
+    child: child.path,
+  })))
+
+  return items.map(item => {
+    const childrenBytes = directChildren({ path: item.path }).reduce(
+      (
+        sum,
+        child,
+      ) => sum + (sized.get(child.path) ?? 0),
+      0,
+    )
+
+    return {
+      ...item,
+      bytes: Math.max(
+        0,
+        (sized.get(item.path) ?? 0) - childrenBytes,
+      ),
+    }
+  }).sort((
+    left,
+    right,
+  ) => right.path.length - left.path.length)
 }
 
 export async function bytesOf({
@@ -695,55 +787,21 @@ export async function leftoversIn({
 }): Promise<Leftover[]> {
   const items: Omit<Leftover, 'bytes'>[] = []
 
-  const mayGo = async ({ path }: { path: string }) => {
-    const kind = kindOf({ path })
-
-    return kind !== undefined && await reasonToKeep({
-      folder,
-      path,
-      kind,
-      links,
-      runQuietly,
-    }) === undefined
-  }
-
-  const cloneReason = async ({ path }: { path: string }) => linked({
-    folder,
-    path,
-    aroundToo: false,
-    links,
-  }) ? 'a card or document links to it' : unsavedWork({
-      path,
-      mayGo,
-    })
+  const cloneReason = ({ path }: { path: string }) => readableCheckout({ path })
 
   const tempReason = async ({
-    path,
     checkouts,
     bare,
   }: {
-    path: string
     checkouts: string[]
     bare: boolean
   }) => {
-    if (linked({
-      folder,
-      path,
-      aroundToo: false,
-      links,
-    })) {
-      return 'a card or document links to it'
-    }
-
     if (bare) {
       return 'it holds a git repository without a checkout'
     }
 
     for (const checkout of checkouts) {
-      const reason = await unsavedWork({
-        path: checkout,
-        mayGo,
-      })
+      const reason = await readableCheckout({ path: checkout })
 
       if (reason) {
         return `${relative(
@@ -753,10 +811,7 @@ export async function leftoversIn({
       }
     }
 
-    return await holdsReleaseFiles({
-      path,
-      runQuietly,
-    }) ? RELEASE_REASON : undefined
+    return undefined
   }
 
   if (folder.temp) {
@@ -777,15 +832,36 @@ export async function leftoversIn({
         kind: 'temp files',
         checkouts,
         keep: await tempReason({
-          path,
           checkouts,
           bare,
         }),
+        save: checkouts.length || linked({
+          folder,
+          path,
+          aroundToo: false,
+          links,
+        }) || await holdsReleaseFiles({
+          path,
+          runQuietly,
+        }) ? 'saves its files and work first' : undefined,
       })
     }
 
+    const nested = await leftoversIn({
+      folder: {
+        ...folder,
+        temp: false,
+      },
+      links,
+      runQuietly,
+    })
+    const disposable = nested
+
     return sizes({
-      items,
+      items: [
+        ...disposable,
+        ...items.filter(item => !disposable.some(child => child.path === item.path)),
+      ],
       runQuietly,
     })
   }
@@ -795,19 +871,22 @@ export async function leftoversIn({
     runQuietly,
   })
 
-  for (const path of found) {
-    const settledByParent = items.some(({
-      path: root,
-      keep,
-    }) => (keep === undefined || keep === RELEASE_REASON) && within({
-      root,
-      path,
-    }))
+  for (const path of [...found]) {
+    if (kindOf({ path }) === 'packages') {
+      const nested = await checkoutsIn({
+        path,
+        runQuietly,
+      })
 
-    if (settledByParent) {
-      continue
+      for (const checkout of nested.checkouts) {
+        if (!found.includes(checkout)) {
+          found.push(checkout)
+        }
+      }
     }
+  }
 
+  for (const path of found) {
     if (REMOVING.test(path)) {
       items.push({
         path,
@@ -824,7 +903,7 @@ export async function leftoversIn({
         path,
         kind,
         checkouts: [],
-        keep: await reasonToKeep({
+        ...await disposableDecision({
           folder,
           path,
           kind,
@@ -832,11 +911,15 @@ export async function leftoversIn({
           runQuietly,
         }),
       })
-    } else if (isClone({ path })) {
+    } else if (existsSync(join(
+      path,
+      '.git',
+    ))) {
       items.push({
         path,
         kind: 'clone',
         checkouts: [path],
+        save: 'saves its files and work first',
         keep: await cloneReason({ path }),
       })
     }
@@ -879,29 +962,8 @@ export async function leftoversIn({
     ],
     runQuietly,
   })
-  const inside = listed.slice(
-    0,
-    -1,
-  )
-  const copy = listed.at(-1)!
-  const insideBytes = inside.reduce(
-    (
-      sum,
-      { bytes },
-    ) => sum + bytes,
-    0,
-  )
 
-  return [
-    ...inside,
-    {
-      ...copy,
-      bytes: Math.max(
-        0,
-        copy.bytes - insideBytes,
-      ),
-    },
-  ]
+  return listed
 }
 
 const linkedFromAnotherCopy = ({ folder }: { folder: TaskFolder }): boolean => {
