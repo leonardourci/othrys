@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants, lstatSync, mkdirSync } from 'node:fs'
-import { cp, readdir, lstat, mkdir, readlink, stat, open } from 'node:fs/promises'
+import { cp, readdir, lstat, mkdir, readlink, stat, open, rm, readFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
 import { takeOutFiles, tooBigForGit } from '#projects/copy-files.ts'
@@ -16,6 +16,17 @@ const COMPARE_BYTES = 64 * 1024
 const PRIVATE = {
   recursive: true,
   mode: 0o700,
+}
+
+export interface SaveAttempt {
+  copied: {
+    from: string
+    to: string
+  }[]
+  written: {
+    path: string
+    text: string
+  }[]
 }
 
 interface KeptLink {
@@ -116,14 +127,16 @@ async function copyKeptEntry({
 async function sameKeptEntry({
   from,
   to,
+  subset = false,
 }: {
   from: string
   to: string
+  subset?: boolean
 }): Promise<boolean> {
   const source = await lstat(from)
   const saved = await lstat(to)
 
-  if ((source.mode & 0o777) !== (saved.mode & 0o777)) {
+  if ((!subset || !source.isDirectory()) && (source.mode & 0o777) !== (saved.mode & 0o777)) {
     return false
   }
 
@@ -139,14 +152,13 @@ async function sameKeptEntry({
     const names = (await readdir(from)).sort()
     const keptNames = (await readdir(to)).sort()
 
-    if (names.length !== keptNames.length || names.some((
-      name,
-      index,
-    ) => name !== keptNames[index])) {
+    const missingEntry = keptNames.some(name => !names.includes(name))
+
+    if ((!subset && names.length !== keptNames.length) || missingEntry) {
       return false
     }
 
-    for (const name of names) {
+    for (const name of keptNames) {
       if (!await sameKeptEntry({
         from: join(
           from,
@@ -156,6 +168,7 @@ async function sameKeptEntry({
           to,
           name,
         ),
+        subset,
       })) {
         return false
       }
@@ -289,7 +302,12 @@ export function keptLeftover({
       path,
     ),
   )
-  let free = target
+
+  return freeKeptPath({ path: target })
+}
+
+function freeKeptPath({ path }: { path: string }): string {
+  let free = path
   let version = 1
 
   while (lstatSync(
@@ -297,10 +315,167 @@ export function keptLeftover({
     { throwIfNoEntry: false },
   )) {
     version++
-    free = `${target}.${version}`
+    free = `${path}.${version}`
   }
 
   return free
+}
+
+export async function discardRedundantSave({
+  to,
+  checking,
+  original,
+  attempt,
+}: {
+  to: string
+  checking: string
+  original: string
+  attempt: SaveAttempt
+}): Promise<void> {
+  const sourceRoot = lstatSync(
+    checking,
+    { throwIfNoEntry: false },
+  ) ? checking : original
+
+  const recorded = ({ path }: { path: string }) => {
+    const written = attempt.written.some(file => file.path === path)
+    const copied = attempt.copied.some(copy => within({
+      root: copy.to,
+      path,
+    }))
+
+    return written || copied
+  }
+
+  const knownFiles = async ({ path }: { path: string }): Promise<boolean> => {
+    const entry = lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )
+
+    if (!entry) {
+      return true
+    }
+
+    if (!entry.isDirectory()) {
+      return recorded({ path })
+    }
+
+    const names = await readdir(path)
+
+    if (!names.length && path !== to && !recorded({ path })) {
+      return false
+    }
+
+    for (const name of names) {
+      if (!await knownFiles({
+        path: join(
+          path,
+          name,
+        ),
+      })) {
+        return false
+      }
+    }
+
+    return true
+  }
+
+  if (!await knownFiles({ path: to })) {
+    return
+  }
+
+  try {
+    for (const copy of attempt.copied) {
+      if (!lstatSync(
+        copy.to,
+        { throwIfNoEntry: false },
+      )) {
+        continue
+      }
+
+      const from = within({
+        root: checking,
+        path: copy.from,
+      }) ? join(
+          sourceRoot,
+          relative(
+            checking,
+            copy.from,
+          ),
+        ) : copy.from
+
+      if (!await sameKeptEntry({
+        from,
+        to: copy.to,
+        subset: true,
+      })) {
+        return
+      }
+    }
+
+    for (const file of attempt.written) {
+      const entry = lstatSync(
+        file.path,
+        { throwIfNoEntry: false },
+      )
+
+      if (entry) {
+        if (!entry.isFile()) {
+          return
+        }
+
+        const text = await readFile(
+          file.path,
+          'utf8',
+        )
+
+        if (text !== file.text) {
+          return
+        }
+      }
+    }
+  } catch (error) {
+    if ([
+      'ENOENT',
+      'ENOTDIR',
+    ].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      return
+    }
+
+    throw error
+  }
+
+  await rm(
+    to,
+    {
+      recursive: true,
+      force: true,
+    },
+  )
+
+  for (const copy of attempt.copied.filter(copy => !within({
+    root: to,
+    path: copy.to,
+  }))) {
+    await rm(
+      copy.to,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  }
+
+  for (const file of attempt.written.filter(file => !within({
+    root: to,
+    path: file.path,
+  }))) {
+    await rm(
+      file.path,
+      { force: true },
+    )
+  }
 }
 
 async function keepWorktreeHistory({
@@ -356,7 +531,9 @@ export async function saveLeftover({
   path,
   links,
   to,
+  attempt,
 }: {
+  attempt: SaveAttempt
   to: string
   task: string
   folder: TaskFolder
@@ -365,21 +542,46 @@ export async function saveLeftover({
   links: string
 }): Promise<void> {
   const keptLinks: KeptLink[] = []
+
   const copyEntry = ({
     from,
     to,
   }: {
     from: string
     to: string
-  }) => copyKeptEntry({
-    from,
-    to,
-    links: keptLinks,
-    keptRoot: join(
-      taskRuntimeDir({ task }),
-      FROM_COPY,
-    ),
-  })
+  }) => {
+    attempt.copied.push({
+      from,
+      to,
+    })
+
+    return copyKeptEntry({
+      from,
+      to,
+      links: keptLinks,
+      keptRoot: join(
+        taskRuntimeDir({ task }),
+        FROM_COPY,
+      ),
+    })
+  }
+
+  const writeKept = ({
+    path,
+    text,
+  }: {
+    path: string
+    text: string
+  }) => {
+    attempt.written.push({
+      path,
+      text,
+    })
+    replaceFile({
+      path,
+      text,
+    })
+  }
 
   const saveLinks = () => {
     if (!keptLinks.length) {
@@ -394,7 +596,7 @@ export async function saveLeftover({
       directory,
       PRIVATE,
     )
-    replaceFile({
+    writeKept({
       path: join(
         directory,
         `${randomUUID()}.json`,
@@ -406,6 +608,17 @@ export async function saveLeftover({
   const finish = async () => {
     saveLinks()
     await flushKept({ path: to })
+
+    for (const file of attempt.written) {
+      await flushKept({ path: file.path })
+    }
+
+    for (const copy of attempt.copied.filter(copy => !within({
+      root: to,
+      path: copy.to,
+    }))) {
+      await flushKept({ path: copy.to })
+    }
 
     if (!lstatSync(
       to,
@@ -480,10 +693,14 @@ export async function saveLeftover({
       })
     }
 
-    const metadata = join(
+    const metadata = clone ? join(
       to,
-      clone ? '.git' : 'worktree-git',
-    )
+      '.git',
+    ) : freeKeptPath({ path: `${to}.worktree-git` })
+    attempt.copied.push({
+      from: gitDirectory.out,
+      to: metadata,
+    })
     await cp(
       gitDirectory.out,
       metadata,
@@ -517,11 +734,8 @@ export async function saveLeftover({
       })
     }
 
-    replaceFile({
-      path: join(
-        to,
-        'saved-work.md',
-      ),
+    writeKept({
+      path: freeKeptPath({ path: `${to}.restore.md` }),
       text: `${savedWorkText({
         ref: saved.ref!,
         task,

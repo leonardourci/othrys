@@ -13,7 +13,7 @@ import { replaceFile } from '#store/storage.ts'
 import { bytesOf, candidates, folderInUse, isClone, isCopy, leftoversIn, NOT_A_BUILD_REASON, NOT_IGNORED_REASON, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
-import { keptLeftover, saveLeftover } from './cleanup-save.ts'
+import { discardRedundantSave, keptLeftover, saveLeftover, type SaveAttempt } from './cleanup-save.ts'
 
 const STARTED_FILE = 'cleanup-started'
 const ACTIVE_AGAIN = 'the task is active again'
@@ -230,10 +230,12 @@ async function removeLeftover({
   runQuietly,
   save,
   kept,
+  attempt,
   changedByCleanup,
 }: {
   leftover: Leftover
   kept?: string
+  attempt: SaveAttempt
   changedByCleanup: string[]
   save?({ path }: { path: string }): Promise<void>
   started: string
@@ -287,15 +289,14 @@ async function removeLeftover({
   }
 
   if (save) {
-    const discardSave = () => {
-      if (kept) {
-        rmSync(
-          kept,
-          {
-            recursive: true,
-            force: true,
-          },
-        )
+    const discardSave = async () => {
+      if (kept && due() && !await inUse()) {
+        await discardRedundantSave({
+          to: kept,
+          checking: move.checking,
+          original: move.from,
+          attempt,
+        })
       }
     }
 
@@ -318,7 +319,7 @@ async function removeLeftover({
       afterSave = changed ? 'it changed while its work was saved' : await inUse()
     } catch (error) {
       putBack({ move })
-      discardSave()
+      await discardSave()
       throw error
     }
 
@@ -328,7 +329,7 @@ async function removeLeftover({
 
     if (afterSave) {
       putBack({ move })
-      discardSave()
+      await discardSave()
 
       return afterSave
     }
@@ -634,11 +635,16 @@ async function clean({
         folder,
         path: leftover.path,
       }) : undefined
+      const attempt: SaveAttempt = {
+        copied: [],
+        written: [],
+      }
       let stayed: string | undefined
 
       try {
         stayed = due() ? await removeLeftover({
           leftover,
+          attempt,
           started,
           due,
           inUse,
@@ -655,6 +661,7 @@ async function clean({
             task: card.id,
             folder,
             leftover,
+            attempt,
             path,
             links,
             to: kept,

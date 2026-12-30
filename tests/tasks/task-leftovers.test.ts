@@ -1006,7 +1006,7 @@ test(
     const worktreeRestore = /`(git .+?)`/.exec(readFileSync(
       join(
         saved,
-        'temp/side/saved-work.md',
+        'temp/side.restore.md',
       ),
       'utf8',
     ))![1]!
@@ -1166,7 +1166,7 @@ const pathWith = ({
   script,
 }: {
   titan: Titan
-  command?: 'git' | 'du' | 'rm'
+  command?: 'git' | 'du' | 'rm' | 'find'
   script: string
 }) => {
   const bin = titan.folder({ name: `${command}-bin` })
@@ -2148,7 +2148,7 @@ test(
     write({
       root: checkout,
       files: {
-        '.gitignore': 'node_modules\nbuild\n.env\n.deslop\n',
+        '.gitignore': 'node_modules\nbuild\n.env\n.deslop\nsaved-work.md\n',
         'before.png': 'staged picture',
       },
     })
@@ -2165,6 +2165,7 @@ test(
         'before.png': 'working picture',
         'new.txt': 'new work',
         '.env': 'private settings',
+        'saved-work.md': 'unique owner notes',
         '.deslop/runs/one/agent-0.log': 'review evidence',
         '.deslop/tools/node_modules/pkg/index.js': 'installed',
         'node_modules/pkg/index.js': 'installed',
@@ -2254,6 +2255,13 @@ test(
     })
     const saved = readlinkSync(checkout)
     const ref = `refs/othrys/discarded/${id}`
+    expect(readFileSync(
+      join(
+        saved,
+        'saved-work.md',
+      ),
+      'utf8',
+    )).toBe('unique owner notes')
     expect(git({
       cwd: saved,
       args: [
@@ -2289,10 +2297,7 @@ test(
       ],
     })).toBe('Reflog work')
     const restore = /`(git .+?)`/.exec(readFileSync(
-      join(
-        saved,
-        'saved-work.md',
-      ),
+      `${saved}.restore.md`,
       'utf8',
     ))![1]!
     execFileSync(
@@ -2520,6 +2525,75 @@ test.each([
       ),
       'utf8',
     )).toBe(expected)
+
+    if (script.includes('exit 1')) {
+      expect(existsSync(join(
+        fromCopy({ id }),
+        'runtime/work',
+      ))).toBe(false)
+    }
+
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'a refused cleanup keeps an older ignored file when the original changes after it was saved',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'ignored-write',
+    })
+    const { id } = await titan.task({ key: 'ignored-write' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    const saved = join(
+      fromCopy({ id }),
+      'runtime/work',
+    )
+    pushedClone({
+      path: checkout,
+      files: { '.env': 'old settings' },
+    })
+    await close({
+      titan,
+      key: 'ignored-write',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'find',
+      script: `case "$1" in *.checking) if [ -f "${saved}/.env" ]; then echo 'new settings' > "$1/.env"; fi;; esac`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to refuse a changed ignored file',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('it changed while its work was saved')
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('new settings\n')
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('old settings')
     expect(existsSync(join(
       folder,
       'cleaned.json',
