@@ -227,6 +227,8 @@ export interface Card {
   // A lower rank sorts first; a card never moved ranks by its createdSeq.
   rank?: number
   arranged?: boolean
+  // When the owner last put this card's list in order. A card moves by itself only for what came after.
+  arrangedAt?: string
   // KEEP: The rank this version last saw. A different one means the version before reordered it.
   rankSeen?: number
   revision: number
@@ -246,6 +248,7 @@ export interface PushFields {
   parentId?: string | null
   rank?: number | null
   pinned?: true | null
+  hidden?: boolean
   activity?: string | null
   agent?: AgentRef
   settings?: AgentSettings | null

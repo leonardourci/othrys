@@ -83,27 +83,17 @@ const handOrdered = ({
   cards: Card[]
 }) => cards.some(card => card.arranged || state.chosenOrder?.[card.id])
 
-const pinnedFirst = ({ cards }: { cards: Card[] }) => [
+export const pinnedFirst = ({ cards }: { cards: Card[] }) => [
   ...cards.filter(card => card.pinned),
   ...cards.filter(card => !card.pinned),
 ]
 
-export function shownTasks({
-  state,
-  cards,
-}: {
-  state: TitanState
-  cards: Card[]
-}): Card[] {
-  return pinnedFirst({
-    cards: orderedTasks({
-      state,
-      cards,
-    }),
-  })
-}
+const lastArrangedAt = ({ cards }: { cards: Card[] }) => cards
+  .flatMap(card => card.arrangedAt ?? [])
+  .sort()
+  .at(-1)
 
-function orderedTasks({
+export function shownTasks({
   state,
   cards,
 }: {
@@ -117,14 +107,7 @@ function orderedTasks({
     a,
     b,
   }))
-
-  if (handOrdered({
-    state,
-    cards: ranked,
-  })) {
-    return ranked
-  }
-
+  const arrangedAt = lastArrangedAt({ cards })
   const known = knownCards({ state })
   const childrenOf: Record<string, Card[]> = {}
 
@@ -141,47 +124,70 @@ function orderedTasks({
       card,
       children: childrenOf[card.id] ?? [],
       cards: known,
+      arrangedAt,
     }),
   ]))
 
-  return ranked.sort((
-    a,
-    b,
-  ) => places.get(a.id)! - places.get(b.id)!)
+  return pinnedFirst({
+    cards: ranked.sort((
+      a,
+      b,
+    ) => places.get(a.id)! - places.get(b.id)!),
+  })
 }
+
+const PLACES = {
+  needsOwner: 0,
+  asArranged: 1,
+  done: 2,
+} as const
 
 function statePlace({
   card,
   children,
   cards,
+  arrangedAt,
 }: {
   card: Card
   children: Card[]
   cards: Record<string, Card>
+  arrangedAt?: string
 }): number {
+  const afterArranging = ({ at = '' }: { at?: string }) =>
+    arrangedAt === undefined || at > arrangedAt
+  const family = [
+    card,
+    ...children,
+  ].map(item => ({
+    item,
+    status: cardStatus({
+      card: item,
+      cards,
+    }),
+  }))
+  const needsOwner = family.some(({
+    item,
+    status,
+  }) => {
+    const asks = status.kind === 'needs-you' || status.waitingParty === 'owner'
+
+    return asks && afterArranging({ at: item.needsYou?.at ?? item.workerLog?.latest.at })
+  })
+
+  if (needsOwner) {
+    return PLACES.needsOwner
+  }
+
   const [
     own,
     ...parts
-  ] = [
-    card,
-    ...children,
-  ].map(item => cardStatus({
-    card: item,
-    cards,
-  }))
-  const all = [
-    own!,
-    ...parts,
-  ]
+  ] = family
+  const finished = own!.status.kind === 'done' && !parts.some(({ status }) => status.kind === 'working')
 
-  if (all.some(status => status.kind === 'needs-you' || status.waitingParty === 'owner')) {
-    return 0
-  }
-
-  return own!.kind === 'done' && !parts.some(status => status.kind === 'working') ? 2 : 1
+  return finished && afterArranging({ at: card.doneAt }) ? PLACES.done : PLACES.asArranged
 }
 
-export function firstArrangement({
+export function listArrangement({
   state,
   card,
   before,
@@ -191,7 +197,10 @@ export function firstArrangement({
   card: Card
   before?: string
   saved?: boolean
-}): Record<string, number> | undefined {
+}): {
+  ranks: Record<string, number>
+  arrangedBefore?: string
+} | undefined {
   const group = taskProjectGroup({
     state,
     card,
@@ -209,24 +218,33 @@ export function firstArrangement({
       b,
     }))
 
-  if (handOrdered({
+  const chosen = handOrdered({
     state,
     cards: siblings,
-  })) {
-    return undefined
-  }
+  })
 
   if (saved) {
-    return Object.fromEntries(siblings.map(item => [
-      item.id,
-      rankOf({ card: item }),
-    ]))
+    return chosen ? undefined : {
+      ranks: Object.fromEntries(siblings.map(item => [
+        item.id,
+        rankOf({ card: item }),
+      ])),
+    }
   }
 
   const shown = shownTasks({
     state,
     cards: siblings,
   })
+  const shownByRank = sameOrder({
+    a: shown,
+    b: siblings,
+  })
+
+  if (chosen && shownByRank) {
+    return undefined
+  }
+
   const others = shown.filter(item => item.id !== card.id)
   const found = others.findIndex(item => item.id === before || item.key === before)
   const at = before ? found : others.length
@@ -243,22 +261,33 @@ export function firstArrangement({
     0,
     card,
   )
+  const moved = !sameOrder({
+    a: ordered,
+    b: shown,
+  })
 
-  if (ordered.every((
-    item,
-    index,
-  ) => item.id === shown[index]?.id)) {
-    return {}
+  return {
+    ranks: moved ? Object.fromEntries(ordered.map((
+      item,
+      index,
+    ) => [
+      item.id,
+      index,
+    ])) : {},
+    arrangedBefore: lastArrangedAt({ cards: siblings }),
   }
-
-  return Object.fromEntries(ordered.map((
-    item,
-    index,
-  ) => [
-    item.id,
-    index,
-  ]))
 }
+
+const sameOrder = ({
+  a,
+  b,
+}: {
+  a: Card[]
+  b: Card[]
+}) => a.every((
+  card,
+  index,
+) => card.id === b[index]?.id)
 
 export function placedByChoice({
   state,

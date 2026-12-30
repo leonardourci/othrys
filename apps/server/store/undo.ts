@@ -70,9 +70,7 @@ function afterValue({ target }: { target: TitanEvent }): unknown {
   )
 }
 
-// The first drag of a list saved every card's rank; this puts the ranks back, so the list sorts by
-// state again.
-function undoFirstDrag({
+function undoListOrder({
   state,
   target,
   meta,
@@ -84,6 +82,7 @@ function undoFirstDrag({
   const {
     ranks,
     before,
+    arrangedBefore,
   } = target.data
 
   if (!before) {
@@ -111,7 +110,10 @@ function undoFirstDrag({
       }),
       undoes: target.id,
       type: 'titan.task-order-migrated',
-      data: { ranks: before },
+      data: {
+        ranks: before,
+        ...(arrangedBefore ? { arrangedAt: arrangedBefore } : {}),
+      },
     },
   }
 }
@@ -235,7 +237,7 @@ export function decideUndo({
   }
 
   if (target.type === 'titan.task-order-migrated') {
-    return undoFirstDrag({
+    return undoListOrder({
       state,
       target,
       meta,

@@ -180,6 +180,7 @@ function moveIn({
 
   delete card.rank
   delete card.arranged
+  delete card.arrangedAt
   delete card.rankSeen
   delete state.chosenOrder?.[card.id]
   card.createdSeq = event.seq

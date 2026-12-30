@@ -3,7 +3,7 @@ import { base, type Meta } from '#cli/command-meta.ts'
 import { decided } from '#store/decision.ts'
 import { findCard, checkRevision } from './push-rules.ts'
 import { rankOf } from './select.ts'
-import { taskRank, firstArrangement } from './order.ts'
+import { taskRank, listArrangement } from './order.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
 export function reorderTask({
@@ -23,18 +23,22 @@ export function reorderTask({
     state,
     ref,
   })
-  const ranks = firstArrangement({
+  const arrangement = listArrangement({
     state,
     card,
     before,
     saved,
   })
 
-  if (saved && !ranks) {
+  if (saved && !arrangement) {
     return { skipped: 'unchanged' }
   }
 
-  if (ranks) {
+  if (arrangement) {
+    const {
+      ranks,
+      arrangedBefore,
+    } = arrangement
     checkRevision({
       card,
       ifRevision: meta.ifRevision,
@@ -54,6 +58,7 @@ export function reorderTask({
             id,
             state.cards[id]!.rank ?? null,
           ])),
+          ...(arrangedBefore ? { arrangedBefore } : {}),
         },
       },
     } : { skipped: 'unchanged' }

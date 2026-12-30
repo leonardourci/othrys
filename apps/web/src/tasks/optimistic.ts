@@ -1,4 +1,4 @@
-import { newTaskRank, taskRank, firstArrangement, joinsHandOrder } from '#tasks/order.ts'
+import { newTaskRank, taskRank, listArrangement, joinsHandOrder } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -236,18 +236,18 @@ export function optimisticState({
 
   if (name === 'task' && card) {
     if (action === 'arrange') {
-      const ranks = firstArrangement({
+      const arrangement = listArrangement({
         state,
         card,
         before: option({ flag: '--before' }),
       })
 
-      if (ranks) {
+      if (arrangement) {
         return {
           ...state,
           cards: {
             ...state.cards,
-            ...Object.fromEntries(Object.entries(ranks).map(([
+            ...Object.fromEntries(Object.entries(arrangement.ranks).map(([
               id,
               rank,
             ]) => [
@@ -256,6 +256,7 @@ export function optimisticState({
                 ...state.cards[id]!,
                 rank,
                 arranged: true,
+                arrangedAt: state.changedAt,
               },
             ])),
           },
@@ -270,6 +271,7 @@ export function optimisticState({
             before: option({ flag: '--before' }),
           }),
           arranged: true,
+          arrangedAt: state.changedAt,
         },
       })
     }
@@ -331,6 +333,19 @@ export function optimisticState({
 
     if (action === 'hide') {
       return update({ patch: { hidden: true } })
+    }
+
+    if (action === 'pin') {
+      return update({
+        patch: {
+          pinned: true,
+          hidden: false,
+        },
+      })
+    }
+
+    if (action === 'unpin') {
+      return update({ patch: { pinned: undefined } })
     }
 
     if (action === 'brief') {
