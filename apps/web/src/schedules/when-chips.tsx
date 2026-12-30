@@ -28,10 +28,11 @@ const everyDay = ({ slots }: { slots: Slot[] }) =>
   slots.length === 1 && slots[0]!.days.length === WEEKDAYS.length
 
 export interface WhenDraft {
-  repeat: 'once' | 'days' | 'interval'
+  repeat: 'once' | 'days' | 'interval' | 'every-days'
   date: string
   time: string
   hours: string
+  dayInterval: string
   slots: Slot[]
 }
 
@@ -64,6 +65,7 @@ export function draftOf({
     date,
     time,
     hours: USUAL_HOURS,
+    dayInterval: '3',
     slots: [
       {
         days: EVERY_DAY,
@@ -85,6 +87,14 @@ export function draftOf({
       })),
       repeat: 'interval',
       hours: String(when.hours),
+    }
+    case 'every-days': return {
+      ...startingAt({
+        date: when.firstDate,
+        time: when.time,
+      }),
+      repeat: 'every-days',
+      dayInterval: String(when.days),
     }
     case 'daily': return {
       ...startingAt({
@@ -124,6 +134,14 @@ function repeating({
   }
 
   const time = draft.repeat === 'days' ? draft.slots[0]!.time : draft.time
+
+  if (repeat === 'every-days') {
+    return {
+      repeat,
+      time,
+      date: draft.date,
+    }
+  }
 
   if (start) {
     return {
@@ -178,6 +196,15 @@ export function previewOf({ draft }: { draft: WhenDraft }) {
       kind: 'once',
       date,
       time,
+    }
+  }
+
+  if (repeat === 'every-days') {
+    return {
+      kind: 'every-days',
+      date,
+      time,
+      days: Number(draft.dayInterval),
     }
   }
 
@@ -242,6 +269,7 @@ function RepeatChip({
     start,
   })
   const texts = {
+    'every-days': `Every ${draft.dayInterval} days`,
     once: 'Once',
     days: everyDay({ slots: draft.slots }) ? daysText({ days: EVERY_DAY }) : CHOSEN_DAYS,
     interval: intervalText({ hours }),
@@ -278,6 +306,33 @@ function RepeatChip({
               }
             }}
           />
+          <label className={`flex min-h-9 items-center gap-2 rounded-md px-1.75 ${draft.repeat === 'every-days' ? 'bg-gold-wash' : ''}`} onClick={() => change({ patch: repeated({ repeat: 'every-days' }) })}>
+            Every
+            <Input
+              aria-label="Days between runs"
+              className="w-11 px-0! py-0.75! text-center"
+              inputMode="numeric"
+              value={draft.dayInterval}
+              onFocus={event => event.target.select()}
+              onChange={event => change({
+                patch: {
+                  ...repeated({ repeat: 'every-days' }),
+                  dayInterval: event.target.value.replace(
+                    /\D/g,
+                    '',
+                  ),
+                },
+              })}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  change({ patch: repeated({ repeat: 'every-days' }) })
+                  close()
+                }
+              }}
+            />
+            {Number(draft.dayInterval) === 1 ? 'day' : 'days'}
+          </label>
           <div className={`flex min-h-9 items-center gap-2 rounded-md px-1.75 ${draft.repeat === 'interval' ? 'bg-gold-wash' : ''}`}>
             <label className="flex flex-1 items-center gap-2" onClick={() => change({ patch: repeated({ repeat: 'interval' }) })}>
               Every
@@ -404,18 +459,19 @@ function StartChip({
     date: draft.date,
     timezone,
   })
+  const calendar = draft.repeat === 'once' || draft.repeat === 'every-days'
   const once = draft.repeat === 'once'
 
   return (
     <ChipPicker
       label={once ? 'Date and time' : 'First run'}
       icon={once ? 'calendar' : 'reminder'}
-      text={once ? `${day} ${time}` : `from ${time}`}
+      text={calendar ? `${day} ${time}` : `from ${time}`}
       closed={commit}
     >
       {({ close }) => (
         <div className="flex gap-1.25">
-          {once && (
+          {calendar && (
             <Calendar
               value={draft.date}
               change={({ value }) => change({ patch: { date: value } })}

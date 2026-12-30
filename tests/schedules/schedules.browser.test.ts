@@ -1,4 +1,5 @@
 // Runs for: apps/web/src/schedules, apps/web/src/shared/ui/date-time.tsx, apps/web/src/shared/ui/chip-picker.tsx, apps/web/src/shared/time.ts, apps/web/src/hypnos, apps/web/src/shared/shortcuts.ts, apps/web/src/app, apps/web/src/connection/connection-requests.ts, apps/web/src/connection/connection-store.ts, apps/web/src/titan/titan-bar.tsx, apps/web/src/tasks/task-reference.tsx, apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/connection, apps/server/app/server.ts, apps/server/app/server-daemon.ts
+import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
@@ -3011,5 +3012,132 @@ test(
     await choice({ name: /12:00\sPM$/ }).tap()
     await form.waitFor()
     expect(await startsAt()).toBe('Jan 13 12:00 PM')
+  },
+)
+
+test(
+  'every N days can be created and edited with its date and time at phone and desktop widths',
+  async () => {
+    computerZone()
+    useFakeClock({
+      now: AT,
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+
+    for (const width of [
+      390,
+      1440,
+    ]) {
+      const page = await openSchedules({
+        titan,
+        at: AT,
+        viewport: {
+          width,
+          height: 900,
+        },
+      })
+      await button({
+        within: page,
+        name: 'New',
+      }).click()
+      const form = dialog({
+        page,
+        name: 'New schedule',
+      })
+      await field({
+        within: form,
+        name: /^Message /,
+      }).fill(`Review every few days ${width}`)
+      await button({
+        within: form,
+        name: /^Date and time/,
+      }).click()
+      await button({
+        within: form,
+        name: '2027-01-04',
+      }).click()
+      await page.keyboard.press('Escape')
+      await button({
+        within: form,
+        name: /^Repeat/,
+      }).click()
+      await field({
+        within: form,
+        name: 'Days between runs',
+      }).fill('3')
+      const pictures = join(
+        othrysHome(),
+        'screenshots',
+      )
+      mkdirSync(
+        pictures,
+        { recursive: true },
+      )
+      await page.screenshot({
+        path: join(
+          pictures,
+          `every-days-${width}.png`,
+        ),
+      })
+      await page.keyboard.press('Enter')
+      expect(await chipText({
+        within: form,
+        name: /^Repeat/,
+      })).toBe('Every 3 days')
+      await button({
+        within: form,
+        name: /^First run/,
+      }).click()
+      expect(await button({
+        within: form,
+        name: '2027-01-04',
+      }).getAttribute('aria-pressed')).toBe('true')
+      await option({
+        within: form,
+        name: /^9:00\sAM$/,
+      }).click()
+      await button({
+        within: form,
+        name: 'Create',
+      }).click()
+      await until({
+        what: 'the day interval saved',
+        check: () => titled({ title: `Review every few days ${width}` })?.when.kind === 'every-days',
+      })
+      const schedule = titled({ title: `Review every few days ${width}` })!
+      expect(schedule.when).toEqual({
+        kind: 'every-days',
+        days: 3,
+        firstDate: '2027-01-04',
+        time: '09:00',
+      })
+      await button({
+        within: page,
+        name: schedule.title,
+      }).click()
+      await button({
+        within: page,
+        name: /^Repeat/,
+      }).click()
+      expect(await field({
+        within: page,
+        name: 'Days between runs',
+      }).inputValue()).toBe('3')
+      await field({
+        within: page,
+        name: 'Days between runs',
+      }).fill('10')
+      await page.keyboard.press('Enter')
+      await until({
+        what: 'the edited day interval saved',
+        check: () => {
+          const when = saved({ id: schedule.id }).schedule?.when
+
+          return when?.kind === 'every-days' && when.days === 10
+        },
+      })
+      await page.close()
+    }
   },
 )

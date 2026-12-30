@@ -41,6 +41,7 @@ export function repeatText({ when }: { when: Schedule['when'] }) {
   switch (when.kind) {
     case 'once': return 'Once'
     case 'interval': return intervalText(when)
+    case 'every-days': return `Every ${when.days} days ${formatClockTime({ time: when.time })}`
     case 'daily': return `Every day ${formatClockTime({ time: when.time })}`
     case 'weekdays': return [
       when,
