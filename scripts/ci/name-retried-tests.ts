@@ -28,6 +28,7 @@ type RetriedTest = {
 const TITLE = 'Passed only when run again'
 const OUTSIDE_TESTS = 'the file outside its tests'
 const STACK_START = /\n\s+at /
+const NEVER_GREEN_AFTER_A_RETRY = /^tests\/(hypnos|schedules)\//
 
 const readReport = ({ path }: { path: string }): Report => JSON.parse(readFileSync(
   path,
@@ -147,6 +148,15 @@ if (retried.length > 0) {
 }
 
 for (const file of first.testResults.filter(result => result.status === 'failed')) {
+  const path = relative(
+    process.cwd(),
+    file.name,
+  )
+
+  if (NEVER_GREEN_AFTER_A_RETRY.test(path)) {
+    throw new Error(`A test of Hypnos or schedules must pass on its first run: ${path}`)
+  }
+
   const rerun = second.testResults.find(result => result.name === file.name)
   const failures = file.assertionResults.filter(test => test.status === 'failed')
 

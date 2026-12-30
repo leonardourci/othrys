@@ -2425,6 +2425,7 @@ test.each<{
   status: number
   warnings: string[]
   tests?: string
+  file?: string
 }>([
   {
     name: 'a run of every test file names none',
@@ -2484,6 +2485,21 @@ test.each<{
       setupWarning,
     ],
   },
+  ...[
+    'tests/hypnos/hypnos.browser.test.ts',
+    'tests/schedules/schedules.test.ts',
+  ].map(file => ({
+    name: `a retried pass in ${file} keeps the job red`,
+    file,
+    first: firstRun,
+    second: secondRun({ failedAgain: [] }),
+    status: 1,
+    warnings: [
+      flakyWarning,
+      '::warning file=tests/area.test.ts,line=20,title=Passed only when run again::fails twice%0AError: still broken',
+      setupWarning,
+    ],
+  })),
   {
     name: 'a retry that omits first-run failures keeps the job red',
     first: firstRun,
@@ -2502,6 +2518,7 @@ test.each<{
     status,
     warnings,
     tests = 'tests/area.test.ts tests/setup-fails.test.ts',
+    file = 'tests/area.test.ts',
   }) => {
     const runnerTemp = realpathSync(mkdtempSync(join(
       tmpdir(),
@@ -2535,7 +2552,13 @@ test.each<{
             runnerTemp,
             `${run}.json`,
           ),
-          JSON.stringify(result.report),
+          JSON.stringify(result.report).replaceAll(
+            flakyFile,
+            join(
+              policyRoot,
+              file,
+            ),
+          ),
         )
         writeFileSync(
           join(
@@ -2619,7 +2642,10 @@ exit "$(cat "${runnerTemp}/$run.status")"
       tests === 'all' ? [] : tests.split(' '),
     )
     const output = result.stdout.split('\n')
-    expect(output.filter(line => line.startsWith('::'))).toEqual(warnings)
+    expect(output.filter(line => line.startsWith('::'))).toEqual(warnings.map(warning => warning.replaceAll(
+      'tests/area.test.ts',
+      file,
+    )))
 
     if (warnings.length === 0) {
       expect(existsSync(summaryPath)).toBe(false)
@@ -2631,9 +2657,9 @@ exit "$(cat "${runnerTemp}/$run.status")"
       summaryPath,
       'utf8',
     )
-    expect(summary).toContain('#### `tests/area.test.ts:12` › passes when run again\n\n```text\nAssertionError: expected 1 to be 2\n```')
+    expect(summary).toContain(`#### \`${file}:12\` › passes when run again\n\n\`\`\`text\nAssertionError: expected 1 to be 2\n\`\`\``)
     expect(summary).toContain('#### `tests/setup-fails.test.ts` › the file outside its tests')
-    expect(summary.includes('fails twice')).toBe(status === 0)
+    expect(summary.includes('fails twice')).toBe(second?.status === 0)
   },
 )
 
