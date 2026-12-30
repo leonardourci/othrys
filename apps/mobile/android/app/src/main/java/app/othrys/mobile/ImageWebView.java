@@ -160,6 +160,8 @@ public final class ImageWebView extends CapacitorWebView {
     }
 
     @Override public ActionMode startActionMode(ActionMode.Callback callback, int type) {
+        boolean windowIsGone = !isAttachedToWindow();
+        if (windowIsGone) return null;
         if (!imagePasteAllowed.getAsBoolean()) return super.startActionMode(callback, type);
         int generation = pageGeneration;
         return super.startActionMode(new ActionMode.Callback2() {
