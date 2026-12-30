@@ -1170,7 +1170,7 @@ export function TitanView({
         name,
         icon,
       }),
-      projectRequested: () => closeProjectRequest(),
+      projectRequested: closeProjectRequest,
       openTask: ({ id }: { id: string }) => {
         openDrawing({
           titanId: navigation.titanId,
@@ -1219,7 +1219,7 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
-          schedules={<SchedulesButton open={() => toggleSchedulesShown()} />}
+          schedules={<SchedulesButton open={toggleSchedulesShown} />}
           news={(
             <WhatsNew
               status={upgrade}
@@ -1326,7 +1326,7 @@ export function TitanView({
           active={active && !covered}
           shown={schedulesShown}
           show={showSchedules}
-          hide={() => closeSchedulesShown()}
+          hide={closeSchedulesShown}
           projects={state.projects}
           titans={navigation.titans}
           workspaces={titan.workspaces}
@@ -1344,7 +1344,7 @@ export function TitanView({
             command={command}
             connected={connected}
             notify={notify}
-            close={() => closeAddsProject()}
+            close={closeAddsProject}
           />
         )}
         {titanFolded && (
@@ -1547,7 +1547,7 @@ export function TitanView({
                           })}
                         </SortGroup>
                         <div role="listitem">
-                          <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={() => toggleAddsProject()}>
+                          <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={toggleAddsProject}>
                             <Icon name="plus" size={ICON_SIZE.inline} />
                             Add project
                           </Button>

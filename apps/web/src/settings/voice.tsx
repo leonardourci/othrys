@@ -187,7 +187,7 @@ export function VoiceSettingsEditor({
               label="Delete model"
               title="Delete model"
               disabled={pending || busy}
-              onClick={() => toggleConfirmDelete()}
+              onClick={toggleConfirmDelete}
             />
           )}
         </li>
@@ -212,7 +212,7 @@ export function VoiceSettingsEditor({
         />
       </SettingRow>
       {confirmDelete && (
-        <Dialog title="Delete voice model?" close={() => closeConfirmDelete()}>
+        <Dialog title="Delete voice model?" close={closeConfirmDelete}>
           <p>
             This removes {status?.model.name} from the server’s cache.
             {!value.serverUrl && 'Other apps, including Handy, will need to download it again.'}
@@ -223,7 +223,7 @@ export function VoiceSettingsEditor({
             onClick={() => act({ request: deleteModel })}
           >Delete model
           </Button>
-          <Button disabled={pending} onClick={() => closeConfirmDelete()}>Cancel</Button>
+          <Button disabled={pending} onClick={closeConfirmDelete}>Cancel</Button>
         </Dialog>
       )}
     </SettingStack>

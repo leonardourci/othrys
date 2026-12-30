@@ -1016,7 +1016,7 @@ export const TitanCard = memo(function TitanCard({
           icon="close"
           label="Close chat"
           className="absolute top-1.5 right-1.5 z-2"
-          onClick={() => closeChatOverDrawing()}
+          onClick={closeChatOverDrawing}
         />
       )}
       {floating === selected && !drawing && (

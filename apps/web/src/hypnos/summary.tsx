@@ -265,7 +265,7 @@ export function HypnosSummary({
     <>
       <div className="mx-(--chat-inset) flex flex-wrap items-center justify-between pt-3">
         <Button className="-ml-2" onClick={showChat}><Icon name="chevron_left" size={ICON_SIZE.inline} />Titan chat</Button>
-        <Button className="-mr-2" onClick={() => toggleHistory()}><Icon name="reminder" size={ICON_SIZE.inline} />Earlier</Button>
+        <Button className="-mr-2" onClick={toggleHistory}><Icon name="reminder" size={ICON_SIZE.inline} />Earlier</Button>
       </div>
       {period ? <PeriodConversation key={period} {...props} period={period} /> : (
         <div className="mx-(--chat-inset) flex-1 pt-6">
@@ -276,7 +276,7 @@ export function HypnosSummary({
         <SummaryHistory
           command={props.command}
           connected={props.connected}
-          close={() => closeHistory()}
+          close={closeHistory}
         />
       )}
     </>

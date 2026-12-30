@@ -163,7 +163,7 @@ export function Popover({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => toggleOpen()}
+        onClick={toggleOpen}
       >
         {trigger}
         {chevronSize !== undefined && <DisclosureChevron expanded={open} size={chevronSize} />}

@@ -83,7 +83,7 @@ export function SettingRow({
                   title={resetLabel}
                   size="small"
                   iconSize={ICON_SIZE.inline}
-                  onClick={() => toggleConfirming()}
+                  onClick={toggleConfirming}
                 />
               )}
             </span>
@@ -96,7 +96,7 @@ export function SettingRow({
             title={`Reset ${label}?`}
             confirm="Reset"
             onConfirm={reset}
-            close={() => closeConfirming()}
+            close={closeConfirming}
           >
             It goes back to its default{resetTo ? `: ${resetTo}` : ''}.
           </ConfirmDialog>

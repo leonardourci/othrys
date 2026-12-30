@@ -22,7 +22,7 @@ export function TouchPlanWindows({
         className="usage-account-bar w-full px-0 py-1 [&>.usage-window-bar]:w-full"
         aria-label="Plan windows"
         aria-expanded={open}
-        onClick={() => toggleOpen()}
+        onClick={toggleOpen}
       >{bar}
       </Button>
       {open && <PlanWindowList windows={windows} className="border-l-2 border-subtle pl-3" />}

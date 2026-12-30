@@ -273,7 +273,7 @@ export function ProjectDeslop({
         <p className="m-0 text-muted">It reads each finished change, fixes what is wrong and asks about the rest.</p>
         {project.task
           ? changeButton
-          : <Button variant="primary" disabled={!connected} onClick={() => toggleSettingUp()}>Set up</Button>}
+          : <Button variant="primary" disabled={!connected} onClick={toggleSettingUp}>Set up</Button>}
       </div>
     )
   }

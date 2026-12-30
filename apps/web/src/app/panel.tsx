@@ -100,7 +100,7 @@ export function Panel({
   const touch = useTouch()
   const navOverlay = hidden && !phone && !touch
   useEffect(
-    () => closeSheetOpen(),
+    closeSheetOpen,
     [
       shown,
       phone,
@@ -138,12 +138,12 @@ export function Panel({
   const navigation = ({
     onlyWhenTitansHidden,
   }: { onlyWhenTitansHidden: boolean }): NavigationSheet => ({
-    open: () => toggleSheetOpen(),
+    open: toggleSheetOpen,
     expanded: sheetOpen,
     onlyWhenTitansHidden,
   })
   const navigationSheet = sheetOpen && (
-    <BottomSheet label="Navigation" close={() => closeSheetOpen()}>
+    <BottomSheet label="Navigation" close={closeSheetOpen}>
       {sheet}
     </BottomSheet>
   )

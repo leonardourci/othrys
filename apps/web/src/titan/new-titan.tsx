@@ -50,7 +50,7 @@ function AccountsSelect({
         className="min-h-7.5 flex-wrap justify-start gap-1.5 bg-surface px-2 py-1"
         aria-label="Accounts"
         aria-expanded={open}
-        onClick={() => toggleOpen()}
+        onClick={toggleOpen}
       >
         {chosen.length ? chosen.map(account => <Chip key={account}>{account}</Chip>) : <span className="text-muted">Every account</span>}
       </Button>

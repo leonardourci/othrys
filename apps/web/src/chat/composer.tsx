@@ -420,7 +420,7 @@ export function Composer({
           onClick={close}
         />
       )
-        : touch && <ComposerExpand tall={expanded} toggle={() => toggleTall()} />}
+        : touch && <ComposerExpand tall={expanded} toggle={toggleTall} />}
       <ComposerField
         ref={field}
         standalone={false}

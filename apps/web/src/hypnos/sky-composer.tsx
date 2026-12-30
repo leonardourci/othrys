@@ -70,7 +70,7 @@ export function SkyComposer({
     ],
   )
 
-  const close = () => closeExpanded()
+  const close = closeExpanded
 
   return (
     <div
@@ -87,7 +87,7 @@ export function SkyComposer({
         ref={trigger}
         className="hypnos-composer-trigger"
         hidden={!active || expanded}
-        onClick={() => toggleExpanded()}
+        onClick={toggleExpanded}
       >
         <Icon name="comments" size={ICON_SIZE.toolbar} /><span>Message {titan}…</span><Icon name="chevron_up" size={ICON_SIZE.badge} />
       </Button>

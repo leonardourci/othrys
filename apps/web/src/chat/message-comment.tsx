@@ -58,7 +58,7 @@ function CommentTopLine({
       aria-expanded={show ? undefined : open}
       aria-label={show && `Show ${comment.quote} in ${showIn}`}
       data-shows-place={show ? true : undefined}
-      onClick={show ?? (() => toggleOpen())}
+      onClick={show ?? toggleOpen}
     >
       <CommentNumber number={number} />
       <span className="comment-quote min-w-0 flex-1 truncate text-meta leading-detail text-muted group-hover/line:text-ink group-aria-expanded/line:wrap-anywhere group-aria-expanded/line:whitespace-normal [&_mark]:rounded-xs [&_mark]:bg-(--comment-highlight) [&_mark]:px-px [&_mark]:py-0 [&_mark]:text-ink group-data-shows-place/line:[&_mark]:underline group-data-shows-place/line:[&_mark]:underline-offset-3">

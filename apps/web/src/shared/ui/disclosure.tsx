@@ -59,7 +59,7 @@ export function CollapsibleText({
           className="show-more min-h-0 justify-self-start p-0 text-meta font-bold text-gold"
           aria-expanded={expanded}
           aria-controls={id}
-          onClick={() => toggleExpanded()}
+          onClick={toggleExpanded}
         >
           {expanded ? 'Show less' : 'Show more'}
         </Button>

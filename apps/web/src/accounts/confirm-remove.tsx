@@ -55,7 +55,7 @@ export function ConfirmRemove({
         title={label}
         aria-expanded={open}
         disabled={disabled}
-        onClick={() => toggleOpen()}
+        onClick={toggleOpen}
       ><Icon name={icon} size={ICON_SIZE.inline} />
       </Button>
       <div

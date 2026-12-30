@@ -53,7 +53,7 @@ function VersionPicker({
         className="min-h-0 shrink-0 border-0 px-1.5 py-1 text-muted max-phone:-ml-1.5"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => toggleOpen()}
+        onClick={toggleOpen}
       >
         {versionLabel({ version: shown })} · {age({ version: shown })}
         <Icon name="chevron_down" size={ICON_SIZE.inline} />
@@ -63,7 +63,7 @@ function VersionPicker({
           label="Versions"
           anchor={control}
           opener={control}
-          close={() => closeOpen()}
+          close={closeOpen}
         >
           {versions.toReversed().map(version => (
             <Button

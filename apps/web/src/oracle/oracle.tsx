@@ -825,7 +825,7 @@ export function Oracle({
       variant="oracle"
       data-ui-surface="oracle"
       aria-label="Oracle"
-      onClose={() => closeOpen()}
+      onClose={closeOpen}
       // eslint-disable-next-line othrys/object-params -- React owns the dialog event signature.
       onCancel={event => {
         event.preventDefault(); close({ restore: true })

@@ -61,7 +61,7 @@ export function KeptCopy({
   return (
     <div className="copy-warning flex flex-col items-start gap-1.5 text-meta text-gold">
       <RichText text={`The copy is kept: ${reason}`} />
-      {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => toggleConfirming()}>Discard work…</Button>}
+      {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={toggleConfirming}>Discard work…</Button>}
       {confirming && (
         <ConfirmDialog
           title="Discard this task's work?"

@@ -15,7 +15,7 @@ export function TouchLineDetail({
   ] = useDisclosure({ initial: false })
 
   return (
-    <InlineButton aria-expanded={open} onClick={() => toggleOpen()}>
+    <InlineButton aria-expanded={open} onClick={toggleOpen}>
       {open ? detail : children}
     </InlineButton>
   )

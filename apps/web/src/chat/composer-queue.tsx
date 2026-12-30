@@ -190,7 +190,7 @@ export function SendControl({
         aria-expanded={menu}
         disabled={disabled}
         className="h-(--spacing-composer-control) min-h-(--spacing-composer-control) rounded-l-none rounded-r-full border-l-gold-ink/20 px-1.5"
-        onClick={() => toggleMenu()}
+        onClick={toggleMenu}
       >
         <span
           className="inline-flex transition-transform duration-base ease-ui data-open:rotate-180 motion-reduce:transition-none"
@@ -204,7 +204,7 @@ export function SendControl({
           label="Ways to send"
           anchor={control}
           opener={chevron}
-          close={() => closeMenu()}
+          close={closeMenu}
         >
           {sendWays({ enter }).map(way => {
             const off = way === 'queue' ? unavailable : undefined
@@ -331,7 +331,7 @@ function QueuedMessageLine({
     toggleRevealed,
   ] = useDisclosure({ initial: false })
   const showsActions = !touch || revealed
-  const press = showsActions ? edit : () => toggleRevealed()
+  const press = showsActions ? edit : toggleRevealed
 
   return (
     <>

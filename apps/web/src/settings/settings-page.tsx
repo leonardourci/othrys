@@ -265,13 +265,13 @@ function ResetWidths({
 
   return (
     <>
-      <Button onClick={() => toggleConfirming()}>Reset widths in every Titan</Button>
+      <Button onClick={toggleConfirming}>Reset widths in every Titan</Button>
       {confirming && (
         <ConfirmDialog
           title="Reset widths in every Titan?"
           confirm="Reset"
           onConfirm={reset}
-          close={() => closeConfirming()}
+          close={closeConfirming}
         >
           The chat and the project rows of every Titan go back to their default widths.
         </ConfirmDialog>
@@ -733,7 +733,7 @@ export function SettingsPage({
                 icon="reset"
                 count={changed.size}
                 current={false}
-                choose={() => toggleResettingAll()}
+                choose={toggleResettingAll}
               />
             )}
           </nav>
@@ -864,7 +864,7 @@ export function SettingsPage({
               })),
             ),
           })}
-          close={() => closeResettingAll()}
+          close={closeResettingAll}
         >
           {changed.size === 1 ? 'One setting will return to its default.' : `${changed.size} settings will return to their defaults.`}
         </ConfirmDialog>
