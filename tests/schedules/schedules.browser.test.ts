@@ -2982,6 +2982,40 @@ test(
     await back()
     await span({ name: 'Month' }).tap()
     const cell = day({ date: '2027-01-13' })
+    const monthSpot = button({
+      within: cell,
+      name: /^New schedule,/,
+    })
+    await monthSpot.focus()
+    await monthSpot.press('Enter')
+    await menu.waitFor()
+    const originalPlace = await menu.boundingBox()
+    expect(originalPlace).not.toBeNull()
+    const otherSpot = button({
+      within: day({ date: '2027-01-15' }),
+      name: /^New schedule,/,
+    })
+    await otherSpot.focus()
+    await otherSpot.press('Enter')
+    await page.getByRole(
+      'menu',
+      {
+        name: 'Friday, Jan 15',
+        exact: true,
+      },
+    ).waitFor()
+    await until({
+      what: 'the menu to follow the newly selected calendar spot',
+      check: async () => {
+        const moved = await menu.boundingBox()
+
+        return moved !== null && originalPlace !== null
+          && (Math.abs(moved.x - originalPlace.x) > 1 || Math.abs(moved.y - originalPlace.y) > 1)
+      },
+    })
+    await otherSpot.focus()
+    await otherSpot.press('Enter')
+    await menu.waitFor({ state: 'hidden' })
     const place = {
       position: {
         x: 10,

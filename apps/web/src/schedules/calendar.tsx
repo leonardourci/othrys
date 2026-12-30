@@ -765,6 +765,7 @@ export function ScheduleCalendar({
       )}
       {menu && (
         <SpotMenu
+          key={menu.key}
           spot={menu}
           opener={menuOpener}
           day={longDay(menu)}
