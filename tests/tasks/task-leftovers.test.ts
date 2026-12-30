@@ -2724,7 +2724,7 @@ test.each([
     ],
   },
 ])(
-  'a refused save of an ignored link to a file outside the checkout keeps its archive only when $when',
+  'a refused save handles its ignored file link when $when',
   async ({
     key,
     change,
