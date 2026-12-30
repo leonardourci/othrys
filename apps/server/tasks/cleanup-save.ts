@@ -718,8 +718,7 @@ export async function saveLeftover({
       project,
       saved,
     })
-    // KEEP: a worktree shares its repository with other work, so a full check there is slow and can fail on unrelated damage; checkSavedWork and the kept refs cover it.
-    const readable = clone ? await git({
+    const copiedGitReadable = clone ? await git({
       cwd: project,
       args: [
         'fsck',
@@ -727,7 +726,7 @@ export async function saveLeftover({
       ],
     }) : { ok: true }
 
-    if (checked || !readable.ok) {
+    if (checked || !copiedGitReadable.ok) {
       throw new TitanError({
         code: 'COPY_FAILED',
         message: checked ?? 'its saved Git objects could not be read back',
