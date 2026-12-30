@@ -1,12 +1,22 @@
-// Runs for: apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, and a choice tag from before choices were comments stays readable.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+// Runs for: apps/server/tasks, apps/server/cli/commands, apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, a choice tag from before choices were comments stays readable, pages are stored compressed and legacy pages still open, finished-card cleanup keeps only the newest verified version and refuses when it is missing or corrupt, and the project's drawings are listed by title, description and card.
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { gunzipSync } from 'node:zlib'
+import { drawingFile } from '#drawings/files.ts'
+import { createProject } from '../setup/projects.ts'
+import { editSettings } from '../setup/settings-file.ts'
+import { readSettings } from '#settings/store.ts'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { localToken } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { nativeHome } from '#store/native-home.ts'
 import type { NativeFact } from '#store/native-state.ts'
 import { EventIndex } from '#store/event-index.ts'
@@ -25,7 +35,7 @@ import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { CLI, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -1356,5 +1366,417 @@ test(
     ]) {
       expect(saved({ steps })).toBeUndefined()
     }
+  },
+)
+
+test(
+  'finished cards keep only their newest compressed drawing, and the project catalog needs no HTML',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'catalog',
+        '--title',
+        'Catalog card',
+        '--project',
+        project,
+      ],
+    })
+    const { id } = await titan.task({ key: 'catalog' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'catalog' })
+    const show = () => titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+        '--description',
+        'Comparison of account limits',
+      ],
+    })
+    draw({ body: '<h1>First</h1>' })
+    const first = await show()
+    draw({ body: '<h1>Latest</h1>' })
+    await show()
+    draw({ body: '<h1>First</h1>' })
+    await show()
+    draw({ body: '<h1>Latest</h1>' })
+    const second = await show()
+    const card = loadTitan({ titanId: titan.id }).state.cards[id]!
+    const latest = card.drawings![0]!.versions.at(-1)!
+    const place = {
+      titan: titan.id,
+      task: id,
+      name: 'catalog',
+      digest: latest.digest,
+    }
+    const file = drawingFile({
+      home: othrysHome(),
+      place,
+    })
+    expect(existsSync(file)).toBe(false)
+    expect(gunzipSync(readFileSync(`${file}.gz`)).toString()).toContain('<h1>Latest</h1>')
+    expect((await fetch(first.address)).status).toBe(200)
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    await until({
+      what: 'zero cleanup delay',
+      check: () => readSettings().settings.doneAfterHours === 0,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+      ],
+    })
+    await until({
+      what: 'only the newest drawing version',
+      check: () => {
+        const drawings = loadTitan({ titanId: titan.id }).state.cards[id]?.drawings
+
+        return drawings?.[0]?.versions.length === 1
+      },
+    })
+    expect(readdirSync(dirname(file))).toEqual([`${latest.digest}.html.gz`])
+    expect((await fetch(first.address)).status).toBe(404)
+    expect(await (await fetch(second.address)).text()).toContain('<h1>Latest</h1>')
+    const catalog = await titan.owner({
+      args: [
+        'drawings',
+        '--project',
+        project,
+      ],
+    })
+    expect(catalog.drawings).toEqual([
+      expect.objectContaining({
+        title: 'Limits of an account',
+        description: 'Comparison of account limits',
+        card: id,
+      }),
+    ])
+    expect((await titan.owner({
+      args: [
+        'drawings',
+        '--actor',
+        `worker:${id}`,
+      ],
+    })).drawings).toEqual(catalog.drawings)
+    const terminal = ({ cwd }: { cwd: string }) => promisify(execFile)(
+      process.execPath,
+      [
+        CLI,
+        'drawings',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      {
+        cwd,
+        env: process.env,
+      },
+    )
+    expect(JSON.parse((await terminal({ cwd: project })).stdout).drawings).toEqual(catalog.drawings)
+    await expect(terminal({ cwd: tmpdir() })).rejects.toMatchObject({ stderr: expect.stringContaining('no matching project') })
+    expect((await titan.ownerRefused({
+      args: [
+        'drawings',
+        '--project',
+        'unknown',
+      ],
+    })).error).toContain('no matching project')
+    const otherProject = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'other',
+    })
+    expect((await titan.owner({
+      args: [
+        'drawings',
+        '--project',
+        otherProject,
+      ],
+    })).drawings).toEqual([])
+    unlinkSync(`${file}.gz`)
+    expect((await titan.owner({
+      args: [
+        'drawings',
+        '--project',
+        project,
+      ],
+    })).drawings).toEqual(catalog.drawings)
+  },
+)
+
+test(
+  'cleanup refuses to lose older pages when the last version is missing or corrupt, and reads legacy HTML',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'safe-drawing',
+        '--title',
+        'Safe drawing',
+      ],
+    })
+    const { id } = await titan.task({ key: 'safe-drawing' })
+    const healthy = pageIn({ folder: 'healthy-drawing' })
+    healthy.draw({ body: 'Healthy old' })
+    const healthyFirst = await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        healthy.page,
+      ],
+    })
+    healthy.draw({ body: 'Healthy newest' })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        healthy.page,
+      ],
+    })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'safe-drawing' })
+    const show = () => titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+      ],
+    })
+    draw({ body: 'Old page' })
+    const first = await show()
+    draw({ body: 'Newest page' })
+    await show()
+    const card = loadTitan({ titanId: titan.id }).state.cards[id]!
+    const latest = card.drawings![1]!.versions.at(-1)!
+    const place = {
+      titan: titan.id,
+      task: id,
+      name: 'safe-drawing',
+      digest: latest.digest,
+    }
+    const file = drawingFile({
+      home: othrysHome(),
+      place,
+    })
+    unlinkSync(`${file}.gz`)
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    await until({
+      what: 'cleanup enabled',
+      check: () => readSettings().settings.doneAfterHours === 0,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+      ],
+    })
+
+    const refused = async () => {
+      await flushLogs()
+
+      return logFiles().flatMap(({ path }) => readFileSync(
+        path,
+        'utf8',
+      ).split('\n'))
+        .filter(Boolean)
+        .map(line => JSON.parse(line))
+        .filter(line => line.operation === 'task.cleanup' && line.taskId === id && line.status.startsWith('skipped:'))
+    }
+
+    await until({
+      what: 'cleanup refuses the missing latest page',
+      check: async () => (await refused()).length >= 1,
+    })
+    expect((await fetch(first.address)).status).toBe(200)
+    expect((await fetch(healthyFirst.address)).status).toBe(200)
+    writeFileSync(
+      `${file}.gz`,
+      'broken gzip',
+    )
+    await othrys.restart()
+    await until({
+      what: 'cleanup refuses the corrupt latest page',
+      check: async () => (await refused()).length >= 2,
+    })
+    expect((await fetch(first.address)).status).toBe(200)
+    expect((await fetch(healthyFirst.address)).status).toBe(200)
+    unlinkSync(`${file}.gz`)
+    writeFileSync(
+      file,
+      '<!doctype html>Legacy latest',
+    )
+    await othrys.restart()
+    await until({
+      what: 'legacy latest retained and compressed',
+      check: () => {
+        const drawings = loadTitan({ titanId: titan.id }).state.cards[id]?.drawings
+
+        return drawings?.every(drawing => drawing.versions.length === 1)
+      },
+    })
+    expect(existsSync(file)).toBe(false)
+    expect(gunzipSync(readFileSync(`${file}.gz`)).toString()).toContain('Legacy latest')
+    expect((await fetch(first.address)).status).toBe(404)
+  },
+)
+
+test(
+  'showing an unchanged page again without a description keeps its description and adds no version',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'described',
+        '--title',
+        'Described card',
+      ],
+    })
+    const { id } = await titan.task({ key: 'described' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'described' })
+    draw({ body: '<h1>Same</h1>' })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+        '--description',
+        'What it shows',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+      ],
+    })
+    const drawing = loadTitan({ titanId: titan.id }).state.cards[id]!.drawings![0]!
+    expect(drawing.description).toBe('What it shows')
+    expect(drawing.versions).toHaveLength(1)
+  },
+)
+
+test(
+  'showing an unchanged page again for a drawing saved before descriptions existed adds no version',
+  async () => {
+    const titan = await othrys.titan()
+
+    const create = async ({ key }: { key: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+
+      return (await titan.task({ key })).id
+    }
+
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'legacy-described' })
+    draw({ body: '<h1>Legacy</h1>' })
+    const measured = await create({ key: 'legacy-measure' })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        measured,
+        '--page',
+        page,
+      ],
+    })
+    const measuredDrawing = loadTitan({ titanId: titan.id }).state.cards[measured]!.drawings![0]!
+    const { digest } = measuredDrawing.versions[0]!
+    const legacy = await create({ key: 'legacy-card' })
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => writer.append({
+        event: {
+          v: 1,
+          id: crypto.randomUUID(),
+          seq: writer.state.seq + 1,
+          at: '2026-01-05T10:00:00Z',
+          actor: 'owner',
+          cardId: legacy,
+          type: 'task.drawing',
+          data: {
+            name: 'legacy-described',
+            title: 'Limits of an account',
+            version: {
+              number: 1,
+              digest,
+            },
+          },
+        },
+      }),
+    })
+    const seeded = loadTitan({ titanId: titan.id }).state.cards[legacy]!.drawings![0]!
+    expect(seeded.description).toBeUndefined()
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        legacy,
+        '--page',
+        page,
+      ],
+    })
+    const drawing = loadTitan({ titanId: titan.id }).state.cards[legacy]!.drawings![0]!
+    expect(drawing.versions).toHaveLength(1)
+    expect(drawing.description).toBeUndefined()
   },
 )

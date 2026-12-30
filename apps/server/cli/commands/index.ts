@@ -1,3 +1,4 @@
+import { drawingsCommand } from './drawings.ts'
 import { notifyCommand } from './notify.ts'
 import { agentsCommand } from './agents.ts'
 import { hypnosCommand } from './hypnos.ts'
@@ -25,6 +26,7 @@ export const COMMANDS: Command[] = [
   checkUpgradeCommand,
   cleanCommand,
   drawingCommand,
+  drawingsCommand,
   githubCommand,
   deslopCommand,
   machinesCommand,

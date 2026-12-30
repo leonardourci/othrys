@@ -35,6 +35,14 @@ export function applyDrawing({
   state: TitanState
   event: TitanEvent
 }): boolean {
+  if (event.type === 'task.drawings-pruned') {
+    for (const drawing of state.cards[event.cardId]?.drawings ?? []) {
+      drawing.versions = drawing.versions.slice(-1)
+    }
+
+    return true
+  }
+
   if (event.type === 'task.drawing-seen') {
     const seen = state.cards[event.cardId]?.drawings?.find(({ name }) => name === event.data.name)
 
@@ -58,6 +66,7 @@ export function applyDrawing({
   const {
     name,
     title,
+    description,
     version,
   } = event.data
   const drawings = card.drawings ?? []
@@ -66,6 +75,7 @@ export function applyDrawing({
     ...known,
     name,
     title,
+    description,
     versions: [
       ...known?.versions ?? [],
       {

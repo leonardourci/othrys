@@ -520,6 +520,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'card.outcome',
   'task.drawing',
   'task.drawing-seen',
+  'task.drawings-pruned',
   'card.replied',
   'card.noted',
   'titan.view',

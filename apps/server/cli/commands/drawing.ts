@@ -8,7 +8,7 @@ import { workerIdentity } from '#workers/worker-identity.ts'
 
 export const drawingCommand = defineCommand({
   name: 'drawing',
-  summary: 'Shows an HTML page on a task as a drawing. The same page shown again becomes its next version; older versions stay.',
+  summary: 'Shows an HTML page on a task as a drawing. The same page shown again becomes its next version; older versions stay until the card is finished.',
   example: 'othrys drawing --page limits.html',
   flags: {
     page: {
@@ -16,6 +16,10 @@ export const drawingCommand = defineCommand({
       required: true,
       placeholder: '<file.html>',
       description: 'The page. The pictures, fonts and scripts its markup loads are packed into it, so keep them beside it.',
+    },
+    description: {
+      type: 'string',
+      description: 'A short description of what the drawing shows, for finding it again without opening it.',
     },
     'after-notes': {
       type: 'string',
@@ -65,6 +69,7 @@ export const drawingCommand = defineCommand({
         requestCwd(),
         input.page,
       ),
+      description: input.description,
       afterNotes: input['after-notes'],
       onlyOn: input['only-on'],
       onlyIn: input['only-in'],

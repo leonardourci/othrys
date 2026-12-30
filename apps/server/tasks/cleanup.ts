@@ -1,3 +1,7 @@
+import { pruneDrawingFiles } from '#drawings/files.ts'
+import { withWriter } from '#store/writer.ts'
+import { base } from '#cli/command-meta.ts'
+import { othrysHome } from '#store/paths.ts'
 import { lstatSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -15,7 +19,7 @@ import { quietRunner } from './run-quietly.ts'
 
 const CLEANED_FILE = 'cleaned.json'
 // KEEP: raise it when the cleanup learns to remove more, so tasks closed before are cleaned once more.
-const CLEANED_COVERS = 4
+const CLEANED_COVERS = 5
 const RETRY_MS = HOUR_MS
 const FIRST_PASS_DELAY_MS = 10 * 60 * 1000
 
@@ -195,6 +199,41 @@ export function createTaskCleanup({
       if (!doneAt || !due()) {
         return
       }
+
+      await withWriter({
+        titanId,
+        fn: ({ writer }) => {
+          if (!due()) {
+            return
+          }
+
+          const card = writer.state.cards[task]!
+          pruneDrawingFiles({
+            home: othrysHome(),
+            titan: titanId,
+            card,
+          })
+
+          if (!card.drawings?.some(drawing => drawing.versions.length > 1)) {
+            return
+          }
+
+          writer.append({
+            event: {
+              ...base({
+                state: writer.state,
+                meta: {
+                  actor: 'othrys',
+                  at: new Date().toISOString(),
+                },
+                cardId: task,
+              }),
+              type: 'task.drawings-pruned',
+              data: {},
+            },
+          })
+        },
+      })
 
       const folder = taskRuntimeDir({ task })
       const entry = lstatSync(

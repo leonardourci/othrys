@@ -1,10 +1,12 @@
-// Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
+// Runs for: apps/server/tasks, apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, a version made for one width or look turns the other button off and says why, Start over loads the page fresh and keeps unsent comments and what the bar was set to, the bar counts what looks broken by fixed rules and only what the owner ticks is sent, and the worker hears only of a page that opens empty.
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { FrameLocator, Page } from 'playwright-core'
+import { editSettings } from '../setup/settings-file.ts'
+import { readSettings } from '#settings/store.ts'
 import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#store/store.ts'
 import { readDrafts } from '#chat/drafts/files.ts'
@@ -2833,5 +2835,70 @@ test.for([
     await show({ body })
     await expect.poll(off).toEqual([])
     await expect.poll(shows).toEqual(madeForOneShows)
+  },
+)
+
+test(
+  'a finished drawing opens its retained numbered version after cleanup',
+  async () => {
+    const {
+      titan,
+      id,
+      show,
+    } = await taskWithDrawing({ body: '<h1>First version</h1>' })
+    await show({ body: '<h1>Retained version</h1>' })
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    await until({
+      what: 'cleanup enabled immediately',
+      check: () => readSettings().settings.doneAfterHours === 0,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+      ],
+    })
+    await until({
+      what: 'the retained version',
+      check: () => {
+        const drawing = loadTitan({ titanId: titan.id }).state.cards[id]?.drawings?.[0]
+
+        return drawing?.versions.length === 1 && drawing.versions[0]?.number === 2
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { inside } = await openDrawing({ page })
+    await inside.getByRole(
+      'heading',
+      { name: 'Retained version' },
+    ).waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close drawing',
+        exact: true,
+      },
+    ).click()
+    const tile = page.getByRole(
+      'button',
+      {
+        name: 'Open drawing Limits of an account',
+        exact: true,
+      },
+    )
+    await expect.poll(() => tile.locator('iframe').getAttribute('src')).toContain(`/drawings/${id}/`)
   },
 )
