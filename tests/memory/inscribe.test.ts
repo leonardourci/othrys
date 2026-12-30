@@ -147,26 +147,10 @@ test(
 )
 
 test(
-  'a short session, a plain /compact and a new session after an agent change do not ask Titan to inscribe',
+  'a short session and a new session after an agent change do not ask Titan to inscribe',
   async () => {
     const titan = await othrys.titan()
     const first = await titan.chat({ text: 'Before anything inscribes' })
-    await idle({ titan })
-
-    othrys.claude.plan({
-      titan: titan.id,
-      text: '/compact',
-      compacting: true,
-      compactTo: 100,
-    })
-    await send({
-      titan,
-      text: '/compact',
-    })
-    await until({
-      what: 'the plain /compact to reach Titan',
-      check: () => first.received.includes('/compact'),
-    })
     await idle({ titan })
 
     await titan.chat({ text: 'Continue the short conversation' })

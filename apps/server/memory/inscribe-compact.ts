@@ -15,7 +15,7 @@ export const inscribeAsk = ({ text }: { text: string }) => compactCommand({ text
   ? `<othrys-wake>Run the inscribe skill now: the owner sent ${text.trim()}. Othrys compacts this session after the pass, even if saving fails. Its sweep starts at the last inscribe.</othrys-wake>`
   : INSCRIBE_ASK
 
-export const inscribeCompactCommand =({ text }: { text: string }) =>
+export const inscribeCompactCommand = ({ text }: { text: string }) =>
   text.trim() === INSCRIBE_COMPACT_COMMAND || compactCommand({ text })
 
 const ASK_PREFIX = 'inscribe:compact:'
