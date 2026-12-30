@@ -51,8 +51,11 @@ interface PickerPlace {
 
 const BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS = 17
 
-const needsOwnLine = ({ bar }: { bar: HTMLElement }) =>
-  bar.clientWidth < parseFloat(getComputedStyle(bar).minHeight) * BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS
+const needsOwnLine = ({ bar }: { bar: HTMLElement }) => {
+  const buttonHeight = parseFloat(getComputedStyle(bar).minHeight)
+
+  return bar.clientWidth < buttonHeight * BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS
+}
 
 export function usePickerPlace({
   room,
