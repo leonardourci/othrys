@@ -1010,7 +1010,7 @@ test(
       expect(await status.getAttribute('aria-label') ?? '').not.toMatch(toolDetails)
 
       for (const line of working) {
-        expect(await line.locator('.action-bubble button, .action-bubble a').count()).toBe(0)
+        expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
       }
 
       expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
@@ -1101,7 +1101,7 @@ test(
           'Task build',
           { exact: true },
         ).waitFor()
-        expect(await line.locator('.action-bubble button, .action-bubble a').count()).toBe(0)
+        expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
         expect(await line.getByText(
           'Running a command',
           { exact: true },
@@ -1114,7 +1114,8 @@ test(
       })
 
       for (const line of working) {
-        await line.locator('.action-bubble button').waitFor()
+        await line.locator('.action-bubble').getByRole('button')
+          .waitFor()
       }
 
       await setFocusMode({
@@ -1123,7 +1124,8 @@ test(
       })
       await until({
         what: 'focus mode to remove task links from both live titles',
-        check: async () => await page.locator('.chat-running .action-bubble button').count() === 0,
+        check: async () => await page.locator('.chat-running .action-bubble').getByRole('button')
+          .count() === 0,
       })
 
       for (const line of working) {
@@ -1174,7 +1176,7 @@ test(
             expect(box).not.toBeNull()
             expect(box!.x).toBeGreaterThanOrEqual(0)
             expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-            expect(await line.locator('.action-bubble button, .action-bubble a').count()).toBe(0)
+            expect(await line.locator('.action-bubble button, .action-bubble [role=button], .action-bubble a').count()).toBe(0)
             expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
             await page.screenshot({
               path: join(
