@@ -872,10 +872,14 @@ export async function leftoversIn({
     })
     const sharesTempEntry = ({ path }: { path: string }) => items.some(item => item.path === path)
 
+    const nestedToKeep = nested.filter(child => decidedBelow({ path: child.path })
+      || !sharesTempEntry({ path: child.path }))
+    const tempEntriesToKeep = items.filter(item => !decidedBelow({ path: item.path }))
+
     return sizes({
       items: [
-        ...nested.filter(child => decidedBelow({ path: child.path }) || !sharesTempEntry({ path: child.path })),
-        ...items.filter(item => !decidedBelow({ path: item.path })),
+        ...nestedToKeep,
+        ...tempEntriesToKeep,
       ],
       runQuietly,
     })
