@@ -563,6 +563,10 @@ export async function reclaimInactiveBuilds({
 
     const active = activeBuild({ root })
 
+    if (!active) {
+      return
+    }
+
     const readyPath = join(
       pendingBuild({ root }),
       'ready.json',
@@ -570,12 +574,13 @@ export async function reclaimInactiveBuilds({
     const next = readActivation({ path: readyPath })
     const observed = activeBuild({ root })
 
-    if (observed?.directory !== active?.directory) {
+    if (observed?.directory !== active.directory || observed?.previous !== active.previous) {
       return
     }
 
     const inactive = directories.filter(name => BUILD_DIRECTORY.test(name)
-      && name !== active?.directory
+      && name !== active.directory
+      && name !== active.previous
       && name !== next?.directory)
 
     if (!inactive.length) {
@@ -586,7 +591,7 @@ export async function reclaimInactiveBuilds({
     const afterScan = activeBuild({ root })
     const pendingAfterScan = readActivation({ path: readyPath })
 
-    if (afterScan?.directory !== active?.directory
+    if (afterScan?.directory !== active.directory || afterScan?.previous !== active.previous
       || pendingAfterScan?.directory !== next?.directory) {
       return
     }
@@ -599,7 +604,7 @@ export async function reclaimInactiveBuilds({
     log({
       level: 'warn',
       operation: 'upgrade.reclaim',
-      error,
+      status: `Deferred runtime cleanup: ${(error as Error).message}`,
     })
   }
 }

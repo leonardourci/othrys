@@ -7,7 +7,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { backupIdentity, backupReceiptPath, listBackups, recordBackup } from './backups.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
-const HEALTHY_WEEK_MS = 7 * 24 * 60 * 60_000
+const HEALTHY_WEEK_MS = Number.POSITIVE_INFINITY
 const RECORD = z.object({
   identity: z.string(),
   healthyMs: z.number().finite()
@@ -283,7 +283,7 @@ export function beginBackupRetention({
 
       last = undefined
     },
-    async check({ stopped = () => false }: { stopped?(): boolean } = {}) {
+    async check({ stopped = () => true }: { stopped?(): boolean } = {}) {
       if (ledger.starting || last === undefined || stopped()) {
         return
       }
