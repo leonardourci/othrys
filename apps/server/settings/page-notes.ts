@@ -25,7 +25,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'titans',
     icon: 'titan',
     widget: 'titan-list',
-    widgetDescription: 'Each Titan with its projects, folders, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.',
+    widgetDescription: 'Each Titan with its projects, folders, accounts and memories. Open a project for its install command and its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.',
     keywords: 'titan titans hide show remove delete repository repositories ownership list switcher width memory memories inscribe icon color folder folders deslop review reviews code quality check version update',
   },
   voice: {
