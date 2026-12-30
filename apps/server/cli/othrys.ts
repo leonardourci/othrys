@@ -8,6 +8,8 @@ import { OTHRYS_ROOT } from '#store/installation.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { TitanError } from '#store/errors.ts'
 import { connectsAgent } from '#setup/agent-action.ts'
+import { recordFailedBackupStart } from '#store/backup-retention.ts'
+import { othrysHome } from '#store/paths.ts'
 
 const argv = process.argv.slice(2)
 let argumentsToRun: ReturnType<typeof cliArguments>
@@ -111,6 +113,10 @@ async function launch() {
   try {
     active = await selectBuild()
   } catch (error) {
+    if (command === 'serve' && !argumentsToRun.help && !argumentsToRun.version) {
+      recordFailedBackupStart({ home: othrysHome() })
+    }
+
     const { runCli } = await import('./run.ts')
     const errorArgs = ['serve']
 
