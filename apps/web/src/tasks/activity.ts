@@ -70,8 +70,7 @@ const MARKS: Record<string, {
     kind: 'remaining',
   },
 }
-// A mark opens a line or a sentence, also as a list item or in bold.
-const MARK = new RegExp(
+const MARK_AT_LINE_OR_SENTENCE_START = new RegExp(
   String.raw`(?<=^|\n|[.!?)”"]\s)(?:[-*] )?(?:\*\*)?(${Object.keys(MARKS).join('|')})(?:\*\*)?:(?:\*\*)?\s+`,
   'i',
 )
@@ -89,7 +88,7 @@ function splitMarks({ text }: { text: string }) {
     const [
       before = '',
       ...marks
-    ] = paragraph.split(MARK)
+    ] = paragraph.split(MARK_AT_LINE_OR_SENTENCE_START)
 
     if (before.trim()) {
       unmarked.push(before.trim())
@@ -112,7 +111,6 @@ function splitMarks({ text }: { text: string }) {
 const DONE = 'Done'
 const OWN_CHIP = new RegExp(`^${TASK_MENTION.source}\\s*`)
 
-// The card already names its task, so its own chip would only repeat the title.
 const withoutOwnChip = ({
   text,
   cardId,
@@ -309,7 +307,6 @@ function entriesOf({
   ]
 }
 
-// Closing a task can record two outcomes at the same moment: one Done row.
 function withOneDone({ entries }: { entries: ActivityEntry[] }): ActivityEntry[] {
   const doneAt = new Map<string, ActivityEntry>()
 

@@ -32,6 +32,11 @@ const KINDS: Partial<Record<UpdateKind, RowIcon>> = {
     label: 'Worker',
     tone: PLAIN.tone,
   },
+  report: {
+    icon: 'send',
+    label: 'Reported to Titan',
+    tone: PLAIN.tone,
+  },
   link: {
     icon: 'link',
     label: 'Link',
