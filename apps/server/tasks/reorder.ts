@@ -1,9 +1,7 @@
 import type { TitanState, Decision } from '#store/model.ts'
 import { base, type Meta } from '#cli/command-meta.ts'
-import { decided } from '#store/decision.ts'
 import { findCard, checkRevision } from './push-rules.ts'
-import { rankOf } from './select.ts'
-import { taskRank, listArrangement } from './order.ts'
+import { listArrangement } from './order.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
 export function reorderTask({
@@ -30,65 +28,35 @@ export function reorderTask({
     saved,
   })
 
-  if (saved && !arrangement) {
+  if (!arrangement) {
     return { skipped: 'unchanged' }
   }
 
-  if (arrangement) {
-    const {
-      ranks,
-      arrangedBefore,
-    } = arrangement
-    checkRevision({
-      card,
-      ifRevision: meta.ifRevision,
-    })
-
-    return Object.keys(ranks).length ? {
-      event: {
-        ...base({
-          state,
-          meta,
-          cardId: TITAN_CARD,
-        }),
-        type: 'titan.task-order-migrated',
-        data: {
-          ranks,
-          before: Object.fromEntries(Object.keys(ranks).map(id => [
-            id,
-            state.cards[id]!.rank ?? null,
-          ])),
-          ...(arrangedBefore ? { arrangedBefore } : {}),
-        },
-      },
-    } : { skipped: 'unchanged' }
-  }
-
-  const rank = taskRank({
-    state,
+  checkRevision({
     card,
-    before,
+    ifRevision: meta.ifRevision,
   })
+  const {
+    ranks,
+    arrangedBefore,
+  } = arrangement
 
-  if (rank === rankOf({ card })) {
-    return { skipped: 'unchanged' }
-  }
-
-  return decided({
-    state,
-    meta,
+  return {
     event: {
       ...base({
         state,
         meta,
-        cardId: card.id,
+        cardId: TITAN_CARD,
       }),
-      type: 'task.edited',
+      type: 'titan.task-order-migrated',
       data: {
-        key: card.key,
-        rank,
-        before: { rank: card.rank ?? null },
+        ranks,
+        before: Object.fromEntries(Object.keys(ranks).map(id => [
+          id,
+          state.cards[id]!.rank ?? null,
+        ])),
+        arrangedBefore,
       },
     },
-  })
+  }
 }

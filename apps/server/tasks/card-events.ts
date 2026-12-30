@@ -7,6 +7,7 @@ import { currentSettings } from '#workers/sessions.ts'
 import { refreshTasks } from './refresh.ts'
 import { SESSION_TITLE } from './model.ts'
 import { isStaleSource, sameSource, offerTitle, wouldCycle } from './events.ts'
+import { leaveList } from './order.ts'
 import { isStaleLink } from '#tasks/delivery/events.ts'
 import { applyOutcome } from '#tasks/delivery/outcome-reducer.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
@@ -206,17 +207,14 @@ export function applyCardEvent({
     const changesList = movesUnderParent || movesToProject
 
     if (changesList || rank === null) {
-      delete card.arranged
-      delete card.arrangedAt
-      delete state.chosenOrder?.[card.id]
+      leaveList({
+        state,
+        card,
+      })
     }
 
     if (typeof rank === 'number' && (parentId === undefined || parentId === null)) {
       card.arranged = true
-
-      if (parentId === undefined && !event.undoes) {
-        card.arrangedAt = event.at
-      }
     }
 
     if (rank === null) {

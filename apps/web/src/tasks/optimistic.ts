@@ -8,6 +8,11 @@ import { titanConfig } from '#titan/config.ts'
 import { savedView } from '#preferences/view.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 
+const OUT_OF_LIST = {
+  arranged: undefined,
+  arrangedAt: undefined,
+}
+
 export interface Edit {
   name: string
   args: string[]
@@ -242,38 +247,24 @@ export function optimisticState({
         before: option({ flag: '--before' }),
       })
 
-      if (arrangement) {
-        return {
-          ...state,
-          cards: {
-            ...state.cards,
-            ...Object.fromEntries(Object.entries(arrangement.ranks).map(([
-              id,
+      return arrangement ? {
+        ...state,
+        cards: {
+          ...state.cards,
+          ...Object.fromEntries(Object.entries(arrangement.ranks).map(([
+            id,
+            rank,
+          ]) => [
+            id,
+            {
+              ...state.cards[id]!,
               rank,
-            ]) => [
-              id,
-              {
-                ...state.cards[id]!,
-                rank,
-                arranged: true,
-                arrangedAt: state.changedAt,
-              },
-            ])),
-          },
-        }
-      }
-
-      return update({
-        patch: {
-          rank: taskRank({
-            state,
-            card,
-            before: option({ flag: '--before' }),
-          }),
-          arranged: true,
-          arrangedAt: state.changedAt,
+              arranged: true,
+              arrangedAt: state.changedAt,
+            },
+          ])),
         },
-      })
+      } : state
     }
 
     if (action === 'parent') {
@@ -299,6 +290,7 @@ export function optimisticState({
               before,
             }) : card.rank,
             arranged: placed ? true : undefined,
+            arrangedAt: undefined,
           },
         })
       }
@@ -310,7 +302,12 @@ export function optimisticState({
         return state
       }
 
-      return update({ patch: { parentId: parent.id } })
+      return update({
+        patch: {
+          parentId: parent.id,
+          ...OUT_OF_LIST,
+        },
+      })
     }
 
     if (action === 'rename') {
@@ -328,7 +325,12 @@ export function optimisticState({
     }
 
     if (action === 'project') {
-      return update({ patch: { project: option({ flag: '--project' }) } })
+      return update({
+        patch: {
+          project: option({ flag: '--project' }),
+          ...OUT_OF_LIST,
+        },
+      })
     }
 
     if (action === 'hide') {

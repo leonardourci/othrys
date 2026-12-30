@@ -112,7 +112,7 @@ function undoListOrder({
       type: 'titan.task-order-migrated',
       data: {
         ranks: before,
-        ...(arrangedBefore ? { arrangedAt: arrangedBefore } : {}),
+        arrangedAt: arrangedBefore,
       },
     },
   }

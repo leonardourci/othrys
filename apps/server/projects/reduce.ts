@@ -1,4 +1,5 @@
 import type { TitanEvent, TitanState } from '#store/model.ts'
+import { leaveList } from '#tasks/order.ts'
 import { touch } from '#tasks/touch.ts'
 
 export function applyProject({
@@ -22,6 +23,11 @@ export function applyProject({
     const card = state.cards[event.cardId]
 
     if (card) {
+      leaveList({
+        state,
+        card,
+      })
+
       if (event.data.after === null) {
         delete card.project
       } else {

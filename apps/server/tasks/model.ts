@@ -227,7 +227,7 @@ export interface Card {
   // A lower rank sorts first; a card never moved ranks by its createdSeq.
   rank?: number
   arranged?: boolean
-  // When the owner last put this card's list in order. A card moves by itself only for what came after.
+  // When the owner last put the list of this card in order; the card moves by itself only for what came after.
   arrangedAt?: string
   // KEEP: The rank this version last saw. A different one means the version before reordered it.
   rankSeen?: number

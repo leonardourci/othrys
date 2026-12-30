@@ -19,6 +19,7 @@ import { ideasDestination, projectColumns } from '#web-tasks/project-view.ts'
 import { finishAfterPaint, timeUIFlow } from './ui-metrics.ts'
 import { showTitan, titanInView } from '#web-titan/titan-in-view.ts'
 import { shownTasks, taskProjectGroup } from '#tasks/order.ts'
+import { liveTask } from '#tasks/select.ts'
 import { useTitan } from '#web-connection/connection.ts'
 import { AppSettings, useSettingsPage } from '#web-settings/app-settings.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
@@ -259,6 +260,7 @@ export function App() {
         return
       }
 
+      const onBoard = Object.values(workspace.state.cards).filter(card => liveTask({ card }))
       const card = workspace.state.cards[preview.id], target = workspace.state.cards[preview.over]
       const project = preview.project && ideasDestination({
         state: workspace.state,
@@ -284,7 +286,7 @@ export function App() {
       if (card && preview.outdent) {
         const roots = projectColumns({
           state: workspace.state,
-          cards: Object.values(workspace.state.cards),
+          cards: onBoard,
           actions: workspace.actions,
           order: [],
         }).find(column => column.id === preview.targetScope)?.cards ?? []
@@ -359,13 +361,13 @@ export function App() {
 
       const columns = projectColumns({
         state: workspace.state,
-        cards: Object.values(workspace.state.cards),
+        cards: onBoard,
         actions: workspace.actions,
         order: [],
       })
       const childCards = shownTasks({
         state: workspace.state,
-        cards: Object.values(workspace.state.cards).filter(item => item.parentId === card.parentId),
+        cards: onBoard.filter(item => item.parentId === card.parentId),
       })
       const siblings = card.parentId ? childCards
         : columns.find(column => column.id === taskProjectGroup({
