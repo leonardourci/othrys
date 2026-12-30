@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
@@ -36,6 +36,26 @@ type RunGit = ({
   env?: Record<string, string>
 }) => Promise<string>
 
+function copyIndexWhenPresent({
+  gitDirectory,
+  index,
+}: {
+  gitDirectory: string
+  index: string
+}): void {
+  const checkoutIndex = join(
+    gitDirectory,
+    'index',
+  )
+
+  if (existsSync(checkoutIndex)) {
+    copyFileSync(
+      checkoutIndex,
+      index,
+    )
+  }
+}
+
 async function snapshot({
   run,
   index,
@@ -60,13 +80,12 @@ async function snapshot({
       '--absolute-git-dir',
     ],
   })
-  copyFileSync(
-    join(
-      gitDirectory,
-      'index',
-    ),
+
+  copyIndexWhenPresent({
+    gitDirectory,
     index,
-  )
+  })
+
   const indexedPaths = await run({
     args: [
       'ls-files',
@@ -83,7 +102,10 @@ async function snapshot({
   }
 
   const stagedTree = await run({ args: ['write-tree'] })
-  rmSync(index)
+  rmSync(
+    index,
+    { force: true },
+  )
   await run({
     args: [
       '-c',
@@ -171,6 +193,7 @@ async function withScratchIndex<T>({
       ],
       env: {
         GIT_INDEX_FILE: index,
+        GIT_WORK_TREE: cwd,
         ...env,
       },
     })
