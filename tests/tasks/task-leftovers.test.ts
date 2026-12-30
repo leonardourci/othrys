@@ -2455,6 +2455,7 @@ test.each([
   {
     when: 'its saved objects cannot be read',
     expected: 'new work',
+    discardsPartialSave: true,
     script: 'case "$*" in *fsck*) exit 1;; esac',
   },
   {
@@ -2472,6 +2473,7 @@ test.each([
   async ({
     script,
     expected,
+    discardsPartialSave,
   }) => {
     const titan = await othrys.titan()
     const { folder } = await saveTask({
@@ -2526,7 +2528,7 @@ test.each([
       'utf8',
     )).toBe(expected)
 
-    if (script.includes('exit 1')) {
+    if (discardsPartialSave) {
       expect(existsSync(join(
         fromCopy({ id }),
         'runtime/work',
@@ -2763,6 +2765,13 @@ test(
       path: inner,
       files: { 'new.txt': 'nested unique work' },
     })
+    pushedClone({
+      path: join(
+        checkout,
+        'node_modules/outer/node_modules/deep',
+      ),
+      files: { 'new.txt': 'deep unique work' },
+    })
     const direct = join(
       folder,
       'node_modules',
@@ -2830,6 +2839,16 @@ test(
         `refs/othrys/discarded/${id}:new.txt`,
       ],
     })).toBe('nested unique work')
+    expect(git({
+      cwd: join(
+        folder,
+        'from-copy/runtime/work/node_modules/outer/node_modules/deep',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('deep unique work')
   },
 )
 

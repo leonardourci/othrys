@@ -613,12 +613,6 @@ async function checkoutsIn({
       path,
       '-mindepth',
       '1',
-      '-type',
-      'd',
-      '-name',
-      PACKAGES,
-      '-prune',
-      '-o',
       '-name',
       '.git',
       '-prune',
@@ -871,10 +865,12 @@ export async function leftoversIn({
       runQuietly,
     })
 
+    const decidedBelow = ({ path }: { path: string }) => nested.some(child => child.path === path && (child.kind === 'clone' || child.kind === 'cut-off cleanup'))
+
     return sizes({
       items: [
-        ...nested,
-        ...items.filter(item => !nested.some(child => child.path === item.path)),
+        ...nested.filter(child => decidedBelow({ path: child.path }) || !items.some(item => item.path === child.path)),
+        ...items.filter(item => !decidedBelow({ path: item.path })),
       ],
       runQuietly,
     })
