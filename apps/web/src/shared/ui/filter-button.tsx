@@ -15,23 +15,15 @@ const LOOKS = {
 
 export function FilterButton({
   label,
-  text = 'Filter',
-  icon = 'filter',
   active = 0,
   look = 'field',
-  chevron = false,
   button,
-  className = '',
   children,
 }: {
   label: string
-  text?: string
-  icon?: string
   active?: number
   look?: keyof typeof LOOKS
-  chevron?: boolean
   button?: RefObject<HTMLButtonElement | null>
-  className?: string
   children({ close }: { close(): void }): ReactNode
 }) {
   return (
@@ -40,14 +32,14 @@ export function FilterButton({
       tooltip={false}
       as={LOOKS[look]}
       triggerRef={button}
-      className={`flex flex-none ${className}`}
+      className="flex flex-none"
       below
       align="end"
-      chevronSize={chevron ? ICON_SIZE.inline : undefined}
       trigger={(
         <>
-          <Icon name={icon} size={look === 'chip' ? ICON_SIZE.badge : ICON_SIZE.inline} />
-          <span className={look === 'bare' ? 'max-phone:hidden' : undefined}>{text}</span>
+          {/* eslint-disable-next-line no-restricted-syntax -- The one home of this button. */}
+          <Icon name="filter" size={look === 'chip' ? ICON_SIZE.badge : ICON_SIZE.inline} />
+          <span className={look === 'bare' ? 'max-phone:hidden' : undefined}>Filter</span>
           {!!active && <span className="hidden h-4.5 min-w-4.5 place-items-center rounded-full bg-gold-fill px-1 text-count font-bold text-gold-ink max-phone:grid">{active}</span>}
         </>
       )}
