@@ -943,6 +943,26 @@ test(
       check: async () => (await cleanupLines({ task: id })).at(-1),
     })
     expect(line.status).toBe('cleaned')
+    const worktreeRestore = /`(git .+?)`/.exec(readFileSync(
+      join(
+        saved,
+        'temp/side/saved-work.md',
+      ),
+      'utf8',
+    ))![1]!
+    expect(worktreeRestore).not.toContain('/.git-saved-')
+    execFileSync(
+      '/bin/sh',
+      [
+        '-c',
+        worktreeRestore,
+      ],
+      { stdio: 'ignore' },
+    )
+    expect(existsSync(join(
+      worktreeRestore.split(' ').at(-2)!,
+      'README.md',
+    ))).toBe(true)
     expect(git({
       cwd: titan.folder({ name: 'cleaned' }),
       args: [
@@ -2362,21 +2382,29 @@ test(
 test.each([
   {
     when: 'its files change after the snapshot',
+    expected: 'later\n',
     script: 'case "$2:$*" in *.checking:*update-ref*) echo later > "$2/new.txt";; esac',
   },
   {
     when: 'its saved objects cannot be read',
+    expected: 'new work',
     script: 'case "$*" in *fsck*) exit 1;; esac',
   },
   {
     when: 'a write arrives while saved objects are checked',
+    expected: 'later\n',
     script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); echo later > "$source/new.txt";; esac',
+  },
+  {
+    when: 'Git refs change after snapshot readback',
+    expected: 'new work',
+    script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); /usr/bin/git -C "$source" update-ref refs/heads/late HEAD;; esac',
   },
 ])(
   'a standalone checkout stays with its unique files when $when',
   async ({
     script,
-    when,
+    expected,
   }) => {
     const titan = await othrys.titan()
     const { folder } = await saveTask({
@@ -2429,7 +2457,7 @@ test.each([
         'new.txt',
       ),
       'utf8',
-    )).toBe(when === 'its saved objects cannot be read' ? 'new work' : 'later\n')
+    )).toBe(expected)
     expect(existsSync(join(
       folder,
       'cleaned.json',
@@ -2710,5 +2738,57 @@ test.each([
       'node_modules',
     ))).toBe(false)
     expect((await cleanupLines({ task: id })).at(-1).status).toContain(reason)
+  },
+)
+
+test(
+  'a dangling ignored link keeps a standalone checkout and reports why',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'dangling-result',
+    })
+    const { id } = await titan.task({ key: 'dangling-result' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: { 'new.txt': 'unique work' },
+    })
+    symlinkSync(
+      'missing-settings',
+      join(
+        checkout,
+        '.env',
+      ),
+    )
+    await close({
+      titan,
+      key: 'dangling-result',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the dangling result to be refused',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('could not be read')
+    expect(readlinkSync(join(
+      checkout,
+      '.env',
+    ))).toBe('missing-settings')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
   },
 )

@@ -634,13 +634,14 @@ async function clean({
             path,
           )),
           kept,
-          save: leftover.save ? ({ path }) => saveLeftover({
+          save: kept ? ({ path }) => saveLeftover({
             task: card.id,
             folder,
             leftover,
             path,
             links,
-            to: kept!,
+            to: kept,
+            runQuietly,
           }) : undefined,
         }) : ACTIVE_AGAIN
       } catch (error) {

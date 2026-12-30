@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { constants, lstatSync, mkdirSync } from 'node:fs'
+import { constants, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { cp, readdir, lstat, mkdir, readlink, stat, open } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
@@ -10,6 +10,7 @@ import { FROM_COPY, type TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile, syncDirectory } from '#store/storage.ts'
+import type { RunQuietly } from './run-quietly.ts'
 import { linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
 
 interface KeptLink {
@@ -182,7 +183,9 @@ export async function saveLeftover({
   path,
   links,
   to,
+  runQuietly,
 }: {
+  runQuietly: RunQuietly
   to: string
   task: string
   folder: TaskFolder
@@ -263,14 +266,6 @@ export async function saveLeftover({
       })
     }
 
-    mkdirSync(
-      to,
-      {
-        recursive: true,
-        mode: 0o700,
-      },
-    )
-
     const clone = lstatSync(join(
       path,
       '.git',
@@ -293,73 +288,141 @@ export async function saveLeftover({
       leftOut,
     })
 
-    if (clone) {
-      await cp(
-        join(
-          path,
-          '.git',
-        ),
-        join(
-          to,
-          '.git',
-        ),
-        {
-          recursive: true,
-          preserveTimestamps: true,
-          verbatimSymlinks: true,
-          mode: constants.COPYFILE_FICLONE,
-        },
-      )
-    }
+    mkdirSync(
+      to,
+      {
+        recursive: true,
+        mode: 0o700,
+      },
+    )
 
-    const project = clone ? to : common!
-    const checked = await checkSavedWork({
-      path,
-      task,
-      project,
-      saved,
-    })
-    const readable = await git({
-      cwd: project,
+    const gitDirectory = await git({
+      cwd: path,
       args: [
-        'fsck',
-        '--full',
+        'rev-parse',
+        '--absolute-git-dir',
       ],
     })
 
-    if (checked || !readable.ok) {
+    if (!gitDirectory.ok) {
       throw new TitanError({
         code: 'COPY_FAILED',
-        message: checked ?? 'its saved Git objects could not be read back',
+        message: 'git cannot read its checkout',
       })
     }
 
-    replaceFile({
-      path: join(
-        to,
-        'saved-work.md',
-      ),
-      text: `${savedWorkText({
-        ref: saved.ref!,
-        task,
-        project: basename(project) === '.git' ? dirname(project) : project,
-      })}\n`,
-    })
-    await takeOutFiles({
-      path,
-      inside: '',
-      copy,
-      task,
-      links,
-      builds: false,
-      tooBig: leftOut,
-      to,
-      linkFolder: folder,
-      leaveLink: false,
-      copyEntry,
-    })
+    const checkpoint = join(
+      taskRuntimeDir({ task }),
+      'cleanup-git-started',
+    )
+    writeFileSync(
+      checkpoint,
+      '',
+    )
 
-    await finish()
+    try {
+      if (clone) {
+        await cp(
+          join(
+            path,
+            '.git',
+          ),
+          join(
+            to,
+            '.git',
+          ),
+          {
+            recursive: true,
+            preserveTimestamps: true,
+            verbatimSymlinks: true,
+            mode: constants.COPYFILE_FICLONE,
+          },
+        )
+      }
+
+      const project = clone ? to : common!
+      const checked = await checkSavedWork({
+        path,
+        task,
+        project,
+        saved,
+      })
+      const readable = await git({
+        cwd: project,
+        args: [
+          'fsck',
+          '--full',
+        ],
+      })
+
+      if (checked || !readable.ok) {
+        throw new TitanError({
+          code: 'COPY_FAILED',
+          message: checked ?? 'its saved Git objects could not be read back',
+        })
+      }
+
+      replaceFile({
+        path: join(
+          to,
+          'saved-work.md',
+        ),
+        text: `${savedWorkText({
+          ref: saved.ref!,
+          task,
+          project: basename(project) === '.git' ? dirname(project) : project,
+        })}\n`,
+      })
+      await takeOutFiles({
+        path,
+        inside: '',
+        copy,
+        task,
+        links,
+        builds: false,
+        tooBig: leftOut,
+        to,
+        linkFolder: folder,
+        leaveLink: false,
+        copyEntry,
+      })
+
+      await finish()
+
+      const latest = await checkSavedWork({
+        path,
+        task,
+        project,
+        saved,
+      })
+      const changedGit = await runQuietly({
+        command: 'find',
+        args: [
+          gitDirectory.out,
+          '(',
+          '-newer',
+          checkpoint,
+          '-o',
+          '-cnewer',
+          checkpoint,
+          ')',
+          '-print',
+          '-quit',
+        ],
+      })
+
+      if (latest || changedGit) {
+        throw new TitanError({
+          code: 'COPY_FAILED',
+          message: latest ?? 'its Git data changed while its work was saved',
+        })
+      }
+    } finally {
+      rmSync(
+        checkpoint,
+        { force: true },
+      )
+    }
 
     return
   }
