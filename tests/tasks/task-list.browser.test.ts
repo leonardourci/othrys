@@ -884,7 +884,7 @@ test(
 )
 
 test(
-  'the search keeps its field while a card floats beside it, and a new task shows although the list was filtered',
+  'the search keeps its field while a card floats beside it, and a new task shows although the list was filtered or scrolled',
   async () => {
     const titan = await othrys.titan()
 
@@ -927,37 +927,45 @@ test(
       check: async () => (await list.titles()).includes('Job 6') && await list.row.locator('.card').count() === 2,
     })
 
-    await list.row.getByRole(
-      'button',
-      { name: 'New task in Ideas' },
-    ).click()
-    await list.row.getByRole(
-      'textbox',
-      {
-        name: 'Task title',
-        exact: true,
-      },
-    ).fill('Something new')
-    await list.row.getByRole(
-      'button',
-      {
-        name: 'Save task',
-        exact: true,
-      },
-    ).click()
-    const added = list.row.locator(
-      '.card',
-      { hasText: 'Something new' },
-    )
-    await added.waitFor()
-    await until({
-      what: 'the new card to be inside the list',
-      check: () => added.evaluate(card => {
-        const box = card.getBoundingClientRect()
-        const view = card.closest('.project-list')!.getBoundingClientRect()
+    const addTask = async ({ title }: { title: string }) => {
+      await list.row.getByRole(
+        'button',
+        { name: 'New task in Ideas' },
+      ).click()
+      await list.row.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      ).fill(title)
+      await list.row.getByRole(
+        'button',
+        {
+          name: 'Save task',
+          exact: true,
+        },
+      ).click()
+      const added = list.row.locator(
+        '.card',
+        { hasText: title },
+      )
+      await added.waitFor()
+      await until({
+        what: 'the new card to be inside the list',
+        check: () => added.evaluate(card => {
+          const box = card.getBoundingClientRect()
+          const view = card.closest('.project-list')!.getBoundingClientRect()
 
-        return box.top >= view.top - 1 && box.bottom <= view.bottom + 1
-      }),
+          return box.top >= view.top - 1 && box.bottom <= view.bottom + 1
+        }),
+      })
+    }
+
+    await addTask({ title: 'Saved while filtered' })
+    await list.row.locator('.project-list').evaluate(element => {
+      element.scrollTop = element.scrollHeight
     })
+    await addTask({ title: 'Saved while scrolled' })
   },
 )

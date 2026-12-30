@@ -272,9 +272,9 @@ export function listArrangement({
     card,
   )
   const isSaved = ordered.every((
-    item,
+    { id },
     index,
-  ) => item.id === siblings[index]?.id)
+  ) => id === shown[index]?.id && id === siblings[index]?.id)
 
   return isSaved ? undefined : {
     ranks: Object.fromEntries(ordered.map((
