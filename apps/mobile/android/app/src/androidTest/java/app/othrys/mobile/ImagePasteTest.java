@@ -199,6 +199,27 @@ public class ImagePasteTest {
         assertEquals("true", evaluate("window.pastedImageSizes?.[1] > 0"));
     }
 
+    @Test public void aSelectionMenuThatOpensAfterTheAppClosedDoesNotCrash() throws Exception {
+        instrumentation.runOnMainSync(activity::finish);
+        long deadline = SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
+        while (view.isAttachedToWindow()) {
+            assertTrue("The closed app must leave its window", SystemClock.uptimeMillis() < deadline);
+            SystemClock.sleep(100);
+        }
+        AtomicReference<ActionMode> menu = new AtomicReference<>();
+        instrumentation.runOnMainSync(() -> menu.set(view.startActionMode(menuCallback(), ActionMode.TYPE_FLOATING)));
+        assertNull(menu.get());
+    }
+
+    private static ActionMode.Callback menuCallback() {
+        return new ActionMode.Callback2() {
+            @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return true; }
+            @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
+            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return false; }
+            @Override public void onDestroyActionMode(ActionMode mode) {}
+        };
+    }
+
     private void pasteFromTheFloatingMenu(ClipData clip) throws Exception {
         evaluate("composer.textContent = ''; composer.focus(); true");
         instrumentation.runOnMainSync(() -> {
@@ -206,12 +227,7 @@ public class ImagePasteTest {
             ClipData previousClip = clipboard.getPrimaryClip();
             clipboard.setPrimaryClip(clip);
             try {
-                ActionMode mode = view.startActionMode(new ActionMode.Callback2() {
-                    @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return true; }
-                    @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
-                    @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return false; }
-                    @Override public void onDestroyActionMode(ActionMode mode) {}
-                }, ActionMode.TYPE_FLOATING);
+                ActionMode mode = view.startActionMode(menuCallback(), ActionMode.TYPE_FLOATING);
                 assertNotNull(mode);
                 try {
                     clipboard.setPrimaryClip(ClipData.newPlainText("Text", "Keep text paste with WebView"));
