@@ -2468,6 +2468,6 @@ test.for([
 
     await show({ body })
     await expect.poll(off).toEqual([])
-    expect(await shows()).toEqual(madeForOneShows)
+    await expect.poll(shows).toEqual(madeForOneShows)
   },
 )
