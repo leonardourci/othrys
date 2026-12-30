@@ -86,7 +86,6 @@ export async function showDrawing({
     ids: followed,
   })
   const title = TITLE.exec(html)?.[1]?.trim() || name
-  const summary = description?.trim() || title
   const digest = createHash('sha256').update(html)
     .digest('hex')
     .slice(
@@ -115,21 +114,21 @@ export async function showDrawing({
       state,
       meta,
     }) => {
+      const card = findCard({
+        state,
+        ref: id,
+      })
       const newest = newestVersion({
-        card: findCard({
-          state,
-          ref: id,
-        }),
+        card,
         name,
       })
+      const known = card.drawings?.find(drawing => drawing.name === name)
+      const summary = description?.trim() || known?.description || title
 
       const unchanged = newest?.digest === digest
         && newest.onlyOn === onlyOn
         && newest.onlyIn === onlyIn
-        && findCard({
-          state,
-          ref: id,
-        }).drawings?.find(drawing => drawing.name === name)?.description === summary
+        && known?.description === summary
 
       if (unchanged) {
         return { skipped: 'unchanged' }

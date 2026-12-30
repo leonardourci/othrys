@@ -1654,3 +1654,50 @@ test(
     expect((await fetch(first.address)).status).toBe(404)
   },
 )
+
+test(
+  'showing an unchanged page again without a description keeps its description and adds no version',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'described',
+        '--title',
+        'Described card',
+      ],
+    })
+    const { id } = await titan.task({ key: 'described' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'described' })
+    draw({ body: '<h1>Same</h1>' })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+        '--description',
+        'What it shows',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+      ],
+    })
+    const drawing = loadTitan({ titanId: titan.id }).state.cards[id]!.drawings![0]!
+    expect(drawing.description).toBe('What it shows')
+    expect(drawing.versions).toHaveLength(1)
+  },
+)
