@@ -4,17 +4,20 @@ import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from '#chat/mentions.ts'
+import { cardNews } from './card-feed.ts'
 import { isNotice, pendingNotices } from './notices.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { heardAndPassed, normalizeWakeItems, reportText, settledCheckItem, upsertWakeItem, wakeItemDue } from './wake-items.ts'
+import { heardAndPassed, isHeardNews, normalizeWakeItems, reportText, settledCheckItem, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
+const RECORDED_LIMIT = 100
 const CONTEXT_TURN_LINES = 8
 const CONTEXT_NOTE_CHARS = 400
 const REPORT_CHARS = 2000
 const OUTCOME_CHARS = 600
 const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
+const RECORDED_TURN_CHARS = 3000
 const BRIEF_UPDATE_CHARS = 120
 const WORKER_REPORT_KINDS: WakeReason['kind'][] = [
   'report',
@@ -44,6 +47,8 @@ export interface ContextNote {
   presented?: boolean
   shown?: boolean
   newerLine?: string
+  heardOnce?: boolean
+  recorded?: boolean
 }
 
 export const isUpdate = ({ note }: { note: ContextNote }) => note.report === true && !note.handled
@@ -117,7 +122,7 @@ export function applyContextNotes({
       }
 
       if (!note.report) {
-        return false
+        return note.recorded === true && event.data.failed === true
       }
 
       if (note.presented) {
@@ -159,6 +164,9 @@ export function applyContextNotes({
     helper = false,
     routine: routineWork = false,
     mainOnly = false,
+    heardOnce = false,
+    recorded = false,
+    topic,
     seq = event.seq,
   }: {
     id?: string
@@ -169,6 +177,9 @@ export function applyContextNotes({
     helper?: boolean
     routine?: boolean
     mainOnly?: boolean
+    heardOnce?: boolean
+    recorded?: boolean
+    topic?: string
     seq?: number
   }) => {
     const notes = state.contextNotes ?? []
@@ -177,8 +188,30 @@ export function applyContextNotes({
       return
     }
 
+    if (recorded) {
+      const beyondLimit = notes.filter(note => note.recorded).slice(
+        0,
+        1 - RECORDED_LIMIT,
+      )
+      state.contextNotes = [
+        ...notes.filter(note => !beyondLimit.includes(note)),
+        {
+          id,
+          seq,
+          text: line({
+            text,
+            limit: REPORT_CHARS,
+          }),
+          task,
+          recorded,
+        },
+      ]
+
+      return
+    }
+
     const retained = notes.filter(note => {
-      return report || note.report || isNotice({ note }) || note.task !== task
+      return report || note.report || isNotice({ note }) || note.recorded || note.task !== task
     })
     const next: ContextNote = {
       id,
@@ -198,6 +231,14 @@ export function applyContextNotes({
 
     if (mainOnly) {
       next.mainOnly = true
+    }
+
+    if (heardOnce) {
+      next.heardOnce = true
+    }
+
+    if (topic) {
+      next.topic = topic
     }
 
     if (helper) {
@@ -220,10 +261,29 @@ export function applyContextNotes({
       ...retained,
       next,
     ]
-    const routine = pending.filter(note => !note.report && !isNotice({ note }))
+    const routine = pending.filter(note => !note.report && !isNotice({ note }) && !note.recorded)
       .slice(-CONTEXT_NOTE_LIMIT)
-    state.contextNotes = pending.filter(note => note.report || isNotice({ note })
+    state.contextNotes = pending.filter(note => note.report || isNotice({ note }) || note.recorded
       || routine.includes(note))
+  }
+
+  for (const {
+    id,
+    kind,
+    text,
+    topic,
+    wakes,
+    processed,
+  } of cardNews({ event })) {
+    add({
+      id,
+      text,
+      topic,
+      report: wakes,
+      recorded: !wakes,
+      heardOnce: !processed,
+      mainOnly: kind === 'reply',
+    })
   }
 
   const upgradeNotes = event.type === 'titan.message' && event.id.startsWith(UPGRADE_NOTES_ID_PREFIX)
@@ -236,15 +296,6 @@ export function applyContextNotes({
         report: true,
         verbatim: upgradeNotes || quotaNotes,
         mainOnly: quotaNotes,
-      })
-    } else if (event.type === 'task.worker-line' && !event.data.checkCopy && (
-      event.data.code === 'blocked' || event.data.code === 'done'
-      || event.data.code === 'reply'
-    )) {
-      add({
-        text: `${event.data.code}: ${event.data.text}`,
-        mainOnly: event.data.code === 'reply',
-        report: true,
       })
     }
   }
@@ -392,6 +443,7 @@ export interface TurnNotes {
   updates: ContextNote[]
   inFull: Set<string>
   context: ContextNote[]
+  recorded: ContextNote[]
   routine: ContextNote[]
   held: number
 }
@@ -405,7 +457,8 @@ export function turnNotes({
   state: TitanState
   read: ReadonlySet<string>
 }): TurnNotes {
-  const listable = notes.filter(note => isUpdate({ note }) && !settledCheckItem({
+  const listable = notes.filter(note => isUpdate({ note })
+    && !isHeardNews({ note }) && !settledCheckItem({
     state,
     note,
   }) && contextReportStatus({
@@ -418,7 +471,8 @@ export function turnNotes({
     ...due.filter(note=>note.shown),
     ...listable.filter(note=>!wakeItemDue({note})),
   ]
-  const alarms = listable.filter(note => note.wake && !WORKER_REPORT_KINDS.includes(note.wake.kind))
+  const alarms = listable.filter(note => note.heardOnce
+    || note.wake && !WORKER_REPORT_KINDS.includes(note.wake.kind))
   const reports = listable.filter(note => !alarms.includes(note))
   const newestUnread = reports.filter(note => !read.has(note.id)).toSorted((
     a,
@@ -442,7 +496,9 @@ export function turnNotes({
   }
 
   const routine = notes.filter(note => note.routine)
-  const others = notes.filter(note => !isUpdate({ note }) && !note.routine && !isNotice({ note }))
+  const recorded = notes.filter(note => note.recorded)
+  const others = notes.filter(note => !isUpdate({ note }) && !note.routine && !note.recorded
+    && !isNotice({ note }))
   const context = [
     ...pendingNotices({ state }),
     ...others.slice(
@@ -455,51 +511,95 @@ export function turnNotes({
     updates,
     inFull,
     context,
+    recorded,
     routine,
     held: others.length - context.length,
   }
 }
 
-function routineLines({
-  routine,
+function cardLine({
+  note,
   state,
 }: {
-  routine: ContextNote[]
+  note: ContextNote
   state: TitanState
-}): string[] {
-  if (!routine.length) {
-    return []
-  }
+}): string {
+  const task = note.task ?? TITAN_CARD
+  const mention = taskMention({
+    id: task,
+    title: state.cards[task]?.title ?? task,
+  })
 
+  return `- ${mention}: ${escaped({ text: line({ text: note.text }) })}`
+}
+
+function newestLines({
+  notes,
+  state,
+  chars,
+  omittedText,
+}: {
+  notes: ContextNote[]
+  state: TitanState
+  chars: number
+  omittedText: string
+}): string[] {
   const lines: string[] = []
   let used = 0
 
-  for (const note of [...routine].reverse()) {
-    const task = note.task ?? TITAN_CARD
-    const mention = taskMention({
-      id: task,
-      title: state.cards[task]?.title ?? task,
+  for (const note of [...notes].reverse()) {
+    const next = cardLine({
+      note,
+      state,
     })
-    const next = `- ${mention}: ${escaped({ text: line({ text: note.text }) })}`
     used += next.length
 
-    if (lines.length && used > ROUTINE_TURN_CHARS) {
+    if (lines.length && used > chars) {
       break
     }
 
     lines.push(next)
   }
 
-  const omitted = routine.length - lines.length
+  const omitted = notes.length - lines.length
 
-  if (omitted) {
-    lines.push(`- ${omitted} older routine notes omitted`)
-  }
-
-  return [
-    'Routine helper work, for awareness only; nothing to process:',
+  return omitted ? [
     ...lines,
+    `- ${omitted} ${omittedText}`,
+  ] : lines
+}
+
+// A report that already comes whole in this turn holds its own decisions, so they are not said twice.
+function cardNewsLines({
+  given: {
+    updates,
+    inFull,
+    recorded,
+  },
+  state,
+}: {
+  given: TurnNotes
+  state: TitanState
+}): string[] {
+  const whole = updates.filter(note => inFull.has(note.id))
+  const lines = [
+    ...updates.filter(note => note.heardOnce).map(note => cardLine({
+      note,
+      state,
+    })),
+    ...newestLines({
+      notes: recorded.filter(note => !whole.some(report => report.task === note.task
+        && report.text.includes(note.text))),
+      state,
+      chars: RECORDED_TURN_CHARS,
+      omittedText: 'older ones omitted; `othrys task activity <task> --about decision,learning,next` lists them',
+    }),
   ]
+
+  return lines.length ? [
+    'News of your cards, for awareness only; nothing to process:',
+    ...lines,
+  ] : []
 }
 
 export function contextNoteBlock({
@@ -512,16 +612,18 @@ export function contextNoteBlock({
   state: TitanState
 }): string {
   const {
-    updates,
     inFull,
     context,
+    recorded,
     routine,
     held,
   } = given
 
-  if (!updates.length && !context.length && !routine.length) {
+  if (!given.updates.length && !context.length && !recorded.length && !routine.length) {
     return ''
   }
+
+  const updates = given.updates.filter(note => !note.heardOnce)
 
   const render = ({ note }: { note: ContextNote }) => noteLine({
     note,
@@ -557,10 +659,22 @@ export function contextNoteBlock({
     lines.push(`All listed record IDs stay pending until you mark them processed. A helper-checked record is context for its outcome; do not repeat the helper action. Check each task's current state and act on what is still open. Run \`othrys titan processed <record-id>... --titan ${state.config?.id ?? 'default'}\` with the IDs you have dealt with.`)
   }
 
-  lines.push(...routineLines({
-    routine,
+  lines.push(...cardNewsLines({
+    given,
     state,
   }))
+
+  if (routine.length) {
+    lines.push(
+      'Routine helper work, for awareness only; nothing to process:',
+      ...newestLines({
+        notes: routine,
+        state,
+        chars: ROUTINE_TURN_CHARS,
+        omittedText: 'older routine notes omitted',
+      }),
+    )
+  }
 
   return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner. Act on unhandled reports that need you. Reports marked handled, helper handling or helper checked and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
 }

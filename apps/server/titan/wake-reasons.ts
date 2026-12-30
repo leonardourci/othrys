@@ -20,7 +20,7 @@ import {
 import { taskDone } from '#tasks/select.ts'
 import { taskMention } from '#chat/mentions.ts'
 import { ownerWords } from '#chat/owner-words.ts'
-import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
+import { cardNews } from './card-feed.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
   | 'changes requested' | 'merged' | 'closed'
@@ -38,6 +38,7 @@ export interface WakeReason {
 export type QuietReason = 'titan action' | 'titan merge'
 
 const QUOTE_CHARS = 200
+const ANSWER_CHARS = 2000
 
 // One line: "- [@Title](othrys-task:id) kind: detail", the task left out when the fact names none.
 export function reasonLine({
@@ -346,29 +347,18 @@ function ordinaryReasons({
         },
       ]
     }
-    case 'task.worker-line': {
-      const {
-        code,
-        text,
-      } = event.data
-
-      if (event.data.checkCopy) {
-        return []
-      }
-
-      return [
-        'needs-you',
-        'blocked',
-        'done',
-        'reply',
-      ].includes(code) ? [
-          {
-            kind: code === 'reply' ? 'reply' : 'declared',
-            card: card.id,
-            detail: `${code}: ${text}`,
-          },
-        ] : []
-    }
+    case 'task.worker-line':
+    case 'task.done-checked':
+    case 'task.drawing':
+      return cardNews({ event }).filter(({ wakes }) => wakes)
+        .map(({
+          kind,
+          text,
+        }) => ({
+          kind: kind === 'reply' ? 'reply' : 'declared',
+          card: card.id,
+          detail: text,
+        }))
     case 'card.replied':
       return event.data.answersTitan && event.data.text ? [
         {
@@ -376,18 +366,10 @@ function ordinaryReasons({
           card: card.id,
           detail: `the owner answered you on the drawing, the worker has it too: ${clip({
             text: ownerWords({ text: event.data.text }),
-            size: QUOTE_CHARS,
+            size: ANSWER_CHARS,
           })}`,
         },
       ] : []
-    case 'task.done-checked':
-      return [
-        {
-          kind: 'declared',
-          card: card.id,
-          detail: `done: ${event.data.text}. Git: ${doneCheckText({ check: event.data })}`,
-        },
-      ]
     case 'task.reminder-due':
       return event.data.grouped ? [] : [
         {

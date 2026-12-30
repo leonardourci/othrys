@@ -342,12 +342,12 @@ export function currentWakeText({
   titanId,
   state,
   notes,
-  informational = false,
+  toProcess = true,
 }: {
   titanId: string
   state: TitanState
   notes?: ContextNote[]
-  informational?: boolean
+  toProcess?: boolean
 }): string {
   const items = notes ?? []
   const details = items.map(note => `record ${JSON.stringify(note.id)}: ${withoutClosingTags({text:reportText({note})})}`)
@@ -357,8 +357,8 @@ export function currentWakeText({
       now:Date.now(),
     })}`)
 
-  if (informational) {
-    return `<othrys-wake>The saved worker and schedule notices supplied with this turn are for awareness, with nothing to mark processed. If none needs the owner, reply only ${QUIET_REPLY}. ${recordContext({ titanId })}\n${REPLY_RULES}</othrys-wake>`
+  if (!toProcess) {
+    return `<othrys-wake>The news of your cards and schedules supplied with this turn is for awareness, with nothing to mark processed. The owner already sees on a card what waits on them. If nothing in it needs an action from you, reply only ${QUIET_REPLY}. ${recordContext({ titanId })}\n${REPLY_RULES}</othrys-wake>`
   }
 
   return `<othrys-wake>Check the current open items supplied with this turn, once each. Items stay open until you mark their record handled with othrys titan processed. If an item was missed on your last turn, this is its one reminder.
