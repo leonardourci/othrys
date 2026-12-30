@@ -139,12 +139,19 @@ test(
         exact: true,
       },
     ).first()
+    const popoverPanel = page.getByRole(
+      'dialog',
+      {
+        name: 'Add to message',
+        exact: true,
+      },
+    )
     await popover.click()
-    expect(await popover.getAttribute('aria-expanded')).toBe('true')
+    await popoverPanel.waitFor()
     await popover.click()
-    expect(await popover.getAttribute('aria-expanded')).toBe('false')
+    await popoverPanel.waitFor({ state: 'hidden' })
     await popover.click()
-    expect(await popover.getAttribute('aria-expanded')).toBe('true')
+    await popoverPanel.waitFor()
     await page.keyboard.press('Escape')
 
     const select = page.getByRole(
@@ -154,12 +161,19 @@ test(
         exact: true,
       },
     ).first()
+    const choices = page.getByRole(
+      'listbox',
+      {
+        name: 'Effort',
+        exact: true,
+      },
+    )
     await select.click()
-    expect(await select.getAttribute('aria-expanded')).toBe('true')
+    await choices.waitFor()
     await select.click()
-    expect(await select.getAttribute('aria-expanded')).toBe('false')
+    await choices.waitFor({ state: 'hidden' })
     await select.click()
-    expect(await select.getAttribute('aria-expanded')).toBe('true')
+    await choices.waitFor()
   },
 )
 
