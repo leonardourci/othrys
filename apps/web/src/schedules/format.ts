@@ -37,11 +37,13 @@ export function daysText({ days }: { days: number[] }): string {
 
 export const intervalText = ({ hours }: { hours: number }) => hours === 1 ? 'Every hour' : `Every ${hours} hours`
 
+export const dayIntervalText = ({ days }: { days: number }) => days === 1 ? 'Every day' : `Every ${days} days`
+
 export function repeatText({ when }: { when: Schedule['when'] }) {
   switch (when.kind) {
     case 'once': return 'Once'
     case 'interval': return intervalText(when)
-    case 'every-days': return `Every ${when.days} days ${formatClockTime({ time: when.time })}`
+    case 'every-days': return `${dayIntervalText(when)} ${formatClockTime({ time: when.time })}`
     case 'daily': return `Every day ${formatClockTime({ time: when.time })}`
     case 'weekdays': return [
       when,

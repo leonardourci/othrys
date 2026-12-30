@@ -1,5 +1,4 @@
 // Runs for: apps/web/src/schedules, apps/web/src/shared/ui/date-time.tsx, apps/web/src/shared/ui/chip-picker.tsx, apps/web/src/shared/time.ts, apps/web/src/hypnos, apps/web/src/shared/shortcuts.ts, apps/web/src/app, apps/web/src/connection/connection-requests.ts, apps/web/src/connection/connection-store.ts, apps/web/src/titan/titan-bar.tsx, apps/web/src/tasks/task-reference.tsx, apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/connection, apps/server/app/server.ts, apps/server/app/server-daemon.ts
-import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
@@ -3066,20 +3065,6 @@ test(
         within: form,
         name: 'Days between runs',
       }).fill('3')
-      const pictures = join(
-        othrysHome(),
-        'screenshots',
-      )
-      mkdirSync(
-        pictures,
-        { recursive: true },
-      )
-      await page.screenshot({
-        path: join(
-          pictures,
-          `every-days-${width}.png`,
-        ),
-      })
       await page.keyboard.press('Enter')
       expect(await chipText({
         within: form,

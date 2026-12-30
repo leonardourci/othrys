@@ -8,7 +8,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Calendar, TimeList } from '#web-shared/ui/date-time.tsx'
 import { dayName, formatClockTime, localFields, nextDay, wallPassed, WEEKDAYS, type WallMoment } from '#web-shared/time.ts'
-import { daysText, intervalText } from './format.ts'
+import { dayIntervalText, daysText, intervalText } from './format.ts'
 
 const EVERY_DAY = WEEKDAYS.map((
   _,
@@ -269,7 +269,7 @@ function RepeatChip({
     start,
   })
   const texts = {
-    'every-days': `Every ${draft.dayInterval} days`,
+    'every-days': dayIntervalText({ days: Number(draft.dayInterval) }),
     once: 'Once',
     days: everyDay({ slots: draft.slots }) ? daysText({ days: EVERY_DAY }) : CHOSEN_DAYS,
     interval: intervalText({ hours }),
