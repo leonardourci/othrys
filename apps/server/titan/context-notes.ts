@@ -189,12 +189,9 @@ export function applyContextNotes({
     }
 
     if (recorded) {
-      const beyondLimit = notes.filter(note => note.recorded).slice(
-        0,
-        1 - RECORDED_LIMIT,
-      )
+      const newestRecorded = notes.filter(note => note.recorded).slice(-(RECORDED_LIMIT - 1))
       state.contextNotes = [
-        ...notes.filter(note => !beyondLimit.includes(note)),
+        ...notes.filter(note => !note.recorded || newestRecorded.includes(note)),
         {
           id,
           seq,
