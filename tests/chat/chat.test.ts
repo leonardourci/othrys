@@ -1,7 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
-// Holds: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
+// Holds: Titan's chat, the queue, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 import { taskFolder } from '../setup/task-folder.ts'
-import * as eventLog from '#store/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#store/store.ts'
 import { agentsMidTurn } from '#workers/hosting/host.ts'
@@ -3152,7 +3151,7 @@ test(
     await until({
       what: 'the line that says Titan changed',
       check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.kind === 'divider'
-        && message.text.startsWith('Codex → Claude Code · codex:test → claude:test')) ?? false,
+        && /^codex:test · .+ → claude:test · /.test(message.text)) ?? false,
     })
     page.close()
   },
@@ -3286,7 +3285,7 @@ test(
       'utf8',
     )).toContain('remember the codename')
     const messages = loadTitan({ titanId: titan.id }).state.titanMessages
-    expect(messages?.filter(message => message.kind === 'divider').map(message => message.text)).toEqual([expect.stringMatching(/^Claude Code → Codex · claude:test → codex:test/)])
+    expect(messages?.filter(message => message.kind === 'divider').map(message => message.text)).toEqual([expect.stringMatching(/^claude:test · .+ → codex:test · /)])
     page.close()
   },
 )
@@ -4388,38 +4387,6 @@ test(
       after,
     ])
     expect(conversation.timings.get('reply')?.start).toBe(at({ second: 1 }))
-  },
-)
-
-test(
-  'a new Titan session checks startup memory again the same day',
-  async () => {
-    const id = 'startup-session-check'
-    const memory = memoryPath({ file: `titans/${id}.md` })
-    mkdirSync(
-      dirname(memory),
-      { recursive: true },
-    )
-    writeFileSync(
-      memory,
-      'x'.repeat(22_501),
-    )
-    const titan = await othrys.titan({ id })
-    const reports = () => eventLog.readEvents({
-      titanId: id,
-      types: ['titan.message'],
-    }).filter(event => event.actor === 'othrys' && event.type === 'titan.message'
-      && event.data.text.includes('over the 7500 token budget')).length
-    await until({
-      what: 'the daily startup growth report',
-      check: () => reports() === 1,
-    })
-
-    await titan.chat({ text: 'Start a session' })
-    await until({
-      what: 'the session-start growth report',
-      check: () => reports() === 2,
-    })
   },
 )
 

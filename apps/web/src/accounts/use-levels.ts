@@ -23,6 +23,7 @@ export interface ChipPlace {
   level: LevelName
   index: number
   model: Candidate
+  name: string
 }
 
 // Another page or agent may have changed the level since the chip was drawn, so its position can hold another model.
@@ -44,7 +45,7 @@ export function indexOfChip({
 
   if (index < 0) {
     throw new CommandFailure({
-      message: `${chip.model.model ?? chip.model.harness} is no longer in ${chip.level}, so nothing changed`,
+      message: `${chip.name} is no longer in ${chip.level}, so nothing changed`,
       code: 'NOT_FOUND',
     })
   }

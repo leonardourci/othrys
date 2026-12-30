@@ -14,7 +14,7 @@ import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { focusChatComposer } from '#web-chat/composer-shortcut.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
-import { DrawingBar, shownScheme, type Base } from './drawing-bar.tsx'
+import { DrawingBar, madeFor, shownScheme, StartOverButton, type Base } from './drawing-bar.tsx'
 import { drawingMark, markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
 import { DrawingPage, type Choice, type Mark, type Place, type ShownPlace } from './drawing-page.tsx'
 
@@ -169,18 +169,22 @@ export function DrawingView({
     [],
   )
   const [
-    base,
-    setBase,
+    chosen,
+    setChosen,
   ] = useState<Base>(() => ({
     mode: 'play',
     width: phone ? 'phone' : 'computer',
     scheme: shownScheme(),
   }))
-  const change = ({ base: next }: { base: Partial<Base> }) => setBase(current => ({
+  const change = ({ base: next }: { base: Partial<Base> }) => setChosen(current => ({
     ...current,
     ...next,
   }))
-  const commenting = base.mode === 'comment'
+  const [
+    starts,
+    setStarts,
+  ] = useState(0)
+  const commenting = chosen.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const covered = useCovered()
 
@@ -274,6 +278,10 @@ export function DrawingView({
     page.current = nextPage
   }
 
+  const base = madeFor({
+    base: chosen,
+    version: shown,
+  })
   const narrow = base.width === 'phone' && !phone
   const wide = base.width === 'computer' && phone
 
@@ -318,7 +326,14 @@ export function DrawingView({
     showVersion({})
   }
 
-  const bar = <DrawingBar base={base} change={change} />
+  const letGoOfCommentPlace = () => showVersion({ version })
+
+  const startOver = () => {
+    letGoOfCommentPlace()
+    setStarts(count => count + 1)
+  }
+
+  const bar = <DrawingBar base={base} version={shown} change={change} />
 
   return (
     <section aria-label={`Drawing ${drawing.title}`} className="flex min-w-0 flex-1 flex-col bg-surface">
@@ -335,6 +350,7 @@ export function DrawingView({
           />
         </div>
         {!phone && bar}
+        <StartOverButton startOver={startOver} />
         <IconButton
           icon="close"
           label="Close drawing"
@@ -352,6 +368,7 @@ export function DrawingView({
       <div className={`flex min-h-0 flex-1 ${narrow ? 'justify-center bg-raised' : ''} ${wide ? 'overflow-x-auto' : ''}`}>
         {page.current && (
           <DrawingPage
+            key={starts}
             title={drawing.title}
             address={page.current}
             base={{

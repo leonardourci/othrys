@@ -2,6 +2,7 @@ import type { Account, Harness, TitanDispatch } from './dispatch-config.ts'
 import { fallbackAccount, HARNESSES, providerIdOf } from '#agents/providers.ts'
 import { asRecord } from '#cli/command-validation.ts'
 import { harnessControls } from '#agents/controls.ts'
+import { modelName, type ModelNames } from '#agents/model-name.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { ACCOUNT_LABEL_MAX, homeFolderValid, LINE_BREAK } from './account-choice.ts'
 import { isLevel, unknownLevelProblem } from './levels.ts'
@@ -125,10 +126,12 @@ export function effortProblem({
   harness,
   model,
   effort,
+  names,
 }: {
   harness: Harness
   model?: string
   effort: string
+  names?: ModelNames
 }): string | undefined {
   const efforts = harnessValues({
     harness,
@@ -139,7 +142,12 @@ export function effortProblem({
     return undefined
   }
 
-  return `${model ? `${harness}/${model}` : harness} has no effort ${effort}; it takes ${efforts.join(', ')}`
+  const who = model ? modelName({
+    model,
+    names,
+  }) : harness
+
+  return `${who} has no effort ${effort}; it takes ${efforts.join(', ')}`
 }
 
 const EFFORT_ORDER = [

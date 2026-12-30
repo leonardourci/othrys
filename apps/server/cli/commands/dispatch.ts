@@ -6,7 +6,7 @@ import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, type Candidate } from '#accounts/dispatch-config.ts'
 import { dispatchRecord, dispatchTask, levelCandidates, levelEffort, overrideOf, type DispatchChoice, type Override } from '#accounts/dispatch.ts'
 import { LEVEL_DESCRIPTIONS, LEVELS, levelSetting, type LevelName } from '#accounts/levels.ts'
-import { modelEfforts } from '#accounts/model-catalog.ts'
+import { fullModelName, modelEfforts, resolvedModel } from '#accounts/model-catalog.ts'
 import { HARNESSES, knownHarness } from '#agents/providers.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 
@@ -96,7 +96,12 @@ function modelLine({
   model: Candidate
   note?: string
 }): string {
-  const name = `${model.harness}/${model.model ?? 'harness default model'}`
+  const name = model.model
+    ? `${fullModelName({ model: model.model })} (${model.harness}/${resolvedModel({
+      harness: model.harness,
+      model: model.model,
+    })})`
+    : `${model.harness}/harness default model`
   const account = model.account ? ` on ${model.account}` : ''
   const efforts = modelEfforts({
     harness: model.harness,
@@ -177,6 +182,7 @@ async function levelRow({
   }
 
   const record = dispatchRecord({ choice: preview })
+  const starts = record.model ? fullModelName({ model: record.model }) : 'harness default model'
 
   return {
     description,
@@ -184,7 +190,7 @@ async function levelRow({
     ...source,
     models: lines,
     efforts,
-    starts: `${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
+    starts: `${starts} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
     why: preview.reason,
     ...record.skipped.length ? { skipped: record.skipped.map(item => `${item.who}: ${item.reason}`) } : {},
     ...record.warnings?.length ? { warnings: record.warnings } : {},
@@ -269,11 +275,12 @@ export const dispatchCommand = defineCommand({
       override: prefer.override,
     })
     const record = dispatchRecord({ choice })
+    const model = record.model ? fullModelName({ model: record.model }) : 'harness default model'
 
     return {
       dispatch: `${input.level ?? 'preferred agent'} for Titan ${titanId}`,
       ...limitLines({ limit }),
-      pick: `${record.account} ${record.model ?? 'harness default model'} effort ${record.effort ?? 'harness default'}`,
+      pick: `${record.account} ${model} effort ${record.effort ?? 'harness default'}`,
       why: choice.reason,
       skipped: record.skipped.map(item => `${item.who}: ${item.reason}`),
       ...record.warnings?.length ? { warnings: record.warnings } : {},

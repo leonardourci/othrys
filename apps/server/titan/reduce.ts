@@ -5,6 +5,7 @@ import type { TitanEvent, TitanState } from '#store/model.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
 import { operationLabel } from '#chat/operation-label.ts'
+import { modelName } from '#agents/model-name.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanConfig } from './config.ts'
 
@@ -56,7 +57,7 @@ export function applyTitan({
             id: event.id,
             action: 'send',
             kind: 'divider',
-            text: `Switched to ${change.next.model ?? change.next.harness}`,
+            text: `Switched to ${change.next.model ? modelName({ model: change.next.model }) : change.next.harness}`,
             at: event.at,
             actor: 'othrys',
             titan: titanConfig({ state }).titan.id,

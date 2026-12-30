@@ -24,7 +24,7 @@ import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
 import { automaticInscribeInput } from '#memory/names.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
 import { titanConfig } from './config.ts'
-import { titanDigest } from './digest.ts'
+import { suppliedMemory, titanDigest } from './digest.ts'
 import { memoryParts, titanMemory } from './digest-memory.ts'
 import { titanEvent, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
@@ -48,7 +48,6 @@ import { activeHelperBatches, pendingHelperBatches, helperLeases } from '#routin
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
 import { background } from '#app/background.ts'
-import { startupGrowthCheck } from '#memory/growth.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
@@ -277,6 +276,10 @@ export function createTitanTurns({
     const memory = titanMemory({
       titanId,
       state,
+      supplied: suppliedMemory({
+        titanId,
+        previousDigest,
+      }),
       onlyOwner: onlyTasks !== undefined,
     })
     const parts = memoryParts({ memory })
@@ -950,13 +953,6 @@ export function createTitanTurns({
           retire({
             key: sessionId({ agent: previousAgent }),
             entry: running,
-          })
-        }
-
-        if (!agent) {
-          background({
-            name: 'startup growth',
-            run: () => startupGrowthCheck({ titanId }),
           })
         }
 

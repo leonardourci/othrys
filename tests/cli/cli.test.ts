@@ -677,7 +677,7 @@ describe(
           ],
         })
         expect(preferred.status).toBe(0)
-        expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
+        expect(preferred.stdout).toContain('pick: claude:test Claude Opus 5.5')
         expect(preferred.stdout).toContain('owner override')
         expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5 --fast on')
       },
@@ -709,7 +709,7 @@ describe(
           ],
         }))
         expect(simple).toMatchObject({
-          pick: 'claude:test haiku effort low',
+          pick: expect.stringMatching(/^claude:test Claude Haiku .+ effort low$/),
           skipped: [expect.stringMatching(/^codex: no account of Titan /)],
         })
       },
@@ -756,13 +756,13 @@ describe(
           effort: 'max',
           models: [
             expect.stringMatching(/^codex\/harness default model; takes \w.*; codex: max not offered, uses xhigh$/),
-            'claude/claude-opus-5-5; takes low, medium, high, xhigh, max',
+            'Claude Opus 5.5 (claude/claude-opus-5-5); takes low, medium, high, xhigh, max',
           ],
           efforts: [
             'xhigh',
             'max',
           ],
-          starts: 'claude-opus-5-5 on claude:test, effort max',
+          starts: 'Claude Opus 5.5 on claude:test, effort max',
           skipped: [expect.stringMatching(/^codex: no account of Titan /)],
         })
         expect(levels.premium).toMatchObject({
@@ -770,20 +770,20 @@ describe(
           effort: 'xhigh',
           'models from': 'Othrys defaults',
           models: [
-            expect.stringMatching(/^claude\/fable; takes /),
-            expect.stringMatching(/^codex\/gpt-6.3-astra; takes /),
+            expect.stringMatching(/^Claude Fable .+ \(claude\/.*fable.*\); takes /),
+            expect.stringMatching(/^GPT-6.3-Astra \(codex\/gpt-6.3-astra\); takes /),
           ],
           efforts: [
             'xhigh',
             'xhigh',
           ],
-          starts: 'fable on claude:test, effort xhigh',
+          starts: expect.stringMatching(/^Claude Fable .+ on claude:test, effort xhigh$/),
         })
         expect(levels.medium).not.toHaveProperty('models from')
 
         const plain = await run({ args: ['dispatch'] })
         expect(plain.status).toBe(0)
-        expect(plain.stdout).toContain('starts: claude-opus-5-5 on claude:test, effort max')
+        expect(plain.stdout).toContain('starts: Claude Opus 5.5 on claude:test, effort max')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
         const shownMedium = () => app.home().scopes[titan.id]?.starts?.find(row => row.level === 'medium')
@@ -851,7 +851,7 @@ describe(
             }
           },
         })
-        const problem = 'claude/claude-opus-5-5 has no effort turbo; it takes low, medium, high, xhigh, max'
+        const problem = 'Claude Opus 5.5 has no effort turbo; it takes low, medium, high, xhigh, max'
 
         const dryRun = await run({
           args: [

@@ -66,9 +66,38 @@ function Badge({
   )
 }
 
-// The Oracle's eye, filter badges inside the field, the query and a result count; Settings and the Oracle share it.
+const LOOKS = {
+  normal: {
+    bar: 'min-h-10.5 flex-wrap gap-1.5 rounded-card px-2.5 py-1.5',
+    input: 'min-w-25 px-0.5 py-0.75 text-ui',
+    icon: ICON_SIZE.heading,
+  },
+  compact: {
+    bar: 'min-h-7.5 gap-1 rounded-control px-1.5',
+    input: 'min-w-0 p-0 text-meta',
+    icon: ICON_SIZE.inline,
+  },
+}
+
+export function clearOnEscape({
+  event,
+  query,
+  clear,
+}: {
+  event: KeyboardEvent
+  query: string
+  clear(): void
+}) {
+  if (event.key === 'Escape' && query && !composing({ event: event.nativeEvent })) {
+    event.preventDefault()
+    event.stopPropagation()
+    clear()
+  }
+}
+
 export function SearchBar({
   label,
+  compact = false,
   icon = 'oracle',
   query,
   setQuery,
@@ -82,6 +111,7 @@ export function SearchBar({
   onKeyDown,
 }: {
   label: string
+  compact?: boolean
   icon?: string
   query: string
   setQuery({ query }: { query: string }): void
@@ -100,10 +130,11 @@ export function SearchBar({
     setMarked,
   ] = useState<number>()
   const markedId = marked === undefined ? undefined : badges[marked]?.id
+  const look = LOOKS[compact ? 'compact' : 'normal']
 
   return (
-    <div className="search-bar flex min-h-10.5 flex-wrap items-center gap-1.5 rounded-card border border-line bg-surface px-2.5 py-1.5 focus-within:border-gold-line focus-within:shadow-search-focus" role="search" aria-label={label}>
-      <span className="search-bar-eye inline-flex flex-none text-gold"><Icon name={icon} size={ICON_SIZE.heading} /></span>
+    <div className={`search-bar flex items-center border border-line bg-surface focus-within:border-gold-line focus-within:shadow-search-focus ${look.bar}`} role="search" aria-label={label}>
+      <span className="search-bar-eye inline-flex flex-none text-gold"><Icon name={icon} size={look.icon} /></span>
       {badges.map(badge => (
         <Badge
           key={badge.id}
@@ -114,7 +145,7 @@ export function SearchBar({
       ))}
       <Input
         ref={inputRef}
-        className="search-bar-input w-auto min-w-25 flex-search border-0 bg-transparent px-0.5 py-0.75 text-ui text-ink outline-0 placeholder:text-muted"
+        className={`search-bar-input w-auto flex-search border-0 bg-transparent text-ink outline-0 placeholder:text-muted ${look.input}`}
         aria-label={label}
         role={combobox ? 'combobox' : undefined}
         aria-expanded={combobox?.expanded}

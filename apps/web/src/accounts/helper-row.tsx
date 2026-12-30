@@ -1,4 +1,3 @@
-import { shortModel } from '#accounts/account-choice.ts'
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import { listedModels } from '#accounts/levels.ts'
@@ -7,6 +6,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { HelperEffortPicker } from './effort-picker.tsx'
 import { AddModelChip, ModelChip, modelLine } from './model-chip.tsx'
+import { useModelName } from './model-names.ts'
 
 const DEFAULT_EFFORT = 'medium'
 
@@ -31,6 +31,7 @@ export function HelperRow({
   connected: boolean
   save({ helper }: { helper: HelperSetting }): void
 }) {
+  const nameModel = useModelName()
   const models = helperModels({ helper })
   const effort = typeof helper === 'object' ? helper.effort : undefined
   const automatic = helper === 'auto' ? 'Automatic' : 'Off'
@@ -82,7 +83,7 @@ export function HelperRow({
               ),
             })}
             remove={{
-              label: `Remove ${shortModel({ model: model.model })} from the routine helper`,
+              label: `Remove ${nameModel({ model: model.model })} from the routine helper`,
               run: () => saveModels({
                 kept: models.toSpliced(
                   index,

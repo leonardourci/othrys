@@ -531,7 +531,7 @@ export const AccountModelLabel = ({
   model: string
   account: string
 }) => (
-  <span className="account-model-label flex max-w-45 min-w-0 flex-col text-left leading-prose-heading [&>small]:truncate [&>small]:text-meta [&>small]:text-muted [&>span]:truncate [&>span]:text-ui">
+  <span className="account-model-label flex max-w-64 min-w-0 flex-col text-left leading-prose-heading [&>small]:truncate [&>small]:text-meta [&>small]:text-muted [&>span]:truncate [&>span]:text-ui">
     <span>{model}</span>
     <small>{account}</small>
   </span>

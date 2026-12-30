@@ -78,7 +78,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim
           script: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationsTest
 
-      - name: Check the real WebView notification bridge lifecycle
+      - name: Check the real WebView notification bridge lifecycle and image paste
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -91,7 +91,7 @@ jobs:
             JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:uninstallAll -PothrysVersionCode=1 -PothrysVersionName=notification-test
             JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationBridgeTest
             JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:uninstallAll -PothrysVersionCode=1 -PothrysVersionName=notification-test
-            JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationsTest
+            JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationsTest,app.othrys.mobile.ImagePasteTest
             JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" OTHRYS_ANDROID_TRIAL_SERVER=HTTPS://notifications.example/titan/default/settings/access/ pnpm shell:android --trial --tests
             JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -PothrysNotificationTrial=true -PothrysTrialServer=https://notifications.example/titan/default/settings/access/ '-Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationBridgeTest#freshTrialPrefillsTheAddressWithoutConnectingOrSavingIt'
 

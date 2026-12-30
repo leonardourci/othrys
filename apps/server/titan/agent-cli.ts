@@ -5,6 +5,7 @@ import { loadTitan } from '#store/store.ts'
 import { requireOwnerRequest } from '#tasks/owner-ask.ts'
 import { untilTime } from '#tasks/worker-wait.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
+import { agentText } from './agent-change-text.ts'
 import { titanAgent } from './agent-choice.ts'
 import { chooseTitanAgent, endLoanNow } from './agent-loan.ts'
 import type { TitanAgentLoan } from './model.ts'
@@ -45,9 +46,14 @@ const refuse = ({
 function shownAgent({ titanId }: { titanId: string }): Output {
   const { state } = loadTitan({ titanId })
   const loan = state.config?.titan.loan
+  const agent = titanAgent({ state })
 
   return {
-    agent: titanAgent({ state }),
+    runs: agentText({
+      agent,
+      accounts: effectiveDispatch().accounts,
+    }),
+    agent,
     ...(loan ? {
       until: loan.until,
       earlier: loan.earlier,

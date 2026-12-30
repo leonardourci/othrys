@@ -217,7 +217,19 @@ export function Composer({
     ],
   )
 
-  const insertBlock = ({ block }: { block: string }) => field.current!.insertBlock({ block })
+  const fits = ({ text }: { text: string }) => commandBytes({
+    name: 'reply',
+    args: [
+      card,
+      commentReply({
+        draft: text,
+        comments: drafts.read().comments,
+        titanId,
+        card,
+      }),
+      crypto.randomUUID(),
+    ],
+  }) <= MAX_MESSAGE_BYTES
 
   const canQueue = queue !== undefined && queue.unavailable === undefined
 
@@ -428,6 +440,7 @@ export function Composer({
         id={`reply-${card}`}
         value={drafts.read().text}
         change={setDraft}
+        fits={fits}
         label={fieldLabel ?? `Reply to ${title}`}
         placeholder={placeholder ?? (title === 'Titan' ? 'Message Titan…' : 'Reply, or / for commands…')}
         onKeyDown={draftKey}
@@ -437,34 +450,7 @@ export function Composer({
         corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
       />
       <ComposerBar>
-        <ComposerAdd
-          field={field}
-          insert={({ block }) => {
-            const before = drafts.read().text
-            const next = insertBlock({ block })
-            const args = [
-              card,
-              commentReply({
-                draft: next,
-                comments: drafts.read().comments,
-                titanId,
-                card,
-              }),
-              crypto.randomUUID(),
-            ]
-
-            if (commandBytes({
-              name: 'reply',
-              args,
-            }) > MAX_MESSAGE_BYTES) {
-              write({
-                text: before,
-                caret: draftView({ text: before }).display.length,
-              })
-              throw new Error('Files and draft exceed the 64 KiB message limit. Draft kept.')
-            }
-          }}
-        />
+        <ComposerAdd field={field} />
         {!recording && settings}
         {!recording && meter}
         {stop && (

@@ -1,4 +1,3 @@
-import { shortModel } from '#accounts/account-choice.ts'
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate } from '#accounts/dispatch-config.ts'
 import { LEVEL_DESCRIPTIONS, type LevelName } from '#accounts/levels.ts'
@@ -7,6 +6,7 @@ import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipList } from '#web-shared/ui/chip.tsx'
 import { LEVEL_TEXT, LevelBars } from './level-bars.tsx'
 import { AddModelChip, ModelChip } from './model-chip.tsx'
+import { useModelName } from './model-names.ts'
 import { indexOfChip, levelIn, type ChipPlace, type Levels } from './use-levels.ts'
 import { DraggableChip } from './chip-drag.tsx'
 
@@ -14,12 +14,12 @@ const fittedEffort = ({
   now,
   index,
   effort,
-  candidate,
+  name,
 }: {
   now?: LevelNow
   index: number
   effort: string
-  candidate: Candidate
+  name: string
 }) => {
   const runs = now?.efforts[index]
 
@@ -29,7 +29,7 @@ const fittedEffort = ({
 
   return {
     runs,
-    note: now.notes.find(note => note.startsWith(`${candidate.model}:`)) ?? `Runs at ${runs}`,
+    note: now.notes.find(note => note.startsWith(`${name}:`)) ?? `Runs at ${runs}`,
   }
 }
 
@@ -57,6 +57,7 @@ export function LevelRow({
   connected: boolean
 }) {
   const document = levels.document
+  const nameModel = useModelName()
 
   if (!document) {
     return null
@@ -103,10 +104,12 @@ export function LevelRow({
           candidate,
           index,
         ) => {
+          const name = nameModel({ model: candidate.model })
           const chip = {
             level,
             index,
             model: candidate,
+            name,
           }
           const key = `${candidate.harness}:${candidate.model}:${candidate.account ?? ''}`
 
@@ -121,14 +124,14 @@ export function LevelRow({
                   now,
                   index,
                   effort,
-                  candidate,
+                  name,
                 })}
                 change={({ next }) => replaceChip({
                   chip,
                   by: [next],
                 })}
                 remove={{
-                  label: `Remove ${shortModel({ model: candidate.model })} from ${level}`,
+                  label: `Remove ${name} from ${level}`,
                   run: () => replaceChip({
                     chip,
                     by: [],

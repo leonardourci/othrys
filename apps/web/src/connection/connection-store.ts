@@ -16,6 +16,7 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { receiveHypnos } from '#web-hypnos/resource.ts'
 import { receiveDispatch } from '#web-accounts/dispatch-resource.ts'
+import { receiveModelNames } from '#web-accounts/model-names.ts'
 import { receiveHotMachines } from '#web-machines/hot-machines.ts'
 import { receiveAccounts } from '#web-accounts/use-account-readings.ts'
 import { readSavedCommands,saveCommands } from '#web-chat/outbox.ts'
@@ -916,6 +917,7 @@ export function createTitanConnection() {
         receiveAccounts({ accounts: home.accounts })
         receiveHotMachines({ addresses: home.hotMachines })
         receiveNotifications({ notifications: home.notifications })
+        receiveModelNames({ names: home.modelNames })
         receiveDispatch({ home })
         receiveHypnos({ home })
 

@@ -1213,6 +1213,12 @@
             "type": "boolean",
             "description": "Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.",
             "default": true
+          },
+          "memoryTokens": {
+            "type": "integer",
+            "description": "The most estimated tokens of memory a session of this Titan starts with: the owner file and the Titan’s own file together. An inscribe pass over it must ask you before it can finish.",
+            "minimum": 1,
+            "default": 7500
           }
         }
       }
@@ -1474,6 +1480,12 @@
             "type": "boolean",
             "description": "Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.",
             "default": true
+          },
+          "memoryTokens": {
+            "type": "integer",
+            "description": "The most estimated tokens this project’s memory file may hold. An inscribe pass over it must ask you before it can finish.",
+            "minimum": 1,
+            "default": 5000
           },
           "startCommand": {
             "type": "object",

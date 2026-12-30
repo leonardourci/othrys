@@ -587,11 +587,14 @@ test(
 )
 
 test(
-  'inscribe start and finish report the startup memory each session loads against its budget',
+  'inscribe start and finish report the memory each session starts with against its limit',
   async () => {
     const titan = await othrys.titan()
     const own = memoryPath({ file: `titans/${titan.id}.md` })
-    const file = `memory/titans/${titan.id}.md`
+    const files = [
+      'memory/owner.md',
+      `titans/${titan.id}/memory.md`,
+    ]
     mkdirSync(
       dirname(own),
       { recursive: true },
@@ -608,14 +611,14 @@ test(
         'start',
       ],
     })
-    expect(started.memory).toMatchObject({
-      budget: 7500,
-      overBudget: true,
-    })
-    expect(started.memory.files).toContainEqual({
-      file,
-      tokens: 10_000,
-    })
+    expect(started.memory).toMatchObject([
+      {
+        files,
+        tokens: 10_000,
+        limit: 7500,
+        over: true,
+      },
+    ])
 
     writeFileSync(
       own,
@@ -630,12 +633,13 @@ test(
         String(started.through),
       ],
     })
-    expect(finished.memory.overBudget).toBe(false)
-    expect(started.memory.tokens - finished.memory.tokens).toBe(9900)
-    expect(finished.memory.files).toContainEqual({
-      file,
-      tokens: 100,
-    })
+    expect(finished.memory).toMatchObject([
+      {
+        files,
+        tokens: 100,
+        over: false,
+      },
+    ])
   },
 )
 

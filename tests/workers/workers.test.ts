@@ -6295,7 +6295,7 @@ test(
     await until({
       what: 'the card to warn about the unlisted model',
       check: () => taskStateText({ task: task.task })
-        .includes('warnings: claude/claude-made-up-model is not in the model catalog; started anyway'),
+        .includes('warnings: claude · claude-made-up-model is not in the model catalog; started anyway'),
     })
   },
 )

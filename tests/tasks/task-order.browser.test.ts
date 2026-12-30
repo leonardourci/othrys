@@ -84,7 +84,7 @@ test(
           cards: roots,
         }).map(card => card.id)
 
-        return JSON.stringify(saved) === JSON.stringify([
+        return roots.every(card => card.arrangedAt) && JSON.stringify(saved) === JSON.stringify([
           ids[0],
           ids[2],
           ids[1],

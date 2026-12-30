@@ -517,7 +517,7 @@ test(
       ],
     ]) {
       setMedium({ models })
-      expect(await pick()).toBe('codex:room gpt-6.1-sol effort medium')
+      expect(await pick()).toBe('codex:room GPT-6.1-Sol effort medium')
     }
 
     const turn = othrys.codex.plan({
@@ -546,7 +546,7 @@ test(
       what: 'the first start to run on Codex',
       check: () => taskStateText({ task: card.id as string }).includes('account codex:room'),
     })
-    expect(await pick()).toBe(`${claude.name} opus effort medium`)
+    expect(await pick()).toMatch(new RegExp(`^${claude.name} Claude Opus .+ effort medium$`))
   },
 )
 
@@ -648,7 +648,7 @@ test(
       expect(
         pick,
         JSON.stringify(named),
-      ).toBe(`${only.name} opus effort medium`)
+      ).toMatch(new RegExp(`^${only.name} Claude Opus .+ effort medium$`))
     }
   },
 )
@@ -710,8 +710,8 @@ test(
         'hard',
       ],
     })
-    expect(shown.pick).toBe(`${less.name} opus effort medium`)
-    expect(shown.skipped).toContain(`${most.name}/opus: not offered`)
+    expect(shown.pick).toMatch(new RegExp(`^${less.name} Claude Opus .+ effort medium$`))
+    expect(shown.skipped).toContainEqual(expect.stringMatching(new RegExp(`^${most.name} · Claude Opus .+: not offered$`)))
   },
 )
 

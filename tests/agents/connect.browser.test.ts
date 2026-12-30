@@ -11,7 +11,7 @@ import { WAIT_MS } from '../setup/until.ts'
 import { shortHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Found } from '#setup/found.ts'
-import type { Locator, Page } from 'playwright-core'
+import type { Locator } from 'playwright-core'
 
 let othrys: Othrys
 
@@ -66,23 +66,11 @@ process.exit(1)
   }
 }
 
-// The agent's long name folds the pickers into one button a moment after the chat shows.
-async function openModelPicker({
-  page,
-  workspace,
-}: {
-  page: Page
-  workspace: Locator
-}) {
+async function openModelPicker({ workspace }: { workspace: Locator }) {
   await workspace.getByRole(
     'button',
-    { name: /^Titan agent settings:.*DeepSeek V4.1 Flash 1214 Free/ },
+    { name: /^Model:.*DeepSeek V4.1 Flash 1214 Free/ },
   ).click()
-  await page.getByRole(
-    'option',
-    { name: /^Model:/ },
-  ).getByRole('button')
-    .click()
 }
 
 beforeAll(async () => {
@@ -180,6 +168,72 @@ async function open({
     workspace: page.locator(`[data-titan-workspace="${titan.id}"]`),
     discoveryFailures: () => discoveryFailures,
   }
+}
+
+async function wholeComposer({
+  workspace,
+  width,
+}: {
+  workspace: Locator
+  width: number
+}) {
+  const pickers = workspace.locator('.composer .titan-agent-pickers')
+  const name = pickers.locator('.account-model-label > span').filter({ visible: true })
+  const isWhole = () => name.evaluate(({
+    clientWidth,
+    scrollWidth,
+  }) => clientWidth > 0 && scrollWidth <= clientWidth)
+  await expect.poll(isWhole).toBe(true)
+
+  const boxOf = async ({ control }: { control: Locator }) => {
+    const box = await control.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+
+    return box!
+  }
+
+  const settings = await boxOf({ control: pickers })
+  const buttons = await Promise.all([
+    workspace.getByRole(
+      'button',
+      {
+        name: 'Add to message',
+        exact: true,
+      },
+    ),
+    workspace.locator('.composer-stop'),
+    workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ),
+    workspace.locator('.composer-send'),
+  ].map(control => boxOf({ control })))
+
+  const usage = await boxOf({ control: workspace.locator('.composer .usage-ring') })
+  const [
+    attachment,
+    stop,
+  ] = buttons
+  const roomLeft = usage.x - attachment!.x - attachment!.width
+  const roomRight = stop!.x - usage.x - usage.width
+  expect(roomLeft).toBeGreaterThan(roomRight)
+
+  buttons.forEach((
+    button,
+    index,
+  ) => {
+    expect(button.y).toBeGreaterThanOrEqual(settings.y + settings.height)
+
+    if (index > 0) {
+      const left = buttons[index - 1]!
+      expect(left.x + left.width).toBeLessThanOrEqual(button.x)
+    }
+  })
 }
 
 test(
@@ -448,10 +502,7 @@ test(
       'button',
       { name: 'Close Settings' },
     ).click()
-    await openModelPicker({
-      page,
-      workspace,
-    })
+    await openModelPicker({ workspace })
     const providers = page.getByRole(
       'listbox',
       { name: 'Providers' },
@@ -519,12 +570,10 @@ test(
         width,
         height: 844,
       })
-      const controls = workspace.locator('.composer .titan-agent-pickers[data-folded]')
-      await controls.waitFor()
-      const picker = controls.getByRole(
-        'button',
-        { name: /^Titan agent settings:.*OpenCode.*DeepSeek V4.1 Flash 1214 Free/ },
-      )
+      await wholeComposer({
+        workspace,
+        width,
+      })
       const attachment = workspace.getByRole(
         'button',
         {
@@ -532,42 +581,6 @@ test(
           exact: true,
         },
       )
-      const send = workspace.locator('.composer-send')
-      const stop = workspace.locator('.composer-stop')
-      const dictate = workspace.getByRole(
-        'button',
-        {
-          name: 'Dictate reply',
-          exact: true,
-        },
-      )
-      const boxes = await Promise.all([
-        attachment,
-        picker,
-        stop,
-        dictate,
-        send,
-      ].map(button => button.boundingBox()))
-
-      for (const box of boxes) {
-        expect(box).not.toBeNull()
-        expect(box!.x).toBeGreaterThanOrEqual(0)
-        expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-      }
-
-      for (let index = 1; index < boxes.length; index++) {
-        expect(boxes[index - 1]!.x + boxes[index - 1]!.width).toBeLessThanOrEqual(boxes[index]!.x)
-      }
-
-      expect(await picker.locator('.account-model-label > span').evaluate(element => ({
-        overflow: getComputedStyle(element).textOverflow,
-        nowrap: getComputedStyle(element).whiteSpace,
-        clipped: element.scrollWidth > element.clientWidth,
-      }))).toEqual({
-        overflow: 'ellipsis',
-        nowrap: 'nowrap',
-        clipped: true,
-      })
       await attachment.click()
       await page.getByRole(
         'button',
@@ -576,19 +589,6 @@ test(
           exact: true,
         },
       ).waitFor()
-      await page.keyboard.press('Escape')
-      await picker.click()
-      await page.getByRole(
-        'option',
-        {
-          name: 'Model: DeepSeek V4.1 Flash 1214 Free · OpenCode',
-          exact: true,
-        },
-      ).getByText(
-        'DeepSeek V4.1 Flash 1214 Free · OpenCode',
-        { exact: true },
-      )
-        .waitFor()
       await page.keyboard.press('Escape')
     }
 
@@ -611,10 +611,7 @@ test(
       height: 900,
     })
     await page.reload()
-    await openModelPicker({
-      page,
-      workspace,
-    })
+    await openModelPicker({ workspace })
 
     await page.getByRole(
       'listbox',
@@ -908,7 +905,7 @@ test(
 )
 
 test(
-  'a usual model keeps the effort word and every busy composer control at 390 and 360 pixels',
+  'a usual model shows its full name, its effort and every busy composer control on a phone, on one line where the message box is wide enough',
   async () => {
     const { titan } = await workedCodexTitan()
     const busy = othrys.codex.plan({
@@ -928,11 +925,10 @@ test(
     onTestFinished(() => page.close())
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     await workspace.locator('.composer-stop').waitFor()
-    const picker = workspace.locator('.titan-agent-pickers[data-folded]').getByRole(
+    await workspace.getByRole(
       'button',
-      { name: /^Titan agent settings:.*Codex.*(GPT-6.1-Sol|gpt-6.1-sol)/ },
-    )
-    await picker.waitFor()
+      { name: /^Model:.*Codex.*GPT-6.1-Sol/ },
+    ).waitFor()
 
     for (const width of [
       390,
@@ -943,53 +939,31 @@ test(
         width,
         height: 844,
       })
-      const folded = await workspace.locator('.titan-agent-pickers').getAttribute('data-folded')
-      const effort = folded ? picker.locator('.agent-settings-effort') : workspace.getByRole(
+      await wholeComposer({
+        workspace,
+        width,
+      })
+      expect(await workspace.getByRole(
         'combobox',
         {
           name: 'Effort',
           exact: true,
         },
-      )
-
-      if (width >= 360) {
-        expect(await effort.isVisible()).toBe(true)
-        expect(await effort.innerText()).toMatch(/medium/i)
-      }
-
-      const model = picker.locator('.account-model-label > span')
-      expect(await model.evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis')
-      const attachment = workspace.getByRole(
-        'button',
-        {
-          name: 'Add to message',
-          exact: true,
-        },
-      )
-      const send = workspace.locator('.composer-send')
-      const boxes = await Promise.all([
-        attachment,
-        picker,
-        workspace.locator('.composer-stop'),
-        workspace.getByRole(
-          'button',
-          {
-            name: 'Dictate reply',
-            exact: true,
-          },
-        ),
-        send,
-      ].map(button => button.boundingBox()))
-
-      for (const box of boxes) {
-        expect(box).not.toBeNull()
-        expect(box!.x).toBeGreaterThanOrEqual(0)
-        expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-      }
-
-      for (let index = 1; index < boxes.length; index++) {
-        expect(boxes[index - 1]!.x + boxes[index - 1]!.width).toBeLessThanOrEqual(boxes[index]!.x)
-      }
+      ).innerText()).toMatch(/medium/i)
     }
+
+    await page.setViewportSize({
+      width: 640,
+      height: 844,
+    })
+
+    const middle = async ({ control }: { control: Locator }) => {
+      const box = (await control.boundingBox())!
+
+      return Math.round(box.y + box.height / 2)
+    }
+
+    await expect.poll(async () => await middle({ control: workspace.locator('.composer .titan-agent-pickers') })
+      - await middle({ control: workspace.locator('.composer-send') })).toBe(0)
   },
 )

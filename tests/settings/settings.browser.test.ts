@@ -961,7 +961,7 @@ const openLevels = async ({
       level: 'hard' | 'simple'
       model: LevelModel
     }) => page.locator(`#settings-models .level-row[data-level="${level}"] .model-chip[data-model="${model}"]`),
-    says: ({ text }: { text: string }) => page.getByText(text).filter({ visible: true })
+    says: ({ text }: { text: RegExp }) => page.getByText(text).filter({ visible: true })
       .first()
       .waitFor(),
   }
@@ -1016,7 +1016,7 @@ test(
       ],
     })
     await remove({ model: 'opus' })
-    await says({ text: 'opus is no longer in hard' })
+    await says({ text: /^Claude Opus .+ is no longer in hard/ })
     expect(modelsIn({ level: 'hard' })).toBe('gpt-6-luna,sonnet')
 
     setLevels({
@@ -1144,7 +1144,7 @@ test(
       model: 'sonnet',
     }).waitFor({ state: 'detached' })
     await dropOnSimple()
-    await says({ text: 'sonnet is no longer in hard' })
+    await says({ text: /^Claude Sonnet .+ is no longer in hard/ })
     expect(modelsIn({ level: 'simple' })).toBe('gpt-6-luna,opus')
     expect(modelsIn({ level: 'hard' })).toBe('gpt-6.1-sol')
   },
@@ -1510,12 +1510,12 @@ test(
       { name: 'Routine helper' },
     )
     await helper.getByText(
-      'haiku-5-5',
+      'Claude Haiku 5.5',
       { exact: true },
     ).waitFor()
     await helper.getByRole(
       'button',
-      { name: 'Remove haiku-5-5 from the routine helper' },
+      { name: 'Remove Claude Haiku 5.5 from the routine helper' },
     ).click()
     await until({
       what: 'the helper list saved without the removed model in both Titans',
@@ -1576,7 +1576,7 @@ test(
     ).click()
     const saved = () => savedSettings().dispatch.helper
 
-    await remove({ model: 'haiku-5-5' })
+    await remove({ model: 'Claude Haiku 5.5' })
     await until({
       what: 'the removed model to leave the helper that runs',
       check: () => JSON.stringify(saved()) === JSON.stringify({
@@ -1589,7 +1589,7 @@ test(
         ],
       }),
     })
-    await remove({ model: 'gpt-6-luna' })
+    await remove({ model: 'GPT-6-Luna' })
     await until({
       what: 'the helper without models to be automatic',
       check: () => saved() === 'auto',
@@ -1625,7 +1625,7 @@ test(
 
     await helper.getByRole(
       'button',
-      { name: /^Change haiku/ },
+      { name: /^Change Claude Haiku/ },
     ).click()
     await choose({ name: /Sonnet/ })
     await until({

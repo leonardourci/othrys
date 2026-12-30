@@ -13,6 +13,7 @@ import { withWriter, type Writer } from '#store/writer.ts'
 import { drainSpool } from '#hooks/ingest.ts'
 import { harvestTranscripts } from '#hooks/harvest.ts'
 import { landingWording } from '#tasks/delivery/rule.ts'
+import { fullModelName } from '#accounts/model-catalog.ts'
 import { defaultActor } from '#workers/worker-identity.ts'
 
 export const HISTORY_LIMIT = 20
@@ -516,7 +517,7 @@ function sessionSummary({ event }: { event: Extract<TitanEvent, { type: 'session
 
   const agent = [
     run.harness,
-    run.model,
+    run.model && fullModelName({ model: run.model }),
     run.account && `on ${run.account}`,
   ].filter(Boolean).join(' ')
 
@@ -605,7 +606,7 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'titan.dispatch-resolved': return `Dispatch proposal ${event.data.action}`
     case 'titan.message':
       return `${event.actor === TITAN_ACTOR ? 'Titan' : event.data.action === 'worker' ? 'Create a worker' : 'Send to Titan'}: ${event.data.text}${event.data.details ? ` (${event.data.details})` : ''}`
-    case 'titan.agent-used': return `Agent ${event.data.model ?? event.data.harness}`
+    case 'titan.agent-used': return `Agent ${event.data.model ? fullModelName({ model: event.data.model }) : event.data.harness}`
     case 'titan.delivered': return `Titan turn in ${event.data.session}`
     case 'titan.agent-change': return `Agent change ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'titan.operation': return `${event.data.kind} ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
