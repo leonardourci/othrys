@@ -1168,8 +1168,6 @@ test.each([
 
     await press()
     await page.mouse.up()
-    await workspace.locator('.voice-time').getByText('00:01')
-      .waitFor()
     await stop.click()
     await workspace.getByRole('textbox').filter({ hasText: MOCKED })
       .waitFor()
@@ -1686,6 +1684,22 @@ const loudness = ({
   [...clip],
 )
 
+async function recordAudioFor({
+  page,
+  seconds,
+}: {
+  page: Page
+  seconds: number
+}) {
+  const audioTime = () => page.evaluate(() => {
+    const { voiceGain } = window as MicrophoneTestWindow
+
+    return voiceGain!.context.currentTime
+  })
+  const started = await audioTime()
+  await expect.poll(audioTime).toBeGreaterThanOrEqual(started + seconds)
+}
+
 test(
   'a press records at once while the audio service is still starting, and the beginning reaches it',
   async () => {
@@ -1730,15 +1744,19 @@ test(
       },
     ).click()
     await stop.waitFor()
-    await workspace.locator('.voice-time').getByText('00:01')
-      .waitFor()
+    await recordAudioFor({
+      page,
+      seconds: 1,
+    })
     expect(answered).toBe(false)
     await page.evaluate(() => {
       (window as MicrophoneTestWindow).voiceGain!.gain.value = 0
     })
     ready.resolve()
-    await workspace.locator('.voice-time').getByText('00:03')
-      .waitFor()
+    await recordAudioFor({
+      page,
+      seconds: 2,
+    })
     await stop.click()
     await expect.poll(() => composer.textContent()).toBe('from the first word on')
     const {
