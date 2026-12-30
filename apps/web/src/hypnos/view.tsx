@@ -161,11 +161,7 @@ export function useHypnosPresentation({
       },
       commandFor: connection.commandFor,
       openRules: ({ titanId }: { titanId: string }) => {
-        setRulesTitan(current => disclosureValue({
-          current,
-          opened: titanId,
-          closed: undefined,
-        }))
+        setRulesTitan(titanId)
         showTitanPage({ id: titanId })
       },
       closeRules: () => setRulesTitan(undefined),
