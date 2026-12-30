@@ -156,6 +156,20 @@ const cardLayout = ({
   return chatBelow ? SUMMARY_AND_CHAT_LAYOUT : SUMMARY_ONLY_LAYOUT
 }
 
+const detailsLayoutOf = ({
+  chatBelow,
+  chatBeside,
+}: {
+  chatBelow: boolean
+  chatBeside: boolean
+}) => {
+  if (chatBelow) {
+    return 'mb-2 basis-1/2'
+  }
+
+  return chatBeside ? 'min-h-0 flex-none' : 'min-h-0 flex-1'
+}
+
 const summaryHeights = ({ panel }: { panel: HTMLElement }): PanelSize => {
   const chat = panel.nextElementSibling as HTMLElement
   const smallestChat = parseFloat(getComputedStyle(chat).minHeight)
@@ -408,14 +422,10 @@ export const TitanCard = memo(function TitanCard({
     setDraggedSummaryWidth,
   ] = useState<number | null>(null)
   const summaryWidth = draggedSummaryWidth ?? savedSummaryWidth
-  let detailsLayout = 'min-h-0 flex-1'
-
-  if (chatBelow) {
-    detailsLayout = 'mb-2 basis-1/2'
-  } else if (chatBeside) {
-    detailsLayout = 'min-h-0 flex-none'
-  }
-
+  const detailsLayout = detailsLayoutOf({
+    chatBelow,
+    chatBeside,
+  })
   const besideStyle = chatBeside ? { flexBasis: summaryBasis({ width: summaryWidth }) } : {}
   const [
     draggedHeight,
