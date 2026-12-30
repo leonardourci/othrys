@@ -58,7 +58,7 @@ export async function titanSend({
     meta: m,
     intent: {
       type: 'titan.message',
-      card: ref ?? '$all',
+      card: ref ?? TITAN_CARD,
     },
     decide: ({ state }) => {
       const task = ref ? findCard({
