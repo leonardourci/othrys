@@ -49,9 +49,10 @@ const fileFailure = ({ error }: { error: unknown }): NodeJS.ErrnoException | und
   return typeof code === 'string' && FILE_FAILURES.includes(code) ? error as NodeJS.ErrnoException : undefined
 }
 
-export const isFileFailure = ({ error }: { error: unknown }): boolean => fileFailure({ error }) !== undefined
+export function isFileFailure({ error }: { error: unknown }): boolean {
+  return fileFailure({ error }) !== undefined
+}
 
-// The folder is moved aside while it is saved, so a path in the failure is named by the folder's original place.
 export function savedFolderFailure({
   error,
   checking,
