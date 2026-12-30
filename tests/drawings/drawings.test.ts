@@ -1707,6 +1707,7 @@ test(
   'showing an unchanged page again for a drawing saved before descriptions existed adds no version',
   async () => {
     const titan = await othrys.titan()
+
     const create = async (key: string) => {
       await titan.owner({
         args: [
@@ -1722,6 +1723,7 @@ test(
 
       return (await titan.task({ key })).id
     }
+
     const {
       page,
       draw,
