@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
@@ -172,8 +173,9 @@ export function WhatsNew({
   const changelog = useChangelog()
   const [
     opened,
-    setOpened,
-  ] = useState(false)
+    toggleOpened,
+    closeOpened,
+  ] = useDisclosure({ initial: false })
   const [
     boundary,
     setBoundary,
@@ -252,12 +254,12 @@ export function WhatsNew({
   const open = () => {
     checkUpgrade()
     search.type({ query: '' })
-    setOpened(true)
+    toggleOpened()
     setBoundary(seen)
   }
 
   const close = () => {
-    setOpened(false)
+    closeOpened()
     setBoundary(undefined)
   }
 
