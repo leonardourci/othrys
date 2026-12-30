@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, and a version made for one width or look has no switch for it.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, the composer shortcut in a drawing goes to its task, the Light / Dark switch and not the computer decides how an ordinary page looks, and a version made for one width or look turns the other button off and says why.
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -2324,6 +2324,7 @@ test.for([
     viewport: COMPUTER,
     touch: false,
     onlyOn: 'phone',
+    other: 'Computer',
     width: PHONE.width,
   },
   {
@@ -2331,14 +2332,16 @@ test.for([
     viewport: PHONE,
     touch: true,
     onlyOn: 'computer',
+    other: 'Phone',
     width: 1200,
   },
 ])(
-  '$name: a version made for one width and one look shows that way without those switches, and the next one has them again',
+  '$name: a version made for one width and one look shows that way, says why the other buttons are off, and the next one has them on again',
   async ({
     viewport,
     touch,
     onlyOn,
+    other,
     width,
   }) => {
     const body = '<h1>A, B or C</h1>'
@@ -2362,19 +2365,26 @@ test.for([
       view,
       inside,
     } = await openDrawing({ page })
-    const switches = async () => Promise.all((await view.getByRole('radiogroup').all()).map(group => group.getAttribute('aria-label')))
     const shows = async () => ({
       width: await view.locator('iframe').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth),
       scheme: await inside.locator('html').evaluate(root => getComputedStyle(root).colorScheme),
     })
-    const all = [
-      'Play or comment',
-      'Computer or phone',
-      'Light or dark',
-    ]
-    await expect.poll(switches).toEqual(all)
+    const button = ({ name }: { name: string }) => view.getByRole(
+      'radio',
+      {
+        name,
+        exact: true,
+      },
+    )
+    const off = async () => (await view.locator('[role=radio][aria-disabled=true]').allTextContents())
+    const tooltip = page.getByRole('tooltip')
+    await inside.getByRole(
+      'heading',
+      { name: 'A, B or C' },
+    ).waitFor()
+    expect(await off()).toEqual([])
+    await expect.poll(shows).toMatchObject({ scheme: 'light' })
     const before = await shows()
-    expect(before.scheme).toBe('light')
 
     const madeForOne = await show({
       body,
@@ -2386,14 +2396,47 @@ test.for([
       ],
     })
     expect(madeForOne.version).toBe(2)
-    await expect.poll(switches).toEqual(['Play or comment'])
-    await expect.poll(shows).toEqual({
+    await expect.poll(off).toEqual([
+      other,
+      'Light',
+    ])
+    const madeForOneShows = {
       width,
       scheme: 'dark',
-    })
+    }
+    await expect.poll(shows).toEqual(madeForOneShows)
+
+    const reasons = {
+      [other]: `Your agent made this drawing for a ${onlyOn} only. Want a ${other.toLowerCase()} version? Ask your agent for one, and this button turns on.`,
+      Light: 'Your agent made this drawing in dark only. Want a light version? Ask your agent for one, and this button turns on.',
+    }
+
+    for (const [
+      name,
+      reason,
+    ] of Object.entries(reasons)) {
+      expect(await button({ name }).getAttribute('aria-description')).toBe(reason)
+
+      if (touch) {
+        await button({ name }).tap()
+      } else {
+        await button({ name }).hover()
+      }
+
+      await expect.poll(() => tooltip.allTextContents()).toEqual([reason])
+      await button({ name }).click()
+      expect(await button({ name }).getAttribute('aria-checked')).toBe('false')
+      expect(await shows()).toEqual(madeForOneShows)
+    }
+
+    await button({ name: 'Dark' }).press('ArrowLeft')
+    await expect.poll(() => tooltip.allTextContents()).toEqual([reasons.Light])
+    expect(await button({ name: 'Light' }).evaluate(element => element === document.activeElement)).toBe(true)
+    await button({ name: 'Light' }).press('ArrowRight')
+    expect(await button({ name: 'Dark' }).evaluate(element => element === document.activeElement)).toBe(true)
 
     expect((await show({ body })).version).toBe(3)
-    await expect.poll(switches).toEqual(all)
+    await expect.poll(off).toEqual([])
     await expect.poll(shows).toEqual(before)
   },
 )

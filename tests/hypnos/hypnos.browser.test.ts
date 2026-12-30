@@ -3638,13 +3638,12 @@ test(
     })
 
     await other.getByText('Which variant?').waitFor()
-    const switchesOf = async ({ shown }: { shown: Locator }) => Promise.all((await shown.getByRole('radiogroup').all()).map(group => group.getAttribute('aria-label')))
-    expect(await switchesOf({ shown: drawing })).toEqual([
-      'Play or comment',
-      'Computer or phone',
-      'Light or dark',
+    const off = ({ shown }: { shown: Locator }) => shown.locator('[role=radio][aria-disabled=true]').allTextContents()
+    expect(await off({ shown: drawing })).toEqual([])
+    expect(await off({ shown: variant })).toEqual([
+      'Computer',
+      'Dark',
     ])
-    expect(await switchesOf({ shown: variant })).toEqual(['Play or comment'])
     expect(await variant.locator('iframe').evaluate(frame => (frame as HTMLIFrameElement).offsetWidth)).toBe(390)
     await expect.poll(() => other.locator('html').evaluate(root => getComputedStyle(root).colorScheme)).toBe('light')
     const headline = 'Keep this headline.'
