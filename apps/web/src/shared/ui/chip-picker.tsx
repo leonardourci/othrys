@@ -6,7 +6,7 @@ import { Button } from './controls.tsx'
 import { Popover } from './popover.tsx'
 import type { useListSearch } from './searched-list.tsx'
 
-const PANEL = '[&_.popover-panel]:w-max [&_.popover-panel]:min-w-45 [&_.popover-panel]:p-1.25'
+export const OPTIONS_PANEL = '[&_.popover-panel]:w-max [&_.popover-panel]:min-w-45 [&_.popover-panel]:p-1.25'
 
 export interface ChipOption {
   value: string
@@ -113,7 +113,7 @@ export function ChipPicker({
         label={name}
         as={look === 'empty' ? EmptyChip : ChipButton}
         trigger={trigger}
-        className={PANEL}
+        className={OPTIONS_PANEL}
         below
         defaultOpen={defaultOpen}
       >{panel}
@@ -132,7 +132,7 @@ export function ChipPicker({
         label={name}
         as={ChipTrigger}
         trigger={trigger}
-        className={`flex self-stretch ${PANEL}`}
+        className={`flex self-stretch ${OPTIONS_PANEL}`}
         below
         defaultOpen={defaultOpen}
       >{panel}

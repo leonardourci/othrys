@@ -1,7 +1,7 @@
 import type { TitanEvent } from '#store/model.ts'
 import { PROVIDERS, type Harness } from '#agents/providers.ts'
 import { ownerActor } from '#titan/actors.ts'
-import type { RepliedEvent } from './model.ts'
+import type { RepliedEvent, WorkerCode, WorkerLine } from './model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import { reportActor } from '#titan/titan.ts'
 import { taskMentions } from '#chat/mentions.ts'
@@ -39,7 +39,7 @@ export interface TaskEvent {
 }
 
 // titan: a chat paragraph that starts with the task's chip; told: Titan to the worker.
-export type UpdateKind = 'ask' | 'titan' | 'told' | 'status' | 'worker' | 'link' | 'created' | 'moved' | 'renamed' | 'done' | 'report' | 'plain'
+export type UpdateKind = 'ask' | 'titan' | 'told' | 'status' | 'worker' | 'link' | 'created' | 'renamed' | 'done' | 'report' | 'plain'
 
 export interface TaskUpdate {
   id: string
@@ -204,6 +204,42 @@ const noted = ({ data }: { data: Record<string, unknown> }): Row | undefined => 
   return undefined
 }
 
+const WORKER_LINE_TITLES: Partial<Record<WorkerCode, string>> = {
+  'needs-you': 'Needs you',
+  note: 'Worker note',
+  invalid: 'Invalid worker.log line',
+}
+
+const workerLine = ({
+  data: {
+    code,
+    text,
+  },
+}: {
+  data: WorkerLine
+}): Row | undefined => {
+  if (code === 'link') {
+    return undefined
+  }
+
+  if (code === 'reply') {
+    return {
+      kind: 'report',
+      state: 'Reported to Titan',
+      note: text,
+    }
+  }
+
+  return {
+    kind: code === 'done' ? 'done' : 'status',
+    state: WORKER_LINE_TITLES[code] ?? code.replace(
+      /^./,
+      letter => letter.toUpperCase(),
+    ),
+    note: text,
+  }
+}
+
 // Receipts, worker attachments, reminders and project changes stay in recorded history.
 function updateRow({
   event,
@@ -253,10 +289,12 @@ function updateRow({
 
       return undefined
     }
-    case 'task.worker-line': return data.code === 'link' ? undefined : {
-      kind: data.code === 'done' ? 'done' : 'status',
-      state: String(data.code),
+    case 'task.worker-line': return workerLine({ data: data as unknown as WorkerLine })
+    case 'task.owner-ask': return {
+      kind: 'ask',
+      state: 'You asked',
       note: String(data.text),
+      at: String(data.at),
     }
     case 'task.created': return {
       kind: 'created',

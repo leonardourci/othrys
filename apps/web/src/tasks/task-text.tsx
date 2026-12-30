@@ -8,7 +8,7 @@ import { Button, Input } from '#web-shared/ui/controls.tsx'
 import { CardSection } from './card-shell.tsx'
 import { CardText } from './card-text.tsx'
 import { useClickAway } from './click-away.ts'
-import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
+import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, INSTRUCTIONS_LABEL, taskDescription } from './description.ts'
 import { editKey } from './task-view.ts'
 
 interface TaskTextProps {
@@ -389,14 +389,14 @@ export function TaskDescription({
   })
 
   return (
-    <CardSection heading="Description">
+    <CardSection heading={INSTRUCTIONS_LABEL}>
       <div ref={area}>
         {draft === undefined ? (
           <div
             ref={rest}
             role="group"
             tabIndex={0}
-            aria-description="Enter edits the description"
+            aria-description="Enter edits the starting instructions"
             className={`-mx-2.25 -my-px cursor-text rounded-md border border-transparent px-2 hover:border-line ${saving || !shown.trim() ? 'text-muted' : ''}`}
             onClick={event => {
               const selecting = !getSelection()?.isCollapsed
@@ -424,7 +424,7 @@ export function TaskDescription({
           <ComposerField
             ref={composer}
             className="-mx-2.25 -my-px [&_.composer-text]:py-prose-card!"
-            label="Description"
+            label={INSTRUCTIONS_LABEL}
             placeholder={PLACEHOLDER}
             value={draft}
             change={write}

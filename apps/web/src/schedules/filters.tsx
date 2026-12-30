@@ -6,7 +6,7 @@ import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, type ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import { Button, Switch } from '#web-shared/ui/controls.tsx'
 import { DisclosureChevron } from '#web-shared/ui/disclosure-chevron.tsx'
-import { Popover } from '#web-shared/ui/popover.tsx'
+import { FilterButton } from '#web-shared/ui/filter-button.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import type { ScheduleTitan } from './editor.tsx'
 
@@ -288,10 +288,8 @@ function FilterPanel({
   )
 }
 
-const FieldButton = ({ ...props }: ComponentProps<typeof Button>) => <Button {...props} variant="surface" className="self-stretch rounded-card border-line px-3.5" />
-
 export function FilterPicker({
-  chip = false,
+  chip,
   button,
   ...props
 }: FilterProps & {
@@ -301,24 +299,13 @@ export function FilterPicker({
   const active = props.filters.length
 
   return (
-    <Popover
+    <FilterButton
       label={active ? `Filter, ${active} active` : 'Filter'}
-      tooltip={false}
-      as={chip ? ChipButton : FieldButton}
-      triggerRef={button}
-      className="flex flex-none"
-      below
-      align="end"
-      trigger={(
-        <>
-          <Icon name="filter" size={chip ? ICON_SIZE.badge : ICON_SIZE.inline} />
-          <span>Filter</span>
-          {!!active && <span className="hidden h-4.5 min-w-4.5 place-items-center rounded-full bg-gold-fill px-1 text-count font-bold text-gold-ink max-phone:grid">{active}</span>}
-        </>
-      )}
-    >
-      {() => <FilterPanel {...props} />}
-    </Popover>
+      active={active}
+      chip={chip}
+      button={button}
+    >{() => <FilterPanel {...props} />}
+    </FilterButton>
   )
 }
 
