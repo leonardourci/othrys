@@ -1755,7 +1755,7 @@ test(
 )
 
 test(
-  'an entry link opens its schedule with the last five runs, more on demand, and a run opens its task',
+  'an entry link opens its schedule with the last five runs, history expands and folds back, and a run opens its task',
   async () => {
     const titan = await app.titan()
     const id = await seed({ titan })
@@ -1832,6 +1832,22 @@ test(
 
         return await runs.count() === 55
       },
+    })
+    await button({
+      within: page,
+      name: 'See latest runs',
+    }).press('Enter')
+    await until({
+      what: 'the history folded back to five runs',
+      check: async () => await runs.count() === 5,
+    })
+    await button({
+      within: page,
+      name: 'See full history',
+    }).press('Space')
+    await until({
+      what: 'the full history opened again',
+      check: async () => await runs.count() === 55,
     })
     await runs.first().click()
     await until({
