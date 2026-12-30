@@ -32,6 +32,7 @@ export interface ChatInput {
   id: string
   at: string
   kind: ChatKind
+  sender?: string
   text: string
   src?: ChatSource
 }
@@ -369,6 +370,10 @@ export function shapeEntry({
     at: entry.at,
     kind: entry.kind,
     text: preview,
+  }
+
+  if (entry.sender) {
+    line.sender = entry.sender
   }
 
   if (entry.summary) {

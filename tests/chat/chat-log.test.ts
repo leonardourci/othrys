@@ -236,6 +236,54 @@ test(
 )
 
 test(
+  'the chat log names the agent that sent a message, and no sender for the owner\'s own',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    await titan.chat({ text: 'words of the owner' })
+    const sent = await runCli({
+      args: [
+        'send',
+        '--titan',
+        titan.id,
+        '--text',
+        'words of another agent',
+      ],
+      env: {
+        ...process.env,
+        OTHRYS_ACTOR: 'agent:titan-hades',
+      },
+    })
+    expect(
+      sent.status,
+      sent.stderr,
+    ).toBe(0)
+    const ownerLines = async () => ((await chat({
+      titan,
+      args: [
+        '--kinds',
+        'owner',
+      ],
+    })).lines ?? []).map((line: string) => line.split(' ').slice(2)
+      .join(' '))
+    await until({
+      what: 'the chat log to hold both messages',
+      check: async () => (await ownerLines()).length === 2,
+    })
+    expect(await ownerLines()).toEqual([
+      'owner words of the owner',
+      'owner via titan-hades words of another agent',
+    ])
+
+    page.close()
+  },
+)
+
+test(
   'opening a conversation with two finished turns logs each question beside its reply',
   async () => {
     const titan = await othrys.titan()

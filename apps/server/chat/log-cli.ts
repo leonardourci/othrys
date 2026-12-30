@@ -6,7 +6,7 @@ import { loadTitan } from '#store/store.ts'
 import { milestoneLabels } from './chat-messages.ts'
 
 const lineText = ({ line }: { line: ChatLine }) =>
-  `${line.n} ${line.at} ${line.kind} ${line.text.replaceAll(
+  `${line.n} ${line.at} ${line.kind}${line.sender ? ` via ${line.sender}` : ''} ${line.text.replaceAll(
     /\r\n?|\n/g,
     ' ',
   )}${line.full ? ` [full: ${line.full}]` : ''}`
