@@ -288,7 +288,7 @@ export function commentReply({
   return sections.join('\n\n')
 }
 
-const cutComment = ({ text }: { text: string }) => {
+export const cutComment = ({ text }: { text: string }) => {
   if (text.length <= COMMENT_PREVIEW) {
     return text
   }

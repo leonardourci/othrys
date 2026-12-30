@@ -206,6 +206,12 @@ const CHIP_RESTRICTION = {
   message: 'Use Chip, ChipButton, ChipLink or AddChip from #web-shared/ui/chip.tsx instead of writing a chip by hand.',
 }
 
+const FILTER_BUTTON = 'apps/web/src/shared/ui/filter-button.tsx'
+const FILTER_RESTRICTION = {
+  selector: 'JSXAttribute[name.name=/^(?:name|icon)$/][value.value="filter"]',
+  message: 'Use FilterButton from #web-shared/ui/filter-button.tsx, with FilterChoices and FilterChip from filter-choices.tsx for what it holds.',
+}
+
 const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
 const SCREEN_AWAKE = 'apps/web/src/voice/screen-awake.ts'
 const WAKE_LOCK_RESTRICTION = {
@@ -776,7 +782,24 @@ export default tseslint.config(
   },
   {
     files: STYLED_WEB,
-    ignores: [RUNTIME_STYLE],
+    ignores: [
+      RUNTIME_STYLE,
+      FILTER_BUTTON,
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...STYLE_RESTRICTIONS,
+        CHIP_RESTRICTION,
+        FILTER_RESTRICTION,
+        DOM_STYLE_RESTRICTION,
+        HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [FILTER_BUTTON],
     rules: {
       'no-restricted-syntax': [
         'error',

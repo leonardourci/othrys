@@ -18,7 +18,6 @@ import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type Mo
 import type { SentPlace } from '#chat/comment-message.ts'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { CardText } from './card-text.tsx'
-import { shortModel } from '#web-accounts/model-chip.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
 import { TaskDescription, TaskTitle } from './task-text.tsx'
@@ -189,27 +188,10 @@ const summaryWidths = ({ panel }: { panel: HTMLElement }): PanelSize => ({
 })
 
 const summaryBasis = ({ width }: { width?: number }) => {
-  const insets = '2 * var(--chat-inset)'
+  const insets = '2 * var(--chat-pad)'
   const chosen = width === undefined ? `calc(50% - ${insets})` : `${width}px`
 
   return `clamp(${SMALLEST_FOCUS_PANEL}px, ${chosen}, calc(100% - ${SMALLEST_FOCUS_PANEL}px - ${insets}))`
-}
-
-function startedText({ card }: { card: CardData }): string {
-  const {
-    model = card.settings?.model,
-    effort = card.settings?.effort,
-    account = card.agent?.account,
-  } = card.launch?.record ?? {}
-  const shown = model && shortModel({ model }).replace(
-    /^[a-z]+$/,
-    name => name.charAt(0).toUpperCase() + name.slice(1),
-  )
-
-  return [
-    `Started${account ? ` on ${account}` : ''}${shown ? ` with ${shown}` : ''}`,
-    effort && `effort ${effort}`,
-  ].filter(Boolean).join(', ')
 }
 
 export const TitanCard = memo(function TitanCard({
@@ -426,6 +408,7 @@ export const TitanCard = memo(function TitanCard({
     chatBelow,
     chatBeside,
   })
+  const contentMargin = chatBeside ? 'mx-(--chat-pad)' : 'mx-(--chat-inset)'
   const besideStyle = chatBeside ? { flexBasis: summaryBasis({ width: summaryWidth }) } : {}
   const [
     draggedHeight,
@@ -808,7 +791,7 @@ export const TitanCard = memo(function TitanCard({
       <CardContent className={floating ? '-mx-2.25 px-2.25' : ''}>
         <header
           data-card-header
-          className={floating ? 'mx-(--chat-inset) flex shrink-0 flex-col gap-1.5' : 'contents'}
+          className={floating ? `${contentMargin} flex shrink-0 flex-col gap-1.5` : 'contents'}
         >
           {!floating && closedSummary}
           {!floating && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
@@ -892,7 +875,7 @@ export const TitanCard = memo(function TitanCard({
           <div className={`card-open-content flex min-h-0 flex-1 pt-1.5 ${chatBeside ? '' : 'flex-col'} ${openLayout}`}>
             <div
               hidden={chatOnly}
-              className={`card-details relative mx-(--chat-inset) flex min-w-0 flex-col [&[hidden]]:hidden ${detailsLayout}`}
+              className={`card-details relative flex min-w-0 flex-col [&[hidden]]:hidden ${contentMargin} ${detailsLayout}`}
               style={runtimeStyle(chatBelow ? {
                 flexBasis: draggedHeight ?? savedHeight,
                 minHeight: SMALLEST_SUMMARY,
@@ -987,26 +970,7 @@ export const TitanCard = memo(function TitanCard({
                 {labels}
               </CardPanel>
               <CardPanel ref={activityScroll.ref} {...panel({ id: 'activity' })}>
-                {showsActivity && (
-                  <>
-                    {!!card.ask?.length && (
-                      <CardSection heading="Your words">
-                        {card.ask.map(entry => (
-                          <div key={`${entry.at}-${entry.message ?? ''}`} className="card-owner-words [&+&]:mt-1.5">
-                            <CardText card={card} text={entry.text} />
-                            <p className="muted small">{relativeTime({
-                              at: entry.at,
-                              now,
-                            })}
-                            </p>
-                          </div>
-                        ))}
-                      </CardSection>
-                    )}
-                    {card.launch && <p className="muted small">{startedText({ card })}</p>}
-                    {children}
-                  </>
-                )}
+                {showsActivity && children}
               </CardPanel>
               {chatBeside && (
                 <Resize

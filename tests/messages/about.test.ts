@@ -1,0 +1,157 @@
+// Runs for: apps/server/cli, apps/server/messages
+// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that does not exist is refused with the list, and an ordinary update stays as it was written.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, test } from 'vitest'
+import { agentCli, startOthrys, until, type Othrys } from '../setup/othrys.ts'
+
+const KINDS = 'decision, learning, next, update'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+test(
+  'a worker says what its report is about, and an unknown kind writes nothing',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'report-kinds' })
+    const caller = titan.as({ session: worker })
+    const report = ({ args }: { args: string[] }) => [
+      'task',
+      ...args,
+    ]
+
+    for (const args of [
+      [
+        'note',
+        'Keep the old file',
+        '--about',
+        'decision',
+      ],
+      [
+        'reply',
+        'Learned: the list scrolls by itself',
+        '--about',
+        'learning',
+      ],
+      [
+        'status',
+        'done',
+        'The longest list',
+        '--about',
+        'next',
+      ],
+      [
+        'note',
+        'Halfway through',
+        '--about',
+        'update',
+      ],
+    ]) {
+      await caller.run({ args: report({ args }) })
+    }
+
+    const flagFirst = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        '--about',
+        'decision',
+        'note',
+        'One feed',
+      ],
+    })
+    expect(flagFirst.status).toBe(0)
+    const unknown = await caller.refused({
+      args: report({
+        args: [
+          'note',
+          'I like it',
+          '--about',
+          'opinion',
+        ],
+      }),
+    })
+    expect(unknown.code).toBe('VALIDATION_ERROR')
+    expect(unknown.help?.join(' ')).toContain(KINDS)
+    const wait = await caller.refused({
+      args: report({
+        args: [
+          'status',
+          'waiting',
+          'Titan: the answer',
+          '--about',
+          'decision',
+        ],
+      }),
+    })
+    expect(wait.code).toBe('VALIDATION_ERROR')
+    expect(readFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')).toEqual([
+      'note: Decision: Keep the old file',
+      'reply: Learned: the list scrolls by itself',
+      'done: Left to do: The longest list',
+      'note: Halfway through',
+      'note: Decision: One feed',
+    ])
+  },
+)
+
+test(
+  'Titan says what its message to a worker is about, and the worker reads it in the message',
+  async () => {
+    const titan = await othrys.titan()
+    const main = await titan.chat({ text: 'Run the work.' })
+    const { worker } = await titan.startTask({ key: 'send-kinds' })
+    const { id: task } = await titan.task({ key: 'send-kinds' })
+    const caller = titan.as({ session: main })
+    await caller.run({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--text',
+        'the search field stays on its row',
+        '--about',
+        'decision',
+      ],
+    })
+    await until({
+      what: 'the worker to hear the decision',
+      check: () => worker.received.some(text => text.includes('Decision: the search field stays on its row')),
+    })
+    const unknown = await caller.refused({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--text',
+        'the colors',
+        '--about',
+        'opinion',
+      ],
+    })
+    expect(unknown.help?.join(' ')).toContain(KINDS)
+    const withoutTask = await caller.refused({
+      args: [
+        'send',
+        '--text',
+        'the colors',
+        '--about',
+        'decision',
+      ],
+    })
+    expect(withoutTask.error).toContain('--about needs --task')
+    expect(worker.received.some(text => text.includes('the colors'))).toBe(false)
+  },
+)

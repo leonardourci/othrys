@@ -14,7 +14,7 @@ import { decideSessionFacts } from '#workers/session-facts.ts'
 import { transcriptPath } from '#agents/claude.ts'
 import { titanConfig } from '#titan/config.ts'
 import { othrysHome } from '#store/paths.ts'
-import { startOthrys, until, type Titan, type Output, type Othrys } from '../setup/othrys.ts'
+import { agentCli, startOthrys, until, type AgentSession, type Titan, type Output, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -1314,5 +1314,85 @@ test(
       'task.created',
       'task.moved-in',
     ]))
+  },
+)
+
+test(
+  'a worker and Titan page through a task\'s history from their command line',
+  async () => {
+    const titan = await othrys.titan()
+    const main = await titan.chat({ text: 'Look after the past.' })
+    const { worker } = await titan.startTask({ key: 'past' })
+    const { id: task } = await titan.task({ key: 'past' })
+
+    const read = async ({
+      session,
+      flags,
+    }: {
+      session: AgentSession
+      flags: string[]
+    }) => {
+      const {
+        status,
+        output,
+      } = await agentCli({
+        session,
+        titan,
+        args: [
+          'task',
+          'history',
+          task,
+          ...flags,
+        ],
+      })
+      expect(
+        status,
+        JSON.stringify(output),
+      ).toBe(0)
+
+      return output as {
+        events: {
+          id: string
+          type: string
+          data?: { title?: string }
+        }[]
+        next: number
+      }
+    }
+
+    const first = await read({
+      session: worker,
+      flags: [
+        '--limit',
+        '2',
+      ],
+    })
+    const second = await read({
+      session: worker,
+      flags: [
+        '--limit',
+        '2',
+        '--before',
+        String(first.next),
+      ],
+    })
+    const everything = await read({
+      session: main,
+      flags: [
+        '--full',
+        '--limit',
+        '100',
+      ],
+    })
+    const ids = everything.events.map(event => event.id)
+    const start = ids.indexOf(first.events[0]!.id)
+    expect([
+      ...first.events,
+      ...second.events,
+    ].map(event => event.id)).toEqual(ids.slice(
+      start,
+      start + 4,
+    ))
+    expect(everything.events.find(event => event.type === 'task.created')?.data?.title).toBe('Task past')
   },
 )
