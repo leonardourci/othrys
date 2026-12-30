@@ -3411,10 +3411,12 @@ test(
     for (const pipe of pipes) {
       execFileSync(
         'mkfifo',
-        [join(
-          checkout,
-          pipe,
-        )],
+        [
+          join(
+            checkout,
+            pipe,
+          ),
+        ],
         { stdio: 'ignore' },
       )
       expect(lstatSync(join(
@@ -3445,15 +3447,15 @@ test(
       file,
       text,
     ] of [
-      [
-        '.env',
-        'unique settings',
-      ],
-      [
-        'cache-data/data.txt',
-        'ignored data',
-      ],
-    ]) {
+        [
+          '.env',
+          'unique settings',
+        ],
+        [
+          'cache-data/data.txt',
+          'ignored data',
+        ],
+      ]) {
       expect(readFileSync(
         join(
           saved,
