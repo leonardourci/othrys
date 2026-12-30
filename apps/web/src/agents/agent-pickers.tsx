@@ -10,7 +10,7 @@ import { PickerField, PickerShell, useModels, type CellMark } from './agent-pick
 import { useModelName } from '#web-accounts/model-names.ts'
 import { modelOptions } from '#web-accounts/model-options.ts'
 import { AccountModelPicker, accountName, type Selection } from '#web-accounts/account-model-picker.tsx'
-import { AgentSettingsMenu, choiceIcon, useFolded, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
+import { AgentSettingsMenu, choiceIcon, usePickerPlace, type FastSetting, type SettingChoice } from './agent-settings-menu.tsx'
 import { resolvedAccount, useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 import { runOrder } from '#web-accounts/run-order.ts'
 import { saveSharedSettings, useSharedSettings } from '#web-settings/shared-settings.ts'
@@ -257,10 +257,11 @@ export function AgentPickers({
   } : undefined
   const room = useRef<HTMLDivElement>(null)
   const row = useRef<HTMLDivElement>(null)
-  const folded = useFolded({
+  const place = usePickerPlace({
     room,
     row,
-  }) && foldable && !!selection
+  })
+  const folded = place.folded && foldable && !!selection
   const alert = saveError && <small role="alert">{saveError}</small>
 
   const pickers = (
@@ -333,6 +334,7 @@ export function AgentPickers({
       aria-label={label}
       ref={room}
       data-folded={folded || undefined}
+      data-own-line={place.ownLine || undefined}
     >
       <div className="agent-pickers-row flex w-max flex-none items-center gap-inherit" ref={row} inert={folded}>{pickers}</div>
       {folded && selection && (

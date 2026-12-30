@@ -44,8 +44,55 @@ const CHOICE_ICONS = {
 export const choiceIcon = ({ choice }: { choice: SettingChoice }) =>
   currentOption({ choice })?.icon ?? CHOICE_ICONS[choice.field]
 
-// True once the row is wider than the room it gets.
-export function useFolded({
+interface PickerPlace {
+  folded: boolean
+  ownLine: boolean
+}
+
+// The menu shows one arrow for all its settings, where the effort has an arrow and side spacing of its own.
+const EFFORT_ARROW = 24
+
+// In a message box the pickers share a line with its buttons, fold into one menu when that is enough, and otherwise take a line of their own.
+function placeInBar({
+  bar,
+  room,
+  row,
+}: {
+  bar: HTMLElement
+  room: HTMLElement
+  row: HTMLElement
+}): PickerPlace {
+  const {
+    columnGap,
+    minHeight,
+  } = getComputedStyle(bar)
+  const gap = parseFloat(columnGap) || 0
+  const items = [...bar.children].filter(item => item instanceof HTMLElement)
+  const buttons = items.filter(item => !item.contains(room))
+  const taken = buttons.reduce(
+    (
+      sum,
+      button,
+    ) => sum + button.offsetWidth + gap,
+    0,
+  )
+  const beside = bar.clientWidth - taken
+  const full = row.offsetWidth
+  const fast = row.querySelector<HTMLElement>('.fast-toggle')?.offsetWidth ?? 0
+  const effort = row.querySelector('.select') ? EFFORT_ARROW : 0
+  const menu = full - fast - effort
+  // Room for Stop is kept, so the box does not grow when a turn starts.
+  const stop = buttons.some(button => button.matches('.composer-stop')) ? 0 : parseFloat(minHeight) + gap
+  const ownLine = menu > beside - stop
+
+  return {
+    ownLine,
+    folded: full > (ownLine ? bar.clientWidth : beside),
+  }
+}
+
+// Elsewhere the pickers only fold, once their row is wider than the room it gets.
+export function usePickerPlace({
   room,
   row,
 }: {
@@ -53,9 +100,12 @@ export function useFolded({
   row: RefObject<HTMLElement | null>
 }) {
   const [
-    folded,
-    setFolded,
-  ] = useState(false)
+    place,
+    setPlace,
+  ] = useState<PickerPlace>({
+    folded: false,
+    ownLine: false,
+  })
 
   useLayoutEffect(
     () => {
@@ -66,7 +116,19 @@ export function useFolded({
         return
       }
 
-      const fit = () => setFolded(rowElement.offsetWidth > roomElement.clientWidth)
+      const bar = roomElement.closest<HTMLElement>('.composer-bar')
+
+      const fit = () => {
+        const next = bar ? placeInBar({
+          bar,
+          room: roomElement,
+          row: rowElement,
+        }) : {
+          folded: rowElement.offsetWidth > roomElement.clientWidth,
+          ownLine: false,
+        }
+        setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
+      }
 
       // Folding or unfolding under the owner's focus would unmount or hide the control they are using.
       const measure = () => {
@@ -106,7 +168,7 @@ export function useFolded({
     ],
   )
 
-  return folded
+  return place
 }
 
 // Arrow keys move focus between a list's rows; Backspace returns to the Settings list.
