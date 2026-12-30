@@ -56,4 +56,4 @@ Choices sent as tags before they were comments, such as `[@Monthly plan · Price
 
 ## Find an existing drawing
 
-Before making one, run `othrys drawings --project <name>` (or `othrys drawings` from a worker or project folder). It lists the project’s drawing titles, descriptions and cards as text without reading HTML or pictures. Open only a matching entry. Publish with `othrys drawing --page <file.html> --description "what it shows"`; when left out, the title is used as the description. Older drawings without a description have an empty description in the list.
+Before making one, run `othrys drawings --project <name>` (or `othrys drawings` from a worker or project folder). It lists the project’s drawing titles, descriptions and cards as text without reading HTML or pictures. Open only a matching entry. Publish with `othrys drawing --page <file.html> --description "what it shows"`; when left out, the drawing keeps its earlier description, or takes its title. Older drawings without a description have an empty description in the list.

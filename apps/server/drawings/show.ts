@@ -123,12 +123,14 @@ export async function showDrawing({
         name,
       })
       const known = card.drawings?.find(drawing => drawing.name === name)
-      const summary = description?.trim() || known?.description || title
+      const requestedDescription = description?.trim()
+      const summary = requestedDescription || known?.description || title
+      const sameDescription = !requestedDescription || known?.description === requestedDescription
 
       const unchanged = newest?.digest === digest
         && newest.onlyOn === onlyOn
         && newest.onlyIn === onlyIn
-        && known?.description === summary
+        && sameDescription
 
       if (unchanged) {
         return { skipped: 'unchanged' }
