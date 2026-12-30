@@ -1,3 +1,4 @@
+import { ranInReleasedCopy } from '#projects/copy-pool.ts'
 import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { copySettling } from '#projects/copy-lease.ts'
@@ -98,10 +99,10 @@ export async function sendToAllowedAccount({
     && request.expectedSession !== card.sessionIds?.[0]
   const effective = titanDispatch({ state })
   const moves = card.agent?.host === 'othrys' && !controls && !forAnotherSession
-    && accountTakenFrom({
+    && (ranInReleasedCopy({ card }) || accountTakenFrom({
       card,
       effective,
-    }) !== undefined
+    }) !== undefined)
 
   if (!moves) {
     return undefined

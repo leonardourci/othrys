@@ -1,7 +1,8 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
-import { commonDir, git, onBranch } from './git.ts'
+import { COPY_TIMEOUT_MS, commonDir, git, onBranch } from './git.ts'
 import { checkCopy, innerWorktreesDeepestFirst, removeCopy } from './copy-check.ts'
 import { linksToCopy, takeOutFiles } from './copy-files.ts'
 import type { TitanProject, TaskCopy } from './model.ts'
@@ -25,6 +26,7 @@ import { isFolder } from '#store/folders.ts'
 const claims = new Map<string, {
   titanId: string
   task?: string
+  released: PromiseWithResolvers<boolean>
 }>()
 const POOL_IDLE = 2
 export const RELEASED_COPY_KEPT = 'Released copy kept: '
@@ -342,6 +344,7 @@ async function claim({
             {
               titanId,
               task,
+              released: Promise.withResolvers<boolean>(),
             },
           )
         },
@@ -353,7 +356,9 @@ async function claim({
 }
 
 export function unclaim({ path }: { path: string }): void {
+  const held = claims.get(path)
   claims.delete(path)
+  held?.released.resolve(true)
 }
 
 export const reservedCopies = ({ titanId }: { titanId: string }): string[] =>
@@ -370,20 +375,61 @@ export const reservingTaskCopy = ({
 }): boolean =>
   [...claims.values()].some(owner => owner.titanId === titanId && owner.task === task)
 
-export function take({
+export async function take({
   titanId,
   card,
   path,
+  waitForRelease = false,
 }: {
   titanId: string
   card?: Card
   path: string
+  waitForRelease?: boolean
 }): Promise<boolean> {
-  return claim({
-    titanId,
-    task: card?.id,
-    path,
-  })
+  const deadline = Date.now() + COPY_TIMEOUT_MS
+
+  while (Date.now() < deadline) {
+    const reserved = claims.get(path)
+
+    if (await claim({
+      titanId,
+      task: card?.id,
+      path,
+    })) {
+      return true
+    }
+
+    const held = claims.get(path) ?? reserved
+    const remaining = deadline - Date.now()
+
+    if (!waitForRelease || !held || remaining <= 0) {
+      return false
+    }
+
+    const timeout = new AbortController()
+
+    try {
+      const released = await Promise.race([
+        held.released.promise,
+        delay(
+          remaining,
+          false,
+          {
+            signal: timeout.signal,
+            ref: false,
+          },
+        ),
+      ])
+
+      if (!released) {
+        return false
+      }
+    } finally {
+      timeout.abort()
+    }
+  }
+
+  return false
 }
 
 export async function freshSlot({

@@ -1,12 +1,14 @@
-// Runs for: apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/projects, apps/server/routine-helper, apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
 // Holds: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { prepareWorkerLogFile } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
 import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
+import { createProject } from '../setup/projects.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { startOthrys, until, othrys as installedCli, parsed, type Othrys } from '../setup/othrys.ts'
 
@@ -1129,5 +1131,174 @@ test.each([
       expect(next.received.filter(text => text.includes('Take this waiting message'))).toHaveLength(1)
       expect(worker.received.some(text => text.includes('Take this waiting message'))).toBe(false)
     }
+  },
+)
+
+test.each([
+  {
+    command: 'task send',
+    harness: 'claude',
+    kept: false,
+    failStart: false,
+  },
+  {
+    command: 'send',
+    harness: 'claude',
+    kept: true,
+    failStart: false,
+  },
+  {
+    command: 'task send',
+    harness: 'codex',
+    kept: false,
+    failStart: true,
+  },
+])(
+  '$command to a done card starts fresh on its old branch ($harness, retained: $kept, failed start: $failStart)',
+  async ({
+    command,
+    harness,
+    kept,
+    failStart,
+  }) => {
+    const titan = await othrys.titan()
+    const name = `follow-up-${harness}-${command.replaceAll(
+      ' ',
+      '-',
+    )}`
+    await createProject({
+      titan,
+      landing: 'branch',
+      name,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'finished',
+        '--title',
+        'Finished work',
+        '--project',
+        name,
+        '--harness',
+        harness,
+      ],
+    })
+    const card = await titan.task({ key: 'finished' })
+    const original = await titan.agent({
+      cwd: loadTitan({ titanId: titan.id }).state.cards[card.id]!.folder!,
+    })
+    await until({
+      what: 'the original turn finishes',
+      check: () => original.answered === 1,
+    })
+    const branch = git({
+      cwd: original.cwd,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+        '--actor',
+        'titan',
+      ],
+    })
+    await until({
+      what: 'the done card releases its copy',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.copy?.state === 'removed',
+    })
+    const retainedFile = join(
+      original.cwd,
+      'unfinished.txt',
+    )
+
+    if (kept) {
+      writeFileSync(
+        retainedFile,
+        'Keep this work',
+      )
+    }
+
+    const held = failStart ? othrys.codex.holdStart({ task: card.id }) : undefined
+    onTestFinished(() => held?.release())
+    const args = command === 'task send'
+      ? [
+        'task',
+        'send',
+        'finished',
+        '--harness',
+        harness,
+        '--text',
+        'Check the export again',
+      ]
+      : [
+        'send',
+        '--task',
+        'finished',
+        '--actor',
+        'titan',
+        '--text',
+        'Check the export again',
+      ]
+    await titan.owner({ args })
+
+    if (held) {
+      await until({
+        what: 'the fresh provider to start opening',
+        check: held.entered,
+      })
+      await held.die()
+      held.release()
+      await until({
+        what: 'the failed start to leave a retryable receipt',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.some(reply => reply.text === 'Check the export again' && reply.state === 'failed'),
+      })
+      await othrys.restart({ restored: titan })
+      await titan.owner({ args })
+    }
+
+    const provider = harness === 'claude' ? othrys.claude : othrys.codex
+    const fresh = await until({
+      what: 'the follow-up reaches a fresh worker',
+      check: () => {
+        const failed = loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.filter(reply => reply.text === 'Check the export again').at(-1)
+
+        if (failed?.state === 'failed') {
+          throw new Error(`Follow-up failed: ${failed.detail}`)
+        }
+
+        return provider.sessions.find(session => session.env.OTHRYS_ACTOR === `worker:${card.id}` && session.id !== original.id && session.received.some(text => text.includes('Check the export again')))
+      },
+    })
+    expect(fresh.resumed).toBe(false)
+
+    if (kept) {
+      expect(readFileSync(
+        retainedFile,
+        'utf8',
+      )).toBe('Keep this work')
+    }
+
+    expect(git({
+      cwd: fresh.cwd,
+      args: [
+        'branch',
+        '--show-current',
+      ],
+    })).toBe(branch)
+    expect(fresh.received[0]).toContain('Read the card record first')
+    expect(fresh.received[0]).toContain('bs=8192 count=1 skip=0')
+    expect(fresh.received[0]).toContain('--before')
+    expect(fresh.received[0]).toContain('never read the whole conversation')
+    await until({
+      what: 'the follow-up receipt is delivered',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.some(reply => reply.text === 'Check the export again' && reply.state === 'delivered'),
+    })
   },
 )
