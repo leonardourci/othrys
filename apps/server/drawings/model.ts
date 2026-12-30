@@ -40,6 +40,10 @@ export type DrawingEvent = EventBase & (
     }
   }
   | {
+    type: 'task.drawings-pruned'
+    data: Record<string, never>
+  }
+  | {
     type: 'task.drawing-seen'
     data: {
       name: string

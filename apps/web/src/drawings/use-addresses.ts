@@ -22,7 +22,7 @@ export function useDrawingPages({
   wanted: boolean
 }) {
   const drawings = card.drawings ?? []
-  const versions = drawings.map(drawing => `${drawing.name}:${drawing.versions.length}`).join(',')
+  const versions = drawings.map(drawing => `${drawing.name}:${drawing.versions.map(version => version.number).join('.')}`).join(',')
   const {
     value,
     error,
@@ -48,7 +48,11 @@ export function useDrawingPages({
     }: {
       name: string
       version: number
-    }) =>
-      value?.find(drawing => drawing.name === name)?.addresses[version - 1],
+    }) => {
+      const drawing = drawings.find(drawing => drawing.name === name)
+      const index = drawing?.versions.findIndex(known => known.number === version) ?? -1
+
+      return value?.find(drawing => drawing.name === name)?.addresses[index]
+    },
   }
 }

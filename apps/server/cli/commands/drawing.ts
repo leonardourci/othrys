@@ -8,7 +8,7 @@ import { workerIdentity } from '#workers/worker-identity.ts'
 
 export const drawingCommand = defineCommand({
   name: 'drawing',
-  summary: 'Shows an HTML page on a task as a drawing. The same page shown again becomes its next version; older versions stay.',
+  summary: 'Shows an HTML page on a task as a drawing. The same page shown again becomes its next version; older versions stay until the card is finished.',
   example: 'othrys drawing --page limits.html',
   flags: {
     page: {

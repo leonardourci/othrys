@@ -1,6 +1,12 @@
-// Runs for: apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
+// Runs for: apps/server/tasks, apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { gunzipSync } from 'node:zlib'
+import { drawingFile } from '#drawings/files.ts'
+import { editSettings } from '../setup/settings-file.ts'
+import { readSettings } from '#settings/store.ts'
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, comments name the steps to each state of the page once, and a choice tag from before choices were comments stays readable.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -1356,5 +1362,138 @@ test(
     ]) {
       expect(saved({ steps })).toBeUndefined()
     }
+  },
+)
+
+test(
+  'cleanup refuses to lose older pages when the last version is missing or corrupt, and reads legacy HTML',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'safe-drawing',
+        '--title',
+        'Safe drawing',
+      ],
+    })
+    const { id } = await titan.task({ key: 'safe-drawing' })
+    const healthy = pageIn({ folder: 'healthy-drawing' })
+    healthy.draw({ body: 'Healthy old' })
+    const healthyFirst = await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        healthy.page,
+      ],
+    })
+    healthy.draw({ body: 'Healthy newest' })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        healthy.page,
+      ],
+    })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'safe-drawing' })
+    const show = () => titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        id,
+        '--page',
+        page,
+      ],
+    })
+    draw({ body: 'Old page' })
+    const first = await show()
+    draw({ body: 'Newest page' })
+    await show()
+    const card = loadTitan({ titanId: titan.id }).state.cards[id]!
+    const latest = card.drawings![1]!.versions.at(-1)!
+    const place = {
+      titan: titan.id,
+      task: id,
+      name: 'safe-drawing',
+      digest: latest.digest,
+    }
+    const file = drawingFile({
+      home: othrysHome(),
+      place,
+    })
+    unlinkSync(`${file}.gz`)
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    await until({
+      what: 'cleanup enabled',
+      check: () => readSettings().settings.doneAfterHours === 0,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        id,
+        'done',
+      ],
+    })
+
+    const refused = async () => {
+      await flushLogs()
+
+      return logFiles().flatMap(({ path }) => readFileSync(
+        path,
+        'utf8',
+      ).split('\n'))
+        .filter(Boolean)
+        .map(line => JSON.parse(line))
+        .filter(line => line.operation === 'task.cleanup' && line.taskId === id && line.status.startsWith('skipped:'))
+    }
+
+    await until({
+      what: 'cleanup refuses the missing latest page',
+      check: async () => (await refused()).length >= 1,
+    })
+    expect((await fetch(first.address)).status).toBe(200)
+    expect((await fetch(healthyFirst.address)).status).toBe(200)
+    writeFileSync(
+      `${file}.gz`,
+      'broken gzip',
+    )
+    await othrys.restart()
+    await until({
+      what: 'cleanup refuses the corrupt latest page',
+      check: async () => (await refused()).length >= 2,
+    })
+    expect((await fetch(first.address)).status).toBe(200)
+    expect((await fetch(healthyFirst.address)).status).toBe(200)
+    unlinkSync(`${file}.gz`)
+    writeFileSync(
+      file,
+      '<!doctype html>Legacy latest',
+    )
+    await othrys.restart()
+    await until({
+      what: 'legacy latest retained and compressed',
+      check: () => {
+        const drawings = loadTitan({ titanId: titan.id }).state.cards[id]?.drawings
+
+        return drawings?.every(drawing => drawing.versions.length === 1)
+      },
+    })
+    expect(existsSync(file)).toBe(false)
+    expect(gunzipSync(readFileSync(`${file}.gz`)).toString()).toContain('Legacy latest')
+    expect((await fetch(first.address)).status).toBe(404)
   },
 )

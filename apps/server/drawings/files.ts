@@ -1,4 +1,7 @@
-import { lstatSync, readFileSync } from 'node:fs'
+import { TitanError } from '#store/errors.ts'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import type { Card } from '#tasks/model.ts'
+import { lstatSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { taskFiles } from '#store/file-home.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
@@ -60,8 +63,8 @@ export function saveDrawing({
     durable: true,
   })
   replaceFile({
-    path,
-    text: html,
+    path: `${path}.gz`,
+    text: gzipSync(html),
   })
 }
 
@@ -76,6 +79,15 @@ export function readDrawing({
     home,
     place,
   })
+
+  const compressed = `${path}.gz`
+
+  if (lstatSync(
+    compressed,
+    { throwIfNoEntry: false },
+  )?.isFile()) {
+    return gunzipSync(readFileSync(compressed))
+  }
 
   return lstatSync(
     path,
@@ -140,3 +152,87 @@ export const opensDrawing = ({
   opens: opensOne(place),
   key,
 })
+
+export function pruneDrawingFiles({
+  home,
+  titan,
+  card,
+}: {
+  home: string
+  titan: string
+  card: Card
+}): void {
+  const obsoleteFiles: string[] = []
+
+  for (const drawing of card.drawings ?? []) {
+    const latest = drawing.versions.at(-1)
+
+    if (!latest) {
+      continue
+    }
+
+    const place = {
+      titan,
+      task: card.id,
+      name: drawing.name,
+      digest: latest.digest,
+    }
+    const html = readDrawing({
+      home,
+      place,
+    })
+
+    if (!html) {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: 'The newest drawing is missing; older versions stay',
+      })
+    }
+
+    saveDrawing({
+      home,
+      place,
+      html: html.toString('utf8'),
+    })
+    const verified = readDrawing({
+      home,
+      place,
+    })
+
+    if (!verified?.equals(html)) {
+      throw new TitanError({
+        code: 'WRITE_FAILED',
+        message: 'The newest drawing could not be verified; older versions stay',
+      })
+    }
+
+    const folder = drawingFolder({
+      home,
+      ...place,
+    })
+    const oldDigests = new Set(drawing.versions.slice(
+      0,
+      -1,
+    ).map(version => version.digest))
+    oldDigests.delete(latest.digest)
+    const obsolete = [...oldDigests].flatMap(digest => [
+      `${digest}.html`,
+      `${digest}.html.gz`,
+    ])
+    obsolete.push(`${latest.digest}.html`)
+
+    obsoleteFiles.push(...obsolete.map(file => join(
+      folder,
+      file,
+    )))
+  }
+
+  for (const path of obsoleteFiles) {
+    if (lstatSync(
+      path,
+      { throwIfNoEntry: false },
+    )?.isFile()) {
+      unlinkSync(path)
+    }
+  }
+}
