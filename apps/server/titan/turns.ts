@@ -668,8 +668,11 @@ export function createTitanTurns({
         id,
         ...carried,
       ]
-      const bringsNewMessage = state.titanMessages?.some(message => inputs.includes(message.id)
-        && triesAtOnce({ actor: message.actor }) && !waitsForQuota({ message }))
+      const bringsNewMessage = state.titanMessages?.some(message => {
+        const handedNow = inputs.includes(message.id) || id === inscribeAskId({ message })
+
+        return handedNow && triesAtOnce({ actor: message.actor }) && !waitsForQuota({ message })
+      })
 
       if (bringsNewMessage) {
         tryAccount({
