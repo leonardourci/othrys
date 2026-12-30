@@ -28,7 +28,7 @@ type RetriedTest = {
 const TITLE = 'Passed only when run again'
 const OUTSIDE_TESTS = 'the file outside its tests'
 const STACK_START = /\n\s+at /
-const NEVER_GREEN_AFTER_A_RETRY = /^tests\/(hypnos|schedules)\//
+const NEVER_GREEN_AFTER_A_RETRY = /^tests\/(?:(?:hypnos|schedules)\/|titan\/notices\.test\.ts$)/
 
 const readReport = ({ path }: { path: string }): Report => JSON.parse(readFileSync(
   path,
