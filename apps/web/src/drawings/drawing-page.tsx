@@ -311,6 +311,7 @@ export function DrawingPage({
     <iframe
       ref={frame}
       src={address}
+      name={base.scheme}
       aria-label={title}
       sandbox={LOCKED_IN}
       tabIndex={still ? -1 : undefined}
