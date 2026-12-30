@@ -1,3 +1,4 @@
+import { requirePremiumRequest } from '#accounts/premium-request.ts'
 import { schedulesChanged } from './changes.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -122,12 +123,16 @@ export function saveSchedule({
   now,
   preserveTime = false,
   mostHours = MOST_HOURS,
+  ask,
+  message,
 }: {
   input: unknown
   actor: string
   now: number
   preserveTime?: boolean
   mostHours?: number
+  ask?: string
+  message?: string
 }): Schedule {
   const parsed = scheduleSchema.safeParse(input)
 
@@ -140,6 +145,18 @@ export function saveSchedule({
 
   const schedule = parsed.data
   const existing = readSchedules({ deleted: true }).find(saved => saved.id === schedule.id)
+
+  if (schedule.action.kind === 'worker') {
+    requirePremiumRequest({
+      titanId: schedule.titanId,
+      actor,
+      at: new Date(now).toISOString(),
+      level: schedule.action.level,
+      ...schedule.action.agent,
+      ask,
+      message,
+    })
+  }
 
   if (existing?.issue) {
     throw new TitanError({
