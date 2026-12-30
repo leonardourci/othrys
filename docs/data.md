@@ -94,9 +94,15 @@ If a harness deletes its native transcripts, replies missing from the Titan's ch
 
 Remove a Titan through the UI so its task copies and running work are settled before removal. Othrys deletes the copies it made itself; a folder made by a project’s own copy command stays where it is.
 
+### Automatic backup retention
+
+Othrys removes its own migration backups after seven days of observed healthy running time. The clock starts after startup succeeds, adds up across ordinary restarts and successful upgrades, excludes downtime and resets after a failed startup, including a home-format preflight failure. It does not use a backup's file date. New backup producers record provenance and file identity under `runtime/backup-provenance/`; the health counters and any removal in progress live in `runtime/backup-retention.json`, and `runtime/backup-failed-start` records a failed preflight without opening the home. A damaged record disables cleanup and is logged. To keep an Othrys backup longer, move it outside `backups/`.
+
+Existing `before-titans.json` and `before-format-2/` backups are recognized by their Othrys metadata. Timestamped `memory-files-*` and `save-session-turns-*` copies are recognized only when their folders match the migration scripts, including Titan logs. Other entries, linked entries, replacements of recorded backups and unmarked archive copies stay untouched and are named by `home.backup.unmanaged` in the diagnostic logs. Cleanup first records its decision, renames an eligible backup aside, checks its identity, then removes it; a later start finishes a removal interrupted by a stop. Chat logs and unrelated files are outside this cleanup.
+
 ### Going back to Othrys 0.5.0
 
-Othrys 0.5.0 refuses a home that 0.6.0 has changed. Stop Othrys, then put the saved copy in the home's place and take your repository copies along:
+Othrys 0.5.0 refuses a home that 0.6.0 has changed. While the automatic backup is retained, or using a copy you kept elsewhere, stop Othrys, then put the saved copy in the home's place and take your repository copies along:
 
 ```sh
 mv ~/.othrys ~/.othrys-0.6

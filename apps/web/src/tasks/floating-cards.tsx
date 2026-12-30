@@ -229,7 +229,7 @@ const FLOATING_SHELL = 'relative inset-auto h-full w-floating-card max-w-full ro
 const FOCUS_MIN_WIDTH = 640
 const FOCUS_MARGIN = 32
 const FOCUS_SHELL = 'fixed inset-0 m-auto h-focus-height w-focus-width rounded-card shadow-dialog'
-const DRAWING_SHELL = 'fixed inset-0 h-dvh max-h-none w-screen max-w-none pt-window-top'
+const DRAWING_SHELL = 'fixed inset-0 h-dvh max-h-none w-screen max-w-none pt-topbar-height'
 const CARD_BESIDE_DRAWING = 'relative flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
 const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-2/3 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
 

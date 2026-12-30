@@ -12,6 +12,7 @@ import { appendJournal } from '#store/journal.ts'
 import { othrysHome, within } from '#store/paths.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
+import { recordBackup } from '#store/backups.ts'
 import { realFolder } from '#titan/folders.ts'
 import { registerOwnLogins } from '#titan/limit-edit.ts'
 import { agentAccounts, readSettingsFile, settingsChangesPath, settingsPath, type ProjectSettings, type SettingsDocument, type TitanSettings } from './file.ts'
@@ -532,6 +533,11 @@ function keepCopy({ settings }: { settings: unknown }): void {
       null,
       2,
     )}\n`,
+  })
+  recordBackup({
+    home: othrysHome(),
+    path: copy,
+    kind: 'titans',
   })
 }
 
