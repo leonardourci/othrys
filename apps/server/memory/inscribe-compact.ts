@@ -34,6 +34,23 @@ export function heldInscribeCompact({ state }: { state: TitanState }) {
     && ownerActor({ actor: input.actor }) && inscribeCompactCommand({ text: input.text }))
 }
 
+export function inscribeAskWithdrawn({
+  state,
+  id,
+}: {
+  state: TitanState
+  id: string
+}): boolean {
+  if (!id.startsWith(ASK_PREFIX)) {
+    return false
+  }
+
+  const held = heldInscribeCompact({ state })
+  const command = state.titanMessages?.find(message => message.id === held?.id) ?? held
+
+  return !command || inscribeAskId({ message: command }) !== id
+}
+
 function saveRequest({
   state,
   command,

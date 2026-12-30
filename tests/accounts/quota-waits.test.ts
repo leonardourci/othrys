@@ -16,6 +16,10 @@ import { taskFolder } from '../setup/task-folder.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
+// KEEP: A waiting Othrys schedules about 3 steps between two checks; one that keeps asking schedules over 50.
+const BUSY_STEPS_PER_CHECK = 20
+const WAITING_CHECKS = 50
+
 const FIRST_ACCOUNTS = [
   'claude:test',
   'codex:test',
@@ -2502,6 +2506,17 @@ test.each([
       titan,
       text: behind,
     })
+    const scheduled = vi.spyOn(
+      globalThis,
+      'setImmediate',
+    )
+    onTestFinished(() => scheduled.mockRestore())
+    let checks = 0
+    await until({
+      what: 'Othrys to go on while the save waits for the reset',
+      check: () => ++checks > WAITING_CHECKS,
+    })
+    expect(scheduled.mock.calls.length).toBeLessThan(WAITING_CHECKS * BUSY_STEPS_PER_CHECK)
 
     if (stop) {
       const result = await titan.owner({

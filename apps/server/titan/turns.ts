@@ -19,7 +19,7 @@ import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type Contex
 import { agentChangeText } from './agent-change-text.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, runsDifferently, startsFromSummary, titanAgent } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
-import { heldInscribeCompact, inscribeAsk, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
+import { heldInscribeCompact, inscribeAsk, inscribeAskId, inscribeAskWithdrawn, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
 import { automaticInscribeInput } from '#memory/names.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -58,7 +58,7 @@ import { COMPACT_COMMAND, compactCommand } from '#agents/compaction/state.ts'
 import type { CompactInput } from '#agents/compaction/model.ts'
 import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
-import { markQuotaWaiting } from '#accounts/quota-observation.ts'
+import { markQuotaWaiting, notYetQuotaWaiting } from '#accounts/quota-observation.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
@@ -647,6 +647,10 @@ export function createTitanTurns({
     }
 
     const generation = stopGeneration
+    const stopOvertook = () => generation !== stopGeneration || inscribeAskWithdrawn({
+      state: loadTitan({ titanId }).state,
+      id,
+    })
     queuedTitan.add(id)
 
     const run = async () => {
@@ -698,7 +702,13 @@ export function createTitanTurns({
       })
 
       if (blocked) {
-        if (blocked.account) {
+        const unmarked = notYetQuotaWaiting({
+          state,
+          inputs,
+        })
+
+        // KEEP: Every write makes Othrys look at its Titans again, and that asks for the waiting save again.
+        if (blocked.account && unmarked.length) {
           await write({
             fn: ({ writer }) => markQuotaWaiting({
               writer,
@@ -710,7 +720,7 @@ export function createTitanTurns({
         return { state: 'paused' }
       }
 
-      if (generation !== stopGeneration) {
+      if (stopOvertook()) {
         return stoppedBefore({
           id,
           carried,
@@ -775,7 +785,7 @@ export function createTitanTurns({
         }),
       })
 
-      if (generation !== stopGeneration) {
+      if (stopOvertook()) {
         return stoppedBefore({
           id,
           carried,
@@ -901,7 +911,7 @@ export function createTitanTurns({
           throw new Error('Othrys is stopping')
         }
 
-        if (generation !== stopGeneration) {
+        if (stopOvertook()) {
           return stoppedBefore({
             id,
             carried,
@@ -994,7 +1004,7 @@ export function createTitanTurns({
           opening = undefined
         }
 
-        if (generation !== stopGeneration) {
+        if (stopOvertook()) {
           prepared?.close()
 
           return stoppedBefore({
@@ -1328,7 +1338,7 @@ export function createTitanTurns({
           mainTasks.add(task)
         }
 
-        if (generation !== stopGeneration) {
+        if (stopOvertook()) {
           return stoppedBefore({
             id,
             carried,
@@ -1381,7 +1391,7 @@ export function createTitanTurns({
           task: TITAN_CARD,
         })
 
-        if (generation !== stopGeneration) {
+        if (stopOvertook()) {
           return stoppedBefore({
             id,
             carried,

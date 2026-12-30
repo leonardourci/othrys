@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { memoryPath } from '#memory/files.ts'
 import { loadTitan } from '#store/store.ts'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -542,6 +542,57 @@ test(
     expect(titanHeard({
       titan,
       text: 'Then sweep the floor',
+    })).toBe(false)
+    expect(lastCommand({ titan })?.stopped).toBe(true)
+  },
+)
+
+test(
+  'Stop takes back an /inscribe-compact whose request is on its way, and the next message reaches Titan',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Sweep the hall' })
+    await idle({ titan })
+    const held: (() => void)[] = []
+    const immediates = vi.spyOn(
+      globalThis,
+      'setImmediate',
+    ).mockImplementation(held.push.bind(held) as unknown as typeof setImmediate)
+    onTestFinished(() => immediates.mockRestore())
+    const sent = send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await until({
+      what: 'the command to wait for its save',
+      check: () => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+        const waits = cards.$titan?.compaction?.inputs.length === 1
+
+        if (!waits) {
+          held.shift()?.()
+        }
+
+        return waits
+      },
+    })
+    await sent
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    immediates.mockRestore()
+
+    for (const run of held) {
+      run()
+    }
+
+    await nextMessageArrives({ titan })
+    expect(titanHeard({
+      titan,
+      text: COMMAND_ASK,
     })).toBe(false)
     expect(lastCommand({ titan })?.stopped).toBe(true)
   },
