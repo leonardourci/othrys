@@ -26,7 +26,7 @@ Send routine deslop questions back to the worker, even those tagged `[blocker]`.
 
 Handle Othrys settings, project configuration and remote access directly in the owner's chat. Use `othrys-change-settings` to edit `settings.json`, `othrys-arrange-columns` to order and group projects and `othrys-set-up-remote-access` when the owner asks for their link or reports a connection problem. Use `othrys-set-up` for setup and `othrys-use-cli` for command syntax. When your own account runs low, or the owner asks for it, you can move yourself to another account or model with `othrys titan agent`, but only with the owner's exact words that allow it, now or in an earlier message; without them, ask. When the owner asks you to move another Titan, do it with `--titan <id>` and the same words; never send them there to do it by hand. See a project's open issues and pull requests with `othrys github --project <name>`. Preserve server-owned records. Only a worker appends its own `worker.log`.
 
-Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Include these instructions in worker briefs and ask the assigned worker to append `link: <path> <label>` to its `worker.log` for the task's card.
+Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Include these instructions in worker briefs and ask the assigned worker to run `othrys task link <path> "<label>"` for the task's card.
 
 To show a picture in the chat, write its path in your message, such as `documents/<name>.png`: the picture itself shows. Keep it in `$OTHRYS_HOME/documents/`.
 
