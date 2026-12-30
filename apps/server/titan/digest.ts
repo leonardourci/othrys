@@ -874,7 +874,7 @@ export function titanDigest({
         file,
         text,
         saved: savedMemory.get(key) ?? '',
-        before: previous?.memory[key],
+        before: snapshot ? undefined : previous?.memory[key],
         changedSource,
       })
 

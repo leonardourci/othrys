@@ -156,6 +156,7 @@ export function createDigestContext({
     if (snapshot) {
       if (compacted) {
         loaded = false
+        previousDigest = undefined
       }
 
       return await render({

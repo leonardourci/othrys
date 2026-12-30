@@ -1287,14 +1287,15 @@ test(
       what: 'the compaction finishes',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
-    expect(resumed.contexts?.slice(beforeCompaction).join('\n'))
-      .toContain('Notes for lazy-message: use the green fixture.')
+    expect(resumed.contexts?.at(-1))
+      .not.toContain('Notes for lazy-message: use the green fixture.')
+    expect(resumed.contexts?.length).toBeGreaterThan(beforeCompaction)
     await titan.chat({ text: 'Work on lazy-message after compaction' })
     expect(digestOf({
       received: resumed.received,
       text: 'Work on lazy-message after compaction',
     }))
-      .not.toContain('Notes for lazy-message: use the green fixture.')
+      .toContain('Notes for lazy-message: use the green fixture.')
     await titan.owner({
       args: [
         'titan',
