@@ -617,7 +617,7 @@ export async function advanceQueues({
         brief = await taskPrompt({
           titanId,
           card: next,
-          prompt: `The previous task "${card.title}" has landed. Your folder is ${prepared.cwd}, on fresh branch ${branch} from fetched ${prepared.base}. Verify the branch and clean status before editing. Append updates to this task's worker.log.`,
+          prompt: `The previous task "${card.title}" has landed. Your folder is ${prepared.cwd}, on fresh branch ${branch} from fetched ${prepared.base}. Verify the branch and clean status before editing. Report on this task with \`othrys task note "<text>" --about <kind>\`.`,
         })
 
         const currentState = loadTitan({ titanId }).state

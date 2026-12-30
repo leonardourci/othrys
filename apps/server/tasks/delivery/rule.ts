@@ -58,7 +58,7 @@ function landingLine({
   base?: string
 }): string {
   if (rule.landing === 'branch') {
-    return `Landing: commit your work on your branch in this copy, then append your completion to worker.log. Do not push or open a pull request; ${rule.merge === 'titan' ? 'Titan' : 'the owner'} lands the branch${base ? ` onto \`${base}\`` : ''} as a fast-forward, so keep it rebased on its base.`
+    return `Landing: commit your work on your branch in this copy, then report it with \`othrys task status done "<summary>" --about <kind>\`. Do not push or open a pull request; ${rule.merge === 'titan' ? 'Titan' : 'the owner'} lands the branch${base ? ` onto \`${base}\`` : ''} as a fast-forward, so keep it rebased on its base.`
   }
 
   const merger = {
