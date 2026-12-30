@@ -1245,6 +1245,8 @@ test.each([
         'titan',
         '--text',
         'Check the export again',
+        '--about',
+        'update',
       ]
     await titan.owner({ args })
 

@@ -971,7 +971,7 @@ test(
       ],
     })).task.id}" titan="${titan.id}">`)
     expect(worker.received[0]).toContain('Brief for export')
-    expect(worker.received[0]).toContain('waiting: <what> [until <ISO time or minutes>]')
+    expect(worker.received[0]).toContain('othrys task status waiting "<what>" [--until <ISO time or minutes>]')
     expect(worker.received[0]).toContain('wait for CI in the foreground')
 
     const sent = await titan.owner({
@@ -4033,6 +4033,8 @@ test(
         'facts',
         '--text',
         'Use the shared account',
+        '--about',
+        'update',
         '--actor',
         'titan',
       ],

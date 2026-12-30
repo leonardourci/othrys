@@ -239,6 +239,8 @@ const instruct = async ({
     text,
     '--actor',
     'titan',
+    '--about',
+    'update',
   ],
 })).reply.reply as string
 

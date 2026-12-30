@@ -1,5 +1,5 @@
 // Runs for: apps/server/cli, apps/server/messages
-// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that does not exist is refused with the list, and an ordinary update stays as it was written.
+// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that is missing or does not exist is refused with the list, and an ordinary update stays as it was written.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -14,7 +14,7 @@ beforeAll(async () => {
 })
 
 test(
-  'a worker says what its report is about, and an unknown kind writes nothing',
+  'a worker says what its report is about, and a missing or unknown kind writes nothing',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'report-kinds' })
@@ -78,6 +78,17 @@ test(
     })
     expect(unknown.code).toBe('VALIDATION_ERROR')
     expect(unknown.help?.join(' ')).toContain(KINDS)
+    const missing = await caller.refused({
+      args: report({
+        args: [
+          'status',
+          'done',
+          'Finished',
+        ],
+      }),
+    })
+    expect(missing.code).toBe('VALIDATION_ERROR')
+    expect(missing.help?.join(' ')).toContain(KINDS)
     const wait = await caller.refused({
       args: report({
         args: [
@@ -142,6 +153,17 @@ test(
       ],
     })
     expect(unknown.help?.join(' ')).toContain(KINDS)
+    const missing = await caller.refused({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--text',
+        'the colors',
+      ],
+    })
+    expect(missing.code).toBe('VALIDATION_ERROR')
+    expect(missing.help?.join(' ')).toContain(KINDS)
     const withoutTask = await caller.refused({
       args: [
         'send',
