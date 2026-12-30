@@ -4222,10 +4222,10 @@ test(
       `${kept}.restore.md`,
       'utf8',
     )
-    runRestore({ text: restore })
+    const restored = runRestore({ text: restore })
     expect(readFileSync(
       join(
-        kept,
+        restored.folder,
         'nested.txt',
       ),
       'utf8',
@@ -4256,6 +4256,10 @@ test(
       titan,
       key,
     })
+    mkdirSync(
+      temp,
+      { recursive: true },
+    )
     git({
       cwd: temp,
       args: [
