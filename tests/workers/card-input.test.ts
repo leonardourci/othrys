@@ -1253,9 +1253,7 @@ test.each([
         what: 'the fresh provider to start opening',
         check: held.entered,
       })
-      const opening = othrys.codex.sessions.find(session =>
-        session.env.OTHRYS_TASK === card.id && session.id !== original.id)!
-      await opening.die!({ code: 1 })
+      await held.die()
       held.release()
       await until({
         what: 'the failed start to leave a retryable receipt',
@@ -1268,7 +1266,15 @@ test.each([
     const provider = harness === 'claude' ? othrys.claude : othrys.codex
     const fresh = await until({
       what: 'the follow-up reaches a fresh worker',
-      check: () => provider.sessions.find(session => session.id !== original.id && session.received.some(text => text.includes('Check the export again'))),
+      check: () => {
+        const failed = loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.filter(reply => reply.text === 'Check the export again').at(-1)
+
+        if (failed?.state === 'failed') {
+          throw new Error(`Follow-up failed: ${failed.detail}`)
+        }
+
+        return provider.sessions.find(session => session.env.OTHRYS_ACTOR === `worker:${card.id}` && session.id !== original.id && session.received.some(text => text.includes('Check the export again')))
+      },
     })
     expect(fresh.resumed).toBe(false)
 
