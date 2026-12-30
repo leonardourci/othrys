@@ -515,6 +515,7 @@ export function createCardInputs({
           titanId,
           task: card.id,
           actor: 'main',
+          message: true,
         })
         let previous = current && sessionId({ agent: current })
         const restoresCopy = ranInReleasedCopy({ card })
