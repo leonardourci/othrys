@@ -72,6 +72,12 @@ export function modelName({
     ONE_MILLION,
     '',
   )
+  const listed = names[model]
+
+  if (listed) {
+    return listed
+  }
+
   const name = names[id] ?? nameById({ id })
 
   if (!name) {

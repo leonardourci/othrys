@@ -1,6 +1,6 @@
 // Runs for: apps/server/agents, apps/server/accounts
 import { expect, test } from 'vitest'
-import { modelName, namesOf, optionName } from '#agents/model-name.ts'
+import { modelName, namesOf } from '#agents/model-name.ts'
 
 const names = namesOf({
   options: [
@@ -23,6 +23,11 @@ const names = namesOf({
       value: 'default',
       label: 'Default (recommended)',
       resolvedModel: 'claude-opus-5-10',
+    },
+    {
+      value: 'sonnet[1m]',
+      label: 'Sonnet',
+      resolvedModel: 'claude-sonnet-5-6',
     },
     {
       value: 'google/gemini-9-pro',
@@ -61,6 +66,10 @@ test.each([
     name: 'Claude Opus 5.10 (1M context)',
   },
   {
+    model: 'sonnet[1m]',
+    name: 'Claude Sonnet 5.6 (1M context)',
+  },
+  {
     model: 'google/gemini-9-pro',
     name: 'Gemini 9 Pro',
   },
@@ -97,18 +106,5 @@ test(
   'before any agent listed its models an alias says that it runs the latest version, never a guessed one',
   () => {
     expect(modelName({ model: 'sonnet' })).toBe('Claude Sonnet (latest)')
-  },
-)
-
-test(
-  'an agent’s own list names a model by what it resolves to',
-  () => {
-    expect(optionName({
-      option: {
-        value: 'sonnet[1m]',
-        label: 'Sonnet',
-        resolvedModel: 'claude-sonnet-5-6',
-      },
-    })).toBe('Claude Sonnet 5.6 (1M context)')
   },
 )
