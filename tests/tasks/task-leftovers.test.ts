@@ -64,7 +64,11 @@ const cleanAfter = async ({ hours }: { hours: number }) => {
 const HELD_BACK_HOURS = 1000
 const LONGER_THAN_THE_CLEANUP_LOOKS_S = 5
 
-beforeEach(() => cleanAfter({ hours: HELD_BACK_HOURS }))
+// KEEP: the cleanup takes the closed tasks of every Titan one by one, and a restart deletes the Titans of tests that passed.
+beforeEach(async () => {
+  await cleanAfter({ hours: HELD_BACK_HOURS })
+  await othrys.restart()
+})
 
 const write = ({
   root,
