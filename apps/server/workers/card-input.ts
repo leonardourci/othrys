@@ -1,3 +1,5 @@
+import { copySettling } from '#projects/copy-lease.ts'
+import { taskLease } from '#routine-helper/leases.ts'
 import { decideSession } from './sessions.ts'
 import { ranInReleasedCopy } from '#projects/copy-pool.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
@@ -458,6 +460,7 @@ export function createCardInputs({
     reply: Reply
   }) => {
     let failed = false
+    let releaseStart = () => {}
 
     const effective = titanDispatch({ state: loadTitan({ titanId }).state })
     const agent = inputAgent({
@@ -501,6 +504,18 @@ export function createCardInputs({
       }
 
       if (change === 'session') {
+        if (copySettling({
+          titanId,
+          task: card.id,
+        })) {
+          return
+        }
+
+        releaseStart = taskLease({
+          titanId,
+          task: card.id,
+          actor: 'main',
+        })
         let previous = current && sessionId({ agent: current })
         const restoresCopy = ranInReleasedCopy({ card })
 
@@ -651,6 +666,7 @@ export function createCardInputs({
         detail: error instanceof Error ? error.message : String(error),
       })
     } finally {
+      releaseStart()
       sending.delete(card.id)
 
       // KEEP: A message that came while this one failed was passed over.
