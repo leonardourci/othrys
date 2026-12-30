@@ -65,6 +65,7 @@ import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
+import { bringPackagesBack } from '#workers/packages-back.ts'
 import { WAKE_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
@@ -879,6 +880,16 @@ export function createHost({
               signal,
               spawned: track,
             },
+          })
+        }
+
+        if (taskId && !held) {
+          await bringPackagesBack({
+            titanId,
+            task: taskId,
+            folder: options.cwd,
+            env: options.env,
+            signal,
           })
         }
 

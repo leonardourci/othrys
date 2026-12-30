@@ -28,7 +28,9 @@ import { withWriter } from '#store/writer.ts'
 import type { Output } from '#cli/cli-support.ts'
 import { applyDecision } from '#store/decision.ts'
 import { CONTINUE_STOPPED_WORK, previousSessionNote, taskPrompt } from './worker-brief.ts'
-import { beginStart } from './running-starts.ts'
+import { bringPackagesBack } from './packages-back.ts'
+import { beginStart, isStarting } from './running-starts.ts'
+import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from '#messages/reply.ts'
@@ -587,6 +589,7 @@ export async function startTask({
   }
 
   const release = leased.release
+  const startsAlready = isStarting({ task: card.id })
   const start = beginStart({ task: card.id })
 
   try {
@@ -708,6 +711,27 @@ export async function startTask({
     start.signal.throwIfAborted()
 
     if (command) {
+      if (startsAlready) {
+        throw new TitanError({
+          message: `task ${card.id} is already starting`,
+          code: 'TASK_STARTING',
+          help: ['Wait for the first start, or stop it'],
+        })
+      }
+
+      if (folder) {
+        await bringPackagesBack({
+          titanId,
+          task: card.id,
+          folder,
+          env: {
+            ...process.env,
+            ...taskTempEnvironment({ task: card.id }),
+          },
+          signal: start.signal,
+        })
+      }
+
       // KEEP: What a command of the project starts is not Othrys's to stop.
       start.end()
 
