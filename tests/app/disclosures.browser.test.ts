@@ -132,34 +132,49 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const popover = page.getByRole(
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const popover = workspace.getByRole(
       'button',
       {
         name: 'Add to message',
         exact: true,
       },
     ).first()
+    const popoverPanel = page.getByRole(
+      'dialog',
+      {
+        name: 'Add to message',
+        exact: true,
+      },
+    )
     await popover.click()
-    expect(await popover.getAttribute('aria-expanded')).toBe('true')
+    await popoverPanel.waitFor()
     await popover.click()
-    expect(await popover.getAttribute('aria-expanded')).toBe('false')
+    await popoverPanel.waitFor({ state: 'hidden' })
     await popover.click()
-    expect(await popover.getAttribute('aria-expanded')).toBe('true')
+    await popoverPanel.waitFor()
     await page.keyboard.press('Escape')
 
-    const select = page.getByRole(
+    const select = workspace.getByRole(
       'combobox',
       {
         name: 'Effort',
         exact: true,
       },
     ).first()
+    const choices = page.getByRole(
+      'listbox',
+      {
+        name: 'Effort',
+        exact: true,
+      },
+    )
     await select.click()
-    expect(await select.getAttribute('aria-expanded')).toBe('true')
+    await choices.waitFor()
     await select.click()
-    expect(await select.getAttribute('aria-expanded')).toBe('false')
+    await choices.waitFor({ state: 'hidden' })
     await select.click()
-    expect(await select.getAttribute('aria-expanded')).toBe('true')
+    await choices.waitFor()
   },
 )
 
