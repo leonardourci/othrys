@@ -65,7 +65,6 @@ function opensWith({
   return message.text !== '' && (text === message.text || text.startsWith(`${message.text}${PARAGRAPH}`))
 }
 
-// Who wrote each input in a worker's transcript, where a harness records every input as the user's.
 export function taskInputs({
   card,
   events,

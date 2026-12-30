@@ -49,9 +49,10 @@ export function copyTagged({
   for (const id of asks) {
     const message = writer.state.titanMessages?.find(item => item.id === id)
 
-    // Workers, other agents and Othrys also write Titan messages; only the owner's chat counts as an ask.
-    if (!message || message.action !== 'send' || !ownerActor({ actor: message.actor })
-      || localAgentName({ actor: message.actor })) {
+    const fromOwnerChat = message && ownerActor({ actor: message.actor })
+      && !localAgentName({ actor: message.actor })
+
+    if (!message || message.action !== 'send' || !fromOwnerChat) {
       continue
     }
 

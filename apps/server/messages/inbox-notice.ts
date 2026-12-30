@@ -134,7 +134,6 @@ export function readSteeringMessages({
   })
 }
 
-// The inbox messages an input stands for, in words or by ID, and the text a resumed turn puts before them.
 export function splitInboxInput({
   text,
   task,

@@ -125,11 +125,12 @@ export function eventEntries({
       },
     })
 
-    // In a card's log an unnamed agent line is the worker's own.
-    return task === undefined ? lines : lines.map(line => ({
+    const inCardLog = task !== undefined
+
+    return inCardLog ? lines.map(line => ({
       ...line,
       sender: chatAuthor({ actor: event.actor }).sender,
-    }))
+    })) : lines
   })
 }
 

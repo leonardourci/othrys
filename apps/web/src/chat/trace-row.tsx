@@ -22,7 +22,9 @@ export const roleLabel = ({
     return assistantLabel
   }
 
-  return role === 'user' ? 'You' : SENDERS[role.split(':')[0]!] ?? role
+  const [sender = role] = role.split(':')
+
+  return role === 'user' ? 'You' : SENDERS[sender] ?? role
 }
 
 export function TraceText({ ...props }: ComponentProps<'pre'>) {
