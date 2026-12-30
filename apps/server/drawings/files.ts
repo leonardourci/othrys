@@ -68,6 +68,32 @@ export function saveDrawing({
   })
 }
 
+export function storedDrawingFile({
+  home,
+  place,
+}: {
+  home: string
+  place: DrawingPlace
+}): string | undefined {
+  const plain = drawingFile({
+    home,
+    place,
+  })
+  const compressed = `${plain}.gz`
+
+  if (lstatSync(
+    compressed,
+    { throwIfNoEntry: false },
+  )?.isFile()) {
+    return compressed
+  }
+
+  return lstatSync(
+    plain,
+    { throwIfNoEntry: false },
+  )?.isFile() ? plain : undefined
+}
+
 export function readDrawing({
   home,
   place,
@@ -75,24 +101,18 @@ export function readDrawing({
   home: string
   place: DrawingPlace
 }): Buffer | undefined {
-  const path = drawingFile({
+  const path = storedDrawingFile({
     home,
     place,
   })
 
-  const compressed = `${path}.gz`
-
-  if (lstatSync(
-    compressed,
-    { throwIfNoEntry: false },
-  )?.isFile()) {
-    return gunzipSync(readFileSync(compressed))
+  if (!path) {
+    return undefined
   }
 
-  return lstatSync(
-    path,
-    { throwIfNoEntry: false },
-  )?.isFile() ? readFileSync(path) : undefined
+  const page = readFileSync(path)
+
+  return path.endsWith('.gz') ? gunzipSync(page) : page
 }
 
 export function drawingPlace({
