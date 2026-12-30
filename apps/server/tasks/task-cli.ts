@@ -1053,7 +1053,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         }),
       })) {
         throw new TitanError({
-          message: 'choose an explicit task; use titan set to configure Titan',
+          message: 'choose an explicit task; edit titans in settings.json to configure Titan',
           code: 'VALIDATION_ERROR',
         })
       }

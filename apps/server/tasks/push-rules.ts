@@ -66,7 +66,7 @@ export function checkRevision({
     throw new TitanError({
       message: `card ${card?.id ?? '(new)'} is at revision ${revision}, not ${ifRevision}`,
       code: 'REVISION_CONFLICT',
-      help: [card ? `Run \`othrys card ${card.id}\` and retry with the current revision` : 'Use --if-revision 0 for a new card'],
+      help: [card ? `Read task ${card.id} state.md and retry with the current revision` : 'Use --if-revision 0 for a new card'],
     })
   }
 }
