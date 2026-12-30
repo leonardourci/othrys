@@ -58,7 +58,7 @@ export async function titanSend({
     meta: m,
     intent: {
       type: 'titan.message',
-      card: ref ?? TITAN_CARD,
+      card: ref ?? '$all',
     },
     decide: ({ state }) => {
       const task = ref ? findCard({
@@ -99,7 +99,7 @@ export async function titanSend({
       const decision = titanEvent({
         state,
         meta: m,
-        cardId: task?.id ?? TITAN_CARD,
+        cardId: task?.id ?? '$all',
         change: {
           type: 'titan.message',
           data: {
