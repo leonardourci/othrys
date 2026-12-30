@@ -449,11 +449,12 @@ test.each([
       what: 'Pi reports its smaller context before another prompt',
       check: async () => (await usage()).context?.used === 5,
     })
-    expect(worker.received).toHaveLength(1)
+    expect(worker.received).toHaveLength(role === 'Titan' ? 2 : 1)
+    const answeredAfterFirstCompact = worker.answered
     await send({ text: 'Continue after the first compaction' })
     await until({
       what: 'Pi answers after the first compaction',
-      check: () => worker.answered === 2,
+      check: () => worker.answered === answeredAfterFirstCompact + 1,
     })
     await send({ text: '/compact [hold] Keep the project preference' })
     await until({
@@ -466,12 +467,13 @@ test.each([
       what: 'the follow-up waits behind the running compaction',
       check: () => heldInputs().includes(heldId),
     })
-    expect(worker.received).toHaveLength(2)
+    expect(worker.received).toHaveLength(role === 'Titan' ? 4 : 2)
+    const answeredBeforeSecondRelease = worker.answered
     othrys.pi.release({ session: worker.id })
     await until({
       what: 'the second native Pi compaction ends',
       check: () => card().compaction?.operations.filter(operation => operation.trigger === 'manual'
-        && operation.state === 'done').length === 2 && worker.answered === 3
+        && operation.state === 'done').length === 2 && worker.answered === answeredBeforeSecondRelease + 1
         && heldInputs().length === 0,
     })
     expect(nativeCompactions()).toEqual([

@@ -4,6 +4,7 @@ import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { polisBefore } from '#settings/poleis-move.ts'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
+import { recordBackup } from '#store/backups.ts'
 import { titanLimit } from '#titan/limit.ts'
 import { readMemory, saveMemory, titanArchiveFile } from './files.ts'
 import { ARCHIVE_FILE } from './names.ts'
@@ -115,6 +116,14 @@ export function splitArchive(): string | undefined {
       copy,
     ),
     text,
+  })
+  recordBackup({
+    home: othrysHome(),
+    path: join(
+      othrysHome(),
+      copy,
+    ),
+    kind: 'memory-archive',
   })
 
   for (const [

@@ -315,7 +315,7 @@ export function titanConversation({
         },
       })
 
-      if (!row || row.kind === 'titan') {
+      if (!row || row.kind === 'titan' || row.kind === 'ask') {
         continue
       }
 

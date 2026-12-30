@@ -649,6 +649,15 @@ test(
     expect(await runners()).toEqual([expect.objectContaining({ version: 'before' })])
     const old = (await runners())[0]!
 
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Queued across the upgrade',
+        '--queue',
+      ],
+    })
+
     await othrys.restart({
       runnerVersion: 'after',
       restored: { id: titan.id },
@@ -657,8 +666,17 @@ test(
     letGo({ hold: 'through-upgrade' })
     await until({
       what: 'the turn to end in the records',
-      check: () => endsSaved({ titan }).length === 1,
+      check: () => endsSaved({ titan }).length >= 1,
     })
+    await gone({ pid: agent.pid })
+    await gone({ pid: old.pid })
+    const queued = await until({
+      what: 'the queued message to reach the resumed conversation',
+      check: () => heardWith({ text: 'Queued across the upgrade' })[0],
+    })
+    expect(queued.thread).toBe(agent.thread)
+    expect(queued.parent).not.toBe(old.pid)
+    expect(heardWith({ text: 'Queued across the upgrade' })).toHaveLength(1)
 
     const next = await tell({
       titan,
@@ -681,6 +699,21 @@ test(
       ],
     }).catch((error: Error) => ({ runner: error.message }))
     expect(check.runner).toContain('after (process ')
+
+    await finished({ titan })
+    await othrys.restart({
+      runnerVersion: 'before',
+      restored: { id: titan.id },
+    })
+    const back = await tell({
+      titan,
+      text: 'Continue after going back',
+    })
+    expect(back.thread).toBe(agent.thread)
+    expect(back.parent).not.toBe(next.parent)
+    expect(heardWith({ text: 'Go on in the new runner' })).toHaveLength(1)
+    expect(heardWith({ text: 'Continue after going back' })).toHaveLength(1)
+    expect(heardWith({ text: 'Queued across the upgrade' })).toHaveLength(1)
   },
 )
 

@@ -181,6 +181,7 @@ export interface Card {
   reminder?: TaskReminder
   doneAt?: string
   keepDone?: boolean
+  pinned?: true
   expired?: boolean
   // Set once a push gives an explicit title; an auto title never replaces it.
   titleSet?: boolean
@@ -244,6 +245,7 @@ export interface PushFields {
   tags?: string[]
   parentId?: string | null
   rank?: number | null
+  pinned?: true | null
   activity?: string | null
   agent?: AgentRef
   settings?: AgentSettings | null

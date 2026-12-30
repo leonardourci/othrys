@@ -6,6 +6,7 @@ import { othrysHome } from '#store/paths.ts'
 import { memoryPath, projectFile, saveMemory, titanFile } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
 import { legacyProjectId } from './project-identity.ts'
+import { recordBackup } from '#store/backups.ts'
 
 const MIGRATION = 'memory-files'
 const POLIS_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -568,6 +569,14 @@ try {
         { recursive: true },
       )
     }
+  }
+
+  if (existsSync(backup)) {
+    recordBackup({
+      home,
+      path: backup,
+      kind: 'memory-files',
+    })
   }
 
   console.log(`Backed up owner, projects and titans to ${backup}`)

@@ -32,7 +32,7 @@ export function cardDoneDeadline({
   card: Card
   hours?: DoneAfterHours
 }): number | undefined {
-  if (card.hidden || card.keepDone) {
+  if (card.hidden || card.keepDone || card.pinned) {
     return undefined
   }
 

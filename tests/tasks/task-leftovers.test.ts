@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks, apps/server/projects
-// Holds: the dry-run inventory and automatic saving of closed-task checkouts, generated folders, ignored files, linked results and phone releases; in-use protection, snapshot readback, failure and restart recovery, kept-file links, and reporting unowned folders without deletion.
+// Holds: the dry-run inventory and automatic saving of closed-task checkouts, generated folders, ignored files, linked results and phone releases; in-use and startup copy-check protection, snapshot readback, failure and restart recovery, kept-file links, and reporting unowned folders without deletion.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -62,6 +62,7 @@ const cleanAfter = async ({ hours }: { hours: number }) => {
 }
 
 const HELD_BACK_HOURS = 1000
+const LONGER_THAN_THE_CLEANUP_LOOKS_S = 5
 
 beforeEach(() => cleanAfter({ hours: HELD_BACK_HOURS }))
 
@@ -1548,6 +1549,49 @@ test.each([
       ),
       'utf8',
     )).toBe('unsaved')
+  },
+)
+
+test(
+  'a cleanup due at a server start waits for the check of the kept copies, whose git it would take for a program in the copy',
+  async () => {
+    const titan = await othrys.titan()
+    const { id } = await closeWithWork({
+      titan,
+      key: 'checked-late',
+    })
+    const held = join(
+      titan.folder({ name: 'held-check' }),
+      'held',
+    )
+    const path = process.env.PATH
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        process.env.PATH = pathWith({
+          titan,
+          script: `case "$*" in *untracked-files=normal*) [ -e '${held}' ] || { touch '${held}'; sleep ${LONGER_THAN_THE_CLEANUP_LOOKS_S}; };; esac`,
+        })
+        editSettings({
+          change: ({ document }) => {
+            document.global.doneAfterHours = 0
+          },
+        })
+      },
+    })
+    const line = await until({
+      what: 'the cleanup to end',
+      check: async () => (await cleanupLines({ task: id })).at(0),
+    })
+    expect(existsSync(held)).toBe(true)
+    expect(line.status).toMatch(/^cleaned/)
+    expect((await copyOf({
+      titan,
+      key: 'checked-late',
+    })).state).toBe('removed')
   },
 )
 

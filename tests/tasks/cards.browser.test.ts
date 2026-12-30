@@ -663,7 +663,7 @@ test(
     const region = page.getByRole(
       'region',
       {
-        name: 'Task updates',
+        name: 'Task activity',
         exact: true,
       },
     )
@@ -1123,7 +1123,7 @@ test(
     })
     await form.getByLabel('Task title').fill('Sketch an idea')
     await form.getByLabel(
-      'Description',
+      'Starting instructions',
       { exact: true },
     ).fill('Sketch the idea')
     await form.getByRole(
@@ -1163,7 +1163,7 @@ test(
     )
     await form.getByLabel('Task title').fill('Explain the reading list')
     const description = form.getByLabel(
-      'Description',
+      'Starting instructions',
       { exact: true },
     )
     await description.fill(tooLong)
@@ -1195,7 +1195,7 @@ test(
     await shown.click()
     await expect.poll(() => descriptionField.innerText()).toBe('First words\nand a second line')
     await descriptionField.fill(tooLong)
-    await card.locator('.card-section[aria-label="Description"] p.muted').waitFor()
+    await card.locator('.card-section[aria-label="Starting instructions"] p.muted').waitFor()
     await pressBeside()
     await nextFrames({
       page,
@@ -1674,7 +1674,7 @@ test(
 )
 
 test(
-  'an open card keeps its own title plain, says on what its worker started, lists a link once and lets an answered question go',
+  'an open card keeps its own title plain, says what the owner first asked and on what its worker started, lists a link once and lets an answered question go',
   async () => {
     const titan = await othrys.titan()
     const key = 'plain-words'
@@ -1690,6 +1690,8 @@ test(
         titan.folder({ name: key }),
         '--brief',
         'Load the photos as people scroll.',
+        '--ask',
+        'The photos take too long.',
         '--harness',
         'claude',
         '--account',
@@ -1730,10 +1732,14 @@ test(
       { name: 'Activity' },
     ).click()
     await details.getByText(
-      'Started on claude:test with Opus, effort high',
+      'claude:test · Opus · high effort',
       { exact: true },
     ).waitFor()
-    await details.getByText('Link attached').waitFor()
+    const created = details.locator('.update-row').filter({ hasText: 'Created' })
+    await created.getByText('Initial request: “The photos take too long.”').waitFor()
+    await created.getByText('Load the photos').waitFor()
+    expect(await created.locator('.task-reference').count()).toBe(0)
+    await details.getByText('Link added').waitFor()
     expect(await details.getByText(
       'Link',
       { exact: true },
@@ -2177,7 +2183,7 @@ test(
       const descriptionField = form.getByRole(
         'textbox',
         {
-          name: 'Description',
+          name: 'Starting instructions',
           exact: true,
         },
       )
@@ -2405,7 +2411,7 @@ test(
       const description = form.getByRole(
         'textbox',
         {
-          name: 'Description',
+          name: 'Starting instructions',
           exact: true,
         },
       )
@@ -2555,7 +2561,7 @@ test(
       const description = form.getByRole(
         'textbox',
         {
-          name: 'Description',
+          name: 'Starting instructions',
           exact: true,
         },
       )
@@ -3031,11 +3037,11 @@ const openedCard = async ({
         exact: true,
       },
     ),
-    description: card.locator('.card-section[aria-label="Description"]').getByRole('group'),
+    description: card.locator('.card-section[aria-label="Starting instructions"]').getByRole('group'),
     descriptionField: card.getByRole(
       'textbox',
       {
-        name: 'Description',
+        name: 'Starting instructions',
         exact: true,
       },
     ),

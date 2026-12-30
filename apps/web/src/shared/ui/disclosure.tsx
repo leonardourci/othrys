@@ -1,10 +1,23 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RichText } from './rich-text.tsx'
 import { Button } from './controls.tsx'
 
 export { Disclosure } from './disclosure-control.tsx'
 
-export function CollapsibleText({ text }: { text: string }) {
+const PREVIEWS = {
+  3: 'line-clamp-3 max-h-disclosure',
+  5: 'line-clamp-5 max-h-disclosure-tall',
+}
+
+export function CollapsibleText({
+  text,
+  lines = 3,
+  lead,
+}: {
+  text: string
+  lead?: ReactNode
+  lines?: keyof typeof PREVIEWS
+}) {
   const [
     expanded,
     setExpanded,
@@ -39,7 +52,7 @@ export function CollapsibleText({ text }: { text: string }) {
 
   return (
     <div className="collapsible-text in-[.card]:max-w-full in-[.card]:min-w-0">
-      <div id={id} ref={preview} className={expanded ? undefined : 'text-preview line-clamp-3 max-h-disclosure text-chat leading-(--chat-line)'}><RichText text={text} /></div>
+      <div id={id} ref={preview} className={expanded ? undefined : `text-preview ${PREVIEWS[lines]} text-chat leading-(--chat-line)`}>{lead ? <div>{lead}<RichText text={text} /></div> : <RichText text={text} />}</div>
       {(overflowing || expanded) && (
         <Button
           className="show-more min-h-0 justify-self-start p-0 text-meta font-bold text-gold"
