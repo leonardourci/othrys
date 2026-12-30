@@ -97,6 +97,30 @@ test(
         '--text',
         'Continue',
       ],
+      [
+        'task',
+        'send',
+        'pending',
+        '--harness',
+        'codex',
+        '--model',
+        'gpt-5.6-sol',
+        '--text',
+        'Continue',
+      ],
+      [
+        'task',
+        'create',
+        '--key',
+        'started',
+        '--title',
+        'Started',
+        '--start',
+        '--harness',
+        'codex',
+        '--model',
+        'gpt-5.6-sol',
+      ],
     ]
 
     for (const actor of [
