@@ -154,7 +154,7 @@ for (const file of first.testResults.filter(result => result.status === 'failed'
   )
 
   if (NEVER_GREEN_AFTER_A_RETRY.test(path)) {
-    throw new Error(`A test of Hypnos or schedules must pass on its first run: ${path}`)
+    throw new Error(`A test of Hypnos, schedules or Titan notices must pass on its first run: ${path}`)
   }
 
   const rerun = second.testResults.find(result => result.name === file.name)
