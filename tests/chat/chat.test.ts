@@ -1,7 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
-// Holds: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
+// Holds: Titan's chat, the queue, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 import { taskFolder } from '../setup/task-folder.ts'
-import * as eventLog from '#store/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { loadTitan } from '#store/store.ts'
 import { agentsMidTurn } from '#workers/hosting/host.ts'
@@ -4384,38 +4383,6 @@ test(
       after,
     ])
     expect(conversation.timings.get('reply')?.start).toBe(at({ second: 1 }))
-  },
-)
-
-test(
-  'a new Titan session checks startup memory again the same day',
-  async () => {
-    const id = 'startup-session-check'
-    const memory = memoryPath({ file: `titans/${id}.md` })
-    mkdirSync(
-      dirname(memory),
-      { recursive: true },
-    )
-    writeFileSync(
-      memory,
-      'x'.repeat(22_501),
-    )
-    const titan = await othrys.titan({ id })
-    const reports = () => eventLog.readEvents({
-      titanId: id,
-      types: ['titan.message'],
-    }).filter(event => event.actor === 'othrys' && event.type === 'titan.message'
-      && event.data.text.includes('over the 7500 token budget')).length
-    await until({
-      what: 'the daily startup growth report',
-      check: () => reports() === 1,
-    })
-
-    await titan.chat({ text: 'Start a session' })
-    await until({
-      what: 'the session-start growth report',
-      check: () => reports() === 2,
-    })
   },
 )
 

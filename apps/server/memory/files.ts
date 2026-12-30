@@ -5,7 +5,6 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { OWNER_FILE } from './names.ts'
 
 export const memoryDir = () => join(
   othrysHome(),
@@ -236,22 +235,4 @@ export function memoryFiles({
     a,
     b,
   ) => a.file.localeCompare(b.file))
-}
-
-export function titanMemoryFiles({
-  titanId,
-  state,
-}: {
-  titanId: string
-  state: {
-    projects?: Pick<TitanProject, 'name' | 'detached'>[]
-  }
-}): string[] {
-  const attached = (state.projects ?? []).filter(project => !project.detached)
-
-  return [
-    OWNER_FILE,
-    titanFile({ titanId }),
-    ...new Set(attached.map(project => projectFile({ project }))),
-  ]
 }

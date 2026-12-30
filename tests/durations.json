@@ -77,7 +77,6 @@
   "tests/machines/machines.test.ts": 29,
   "tests/memory/inscribe.test.ts": 4,
   "tests/memory/memory-files.test.ts": 4,
-  "tests/memory/memory-growth.test.ts": 1,
   "tests/memory/memory-migration.test.ts": 3,
   "tests/memory/memory.browser.test.ts": 16,
   "tests/memory/memory.test.ts": 2,

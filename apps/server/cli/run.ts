@@ -58,6 +58,8 @@ othrys titan inscribe start
   Titans also inscribe and compact between turns at 85% of their reported context window.
   Waiting owner messages go first; an automatic pass failure still compacts.
 othrys titan inscribe finish --key <milestone> --through <n>
+  Moves dated notes that are due to the archive. While a memory file is over its limit, it finishes
+  only once a card asks the owner about notes it quotes (send --task <id> --to-owner).
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
 othrys titan message --id <id> [--before <n>] [--after <n>]
