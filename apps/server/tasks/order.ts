@@ -83,7 +83,17 @@ const handOrdered = ({
   cards: Card[]
 }) => cards.some(card => card.arranged || state.chosenOrder?.[card.id])
 
-export function shownTasks({
+const pinnedFirst = ({ cards }: { cards: Card[] }) => [
+  ...cards.filter(card => card.pinned),
+  ...cards.filter(card => !card.pinned),
+]
+
+export const shownTasks = ({ ...list }: {
+  state: TitanState
+  cards: Card[]
+}): Card[] => pinnedFirst({ cards: orderedTasks(list) })
+
+function orderedTasks({
   state,
   cards,
 }: {
