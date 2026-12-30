@@ -16,7 +16,7 @@ import { taskFolder } from '../setup/task-folder.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
-// A waiting Othrys schedules about 3 steps between two checks; one that keeps asking schedules over 50.
+// KEEP: A waiting Othrys schedules about 3 steps between two checks; one that keeps asking schedules over 50.
 const BUSY_STEPS_PER_CHECK = 20
 const WAITING_CHECKS = 50
 

@@ -557,10 +557,7 @@ test(
     const immediates = vi.spyOn(
       globalThis,
       'setImmediate',
-      // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
-    ).mockImplementation(((run: () => void) => {
-      held.push(run)
-    }) as unknown as typeof setImmediate)
+    ).mockImplementation(held.push.bind(held) as unknown as typeof setImmediate)
     onTestFinished(() => immediates.mockRestore())
     const sent = send({
       titan,
