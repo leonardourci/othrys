@@ -622,12 +622,17 @@ test(
     })
     await finished({ main })
     const input = main.received.at(-1)!
+    const failedRun = saved({ id: broken }).runs[0]!
+    const repeatedFailure = saved({ id: broken }).runs[1]!
+    const skippedRun = saved({ id: active }).runs[1]!
+    expect(input).toContain(`run ${failedRun.id}:`)
+    expect(input).toContain(`run ${repeatedFailure.id}:`)
+    expect(input).toContain(`run ${skippedRun.id}:`)
     expect(input).toContain('Broken scheduled audit')
     expect(input).toContain('Failed to start.')
     expect(input).toContain('Previous run still needs you')
     expect(input).toContain(`?schedule=${active}`)
     expect(main.received).toHaveLength(before + 1)
-    const failedRun = saved({ id: broken }).runs[0]!
     await app.restart({
       restored: titan,
       whileStopped: () => {
@@ -697,6 +702,15 @@ test(
       main,
     } = await watching()
     const other = await app.titan()
+    onTestFinished(async () => {
+      await other.owner({
+        args: [
+          'titan',
+          'remove',
+          other.id,
+        ],
+      })
+    })
     const busy = app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Hold while schedules change.'),
