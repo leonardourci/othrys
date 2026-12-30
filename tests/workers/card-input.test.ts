@@ -1,6 +1,8 @@
 // Runs for: apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
 // Holds: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { settleDone } from '#projects/copies.ts'
 import { prepareWorkerLogFile } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nativeHome } from '#store/native-home.ts'
@@ -1134,13 +1136,34 @@ test.each([
 )
 
 test.each([
-  { command: 'task send' },
-  { command: 'send' },
+  {
+    command: 'task send',
+    harness: 'claude',
+    kept: false,
+    failStart: false,
+  },
+  {
+    command: 'send',
+    harness: 'claude',
+    kept: true,
+    failStart: false,
+  },
+  {
+    command: 'task send',
+    harness: 'codex',
+    kept: false,
+    failStart: true,
+  },
 ])(
-  '$command to a done card with a released copy starts a fresh session on its old branch',
-  async ({ command }) => {
+  '$command to a done card starts fresh on its old branch ($harness, retained: $kept, failed start: $failStart)',
+  async ({
+    command,
+    harness,
+    kept,
+    failStart,
+  }) => {
     const titan = await othrys.titan()
-    const name = `follow-up-${command.replaceAll(
+    const name = `follow-up-${harness}-${command.replaceAll(
       ' ',
       '-',
     )}`
@@ -1160,7 +1183,7 @@ test.each([
         '--project',
         name,
         '--harness',
-        'claude',
+        harness,
       ],
     })
     const card = await titan.task({ key: 'finished' })
@@ -1191,6 +1214,26 @@ test.each([
       what: 'the done card releases its copy',
       check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.copy?.state === 'removed',
     })
+    const retainedFile = join(
+      original.cwd,
+      'unfinished.txt',
+    )
+
+    if (kept) {
+      writeFileSync(
+        retainedFile,
+        'Keep this work',
+      )
+      await settleDone({
+        titanId: titan.id,
+        recheckKeptCopies: true,
+        active: () => true,
+      })
+      expect(loadTitan({ titanId: titan.id }).state.cards[card.id]?.copy?.state).toBe('flagged')
+    }
+
+    const held = failStart ? othrys.codex.holdStart({ task: card.id }) : undefined
+    onTestFinished(() => held?.release())
     const args = command === 'task send'
       ? [
         'task',
@@ -1209,11 +1252,35 @@ test.each([
         'Check the export again',
       ]
     await titan.owner({ args })
+
+    if (held) {
+      await held.entered()
+      const opening = othrys.codex.sessions.find(session =>
+        session.env.OTHRYS_TASK === card.id && session.id !== original.id)!
+      await opening.die!({ code: 1 })
+      held.release()
+      await until({
+        what: 'the failed start to leave a retryable receipt',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.some(reply => reply.text === 'Check the export again' && reply.state === 'failed'),
+      })
+      await othrys.restart({ restored: titan })
+      await titan.owner({ args })
+    }
+
+    const provider = harness === 'claude' ? othrys.claude : othrys.codex
     const fresh = await until({
       what: 'the follow-up reaches a fresh worker',
-      check: () => othrys.claude.sessions.find(session => session.id !== original.id && session.received.some(text => text.includes('Check the export again'))),
+      check: () => provider.sessions.find(session => session.id !== original.id && session.received.some(text => text.includes('Check the export again'))),
     })
     expect(fresh.resumed).toBe(false)
+
+    if (kept) {
+      expect(readFileSync(
+        retainedFile,
+        'utf8',
+      )).toBe('Keep this work')
+    }
+
     expect(git({
       cwd: fresh.cwd,
       args: [
