@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
+import { useRef, useState, type ReactNode } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -47,6 +48,8 @@ export function StartControl({
     y: number
   } | null>(null)
 
+  const trigger = useRef<HTMLButtonElement>(null)
+
   return (
     <div className="inline-flex">
       <Tooltip
@@ -65,16 +68,30 @@ export function StartControl({
       <Button
         variant="primary"
         className="rounded-l-none border-l-gold-ink/20 px-1.5"
+        ref={trigger}
         aria-label="More start options"
         aria-haspopup="menu"
         aria-expanded={!!menu}
         disabled={disabled}
 
-        onClick={event => setMenu(menuPoint({ event }))}
+        onClick={event => {
+          const point = menuPoint({ event })
+          setMenu(current => disclosureValue({
+            current,
+            opened: point,
+            closed: null,
+            same: () => current !== null,
+          }))
+        }}
       ><Icon name="chevron_down" />
       </Button>
       {menu && (
-        <ContextMenu label="Start options" at={menu} close={() => setMenu(null)}>
+        <ContextMenu
+          label="Start options"
+          at={menu}
+          trigger={trigger}
+          close={() => setMenu(null)}
+        >
           <Button onClick={start}>{label}</Button>
           <Button onClick={prompt}>Start with a prompt</Button>
         </ContextMenu>

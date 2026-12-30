@@ -1,3 +1,4 @@
+import { disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import type { SavedNote } from '#chat/note-reference.ts'
 import { log } from '#web-app/log.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
@@ -306,8 +307,9 @@ export const TitanCard = memo(function TitanCard({
   })
   const [
     chatOverDrawing,
-    setChatOverDrawing,
-  ] = useState(false)
+    toggleChatOverDrawing,
+    closeChatOverDrawing,
+  ] = useDisclosure({ initial: false })
   const wasInUse = useRef(inUse)
   useEffect(
     () => {
@@ -357,7 +359,7 @@ export const TitanCard = memo(function TitanCard({
         return
       }
 
-      setChatOverDrawing(false)
+      closeChatOverDrawing()
       setOpenDrawing({
         name: marked.name,
         version: marked.versions.at(-1)?.number === place.version ? undefined : place.version,
@@ -946,7 +948,16 @@ export const TitanCard = memo(function TitanCard({
                           version: shown.versions.length,
                         })}
                         now={now}
-                        open={() => setOpenDrawing({ name: shown.name })}
+                        // eslint-disable-next-line othrys/object-params -- React owns functional state updaters.
+                        open={() => setOpenDrawing(current => disclosureValue({
+                          current,
+                          opened: { name: shown.name },
+                          closed: null,
+                          same: ({
+                            current,
+                            opened,
+                          }) => current?.name === opened?.name,
+                        }))}
                       />
                     ))}
                   </CardSection>
@@ -1042,7 +1053,7 @@ export const TitanCard = memo(function TitanCard({
           icon="close"
           label="Close chat"
           className="absolute top-1.5 right-1.5 z-2"
-          onClick={() => setChatOverDrawing(false)}
+          onClick={() => closeChatOverDrawing()}
         />
       )}
       {floating === selected && !drawing && (
@@ -1088,7 +1099,7 @@ export const TitanCard = memo(function TitanCard({
                 name: drawing.name,
                 version,
               })}
-              showChat={() => setChatOverDrawing(true)}
+              showChat={() => toggleChatOverDrawing()}
               readFollowing={async ({ version }) => {
                 const receipt = await command({
                   name: 'drawings',
