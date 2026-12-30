@@ -15,7 +15,6 @@ export const hasSubmodules = ({ path }: { path: string }) => existsSync(join(
 export async function changesIn({ path }: { path: string }): Promise<{
   ignored: string[]
   untracked: string[]
-  uncommitted: boolean
 } | undefined> {
   const status = await git({
     cwd: path,
@@ -42,12 +41,10 @@ export async function changesIn({ path }: { path: string }): Promise<{
       /\/$/,
       '',
     ))
-  const ignored = marked({ mark: IGNORED })
 
   return {
-    ignored,
+    ignored: marked({ mark: IGNORED }),
     untracked: marked({ mark: UNTRACKED }),
-    uncommitted: ignored.length < entries.length,
   }
 }
 

@@ -27,9 +27,10 @@ export interface SaveAttempt {
     path: string
     text: string
   }[]
+  links: KeptLink[]
 }
 
-interface KeptLink {
+export interface KeptLink {
   path: string
   target: string
 }
@@ -128,13 +129,20 @@ async function sameKeptEntry({
   from,
   to,
   subset = false,
+  links,
 }: {
   from: string
   to: string
   subset?: boolean
+  links?: KeptLink[]
 }): Promise<boolean> {
-  const source = await lstat(from)
+  const linkSource = await lstat(from)
   const saved = await lstat(to)
+  // KEEP: only a partial-save check follows a source link, and only the one whose raw target was recorded when its file was copied.
+  const recorded = links?.find(link => link.path === to)
+  const followed = linkSource.isSymbolicLink() && saved.isFile() && recorded !== undefined
+    && await readlink(from) === recorded.target
+  const source = followed ? await stat(from) : linkSource
 
   if ((!subset || !source.isDirectory()) && (source.mode & 0o777) !== (saved.mode & 0o777)) {
     return false
@@ -169,6 +177,7 @@ async function sameKeptEntry({
           name,
         ),
         subset,
+        links,
       })) {
         return false
       }
@@ -233,12 +242,13 @@ async function sameKeptEntry({
         }
       }
 
-      const current = await lstat(from)
+      const current = followed ? await stat(from) : await lstat(from)
 
       const sameFile = current.ino === source.ino && current.size === source.size
       const untouched = current.mtimeMs === source.mtimeMs && current.ctimeMs === source.ctimeMs
+      const sameLink = !followed || await readlink(from) === recorded?.target
 
-      return sameFile && untouched
+      return sameFile && untouched && sameLink
     } finally {
       await right.close()
     }
@@ -422,6 +432,7 @@ export async function discardRedundantSave({
         from,
         to: copy.to,
         subset: true,
+        links: attempt.links,
       })) {
         return
       }
@@ -554,7 +565,7 @@ export async function saveLeftover({
   path: string
   links: string
 }): Promise<void> {
-  const keptLinks: KeptLink[] = []
+  const keptLinks = attempt.links
 
   const copyEntry = ({
     from,

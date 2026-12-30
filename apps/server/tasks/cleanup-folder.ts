@@ -638,6 +638,7 @@ async function clean({
       const attempt: SaveAttempt = {
         copied: [],
         written: [],
+        links: [],
       }
       const changedBelow = [...changedByCleanup].filter(path => within({
         root: leftover.path,

@@ -2703,6 +2703,138 @@ test(
 
 test.each([
   {
+    when: 'the linked file is unchanged',
+    key: 'link-unchanged',
+    change: ':',
+    linkedText: 'shared settings',
+    savedSettings: undefined,
+    records: [],
+  },
+  {
+    when: 'new contents are written through the link',
+    key: 'link-changed',
+    change: 'echo \'changed settings\' > "$1/.env"',
+    linkedText: 'changed settings\n',
+    savedSettings: 'shared settings',
+    records: [
+      {
+        path: 'runtime/work/.env',
+        target: '../linked-settings.txt',
+      },
+    ],
+  },
+])(
+  'a refused save of an ignored link to a file outside the checkout keeps its archive only when $when',
+  async ({
+    key,
+    change,
+    linkedText,
+    savedSettings,
+    records,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    const saved = join(
+      fromCopy({ id }),
+      'runtime/work',
+    )
+    pushedClone({ path: checkout })
+    write({
+      root: folder,
+      files: { 'linked-settings.txt': 'shared settings' },
+    })
+    symlinkSync(
+      '../linked-settings.txt',
+      join(
+        checkout,
+        '.env',
+      ),
+    )
+    await close({
+      titan,
+      key,
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'find',
+      script: `case "$1" in *.checking) if [ -f "${saved}/.env" ]; then ${change}; touch "$1/before.png"; fi;; esac`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to refuse a source that changed after its link was saved',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    const linksFolder = join(
+      folder,
+      'cleanup-links',
+    )
+    const recorded = existsSync(linksFolder) ? readdirSync(linksFolder).flatMap(name => JSON.parse(readFileSync(
+      join(
+        linksFolder,
+        name,
+      ),
+      'utf8',
+    )) as {
+      path: string
+      target: string
+    }[]) : []
+    expect(line.status).toContain('it changed while its work was saved')
+    expect(readlinkSync(join(
+      checkout,
+      '.env',
+    ))).toBe('../linked-settings.txt')
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe(linkedText)
+    expect(readFileSync(
+      join(
+        folder,
+        'linked-settings.txt',
+      ),
+      'utf8',
+    )).toBe(linkedText)
+    expect(existsSync(join(
+      saved,
+      '.env',
+    )) ? readFileSync(
+        join(
+          saved,
+          '.env',
+        ),
+        'utf8',
+      ) : undefined).toBe(savedSettings)
+    expect(recorded.map(({
+      path: kept,
+      target,
+    }) => ({
+      path: kept.split('from-copy/').at(-1),
+      target,
+    }))).toEqual(records)
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test.each([
+  {
     when: 'while checking the snapshot',
     command: 'git' as const,
     script: 'case "$*" in *fsck*) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
