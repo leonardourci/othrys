@@ -156,12 +156,13 @@ test(
         ...quote,
       ],
     })).launch).toBeDefined()
-    await titan.as({ session }).run({
+    const moved = await titan.as({ session }).run({
       args: [
         ...commands[3]!,
         ...quote,
       ],
     })
+    expect(moved.reply).toBeDefined()
   },
 )
 
@@ -356,7 +357,7 @@ test(
         'Continue',
       ],
     })
-    expect(sent).toBeDefined()
+    expect(sent.reply).toBeDefined()
   },
 )
 
