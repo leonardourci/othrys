@@ -92,6 +92,8 @@ public class ImagePasteTest {
                         event.preventDefault();
                         window.pastedImageTypes ??= [];
                         window.pastedImageTypes.push(...files.map(file => file.type));
+                        window.pastedImageSizes ??= [];
+                        window.pastedImageSizes.push(...files.map(file => file.size));
                         if (files[0].type === 'image/x-png') return;
                         window.pastedText = event.clipboardData.getData('text/plain');
                         const signature = await files[0].slice(0, 8).arrayBuffer();
@@ -170,11 +172,30 @@ public class ImagePasteTest {
 
     @Test public void clipboardPasteAddsAnImageFromTheFloatingMenu() throws Exception {
         assumeTrue(Build.VERSION.SDK_INT >= 28);
+        pasteFromTheFloatingMenu(ClipData.newUri(activity.getContentResolver(), "Image", image));
+        awaitImage();
+    }
+
+    @Test public void pastingSeveralImagesKeepsLargeOnesAndLeavesOutOneThatCannotBeRead() throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= 28);
+        ClipData clip = ClipData.newUri(activity.getContentResolver(), "Images", image.buildUpon().path("missing.png").build());
+        clip.addItem(new ClipData.Item(image.buildUpon().path("camera.png").build()));
+        clip.addItem(new ClipData.Item(image));
+        pasteFromTheFloatingMenu(clip);
+        long deadline = SystemClock.uptimeMillis() + TimeUnit.SECONDS.toMillis(CALLBACK_TIMEOUT_SECONDS);
+        while (!"2".equals(evaluate("window.pastedImageSizes?.length ?? 0")) && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(100);
+        }
+        assertEquals("8388608", evaluate("window.pastedImageSizes?.[0] ?? 0"));
+        assertEquals("true", evaluate("window.pastedImageSizes?.[1] > 0"));
+    }
+
+    private void pasteFromTheFloatingMenu(ClipData clip) throws Exception {
         evaluate("composer.textContent = ''; composer.focus(); true");
         instrumentation.runOnMainSync(() -> {
             ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
             ClipData previousClip = clipboard.getPrimaryClip();
-            clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "Image", image));
+            clipboard.setPrimaryClip(clip);
             try {
                 ActionMode mode = view.startActionMode(new ActionMode.Callback2() {
                     @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return true; }
@@ -187,7 +208,7 @@ public class ImagePasteTest {
                     clipboard.setPrimaryClip(ClipData.newPlainText("Text", "Keep text paste with WebView"));
                     mode.invalidate();
                     assertNull(mode.getMenu().findItem(android.R.id.paste));
-                    clipboard.setPrimaryClip(ClipData.newUri(activity.getContentResolver(), "Image", image));
+                    clipboard.setPrimaryClip(clip);
                     mode.invalidate();
                     assertTrue(mode.getMenu().performIdentifierAction(android.R.id.paste, 0));
                 } finally {
@@ -198,7 +219,6 @@ public class ImagePasteTest {
                 else clipboard.setPrimaryClip(previousClip);
             }
         });
-        awaitImage();
     }
 
     private void awaitImage() throws Exception {
