@@ -79,12 +79,14 @@ export function ActionBubble({
   lookup,
   look = 'bubble',
   idle,
+  titleOnly = false,
 }: {
   action?: CurrentAction
   since?: string | null
   lookup: OthrysLookup
   look?: 'bubble' | 'inline'
   idle?: string
+  titleOnly?: boolean
 }) {
   const label = currentLabel({
     action,
@@ -102,6 +104,15 @@ export function ActionBubble({
     done,
   } : label
 
+  if (titleOnly && (!action || action.done || action.thinking || !value)) {
+    return null
+  }
+
+  const shown = titleOnly && value ? {
+    ...value,
+    sentence: value.sentence.map(part => typeof part === 'string' ? part : part.label),
+  } : value
+
   return (
     <span
       className={look === 'inline' ? 'action-label inline-flex min-w-0'
@@ -109,7 +120,7 @@ export function ActionBubble({
         : 'action-bubble inline-flex h-5.5 w-max max-w-action min-w-0 flex-initial items-center rounded-full border border-line bg-background px-2 py-0 font-medium text-ink empty:hidden [&_img]:text-muted [&_svg]:text-muted'}
     >
       <LiveLabel<Shown>
-        value={value}
+        value={shown}
         fallback={idleLabel({ idle })}
         keyOf={shownKey}
         render={ShownLabel}

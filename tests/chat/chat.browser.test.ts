@@ -1,10 +1,11 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
-// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
+// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode shows only the running tool title in the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
+import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
@@ -922,10 +923,10 @@ test(
 )
 
 test(
-  'with Focus mode on, a running tool call is named in neither Titan\'s nor a task\'s working line, and a card\'s status never names one',
+  'Focus mode shows the current tool title in Titan and worker chats without tool history, and clears it when the call finishes',
   async () => {
     const titan = await othrys.titan()
-    await titan.startTask({ key: 'build' })
+    const { worker } = await titan.startTask({ key: 'build' })
     await setFocusMode({
       titan,
       on: false,
@@ -955,7 +956,7 @@ test(
         port: othrys.port(),
         titanId: titan.id,
       })
-      await titan.chat({ text: 'Check the build' })
+      const session = await titan.chat({ text: 'Check the build' })
       await titan.owner({
         args: [
           'reply',
@@ -988,8 +989,67 @@ test(
         titan,
         on: true,
       })
+      const pictures = join(
+        othrysHome(),
+        'screenshots',
+      )
+      mkdirSync(
+        pictures,
+        { recursive: true },
+      )
+
+      const capture = async ({ recipient }: { recipient: string }) => {
+        for (const theme of [
+          'light',
+          'dark',
+        ]) {
+          await titan.owner({
+            args: [
+              'settings',
+              'set',
+              '--json',
+              JSON.stringify({ theme }),
+            ],
+          })
+
+          for (const width of [
+            390,
+            1440,
+          ]) {
+            await page.setViewportSize({
+              width,
+              height: 900,
+            })
+            await until({
+              what: 'the selected theme',
+              check: () => page.evaluate(
+                theme => document.documentElement.dataset.theme === theme,
+                theme,
+              ),
+            })
+            await page.screenshot({
+              path: join(
+                pictures,
+                `focus-${recipient}-${width}-${theme}.png`,
+              ),
+            })
+          }
+        }
+      }
+
+      await capture({ recipient: 'worker' })
+      await activeTask.getByText(
+        'Task build',
+        { exact: true },
+      ).click()
+      await capture({ recipient: 'titan' })
+      await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+        'Task build',
+        { exact: true },
+      )
+        .click()
       await until({
-        what: 'both working lines to stop naming the tool',
+        what: 'both working lines to keep naming the current tool',
         check: async () => {
           const labelsOnly = await Promise.all(working.map(async line => {
             const text = await line.textContent()
@@ -998,7 +1058,7 @@ test(
               { exact: true },
             ).isVisible()
 
-            return labelVisible && text !== null && !text.includes('Running a command')
+            return labelVisible && text !== null && text.includes('Running a command')
           }))
 
           return labelsOnly.every(Boolean)
@@ -1006,6 +1066,88 @@ test(
       })
       expect(await status.textContent() ?? '').not.toMatch(toolDetails)
       expect(await status.getAttribute('aria-label') ?? '').not.toMatch(toolDetails)
+
+      for (const line of working) {
+        expect(await line.locator('.action-bubble button, .action-bubble a').count()).toBe(0)
+      }
+
+      expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
+
+      for (const [
+        recipient,
+        id,
+      ] of [
+          [
+            session,
+            'toolu_titan_build',
+          ],
+          [
+            worker,
+            'toolu_worker_build',
+          ],
+        ] as const) {
+        await appendRecords({
+          session: recipient,
+          records: [
+            {
+              type: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: id,
+                  content: 'ok',
+                },
+              ],
+            },
+          ],
+        })
+      }
+
+      await until({
+        what: 'finished tool titles to leave both chats',
+        check: async () => (await page.locator('.chat-running .action-text').count()) === 0,
+      })
+      expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
+
+      for (const line of working) {
+        expect(await line.getByText(
+          'Working',
+          { exact: true },
+        ).isVisible()).toBe(true)
+      }
+
+      for (const recipient of [
+        session,
+        worker,
+      ]) {
+        await appendRecords({
+          session: recipient,
+          records: [
+            {
+              type: 'assistant',
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'toolu_next_read',
+                  name: 'Read',
+                  input: { file_path: '/shop/plan.md' },
+                },
+              ],
+            },
+          ],
+        })
+      }
+
+      for (const line of working) {
+        await line.getByText(
+          'Reading plan.md',
+          { exact: true },
+        ).waitFor()
+        expect(await line.getByText(
+          'Running a command',
+          { exact: true },
+        ).count()).toBe(0)
+      }
     } finally {
       titanTurn.release()
       workerTurn.release()
