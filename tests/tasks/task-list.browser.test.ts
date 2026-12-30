@@ -1,5 +1,5 @@
 // Runs for: apps/web/src/tasks, apps/web/src/shared/ui, apps/server/tasks
-// Holds: closed cards share one height with four title lines, no description and no labels, three whole ones fit in a project's list on a phone and three rows of two at 1440 px, and each list scrolls without moving the others; the search of a project finds words in any order without accents and opens a family for its sub-task, the filter picks several states and shows them with Clear below the header, both stay through a reload, and an open card stays until it closes; All done cards brings back cards that left the board, which open and can be pinned back; a pin from a card's buttons, with a mouse and on a phone, puts it on top; a card dragged in a scrolled list lands where it is dropped.
+// Holds: closed cards share one height with four title lines, no description and no labels, three whole ones fit in a project's list on a phone and three rows of two at 1440 px, and each list scrolls without moving the others; the search of a project finds words in any order without accents and opens a family for its sub-task, the filter picks several states and shows them with Clear below the header, both stay through a reload, and an open card stays until it closes; All done cards brings back cards that left the board, which open and can be pinned back; a pin from a card's buttons, with a mouse and on a phone, puts it on top; a card dragged in a scrolled list lands where it is dropped and never beside a card scrolled out of sight.
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
@@ -581,17 +581,9 @@ test(
 )
 
 test(
-  'a card dragged in a scrolled list lands where it is dropped, and the row below takes no part',
+  'a card dragged in a scrolled list lands where it is dropped, and cards scrolled out of sight take no part',
   async () => {
     const titan = await othrys.titan()
-    const folder = titan.folder({ name: 'shed' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        folder,
-      ],
-    })
 
     for (let index = 9; index >= 0; index--) {
       await create({
@@ -600,14 +592,6 @@ test(
       })
     }
 
-    await create({
-      titan,
-      key: 'Below',
-      extra: [
-        '--project',
-        folder,
-      ],
-    })
     await titan.owner({
       args: [
         'view',
@@ -662,7 +646,14 @@ test(
     })
     const from = await place({ title: 'Job 4' })
     const to = await place({ title: 'Job 3' })
-    const below = await place({ title: 'Below' })
+    const below = await list.row.locator('.project-list').evaluate(element => {
+      const box = element.getBoundingClientRect()
+
+      return {
+        x: box.left + 40,
+        y: box.bottom + 4,
+      }
+    })
     await page.mouse.move(
       from.x,
       from.y,
@@ -678,7 +669,10 @@ test(
       below.y,
       { steps: 6 },
     )
-    expect(await list.titles()).toBe(jobs.join(', '))
+    await shows({
+      list,
+      titles: jobs.join(', '),
+    })
     await page.mouse.move(
       to.x,
       to.y - 40,
