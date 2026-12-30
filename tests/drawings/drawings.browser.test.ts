@@ -2237,6 +2237,7 @@ test(
     const asksTheBrowser = ({ words }: { words: string }) => `<style>
         body { background: rgb(255, 255, 255) }
         @media screen and (prefers-color-scheme: dark) { body { background: rgb(0, 0, 0) } }
+        @supports (display: grid) { @media (prefers-color-scheme: dark) { h1 { --nested: dark } } }
       </style>
       <h1>${words}</h1>
       <picture><source media="(prefers-color-scheme: dark)" srcset="data:image/png;base64,dark"><img alt="Chart" src="data:image/png;base64,light"></picture>
@@ -2269,6 +2270,8 @@ test(
 
     const looks = () => inside.locator('body').evaluate(body => ({
       background: getComputedStyle(body).backgroundColor,
+      nested: getComputedStyle(body.querySelector('h1')!).getPropertyValue('--nested')
+        .trim() || 'light',
       picture: body.querySelector('img')!.currentSrc.split(',')[1],
       started: body.querySelector('#started')!.textContent,
       now: body.querySelector('#now')!.textContent,
@@ -2282,11 +2285,13 @@ test(
     ).click()
     const LIGHT = {
       background: 'rgb(255, 255, 255)',
+      nested: 'light',
       picture: 'light',
       now: 'light',
     }
     const DARK = {
       background: 'rgb(0, 0, 0)',
+      nested: 'dark',
       picture: 'dark',
       now: 'dark',
     }
@@ -2300,6 +2305,19 @@ test(
       ...LIGHT,
       started: 'dark',
     })
+    const heading = inside.getByRole('heading')
+    await heading.evaluate(() => {
+      const late = document.createElement('style')
+      late.textContent = '@media (prefers-color-scheme: dark) { h1 { font-style: italic } }'
+      document.head.append(late)
+    })
+    const lateStyle = () => heading.evaluate(element => getComputedStyle(element).fontStyle)
+    expect(await lateStyle()).toBe('normal')
+    await switchTo({ name: 'Dark' })
+    await expect.poll(lateStyle).toBe('italic')
+    await switchTo({ name: 'Light' })
+    await expect.poll(lateStyle).toBe('normal')
+
     await show({ body: asksTheBrowser({ words: 'Second' }) })
     await inside.getByRole(
       'heading',
@@ -2418,13 +2436,13 @@ test.for([
       expect(await button({ name }).getAttribute('aria-description')).toBe(reason)
 
       if (touch) {
-        await button({ name }).tap()
+        await button({ name }).tap({ force: true })
       } else {
         await button({ name }).hover()
       }
 
       await expect.poll(() => tooltip.allTextContents()).toEqual([reason])
-      await button({ name }).click()
+      await button({ name }).click({ force: true })
       expect(await button({ name }).getAttribute('aria-checked')).toBe('false')
       expect(await shows()).toEqual(madeForOneShows)
     }
