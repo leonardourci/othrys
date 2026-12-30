@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, symlinkSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -80,13 +80,6 @@ function savedMove(): Move | undefined {
 }
 
 function putBack({ move }: { move: Move }): void {
-  if (move.kept && lstatSync(
-    move.from,
-    { throwIfNoEntry: false },
-  )?.isSymbolicLink() && readlinkSync(move.from) === move.kept) {
-    unlinkSync(move.from)
-  }
-
   if (exists({ path: move.from })) {
     log({
       level: 'error',

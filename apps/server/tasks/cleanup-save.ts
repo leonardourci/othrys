@@ -65,11 +65,11 @@ async function copyKeptEntry({
   }
 
   if (entry.isSymbolicLink()) {
-    const target = await stat(from)
+    const target = await stat(from).catch(() => undefined)
 
     const destination = canonical({ path: from })
 
-    if (target.isDirectory() && destination && within({
+    if (target?.isDirectory() && destination && within({
       root: keptRoot,
       path: destination,
     })) {
@@ -82,7 +82,7 @@ async function copyKeptEntry({
       return
     }
 
-    if (!target.isFile()) {
+    if (!target?.isFile()) {
       throw new TitanError({
         code: 'COPY_FAILED',
         message: `the symbolic link ${from} does not lead to a regular file; its folder was kept`,
@@ -342,7 +342,7 @@ export async function saveLeftover({
       text: `${savedWorkText({
         ref: saved.ref!,
         task,
-        project,
+        project: basename(project) === '.git' ? dirname(project) : project,
       })}\n`,
     })
     await takeOutFiles({
