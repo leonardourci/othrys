@@ -214,6 +214,9 @@ async function wholeComposer({
     workspace.locator('.composer-send'),
   ].map(control => boxOf({ control })))
 
+  const usage = await boxOf({ control: workspace.locator('.composer .usage-ring') })
+  expect(usage.x).toBeGreaterThan(width / 2)
+
   buttons.forEach((
     button,
     index,
