@@ -1022,7 +1022,15 @@ export function TitanView({
   }
 
   const toggleChat = () => save({
-    patch: { workspace: { chatCollapsed: !view.workspace.chatCollapsed } },
+    patch: {
+      workspace: {
+        chatCollapsed: disclosureValue({
+          current: view.workspace.chatCollapsed,
+          opened: true,
+          closed: false,
+        }),
+      },
+    },
   })
 
   const renderCard = ({
