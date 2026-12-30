@@ -83,7 +83,7 @@ Linux is the default. Prefix `--mac` to run on GitHub's `macos-15-intel` machine
 
 In CI, each part's Tests step runs its failed tests once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
 
-Hypnos and schedules depend on time, so their tests (`tests/hypnos/` and `tests/schedules/`) get no second chance: a failure in their first run keeps the job red, also when the retry passes. The retry still runs, to show whether the failure is steady.
+Hypnos and schedules depend on time, so their tests (`tests/hypnos/`, `tests/schedules/` and `tests/titan/notices.test.ts`) get no second chance: a failure in their first run keeps the job red, also when the retry passes. The retry still runs, to show whether the failure is steady.
 
 A green run with such a warning still needs follow-up. The PR's worker names each one, with its file, first error and the run link, in its ready-to-merge report, and Titan has it fixed in its own PR. A real bug in the app gets fixed; a test that fails only from timing while the app works gets deleted.
 
