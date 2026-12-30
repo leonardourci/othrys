@@ -477,7 +477,18 @@ async function disposableDecision({
   }
 
   if (reason === 'git cannot read its checkout' && kind === 'packages') {
-    return {}
+    const named = linked({
+      folder,
+      path,
+      aroundToo: false,
+      links,
+    })
+    const release = await holdsReleaseFiles({
+      path,
+      runQuietly,
+    })
+
+    return named || release ? { save: 'saves linked files and phone releases first' } : {}
   }
 
   return { keep: reason }

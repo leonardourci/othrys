@@ -2104,6 +2104,7 @@ test(
       files: {
         '.git/HEAD': 'invalid',
         'node_modules/pkg/index.js': 'installed',
+        'node_modules/pkg/report.txt': 'linked package result',
       },
     })
     write({
@@ -2124,7 +2125,7 @@ test(
     write({
       root: process.env.OTHRYS_HOME!,
       files: {
-        'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n`,
+        'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n[Package result](${unreadable}/node_modules/pkg/report.txt)\n`,
         'copies/unowned-result/only.txt': 'unowned',
         'runtime/tasks/unowned-task/only.txt': 'unowned task',
       },
@@ -2317,12 +2318,19 @@ test(
     ))).toBe(false)
     expect(existsSync(join(
       unreadable,
-      'node_modules',
+      'node_modules/pkg/index.js',
     ))).toBe(false)
     expect(existsSync(join(
       unreadable,
       '.git/HEAD',
     ))).toBe(true)
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/pkg/report.txt',
+      ),
+      'utf8',
+    )).toBe('linked package result')
     expect((await cleanupLines({ task: id })).at(-1).status).toContain('git cannot read')
     const all = await titan.owner({ args: ['clean'] })
     expect(all.stays).toEqual(expect.arrayContaining([

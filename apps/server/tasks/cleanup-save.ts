@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants, lstatSync, mkdirSync } from 'node:fs'
-import { cp, readdir, lstat, mkdir, readlink, stat } from 'node:fs/promises'
+import { cp, readdir, lstat, mkdir, readlink, stat, open } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
 import { takeOutFiles, tooBigForGit } from '#projects/copy-files.ts'
@@ -9,7 +9,7 @@ import { readableCheckout } from './unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, taskRuntimeDir, within } from '#store/paths.ts'
-import { replaceFile } from '#store/storage.ts'
+import { replaceFile, syncDirectory } from '#store/storage.ts'
 import { linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
 
 interface KeptLink {
@@ -106,6 +106,43 @@ async function copyKeptEntry({
   )
 }
 
+async function flushKept({ path }: { path: string }): Promise<void> {
+  const entry = lstatSync(
+    path,
+    { throwIfNoEntry: false },
+  )
+
+  if (!entry || entry.isSymbolicLink()) {
+    return
+  }
+
+  if (entry.isDirectory()) {
+    for (const name of await readdir(path)) {
+      await flushKept({
+        path: join(
+          path,
+          name,
+        ),
+      })
+    }
+
+    syncDirectory({ dir: path })
+
+    return
+  }
+
+  const file = await open(
+    path,
+    'r',
+  )
+
+  try {
+    await file.sync()
+  } finally {
+    await file.close()
+  }
+}
+
 export function keptLeftover({
   task,
   folder,
@@ -193,6 +230,27 @@ export async function saveLeftover({
       ),
       text: JSON.stringify(keptLinks),
     })
+  }
+
+  const finish = async () => {
+    saveLinks()
+    await flushKept({ path: to })
+
+    if (!lstatSync(
+      to,
+      { throwIfNoEntry: false },
+    )) {
+      return
+    }
+
+    const root = taskRuntimeDir({ task })
+
+    for (let parent = dirname(to); within({
+      root,
+      path: parent,
+    }); parent = dirname(parent)) {
+      syncDirectory({ dir: parent })
+    }
   }
 
   if (leftover.kind === 'clone') {
@@ -301,7 +359,7 @@ export async function saveLeftover({
       copyEntry,
     })
 
-    saveLinks()
+    await finish()
 
     return
   }
@@ -345,7 +403,7 @@ export async function saveLeftover({
       from: path,
       to,
     })
-    saveLinks()
+    await finish()
 
     return
   }
@@ -394,5 +452,5 @@ export async function saveLeftover({
     from: path,
     inside: '',
   })
-  saveLinks()
+  await finish()
 }
