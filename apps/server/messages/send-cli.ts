@@ -99,7 +99,7 @@ export async function titanSend({
       const decision = titanEvent({
         state,
         meta: m,
-        cardId: task?.id ?? '$all',
+        cardId: task?.id ?? TITAN_CARD,
         change: {
           type: 'titan.message',
           data: {
