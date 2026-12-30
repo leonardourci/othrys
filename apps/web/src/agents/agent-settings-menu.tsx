@@ -49,12 +49,10 @@ interface PickerPlace {
   ownLine: boolean
 }
 
-// The buttons of a message box with Stop, a usual model name, its effort and Fast take about this many button heights side by side.
-const ONE_LINE_IN_BUTTONS = 17
+const BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS = 17
 
-// Only the width decides, so the message box keeps its height while the model's name loads.
 const needsOwnLine = ({ bar }: { bar: HTMLElement }) =>
-  bar.clientWidth < parseFloat(getComputedStyle(bar).minHeight) * ONE_LINE_IN_BUTTONS
+  bar.clientWidth < parseFloat(getComputedStyle(bar).minHeight) * BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS
 
 export function usePickerPlace({
   room,
