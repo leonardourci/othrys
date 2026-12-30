@@ -52,6 +52,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'pending',
         '--title',
         'Pending',
@@ -62,6 +63,7 @@ test(
       [
         'task',
         'create',
+        '--key',
         'premium',
         '--title',
         'Premium',
@@ -186,6 +188,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'forged',
         '--title',
         'Forged',
@@ -304,6 +307,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'owner-premium',
         '--title',
         'Owner premium',
@@ -316,6 +320,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'regular',
         '--title',
         'Regular',
@@ -336,6 +341,7 @@ test(
       args: [
         'task',
         'create',
+        '--key',
         'owner-effort',
         '--title',
         'Owner effort',
