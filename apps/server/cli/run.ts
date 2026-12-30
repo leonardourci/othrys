@@ -7,6 +7,7 @@ import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#messages/reply.ts'
 import { ownerActor, TITAN_ACTOR } from '#titan/actors.ts'
+import { markedText } from '#messages/about.ts'
 import { sendWorker, titanSend } from '#messages/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
@@ -38,12 +39,15 @@ othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
+othrys task history <task> [--limit <n>] [--before <next>] [--full]
+  Lists what happened on a task, newest first, with the transcript of each session.
+  Pass the answer's next as --before to read on.
 othrys task times <task> [--from <time>] [--to <time>]
 othrys task times --from <time> [--to <time>]
   Shows how long a task ran, waited and needed you, why each change came, and its longest
   commands. Without a task it lists what ran in that span on every Titan.
 othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
-othrys send --task <task> [--account <account> [--once]] [--harness <harness>] [--model <model>] [--effort <effort>] [--ask <owner words> --message <owner-message-id>] --text <message>
+othrys send --task <task> [--account <account> [--once]] [--harness <harness>] [--model <model>] [--effort <effort>] [--ask <owner words> --message <owner-message-id>] [--about <kind>] --text <message>
   Moves the worker to what you name and keeps the rest: with --account alone it stays on its
   model and effort. --once allows an account that is not one of the Titan's.
 othrys outcome <task> done|cancelled [--note <why>]
@@ -110,6 +114,8 @@ Send addresses Titan unless --task names a worker. Add --to-owner to send a task
 message that needs the owner's reply; titan cancel <message id> withdraws one.
 --queue holds a message for Titan until it has finished everything it is doing,
 then sends every queued message together in one turn; a /command goes alone.
+--about decision, learning, next or update says what a message to a worker, or a worker's own
+report, is about; the card's Activity lists each kind.
 --file <path|-> reads message text.
 Read titan.log in the Titan folder. Read task.log and worker.log
 under projects/<project>/tasks/<task>/, projects/ideas/tasks/<task>/ for a task
@@ -117,9 +123,9 @@ with no project, or titans/<titan>/ideas/<task>/ for an older one. A task folder
 is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a
 sub-task's folder is inside its parent's subtasks/.
 Add --json when a script reads an action receipt or the Titan.
-Workers report with task status <done|waiting|needs-you|blocked> "<text>" [--until <ISO time|minutes>],
-task note "<text>", task link <url or document path> "<label>" and task reply "<text>", which append the line to
-their worker.log; appending it by hand is equivalent.
+Workers report with task status <done|waiting|needs-you|blocked> "<text>" [--about <kind>] [--until <ISO time|minutes>],
+task note "<text>" [--about <kind>], task link <url or document path> "<label>" and task reply "<text>" [--about <kind>],
+which append the line to their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns
 the card and starts nothing; send the task a message to continue its work.
@@ -166,6 +172,7 @@ const ROUTES: Record<string, {
       'merge',
       'project',
       'queued',
+      'history',
       'times',
       ...REPORT_VERBS,
     ],
@@ -325,6 +332,7 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         'idempotency-key': { type: 'string' },
         'to-owner': { type: 'boolean' },
         queue: { type: 'boolean' },
+        about: { type: 'string' },
       },
       positionals: 0,
     })
@@ -337,7 +345,10 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     }
 
     const file = values.file as string | undefined
-    const text = file === undefined ? values.text as string : readInput({ file })
+    const text = markedText({
+      about: values.about as string | undefined,
+      text: file === undefined ? values.text as string : readInput({ file }),
+    })
     const m = meta({ values })
     const task = values.task as string | undefined
     const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
@@ -352,6 +363,13 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     if (choosesAgent && (task === undefined || values['to-owner'])) {
       throw new TitanError({
         message: 'worker agent flags need --task and a message to the worker',
+        code: 'VALIDATION_ERROR',
+      })
+    }
+
+    if (values.about !== undefined && (task === undefined || values['to-owner'])) {
+      throw new TitanError({
+        message: '--about needs --task and a message to the worker',
         code: 'VALIDATION_ERROR',
       })
     }

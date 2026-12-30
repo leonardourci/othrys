@@ -56,6 +56,7 @@
   --spacing-card-closed-height: 96px;
   --spacing-subtask-indent: 26px;
   --spacing-disclosure: 3lh;
+  --spacing-disclosure-tall: 5lh;
   --spacing-picker-badge: 42%;
   --spacing-option-meta: 45%;
   --spacing-control-menu: calc(100% + --spacing(1.25));
@@ -427,7 +428,6 @@ kbd {
   --animate-lit-up: lit-up var(--transition-duration-highlight) var(--ease-task-highlight);
   --animate-comment-jump: comment-jump var(--comment-jump-duration) var(--ease-ui) both;
   --color-attachment-comments: color-mix(in srgb, var(--color-gold) 8%, transparent);
-  --color-update-titan: color-mix(in srgb, var(--color-teal) 12%, var(--color-surface));
   --color-update-told: color-mix(in srgb, var(--color-blue) 12%, var(--color-surface));
   --color-update-link: color-mix(in srgb, var(--color-purple) 12%, var(--color-surface));
   --color-update-done: color-mix(in srgb, var(--color-green) 12%, var(--color-surface));
@@ -573,7 +573,6 @@ kbd {
 @utility task-family-sizing { --subtask-indent: var(--spacing-subtask-indent); }
 @utility flex-search { flex: 1 1 var(--spacing-search-basis); }
 @utility align-update-icon { vertical-align: --spacing(.25); }
-@utility align-update-chevron { vertical-align: calc(--spacing(.5) * -1); }
 @utility settings-columns { --settings-column-gap: --spacing(3.5); }
 @utility agent-controls { --agent-control-h: calc(var(--control-h) + var(--text-meta)); }
 @utility usage-normal { --usage-tone: var(--color-surface); }
