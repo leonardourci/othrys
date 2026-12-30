@@ -307,13 +307,14 @@ export function tryAccount({
 
 export const accountsOut = (): string[] => Object.keys(accounts().waits)
 
-// KEEP: an account can refuse while its readings show room all along, so only a change to room starts a try.
 export function noteRoom({
   account,
   hasRoom,
+  readAt,
 }: {
   account: string
   hasRoom: boolean
+  readAt: number
 }): void {
   const current = accounts()
 
@@ -325,6 +326,24 @@ export function noteRoom({
 
   const roomIsNew = !current.hasRoom.has(account)
   current.hasRoom.add(account)
+
+  const limits = quotaLimits({ wait: current.waits[account] })
+  const lastTried = lastTriedAt({
+    current,
+    account,
+  })
+  const readBeganAfterLastTry = readAt > lastTried
+  const remaining = limits.filter(wait => (
+    quotaModelFamily({ limit: wait.limit }) || !readBeganAfterLastTry
+  ))
+
+  if (remaining.length !== limits.length) {
+    saveLimits({
+      current,
+      account,
+      limits: remaining,
+    })
+  }
 
   if (roomIsNew) {
     tryAgainNow({ account })

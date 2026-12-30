@@ -1142,7 +1142,7 @@ test(
       folder,
     }).length
     expect(waits()['claude:test']).toBeDefined()
-    await readLeft({ left: 80 })
+    await readLeft({ left: 1 })
     await until({
       what: 'the refused message to go again and end the wait',
       check: () => received({
