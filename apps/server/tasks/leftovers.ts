@@ -114,6 +114,17 @@ export const copyFolder = ({ path }: { path: string }): TaskFolder => sharedPare
   temp: false,
 })
 
+// The task's copy when Othrys made it in its own pool.
+export function poolCopy({ card }: { card: Card }): TaskFolder | undefined {
+  if (card.copy?.via !== 'worktree') {
+    return undefined
+  }
+
+  const path = canonical({ path: card.copy.path }) ?? card.copy.path
+
+  return dirname(path) === copiesDir() && isDirectory({ path }) ? copyFolder({ path }) : undefined
+}
+
 // KEEP: a released copy belongs to the pool, whose packages make the next start fast, so only a flagged copy is listed.
 export function taskFolders({ card }: { card: Card }): TaskFolder[] {
   const folders = [
@@ -123,14 +134,10 @@ export function taskFolders({ card }: { card: Card }): TaskFolder[] {
       temp: true,
     }),
   ]
-  const copy = card.copy
+  const copy = card.copy?.state === 'flagged' ? poolCopy({ card }) : undefined
 
-  if (copy?.state === 'flagged' && copy.via === 'worktree') {
-    const path = canonical({ path: copy.path }) ?? copy.path
-
-    if (dirname(path) === copiesDir()) {
-      folders.push(copyFolder({ path }))
-    }
+  if (copy) {
+    folders.push(copy)
   }
 
   return folders.filter(isDirectory)

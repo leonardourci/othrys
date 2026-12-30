@@ -21,12 +21,26 @@ const ACTIVE_AGAIN = 'the task is active again'
 const IN_USE_CHECKS = 3
 const IN_USE_PAUSE_MS = 1000
 
-interface Cleaned {
+export interface Cleaned {
   count: number
   bytes: number
   kept: string[]
   refused?: boolean
   later?: string
+}
+
+// How the copy of a card that only waits is cleaned: its packages and builds go, and everything else stays.
+export interface IdleCleanup {
+  copy: TaskFolder
+  reasonToStay({ leftover }: { leftover: Leftover }): string | undefined
+  // Runs the removal of one folder, so its caller can record it before and hold others back meanwhile.
+  remove({
+    leftover,
+    run,
+  }: {
+    leftover: Leftover
+    run(): Promise<string | undefined>
+  }): Promise<string | undefined>
 }
 
 interface Move {
@@ -242,8 +256,11 @@ async function removeLeftover({
   kept,
   attempt,
   changedByCleanup,
+  deletedBeside,
 }: {
   leftover: Leftover
+  // The folder it is deleted beside; its own place when left out.
+  deletedBeside?: string
   kept?: string
   attempt: SaveAttempt
   changedByCleanup: string[]
@@ -261,7 +278,7 @@ async function removeLeftover({
   const move: Move = {
     from: leftover.path,
     checking: `${name}.${id}.checking`,
-    removing: `${name}.${id}.removing`,
+    removing: `${deletedBeside ?? name}.${id}.removing`,
   }
   replaceFile({
     path: movePath(),
@@ -483,6 +500,7 @@ async function clean({
   due,
   linksTo,
   runQuietly,
+  idle,
 }: {
   titanId: string
   card: Card
@@ -490,6 +508,7 @@ async function clean({
   due(): boolean
   linksTo: LinksTo
   runQuietly: RunQuietly
+  idle?: IdleCleanup
 }): Promise<Cleaned> {
   const result: Cleaned = {
     count: 0,
@@ -506,13 +525,13 @@ async function clean({
     })
   }
 
-  if (card.copy?.state === 'active') {
+  if (!idle && card.copy?.state === 'active') {
     result.later = 'its copy is not settled yet'
   }
 
   const folders: TaskFolder[] = []
 
-  for (const folder of taskFolders({ card })) {
+  for (const folder of idle ? [idle.copy] : taskFolders({ card })) {
     if (await holdsSomething({
       folder,
       runQuietly,
@@ -529,7 +548,6 @@ async function clean({
     started,
     '',
   )
-  const links = await linksTo({ folders })
 
   for (const folder of folders) {
     const inUse = async () => folderInUse({
@@ -546,6 +564,7 @@ async function clean({
       continue
     }
 
+    const links = await linksTo({ folders })
     const leftovers = await leftoversIn({
       folder,
       links,
@@ -558,6 +577,10 @@ async function clean({
     const keptRoots: string[] = []
 
     for (const leftover of leftovers) {
+      if (idle && leftover.kind === 'copy') {
+        continue
+      }
+
       const name = join(
         basename(folder.path),
         relative(
@@ -570,7 +593,7 @@ async function clean({
         root: leftover.path,
         path,
       }))
-      const keep = leftover.keep ?? (heldChild ? 'it holds a folder that could not be saved' : undefined)
+      const keep = leftover.keep ?? idle?.reasonToStay({ leftover }) ?? (heldChild ? 'it holds a folder that could not be saved' : undefined)
 
       if (keep) {
         if (folder.temp && leftover.path === folder.path) {
@@ -656,7 +679,7 @@ async function clean({
       let stayed: string | undefined
 
       try {
-        stayed = due() ? await removeLeftover({
+        const remove = async () => due() ? await removeLeftover({
           leftover,
           attempt,
           started,
@@ -664,6 +687,8 @@ async function clean({
           inUse,
           runQuietly,
           changedByCleanup: changedBelow,
+          // KEEP: Git ignores a folder only by its own name, so half of it must not lie in a copy an agent works in.
+          deletedBeside: idle?.copy.path,
           kept,
           save: kept ? ({ path }) => saveLeftover({
             task: card.id,
@@ -675,6 +700,10 @@ async function clean({
             to: kept,
           }) : undefined,
         }) : ACTIVE_AGAIN
+        stayed = idle ? await idle.remove({
+          leftover,
+          run: remove,
+        }) : await remove()
       } catch (error) {
         if (!(error instanceof TitanError) || error.code !== 'COPY_FAILED') {
           throw error
@@ -747,12 +776,14 @@ export async function cleanTask({
   due,
   linksTo,
   runQuietly,
+  idle,
 }: {
   titanId: string
   card: Card
   due(): boolean
   linksTo: LinksTo
   runQuietly: RunQuietly
+  idle?: IdleCleanup
 }): Promise<Cleaned> {
   const started = join(
     taskRuntimeDir({ task: card.id }),
@@ -768,6 +799,7 @@ export async function cleanTask({
       due,
       linksTo,
       runQuietly,
+      idle,
     })
   } finally {
     moving = false
