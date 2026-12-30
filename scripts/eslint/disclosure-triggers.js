@@ -5,7 +5,10 @@ function containsDisclosure({ node }) {
     return false
   }
 
-  if (node.type === 'CallExpression' && node.callee.name === 'disclosureValue') {
+  if (node.type === 'CallExpression' && [
+    'disclosureValue',
+    'activateDisclosure',
+  ].includes(node.callee.name)) {
     return true
   }
 
@@ -22,12 +25,13 @@ export default {
   meta: {
     type: 'problem',
     schema: [],
-    messages: { shared: 'Use useDisclosure or disclosureValue from #web-shared/ui/disclosure.ts for opening triggers, including keyboard handlers.' },
+    messages: { shared: 'Use useDisclosure or disclosureValue (activateDisclosure for callbacks) from #web-shared/ui/disclosure.ts for opening triggers, including keyboard handlers.' },
   },
   create(context) {
     const setters = new Set()
     const activationNames = new Set()
     const calls = []
+    const branches = []
 
     const insideActivation = ({ node }) => {
       let parent = node.parent
@@ -73,6 +77,10 @@ export default {
       CallExpression(node) {
         calls.push(node)
       },
+      // eslint-disable-next-line othrys/object-params -- ESLint owns the AST visitor signature.
+      ConditionalExpression(node) {
+        branches.push(node)
+      },
       'Program:exit'() {
         for (const node of calls) {
           if (node.callee.type === 'Identifier' && insideActivation({ node })) {
@@ -82,6 +90,23 @@ export default {
 
         for (const node of calls) {
           check({ node })
+        }
+
+        for (const node of branches) {
+          const action = ({ branch }) => branch.type === 'CallExpression' ? branch.callee.name : undefined
+          const first = action({ branch: node.consequent })
+          const second = action({ branch: node.alternate })
+          const closes = /^(?:hide|close)(?:[A-Z].*)?$/
+          const shows = /^(?:show|open|reveal)(?:[A-Z].*)?$/
+          const pair = closes.test(first) && shows.test(second)
+            || shows.test(first) && closes.test(second)
+
+          if (pair && insideActivation({ node }) && !containsDisclosure({ node: node.test })) {
+            context.report({
+              node,
+              messageId: 'shared',
+            })
+          }
         }
       },
     }

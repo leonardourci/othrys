@@ -372,3 +372,16 @@ export function Probe() {
     expect(messages).toContain('Use useDisclosure or disclosureValue')
   },
 )
+
+test(
+  'manual opener branches use the shared callback action',
+  async () => {
+    const messages = await messagesFor({
+      source: `export function Probe({ open, hide, show }) {
+  const toggle = () => open ? hide() : show()
+  return <button aria-expanded={open} onClick={toggle}>Open</button>
+}`,
+    })
+    expect(messages).toContain('activateDisclosure')
+  },
+)
