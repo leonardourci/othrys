@@ -4,7 +4,6 @@ import { basename, dirname, join, relative } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { log } from '#diagnostics/diagnostics.ts'
 import { programsInUse } from '#app/process-paths.ts'
-import { copySettling } from '#projects/copy-lease.ts'
 import { settleCopy } from '#projects/copy-settle.ts'
 import { git } from '#projects/git.ts'
 import { TitanError } from '#store/errors.ts'
@@ -19,8 +18,6 @@ const STARTED_FILE = 'cleanup-started'
 const ACTIVE_AGAIN = 'the task is active again'
 const IN_USE_CHECKS = 3
 const IN_USE_PAUSE_MS = 1000
-const SETTLING_CHECKS = 600
-const SETTLING_PAUSE_MS = 100
 
 interface Cleaned {
   count: number
@@ -317,28 +314,6 @@ async function holdsSomething({
   })).length > 0
 }
 
-// KEEP: a server start checks every kept copy again, and that check holds the task while the first cleanup begins.
-async function waitForSettling({
-  titanId,
-  task,
-  due,
-}: {
-  titanId: string
-  task: string
-  due(): boolean
-}): Promise<void> {
-  for (let check = 0; check < SETTLING_CHECKS && due(); check++) {
-    if (!copySettling({
-      titanId,
-      task,
-    })) {
-      return
-    }
-
-    await pause(SETTLING_PAUSE_MS)
-  }
-}
-
 async function saveAndRemoveCopy({
   titanId,
   card,
@@ -370,12 +345,6 @@ async function saveAndRemoveCopy({
 
     return due() ? undefined : ACTIVE_AGAIN
   }
-
-  await waitForSettling({
-    titanId,
-    task: card.id,
-    due,
-  })
 
   try {
     const { stays } = await settleCopy({
