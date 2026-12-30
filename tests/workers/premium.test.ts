@@ -103,6 +103,8 @@ test(
         'task',
         'send',
         'pending',
+        '--about',
+        'update',
         '--harness',
         'codex',
         '--model',

@@ -165,6 +165,18 @@ test(
     })
     expect(missing.code).toBe('VALIDATION_ERROR')
     expect(missing.help?.join(' ')).toContain(KINDS)
+    const otherPath = await caller.refused({
+      args: [
+        'task',
+        'send',
+        task,
+        '--harness',
+        'claude',
+        '--text',
+        'the colors',
+      ],
+    })
+    expect(otherPath.help?.join(' ')).toContain(KINDS)
     const withoutTask = await caller.refused({
       args: [
         'send',
