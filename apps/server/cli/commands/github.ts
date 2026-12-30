@@ -1,32 +1,12 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { requestCwd } from '#cli/request-context.ts'
 import { REPO_LIST_LIMIT, repoStateLines } from '#github/repo-state-file.ts'
 import { isRecent, newestRepoState } from '#github/repo-state.ts'
 import { matchesProject } from '#projects/identity.ts'
-import { folderColumns, projectsFor } from '#projects/read.ts'
-import { canonical } from '#store/paths.ts'
+import { projectsFor } from '#projects/read.ts'
 import { loadTitan } from '#store/store.ts'
-import type { TitanState } from '#store/model.ts'
-import { workerIdentity } from '#workers/worker-identity.ts'
+import { projectHere } from '#projects/context.ts'
 
 const NO_ANSWER = 'GitHub gave no new answer; `gh auth status` shows whether gh is signed in'
-
-function projectHere({
-  state,
-  actor,
-}: {
-  state: TitanState
-  actor?: string
-}): string | undefined {
-  const task = workerIdentity({ actor })?.task
-  const folder = canonical({ path: requestCwd() })
-  const columns = folder ? folderColumns({
-    state,
-    folder,
-  }) : []
-
-  return (task && state.cards[task]?.project) ?? columns[0]
-}
 
 async function repositoryRow({
   titanId,

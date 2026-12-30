@@ -1,4 +1,7 @@
-import { projectsFor } from './read.ts'
+import { requestCwd } from '#cli/request-context.ts'
+import { canonical } from '#store/paths.ts'
+import { workerIdentity } from '#workers/worker-identity.ts'
+import { folderColumns, projectsFor } from './read.ts'
 import { matchesProject } from './identity.ts'
 import type { TitanState } from '#store/model.ts'
 
@@ -21,4 +24,21 @@ export function projectWorkerContext({
   }
 
   return project.github?.length ? GITHUB_HINT : ''
+}
+
+export function projectHere({
+  state,
+  actor,
+}: {
+  state: TitanState
+  actor?: string
+}): string | undefined {
+  const task = workerIdentity({ actor })?.task
+  const folder = canonical({ path: requestCwd() })
+  const columns = folder ? folderColumns({
+    state,
+    folder,
+  }) : []
+
+  return (task && state.cards[task]?.project) ?? columns[0]
 }
