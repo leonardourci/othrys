@@ -9,6 +9,7 @@ import { harnessOf } from '#agents/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { usageFor } from './usage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { fullModelName } from './model-catalog.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Host } from '#workers/hosting/host-types.ts'
@@ -124,7 +125,7 @@ export function createUsageTracker({
           card.id,
           usageFor({
             agent: card.agent,
-            model: card.settings?.model,
+            model: card.settings?.model && fullModelName({ model: card.settings.model }),
             live: usages.get(key),
             transcript: readings[key],
             plan: plans.get(account.key),
@@ -159,7 +160,7 @@ export function createUsageTracker({
     return usageFor({
       agent,
       account: account.name,
-      model: card.settings?.model,
+      model: card.settings?.model && fullModelName({ model: card.settings.model }),
       live: usages.get(key),
       transcript: readings[key],
       plan: plans.get(account.key),

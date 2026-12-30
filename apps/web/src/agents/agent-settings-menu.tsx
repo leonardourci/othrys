@@ -44,8 +44,20 @@ const CHOICE_ICONS = {
 export const choiceIcon = ({ choice }: { choice: SettingChoice }) =>
   currentOption({ choice })?.icon ?? CHOICE_ICONS[choice.field]
 
-// True once the row is wider than the room it gets.
-export function useFolded({
+interface PickerPlace {
+  folded: boolean
+  ownLine: boolean
+}
+
+const BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS = 17
+
+const needsOwnLine = ({ bar }: { bar: HTMLElement }) => {
+  const buttonHeight = parseFloat(getComputedStyle(bar).minHeight)
+
+  return bar.clientWidth < buttonHeight * BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS
+}
+
+export function usePickerPlace({
   room,
   row,
 }: {
@@ -53,9 +65,12 @@ export function useFolded({
   row: RefObject<HTMLElement | null>
 }) {
   const [
-    folded,
-    setFolded,
-  ] = useState(false)
+    place,
+    setPlace,
+  ] = useState<PickerPlace>({
+    folded: false,
+    ownLine: false,
+  })
 
   useLayoutEffect(
     () => {
@@ -66,10 +81,19 @@ export function useFolded({
         return
       }
 
-      const fit = () => setFolded(rowElement.offsetWidth > roomElement.clientWidth)
+      const bar = roomElement.closest<HTMLElement>('.composer-bar')
 
-      // Folding or unfolding under the owner's focus would unmount or hide the control they are using.
-      const measure = () => {
+      const fit = () => {
+        const ownLine = bar !== null && needsOwnLine({ bar })
+        const space = ownLine ? bar.clientWidth : roomElement.clientWidth
+        const next = {
+          ownLine,
+          folded: rowElement.offsetWidth > space,
+        }
+        setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
+      }
+
+      const fitUnlessOwnerIsInside = () => {
         if (!roomElement.contains(document.activeElement)) {
           fit()
         }
@@ -83,8 +107,8 @@ export function useFolded({
         }
       }
 
-      measure()
-      const observer = new ResizeObserver(measure)
+      fitUnlessOwnerIsInside()
+      const observer = new ResizeObserver(fitUnlessOwnerIsInside)
       observer.observe(roomElement)
       observer.observe(rowElement)
       roomElement.addEventListener(
@@ -106,7 +130,7 @@ export function useFolded({
     ],
   )
 
-  return folded
+  return place
 }
 
 // Arrow keys move focus between a list's rows; Backspace returns to the Settings list.

@@ -136,7 +136,7 @@ export function ChatLine({
       aria-label={heatAt === undefined ? shown : undefined}
     >
       <MilestoneIcon text={text} />
-      <span className="text-center">
+      <span className="text-center text-balance">
         {limit
           ? <>{limit.before}<AccountUsers users={limit.users} tasks={limit.tasks} />{limit.after}</>
           : heatAt === undefined

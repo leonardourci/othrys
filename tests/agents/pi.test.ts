@@ -764,8 +764,8 @@ test(
         agentChange,
         ...others
       ] = await agentChanges()
-      expect(settingsChange).toBe('default model → fake/deep · effort default → low')
-      expect(agentChange).toMatch(/^Pi → Claude Code · pi:test → claude:test · fake\/deep → /)
+      expect(settingsChange).toMatch(/^pi:test · default model · default effort → pi:test · (Fake deep|fake\/deep) · low$/)
+      expect(agentChange).toMatch(/^pi:test · (Fake deep|fake\/deep) · low → claude:test · /)
       expect(others).toEqual([])
       expect((await conversation()).filter(entry => entry.text === 'remember the codename Bluebird')).toHaveLength(1)
 

@@ -6,7 +6,7 @@ import { Chip } from '#web-shared/ui/chip.tsx'
 import { ChipOptions, ChipPicker, type ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import { providerFor } from '#web-accounts/account-model-picker.tsx'
 import { LevelBars } from '#web-accounts/level-bars.tsx'
-import { shortModel } from '#web-accounts/model-chip.tsx'
+import { useModelName, type NameModel } from '#web-accounts/model-names.ts'
 
 type WorkerAction = Extract<Schedule['action'], { kind: 'worker' }>
 export type AgentChoice = Pick<WorkerAction, 'level' | 'agent'>
@@ -22,13 +22,21 @@ const capitalized = ({ text }: { text: string }) => `${text.slice(
 ).toUpperCase()}${text.slice(1)}`
 
 function ModelName({ candidate }: { candidate: Candidate }) {
+  const nameModel = useModelName()
+
   return (
-    <Chip className="flex-none!" icon={providerFor({ harness: candidate.harness }).icon}>{shortModel({ model: candidate.model })}</Chip>
+    <Chip className="flex-none!" icon={providerFor({ harness: candidate.harness }).icon}>{nameModel({ model: candidate.model })}</Chip>
   )
 }
 
-const agentText = ({ choice }: { choice: AgentChoice }) => choice.agent
-  ? shortModel({ model: choice.agent.model })
+const agentText = ({
+  choice,
+  nameModel,
+}: {
+  choice: AgentChoice
+  nameModel: NameModel
+}) => choice.agent
+  ? nameModel({ model: choice.agent.model })
   : capitalized({ text: choice.level ?? DEFAULT_CHOICE })
 
 function AgentMark({ choice }: { choice: AgentChoice }) {
@@ -44,10 +52,16 @@ function AgentMark({ choice }: { choice: AgentChoice }) {
 }
 
 export function AgentName({ choice }: { choice: AgentChoice }) {
+  const nameModel = useModelName()
+  const text = agentText({
+    choice,
+    nameModel,
+  })
+
   return (
     <>
       <AgentMark choice={choice} />
-      <span className="truncate">{agentText({ choice })}</span>
+      <span className="truncate">{text}</span>
     </>
   )
 }
@@ -61,6 +75,7 @@ export function AgentChip({
   effective?: EffectiveDispatch
   change({ choice }: { choice: AgentChoice }): void
 }) {
+  const nameModel = useModelName()
   const modelsOf = ({ level }: { level: LevelName }) => levelSetting({
     dispatch: effective?.dispatch ?? {},
     level,
@@ -78,7 +93,10 @@ export function AgentChip({
   return (
     <ChipPicker
       label="Agent"
-      text={agentText({ choice })}
+      text={agentText({
+        choice,
+        nameModel,
+      })}
       mark={<AgentMark choice={choice} />}
     >
       {({ close }) => (

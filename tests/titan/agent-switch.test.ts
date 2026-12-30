@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
+import { taskStateText } from '../setup/task-folder.ts'
 
 const OUTSIDE = 'claude:outside'
 const EMPTY_UNTIL = Date.parse('2099-01-01T21:00:00Z') / 1000
@@ -157,6 +158,124 @@ test(
       model: 'sonnet',
     })
     expect((await titan.chat({ text: 'Stay there' })).env.CLAUDE_CONFIG_DIR).toBe(outsideLogin)
+  },
+)
+
+test(
+  'each change of model, effort or account is one chat line with the account, full model name and effort of both sides',
+  async () => {
+    const page = await titan.page()
+    expect((await page.send({
+      name: 'models',
+      args: ['claude'],
+    })).type).toBe('receipt')
+    page.close()
+
+    for (const agent of [
+      {
+        account: 'claude:test',
+        model: 'sonnet',
+        effort: 'medium',
+      },
+      {
+        account: 'claude:test',
+        model: 'opus',
+        effort: 'xhigh',
+      },
+      {
+        account: 'claude:test',
+        model: 'opus',
+        effort: 'low',
+      },
+      {
+        account: OUTSIDE,
+        model: 'opus',
+        effort: 'low',
+      },
+    ]) {
+      expect((await pickOnPage({
+        agent: {
+          harness: 'claude',
+          ...agent,
+        },
+      })).type).toBe('receipt')
+      await titan.chat({ text: `Go on with ${agent.model} at ${agent.effort} on ${agent.account}` })
+    }
+
+    const lines = await until({
+      what: 'a line for each change',
+      check: () => {
+        const found = (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
+          .filter(message => message.kind === 'divider' && message.text.includes(' → '))
+          .map(message => message.text)
+
+        return found.length >= 3 && found
+      },
+    })
+    expect(lines).toEqual([
+      'claude:test · Claude Sonnet 5.5 · medium → claude:test · Claude Opus 5.5 · xhigh',
+      'claude:test · Claude Opus 5.5 · xhigh → claude:test · Claude Opus 5.5 · low',
+      `claude:test · Claude Opus 5.5 · low → ${OUTSIDE} · Claude Opus 5.5 · low`,
+    ])
+    expect((await titan.owner({
+      args: [
+        'titan',
+        'agent',
+      ],
+    })).runs).toBe(`${OUTSIDE} · Claude Opus 5.5 · low`)
+  },
+)
+
+test(
+  'the state file and `othrys card` of a worker started on an alias name the version that alias ran',
+  async () => {
+    const page = await titan.page()
+    await page.send({
+      name: 'models',
+      args: ['claude'],
+    })
+    page.close()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Named model',
+        '--key',
+        'named-model',
+        '--folder',
+        titan.folder({ name: 'named-model' }),
+        '--brief',
+        'Say which model you are',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'named-model',
+        '--harness',
+        'claude',
+        '--model',
+        'opus',
+        '--effort',
+        'high',
+      ],
+    })
+    const { id } = await titan.task({ key: 'named-model' })
+    await until({
+      what: 'the state file to name the model',
+      check: () => taskStateText({ task: id }).includes('agent: Claude Opus 5.5, effort high, account claude:test'),
+    })
+    expect((await cardOf({ key: 'named-model' })).launch?.record?.model).toBe('claude-opus-5-5')
+    const { card: shown } = await titan.owner({
+      args: [
+        'card',
+        'named-model',
+      ],
+    })
+    expect(shown.settings).toMatchObject({ model: 'Claude Opus 5.5' })
   },
 )
 

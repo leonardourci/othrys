@@ -1,3 +1,4 @@
+import { fullModelName } from '#accounts/model-catalog.ts'
 import { readInput } from '#cli/request-context.ts'
 import type { TitanEvent } from '#store/model.ts'
 import { MAX_BRIEF_LENGTH, type Card } from './model.ts'
@@ -66,7 +67,11 @@ function cardDetail({
   detail.visibility = card.hidden ? 'history' : 'titan'
 
   if (card.settings) {
-    detail.settings = card.settings
+    const { model } = card.settings
+    detail.settings = model ? {
+      ...card.settings,
+      model: fullModelName({ model }),
+    } : card.settings
   }
 
   detail.pause = card.pause ?? null

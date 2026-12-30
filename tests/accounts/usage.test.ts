@@ -854,11 +854,11 @@ test(
       cost: 0.5,
       models: [
         {
-          name: 'haiku',
+          name: expect.stringMatching(/^Claude Haiku /),
           tokens: 300,
         },
         {
-          name: 'sonnet',
+          name: expect.stringMatching(/^Claude Sonnet /),
           tokens: 100,
         },
       ],

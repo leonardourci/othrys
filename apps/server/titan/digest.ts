@@ -20,6 +20,7 @@ import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
+import { fullModelName } from '#accounts/model-catalog.ts'
 import { declaredWaitDeadline } from '#tasks/worker-wait.ts'
 import { cardStatus, currentState, type CardStatus } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
@@ -178,7 +179,8 @@ export function taskStateLines({
 
   if (record) {
     const level = record.level ? `, level ${record.level}` : ''
-    lines.push(`agent: ${record.model ?? 'harness default model'}, effort ${record.effort ?? 'harness default'}, account ${record.account}${level}${record.once ? ', one-off outside this Titan’s folders and accounts' : ''}`)
+    const model = record.model ? fullModelName({ model: record.model }) : 'harness default model'
+    lines.push(`agent: ${model}, effort ${record.effort ?? 'harness default'}, account ${record.account}${level}${record.once ? ', one-off outside this Titan’s folders and accounts' : ''}`)
 
     if (record.skipped.length) {
       lines.push(`skipped: ${record.skipped.map(item => `${item.who} (${item.reason})`).join('; ')}`)

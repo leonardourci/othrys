@@ -643,7 +643,7 @@ test(
     await medium.getByText('Othrys defaults').waitFor()
     await medium.getByRole(
       'button',
-      { name: 'Remove opus from medium' },
+      { name: /^Remove Claude Opus .+ from medium$/ },
     ).click()
     await until({
       what: 'medium written into settings without the removed default',
@@ -689,7 +689,7 @@ test(
     ).locator('[data-level="hard"]')
       .getByRole(
         'button',
-        { name: 'Change opus' },
+        { name: /^Change Claude Opus / },
       )
       .click()
     await page.getByRole(
