@@ -6,10 +6,11 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota } from '../setup/quota.ts'
 import { editSettings } from '../setup/settings-file.ts'
-import { openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openTitan } from '../setup/browser/page.ts'
 
 const OUTSIDE = 'claude:outside'
-const PICKER = /^(Model|Worker model|Titan agent settings|Worker agent): /
+// The pickers can fold into one menu when the model list arrives, so a press waits for the model's name.
+const PICKER = /^(Model|Worker model|Titan agent settings|Worker agent): .*· Claude (Opus|Sonnet|Haiku|Fable) \d/
 
 let othrys: Othrys
 let titan: Titan
@@ -83,6 +84,11 @@ async function openAccount({
     'button',
     { name: PICKER },
   )
+  await settings.waitFor()
+  await nextFrames({
+    page,
+    count: 2,
+  })
   await settings.click()
   const folded = !/^(Model|Worker model)/.test(await settings.getAttribute('aria-label') ?? '')
 

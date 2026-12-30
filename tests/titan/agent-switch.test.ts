@@ -269,7 +269,7 @@ test(
       check: () => taskStateText({ task: id }).includes('agent: Claude Opus 5.5, effort high, account claude:test'),
     })
     expect((await cardOf({ key: 'named-model' })).launch?.record?.model).toBe('claude-opus-5-5')
-    const shown = await titan.owner({
+    const { task: shown } = await titan.owner({
       args: [
         'task',
         'show',

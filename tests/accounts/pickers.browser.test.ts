@@ -257,7 +257,7 @@ test(
         'button',
         { name: 'Reload models' },
       ).click()
-      await option({ name: 'Lyra' }).waitFor()
+      await option({ name: 'Claude Lyra 1' }).waitFor()
       await option({ name: 'Claude Haiku 5.5' }).waitFor({ state: 'detached' })
       expect(await option({ name: 'Claude Sonnet 5.5' }).getAttribute('data-seen')).toBe('kept')
 
@@ -267,7 +267,7 @@ test(
         { name: 'Reload models' },
       ).click()
       await models.getByRole('alert').waitFor()
-      expect(await option({ name: 'Lyra' }).count()).toBe(1)
+      expect(await option({ name: 'Claude Lyra 1' }).count()).toBe(1)
     } finally {
       othrys.claude.models.failure = undefined
       othrys.claude.models.list = recorded
