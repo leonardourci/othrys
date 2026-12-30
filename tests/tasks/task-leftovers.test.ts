@@ -2267,12 +2267,21 @@ test(
         '.git/HEAD': 'invalid',
         'node_modules/pkg/index.js': 'installed',
         'node_modules/pkg/report.txt': 'linked package result',
+        'node_modules/.pnpm/linked-pkg/report.txt': 'pnpm linked result',
+        'node_modules/.pnpm/linked-pkg/index.js': 'dependency code',
         'node_modules/pkg/vendor.log': 'dependency fixture',
         'node_modules/pkg/screenshot-fixture/sample.txt': 'dependency fixture',
         'node_modules/shared-assets/index.js': 'dependency fixture',
         'node_modules/pkg/release.aab': 'package release',
       },
     })
+    symlinkSync(
+      '.pnpm/linked-pkg',
+      join(
+        unreadable,
+        'node_modules/linked-pkg',
+      ),
+    )
     symlinkSync(
       '../shared-assets',
       join(
@@ -2298,7 +2307,7 @@ test(
     write({
       root: process.env.OTHRYS_HOME!,
       files: {
-        'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n[Package result](${unreadable}/node_modules/pkg/report.txt)\n`,
+        'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n[Package result](${unreadable}/node_modules/pkg/report.txt)\n[Pnpm result](${unreadable}/node_modules/linked-pkg/report.txt)\n`,
       },
     })
     await close({
@@ -2519,6 +2528,21 @@ test(
       ),
       'utf8',
     )).toBe('linked package result')
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/linked-pkg/report.txt',
+      ),
+      'utf8',
+    )).toBe('pnpm linked result')
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/.pnpm',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/linked-pkg/index.js',
+    ))).toBe(false)
     expect(readFileSync(
       join(
         unreadable,

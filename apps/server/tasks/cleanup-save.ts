@@ -861,6 +861,19 @@ export async function saveLeftover({
     linkedPath,
   ))
 
+  for (const name of linkedInside) {
+    await copyEntry({
+      from: join(
+        path,
+        name,
+      ),
+      to: join(
+        to,
+        name,
+      ),
+    })
+  }
+
   const visit = async ({
     from,
     inside,
@@ -890,9 +903,9 @@ export async function saveLeftover({
     const release = /\.(?:aab|ipa)$/i.test(from) || basename(from) === 'mapping.txt'
     const namedResult = !onlyPackages && (/\.log$/i.test(from) || /screenshot/i.test(inside))
     const result = release || namedResult
-    const linked = wholeFolderLinked || linkedInside.some(name => inside === name || inside.startsWith(`${name}/`))
+    const alreadyCopied = linkedInside.some(name => inside === name || inside.startsWith(`${name}/`))
 
-    if (result || linked) {
+    if (!alreadyCopied && (result || wholeFolderLinked)) {
       await copyEntry({
         from,
         to: join(
