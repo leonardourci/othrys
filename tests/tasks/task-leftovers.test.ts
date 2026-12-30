@@ -4444,3 +4444,112 @@ test(
     })).toBe('tracked dependency code')
   },
 )
+
+test(
+  'a checkout whose Git directory has no index is saved as all new work, restored from its ref, and loses its packages',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'no-index'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        'notes/draft.txt': 'unique draft',
+        'node_modules/pkg/index.js': 'installed',
+        'app/node_modules/pkg/index.js': 'installed too',
+      },
+    })
+    rmSync(join(
+      checkout,
+      '.git/index',
+    ))
+    expect(existsSync(join(
+      checkout,
+      '.git/index',
+    ))).toBe(false)
+    expect(lstatSync(join(
+      checkout,
+      '.git',
+    )).isDirectory()).toBe(true)
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the checkout without an index to be cleaned',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toBe('cleaned')
+    expect(cleanedMark({ folder })).toBe(true)
+
+    const saved = readlinkSync(checkout)
+    const ref = `refs/othrys/discarded/${id}`
+
+    for (const [
+      file,
+      text,
+    ] of [
+        [
+          'new.txt',
+          'unique work',
+        ],
+        [
+          'notes/draft.txt',
+          'unique draft',
+        ],
+        [
+          'before.png',
+          'picture',
+        ],
+      ]) {
+      expect(git({
+        cwd: saved,
+        args: [
+          'show',
+          `${ref}:${file}`,
+        ],
+      })).toBe(text)
+    }
+
+    for (const packages of [
+      'node_modules',
+      'app/node_modules',
+    ]) {
+      expect(existsSync(join(
+        saved,
+        packages,
+      ))).toBe(false)
+    }
+
+    const restore = runRestore({
+      text: readFileSync(
+        `${saved}.restore.md`,
+        'utf8',
+      ),
+    })
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'notes/draft.txt',
+      ),
+      'utf8',
+    )).toBe('unique draft')
+  },
+)
