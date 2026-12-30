@@ -1,8 +1,9 @@
 // Runs for: apps/server/tasks, apps/server/projects
-// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer. The copy of a closed task is saved, checked and removed, its card's command brings the work back, a copy that changes during its save or whose save cannot be read back stays, and a server killed in between leaves the copy or the save. A cleanup due at a start waits for the check of the kept copies. Files Git ignores and new files too big for it wait in the task's private `from-copy` folder, old links into a removed copy still open, and a copy that goes back to the pool keeps only what the project folder has too.
+// Holds: the dry-run inventory and automatic saving of closed-task checkouts, generated folders, ignored files, linked results and phone releases; in-use and startup copy-check protection, snapshot readback, failure and restart recovery, kept-file links, and reporting unowned folders without deletion.
 import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -135,6 +136,20 @@ const close = ({
   ],
 })
 
+const reopen = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => titan.owner({
+  args: [
+    'outcome',
+    key,
+    '--clear',
+  ],
+})
+
 const listed = async ({
   titan,
   key,
@@ -251,8 +266,25 @@ const pushedClone = ({
   })
 }
 
+const runRestore = ({ text }: { text: string }) => {
+  const command = /`(git .+?)`/.exec(text)![1]!
+  execFileSync(
+    '/bin/sh',
+    [
+      '-c',
+      command,
+    ],
+    { stdio: 'ignore' },
+  )
+
+  return {
+    command,
+    folder: command.split(' ').at(-2)!,
+  }
+}
+
 test(
-  'the list names what can be made again and keeps every checkout with work of its own, without deleting anything',
+  'the list names generated folders and the checkouts whose unique work will be saved, without deleting anything',
   async () => {
     const titan = await othrys.titan()
     const { folder } = await saveTask({
@@ -349,23 +381,23 @@ test(
       root: folder,
     })).toEqual({
       goes: [
+        'clones/changed',
+        'clones/local',
         'clones/pushed',
+        'clones/pushed/node_modules',
+        'clones/secret',
+        'clones/stashed',
+        'clones/unpushed',
         'node_modules',
+        'phone/android/app/build',
+        'phone/android/app/build/dist',
+        'phone/build',
+        'phone/ios/build',
         'phone/web/build',
         'rust/target',
         'tools/env',
       ],
-      stays: {
-        phone: 'it has uncommitted changes',
-        'phone/android/app/build': 'it holds a phone app\'s release files',
-        'phone/build': 'it holds a phone app\'s release files',
-        'phone/ios/build': 'it holds a phone app\'s release files',
-        'clones/changed': 'it has uncommitted changes',
-        'clones/local': 'it has no remote outside this computer',
-        'clones/secret': 'git ignores .env, which only exists here',
-        'clones/stashed': 'it has stashed work',
-        'clones/unpushed': 'it has commits no remote branch has',
-      },
+      stays: { phone: 'git cannot read its checkout' },
       whole: undefined,
     })
     expect(existsSync(join(
@@ -377,7 +409,7 @@ test(
 )
 
 test(
-  'a temp folder goes entry by entry, keeps linked files and unsaved checkouts but no file that only a package names, and stays whole while a program has it as TMPDIR',
+  'a temp folder saves linked files and unsaved checkouts entry by entry, ignores package references, and stays whole while a program has it as TMPDIR',
   async () => {
     const titan = await othrys.titan()
     const {
@@ -440,16 +472,15 @@ test(
     })
     expect(await list()).toEqual({
       goes: [
+        'baseline',
+        'baseline/shop',
         'pictures',
+        'report.html',
         'run.log',
         'scratch',
+        'store',
       ],
-      stays: {
-        baseline: 'baseline/shop: it has uncommitted changes',
-        'remote.git': 'it holds a git repository without a checkout',
-        'report.html': 'a card or document links to it',
-        store: 'it holds a phone app\'s release files',
-      },
+      stays: { 'remote.git': 'it holds a git repository without a checkout' },
       whole: undefined,
     })
 
@@ -673,7 +704,7 @@ test(
 )
 
 test(
-  'the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer, and moves what Git ignored in the copy',
+  'the cleanup saves checkouts even when their remotes changed or disappeared, and moves ignored files out of the copy',
   async () => {
     const titan = await othrys.titan()
     const copy = await startCopy({
@@ -751,6 +782,41 @@ test(
         worktree,
       ],
     })
+    write({
+      root: worktree,
+      files: { 'worktree-only.txt': 'reflog-only work' },
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'Worktree history',
+      ],
+    })
+    const worktreeCommit = git({
+      cwd: worktree,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'reset',
+        '--hard',
+        'HEAD~1',
+      ],
+    })
     pushedClone({
       path: join(
         temp,
@@ -768,6 +834,22 @@ test(
     )
     pushedClone({ path: deletedThere })
     pushedClone({ path: silent })
+    const survivingRepositoryAlternates = join(
+      titan.folder({ name: 'cleaned' }),
+      '.git/objects/info/alternates',
+    )
+    mkdirSync(
+      dirname(survivingRepositoryAlternates),
+      { recursive: true },
+    )
+    writeFileSync(
+      survivingRepositoryAlternates,
+      `${join(
+        remotes,
+        'closed-pr.git',
+        'objects',
+      )}\n`,
+    )
     await closeKeepingCopy({
       titan,
       key: 'cleaned',
@@ -784,28 +866,19 @@ test(
         from: string
       }[]
     }
-    const allFiles = () => [
-      copy,
-      folder,
-      temp,
-    ].filter(existsSync).flatMap(root => readdirSync(
-      root,
-      {
-        recursive: true,
-        withFileTypes: true,
-      },
-    ).filter(entry => entry.isFile() && !entry.parentPath.includes('/.git'))
-      .map(entry => join(
-        entry.parentPath,
-        entry.name,
-      )))
-      .filter(path => path !== join(
-        folder,
-        'cleaned.json',
-      ))
-      .sort()
-    const before = allFiles()
     expect(goes.map(({ path }) => path).sort()).toEqual([
+      join(
+        temp,
+        'baseline',
+      ),
+      join(
+        copy,
+        'android/build',
+      ),
+      join(
+        folder,
+        'drafts',
+      ),
       copy,
       join(
         copy,
@@ -847,15 +920,7 @@ test(
       silent,
       worktree,
     ].sort())
-    expect(goes.filter(({ from }) => from.endsWith('asks the remote first')).map(({ path }) => path)
-      .sort()).toEqual([
-      deletedThere,
-      join(
-        folder,
-        'pictures',
-      ),
-      silent,
-    ].sort())
+    expect(goes.find(({ path }) => path === deletedThere)?.from).toContain('saves its files and work first')
 
     git({
       cwd: join(
@@ -875,12 +940,6 @@ test(
       ),
       { recursive: true },
     )
-    const stayed = [
-      deletedThere,
-      silent,
-    ]
-    const gone = goes.map(({ path }) => path).filter(path => !stayed.includes(path))
-
     editSettings({
       change: ({ document }) => {
         document.global.doneAfterHours = 0
@@ -893,25 +952,120 @@ test(
         'cleaned.json',
       )),
     })
-    const moved = [
-      '.env',
-      'android/build/shop.aab',
-    ].map(file => join(
+    const saved = join(
       folder,
       'from-copy',
-      file,
-    ))
-    const left = before.filter(file => !gone.some(path => file === path || file.startsWith(`${path}/`)))
-    expect(allFiles()).toEqual([
-      ...left,
-      ...moved,
-    ].sort())
+    )
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('KEY=1')
+    expect(readFileSync(
+      join(
+        saved,
+        'runtime/android/build/shop.aab',
+      ),
+      'utf8',
+    )).toBe('store package')
+    expect(existsSync(join(
+      copy,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      folder,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      temp,
+      'go',
+    ))).toBe(false)
+    expect(git({
+      cwd: join(
+        saved,
+        'runtime/drafts',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:after.png`,
+      ],
+    })).toBe('new picture')
+    expect(git({
+      cwd: join(
+        saved,
+        'temp/baseline',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:fix.ts`,
+      ],
+    })).toBe('unsaved')
+    expect(git({
+      cwd: join(
+        saved,
+        'runtime/closed-pr',
+      ),
+      args: [
+        'show',
+        'HEAD:before.png',
+      ],
+    })).toBe('picture')
+    expect(git({
+      cwd: join(
+        saved,
+        'temp/silent',
+      ),
+      args: [
+        'show',
+        'HEAD:before.png',
+      ],
+    })).toBe('picture')
     const line = await until({
       what: 'the cleanup to be logged',
       check: async () => (await cleanupLines({ task: id })).at(-1),
     })
-    expect(line.status).toContain('drafts: it has uncommitted changes')
-    expect(line.status).not.toContain('android/build')
+    expect(line.status).toBe('cleaned')
+    const commonProject = titan.folder({ name: 'cleaned' })
+    git({
+      cwd: commonProject,
+      args: [
+        'reflog',
+        'expire',
+        '--expire=now',
+        '--expire-unreachable=now',
+        '--all',
+      ],
+    })
+    git({
+      cwd: commonProject,
+      args: [
+        'gc',
+        '--prune=now',
+      ],
+    })
+    expect(git({
+      cwd: commonProject,
+      args: [
+        'show',
+        `${worktreeCommit}:worktree-only.txt`,
+      ],
+    })).toBe('reflog-only work')
+    const worktreeRestore = runRestore({
+      text: readFileSync(
+        join(
+          saved,
+          'temp/side.restore.md',
+        ),
+        'utf8',
+      ),
+    })
+    expect(worktreeRestore.command).not.toContain('/.git-saved-')
+    expect(existsSync(join(
+      worktreeRestore.folder,
+      'README.md',
+    ))).toBe(true)
     expect(git({
       cwd: titan.folder({ name: 'cleaned' }),
       args: [
@@ -1055,7 +1209,7 @@ const pathWith = ({
   script,
 }: {
   titan: Titan
-  command?: 'git' | 'du'
+  command?: 'git' | 'du' | 'rm' | 'find'
   script: string
 }) => {
   const bin = titan.folder({ name: `${command}-bin` })
@@ -1064,7 +1218,7 @@ const pathWith = ({
       bin,
       command,
     ),
-    `#!/bin/sh\n${script}\nexec /usr/bin/${command} "$@"\n`,
+    `#!/bin/sh\n${script}\nexec ${command === 'rm' ? '/bin/rm' : `/usr/bin/${command}`} "$@"\n`,
     { mode: 0o755 },
   )
 
@@ -1142,16 +1296,7 @@ test(
       check: () => state().includes(ref),
     })
 
-    const command = /`(git .+?)`/.exec(reason)![1]!
-    execFileSync(
-      '/bin/sh',
-      [
-        '-c',
-        command,
-      ],
-      { stdio: 'ignore' },
-    )
-    const restored = command.split(' ').at(-2)!
+    const restored = runRestore({ text: reason }).folder
     expect(readFileSync(
       join(
         restored,
@@ -1222,12 +1367,14 @@ test.each([
     key: 'changed',
     script: ({ copy }: { copy: string }) => `case "$*" in *update-ref*) echo later > '${copy}/src/later.ts';; esac`,
     reason: 'it changed while its work was saved',
+    laterFileStays: true,
   },
   {
     when: 'has a save that cannot be read back',
     key: 'unreadable',
     script: () => 'case "$*" in *update-ref*) exit 0;; esac',
     reason: 'its saved work could not be read back from',
+    laterFileStays: false,
   },
 ])(
   'a copy that $when stays where it was, with all its files',
@@ -1235,6 +1382,7 @@ test.each([
     key,
     script,
     reason,
+    laterFileStays,
   }) => {
     const titan = await othrys.titan()
     const {
@@ -1272,7 +1420,7 @@ test.each([
     expect(existsSync(join(
       copy,
       'src/later.ts',
-    ))).toBe(key === 'changed')
+    ))).toBe(laterFileStays)
   },
 )
 
@@ -1341,9 +1489,10 @@ test.each([
         env: {
           ...process.env,
           OTHRYS_CRASH_TITAN: titan.id,
+          OTHRYS_CRASH_COPY: copy,
           PATH: pathWith({
             titan,
-            script: `case "$*" in *'${copy}'*) ${script};; esac`,
+            script: `case "$*" in *"$OTHRYS_CRASH_COPY"*) ${script};; esac`,
           }),
         },
         stdio: 'ignore',
@@ -1988,5 +2137,2790 @@ test(
       stays: { node_modules: 'already cleaned; looked at again once the task was opened and closed again' },
       whole: undefined,
     })
+  },
+)
+
+test(
+  'finished tasks save unique checkout work and linked results before removing disposable files',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      folder,
+      temp,
+    } = await saveTask({
+      titan,
+      key: 'save-leftovers',
+    })
+    const { id } = await titan.task({ key: 'save-leftovers' })
+    const checkout = join(
+      folder,
+      'local-work',
+    )
+    pushedClone({ path: checkout })
+    write({
+      root: checkout,
+      files: { 'before.png': 'stashed picture' },
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'stash',
+        'push',
+        '-q',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Local work',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'tag',
+        'local-tag',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'branch',
+        'local-branch',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Reflog work',
+      ],
+    })
+    const reflogCommit = git({
+      cwd: checkout,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'reset',
+        '--hard',
+        'HEAD~1',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'remote',
+        'remove',
+        'origin',
+      ],
+    })
+    write({
+      root: checkout,
+      files: {
+        '.gitignore': 'node_modules\nbuild\n.env\n.deslop\nsaved-work.md\n',
+        'before.png': 'staged picture',
+      },
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    write({
+      root: checkout,
+      files: {
+        'before.png': 'working picture',
+        'new.txt': 'new work',
+        '.env': 'private settings',
+        'saved-work.md': 'unique owner notes',
+        '.deslop/runs/one/agent-0.log': 'review evidence',
+        '.deslop/tools/node_modules/pkg/index.js': 'installed',
+        'node_modules/pkg/index.js': 'installed',
+        'build/index.js': 'compiled',
+        'build/mapping.txt': 'release symbols',
+        'build/shop.aab': 'store package',
+        'build/Shop.ipa': 'store package',
+        'build/screenshots/home.png': 'screen capture',
+      },
+    })
+    const unreadable = join(
+      temp,
+      'unreadable',
+    )
+    write({
+      root: unreadable,
+      files: {
+        '.git/HEAD': 'invalid',
+        'node_modules/pkg/index.js': 'installed',
+        'node_modules/pkg/report.txt': 'linked package result',
+        'node_modules/.pnpm/linked-pkg/report.txt': 'pnpm linked result',
+        'node_modules/.pnpm/linked-pkg/index.js': 'dependency code',
+        'node_modules/pkg/vendor.log': 'dependency fixture',
+        'node_modules/pkg/screenshot-fixture/sample.txt': 'dependency fixture',
+        'node_modules/shared-assets/index.js': 'dependency fixture',
+        'node_modules/pkg/release.aab': 'package release',
+      },
+    })
+    symlinkSync(
+      '.pnpm/linked-pkg',
+      join(
+        unreadable,
+        'node_modules/linked-pkg',
+      ),
+    )
+    symlinkSync(
+      '../shared-assets',
+      join(
+        unreadable,
+        'node_modules/pkg/screenshots',
+      ),
+    )
+    write({
+      root: temp,
+      files: {
+        'linked/report.html': 'linked report',
+        'reports/source.html': 'linked through symlink',
+        'linked/node_modules/pkg/index.js': 'installed',
+      },
+    })
+    symlinkSync(
+      '../reports/source.html',
+      join(
+        temp,
+        'linked/alias.html',
+      ),
+    )
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: {
+        'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n[Package result](${unreadable}/node_modules/pkg/report.txt)\n[Pnpm result](${unreadable}/node_modules/linked-pkg/report.txt)\n`,
+      },
+    })
+    await close({
+      titan,
+      key: 'save-leftovers',
+    })
+    const preview = await titan.owner({
+      args: [
+        'clean',
+        '--task',
+        'save-leftovers',
+      ],
+    })
+    expect(preview.goes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        path: checkout,
+        from: expect.stringContaining('saves'),
+        saves: join(
+          folder,
+          'from-copy/runtime',
+        ),
+      }),
+      expect.objectContaining({
+        path: join(
+          unreadable,
+          'node_modules',
+        ),
+      }),
+    ]))
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('new work')
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'unique work to be saved',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    const saved = readlinkSync(checkout)
+    const ref = `refs/othrys/discarded/${id}`
+    expect(readFileSync(
+      join(
+        saved,
+        'saved-work.md',
+      ),
+      'utf8',
+    )).toBe('unique owner notes')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        'refs/stash:before.png',
+      ],
+    })).toBe('stashed picture')
+    expect(git({
+      cwd: saved,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        'local-branch',
+      ],
+    })).toBe('Local work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        'local-tag',
+      ],
+    })).toBe('Local work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        reflogCommit,
+      ],
+    })).toBe('Reflog work')
+    const restore = runRestore({
+      text: readFileSync(
+        `${saved}.restore.md`,
+        'utf8',
+      ),
+    })
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('new work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `${ref}:new.txt`,
+      ],
+    })).toBe('new work')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `${ref}:before.png`,
+      ],
+    })).toBe('working picture')
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `${ref}~1:before.png`,
+      ],
+    })).toBe('staged picture')
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('private settings')
+    expect(readFileSync(
+      join(
+        saved,
+        '.deslop/runs/one/agent-0.log',
+      ),
+      'utf8',
+    )).toBe('review evidence')
+    expect(readFileSync(
+      join(
+        saved,
+        'build/mapping.txt',
+      ),
+      'utf8',
+    )).toBe('release symbols')
+    expect(readFileSync(
+      join(
+        checkout,
+        'before.png',
+      ),
+      'utf8',
+    )).toBe('working picture')
+    expect(readFileSync(
+      join(
+        temp,
+        'linked/report.html',
+      ),
+      'utf8',
+    )).toBe('linked report')
+    expect(readFileSync(
+      join(
+        temp,
+        'linked/alias.html',
+      ),
+      'utf8',
+    )).toBe('linked through symlink')
+    const linksFolder = join(
+      folder,
+      'cleanup-links',
+    )
+    const recordedLinks = readdirSync(linksFolder).flatMap(name => JSON.parse(readFileSync(
+      join(
+        linksFolder,
+        name,
+      ),
+      'utf8',
+    )) as { target: string }[])
+    expect(recordedLinks.map(({ target }) => target)).toContain('../reports/source.html')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      saved,
+      '.deslop/tools/node_modules',
+    ))).toBe(false)
+    expect(readFileSync(
+      join(
+        saved,
+        'build/shop.aab',
+      ),
+      'utf8',
+    )).toBe('store package')
+    expect(readFileSync(
+      join(
+        saved,
+        'build/Shop.ipa',
+      ),
+      'utf8',
+    )).toBe('store package')
+    expect(existsSync(join(
+      saved,
+      'build/index.js',
+    ))).toBe(false)
+    expect(existsSync(join(
+      temp,
+      'linked/node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/index.js',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      '.git/HEAD',
+    ))).toBe(true)
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/pkg/report.txt',
+      ),
+      'utf8',
+    )).toBe('linked package result')
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/linked-pkg/report.txt',
+      ),
+      'utf8',
+    )).toBe('pnpm linked result')
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/.pnpm',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/linked-pkg/index.js',
+    ))).toBe(false)
+    expect(readFileSync(
+      join(
+        unreadable,
+        'node_modules/pkg/release.aab',
+      ),
+      'utf8',
+    )).toBe('package release')
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/vendor.log',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/screenshot-fixture',
+    ))).toBe(false)
+    expect(existsSync(join(
+      unreadable,
+      'node_modules/pkg/screenshots',
+    ))).toBe(false)
+    expect((await cleanupLines({ task: id })).at(-1).status).toContain('git cannot read')
+
+    const keptTemp = join(
+      folder,
+      'from-copy/temp',
+    )
+    const recordCount = () => readdirSync(linksFolder).flatMap(name => JSON.parse(readFileSync(
+      join(
+        linksFolder,
+        name,
+      ),
+      'utf8',
+    )) as unknown[]).length
+    const afterFirstPass = () => ({
+      keptEntries: readdirSync(keptTemp).sort(),
+      linked: readlinkSync(join(
+        temp,
+        'linked',
+      )),
+      reports: readlinkSync(join(
+        temp,
+        'reports',
+      )),
+      recordFiles: readdirSync(linksFolder).sort(),
+      records: recordCount(),
+    })
+    const first = afterFirstPass()
+    expect(first.records).toBeGreaterThan(0)
+
+    await cleanAfter({ hours: HELD_BACK_HOURS })
+    await reopen({
+      titan,
+      key: 'save-leftovers',
+    })
+    await close({
+      titan,
+      key: 'save-leftovers',
+    })
+    const linesBefore = (await cleanupLines({ task: id })).length
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the revisit of the saved temp links',
+      check: async () => (await cleanupLines({ task: id })).length > linesBefore,
+    })
+    expect(afterFirstPass()).toEqual(first)
+    expect(readFileSync(
+      join(
+        temp,
+        'linked/report.html',
+      ),
+      'utf8',
+    )).toBe('linked report')
+  },
+)
+
+test(
+  'unowned copy and runtime folders are reported without deletion',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'owned-folder',
+    })
+    const ownedCopy = await startCopy({
+      titan,
+      key: 'owned-copy',
+    })
+    const home = process.env.OTHRYS_HOME!
+    onTestFinished(() => {
+      rmSync(
+        join(
+          home,
+          'copies/unowned-result',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      rmSync(
+        join(
+          home,
+          'runtime/tasks/unowned-task',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    write({
+      root: home,
+      files: {
+        'copies/unowned-result/only.txt': 'unowned',
+        'runtime/tasks/unowned-task/only.txt': 'unowned task',
+      },
+    })
+    write({
+      root: folder,
+      files: { 'node_modules/pkg/index.js': 'installed' },
+    })
+    await close({
+      titan,
+      key: 'owned-folder',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the owned task to finish its cleanup',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(existsSync(join(
+      folder,
+      'node_modules',
+    ))).toBe(false)
+    const all = await titan.owner({ args: ['clean'] })
+    expect(all.stays).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        path: join(
+          process.env.OTHRYS_HOME!,
+          'runtime/tasks/unowned-task',
+        ),
+        reason: expect.stringContaining('no task'),
+      }),
+      expect.objectContaining({
+        path: join(
+          process.env.OTHRYS_HOME!,
+          'copies/unowned-result',
+        ),
+        reason: expect.stringContaining('no task'),
+      }),
+    ]))
+    const unownedPaths = all.stays.filter((entry: { kind: string }) => entry.kind === 'unowned folder').map((entry: { path: string }) => entry.path)
+    expect(unownedPaths).not.toContain(folder)
+    expect(unownedPaths.map((path: string) => basename(path))).not.toContain(basename(ownedCopy))
+    expect(readFileSync(
+      join(
+        process.env.OTHRYS_HOME!,
+        'copies/unowned-result/only.txt',
+      ),
+      'utf8',
+    )).toBe('unowned')
+    expect(readFileSync(
+      join(
+        home,
+        'runtime/tasks/unowned-task/only.txt',
+      ),
+      'utf8',
+    )).toBe('unowned task')
+  },
+)
+
+test.each([
+  {
+    when: 'its files change after the snapshot',
+    expected: 'later\n',
+    savedStays: false,
+    script: 'case "$2:$*" in *.checking:*update-ref*) echo later > "$2/new.txt";; esac',
+  },
+  {
+    when: 'its saved objects cannot be read',
+    expected: 'new work',
+    savedStays: false,
+    script: 'case "$*" in *fsck*) exit 1;; esac',
+  },
+  {
+    when: 'a write arrives while saved objects are checked',
+    expected: 'later\n',
+    savedStays: false,
+    script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); echo later > "$source/new.txt";; esac',
+  },
+  {
+    when: 'Git refs change after snapshot readback',
+    expected: 'new work',
+    savedStays: false,
+    script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); /usr/bin/git -C "$source" update-ref refs/heads/late HEAD;; esac',
+  },
+])(
+  'a standalone checkout stays with its unique files when $when',
+  async ({
+    script,
+    expected,
+    savedStays,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'save-refused',
+    })
+    const { id } = await titan.task({ key: 'save-refused' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'new work',
+        '.env': 'unique ignored file',
+      },
+    })
+    await close({
+      titan,
+      key: 'save-refused',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      script,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the save to be refused',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique ignored file')
+    expect(existsSync(join(
+      checkout,
+      '.git/HEAD',
+    ))).toBe(true)
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe(expected)
+
+    expect(existsSync(join(
+      fromCopy({ id }),
+      'runtime/work',
+    ))).toBe(savedStays)
+
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'a refused cleanup keeps an older ignored file when the original changes after it was saved',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'ignored-write',
+    })
+    const { id } = await titan.task({ key: 'ignored-write' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    const saved = join(
+      fromCopy({ id }),
+      'runtime/work',
+    )
+    pushedClone({
+      path: checkout,
+      files: { '.env': 'old settings' },
+    })
+    await close({
+      titan,
+      key: 'ignored-write',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'find',
+      script: `case "$1" in *.checking) if [ -f "${saved}/.env" ]; then echo 'new settings' > "$1/.env"; fi;; esac`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to refuse a changed ignored file',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('it changed while its work was saved')
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('new settings\n')
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('old settings')
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test.each([
+  {
+    when: 'an unchanged linked file leaves no archive',
+    key: 'link-unchanged',
+    change: ':',
+    linkedText: 'shared settings',
+    savedSettings: undefined,
+    records: [],
+  },
+  {
+    when: 'contents written through the link keep the archive',
+    key: 'link-changed',
+    change: 'echo \'changed settings\' > "$1/.env"',
+    linkedText: 'changed settings\n',
+    savedSettings: 'shared settings',
+    records: [
+      {
+        path: 'runtime/work/.env',
+        target: '../linked-settings.txt',
+      },
+    ],
+  },
+])(
+  'a refused save of an ignored file link: $when',
+  async ({
+    key,
+    change,
+    linkedText,
+    savedSettings,
+    records,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    const saved = join(
+      fromCopy({ id }),
+      'runtime/work',
+    )
+    pushedClone({ path: checkout })
+    write({
+      root: folder,
+      files: { 'linked-settings.txt': 'shared settings' },
+    })
+    symlinkSync(
+      '../linked-settings.txt',
+      join(
+        checkout,
+        '.env',
+      ),
+    )
+    await close({
+      titan,
+      key,
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'find',
+      script: `case "$1" in *.checking) if [ -f "${saved}/.env" ]; then ${change}; touch "$1/before.png"; fi;; esac`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to refuse a source that changed after its link was saved',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    const linksFolder = join(
+      folder,
+      'cleanup-links',
+    )
+    const recordNames = existsSync(linksFolder) ? readdirSync(linksFolder) : []
+    const recorded = recordNames.flatMap(name => JSON.parse(readFileSync(
+      join(
+        linksFolder,
+        name,
+      ),
+      'utf8',
+    )) as {
+      path: string
+      target: string
+    }[])
+    expect(line.status).toContain('it changed while its work was saved')
+    expect(readlinkSync(join(
+      checkout,
+      '.env',
+    ))).toBe('../linked-settings.txt')
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe(linkedText)
+    expect(readFileSync(
+      join(
+        folder,
+        'linked-settings.txt',
+      ),
+      'utf8',
+    )).toBe(linkedText)
+    expect(existsSync(join(
+      saved,
+      '.env',
+    )) ? readFileSync(
+        join(
+          saved,
+          '.env',
+        ),
+        'utf8',
+      ) : undefined).toBe(savedSettings)
+    expect(recorded.map(({
+      path: kept,
+      target,
+    }) => ({
+      path: kept.split('from-copy/').at(-1),
+      target,
+    }))).toEqual(records)
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test.each([
+  {
+    when: 'while checking the snapshot',
+    command: 'git' as const,
+    script: 'case "$*" in *fsck*) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+  },
+  {
+    when: 'before deleting the saved checkout',
+    command: 'rm' as const,
+    script: 'case "$*" in *.removing*) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+  },
+  {
+    when: 'after deleting the saved checkout',
+    command: 'rm' as const,
+    script: 'case "$*" in *.removing*) /bin/rm "$@"; kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+  },
+])(
+  'a standalone snapshot survives a server killed $when',
+  async ({
+    command,
+    script,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'standalone-crash',
+    })
+    const { id } = await titan.task({ key: 'standalone-crash' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unique settings',
+      },
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: { 'documents/crash-link.md': `[Result](${checkout}/new.txt)\n` },
+    })
+    await close({
+      titan,
+      key: 'standalone-crash',
+    })
+    await othrys.stop()
+    onTestFinished(() => othrys.restart())
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    const child = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '../setup/fixtures/handoff-server.ts',
+        ),
+      ],
+      {
+        env: {
+          ...process.env,
+          OTHRYS_CRASH_TITAN: titan.id,
+          PATH: pathWith({
+            titan,
+            command,
+            script,
+          }),
+        },
+        stdio: 'ignore',
+      },
+    )
+    const exited = once(
+      child,
+      'exit',
+    )
+    onTestFinished(async () => {
+      child.kill('SIGKILL')
+      await exited
+    })
+    await until({
+      what: 'the standalone save to be interrupted',
+      check: () => child.signalCode ?? undefined,
+    })
+    expect(child.signalCode).toBe('SIGKILL')
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = HELD_BACK_HOURS
+      },
+    })
+    await othrys.restart({ restored: titan })
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique settings')
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the interrupted save to finish',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique settings')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    const saved = readlinkSync(checkout)
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+  },
+)
+
+test(
+  'nested repositories in packages and oversized new files in build folders survive cleanup',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'nested-large',
+    })
+    const { id } = await titan.task({ key: 'nested-large' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    const inner = join(
+      checkout,
+      'node_modules/nested',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'build/tour.mp4': 'unique video',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    pushedClone({
+      path: inner,
+      files: { 'new.txt': 'nested unique work' },
+    })
+    pushedClone({
+      path: join(
+        checkout,
+        'node_modules/outer/node_modules/deep',
+      ),
+      files: { 'new.txt': 'deep unique work' },
+    })
+    const direct = join(
+      folder,
+      'node_modules',
+    )
+    pushedClone({
+      path: direct,
+      files: {
+        'unique.txt': 'repository named node_modules',
+        'deps/node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'nested-large',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'du',
+      script: 'case "$*" in */build*) /usr/bin/du "$@" | sed \'s#^[0-9]*\\(.*/build\\)$#300000\\1#\'; exit 0;; esac',
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'nested and oversized work to be saved',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    const saved = readlinkSync(checkout)
+    const directSaved = readlinkSync(direct)
+    expect(git({
+      cwd: directSaved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:unique.txt`,
+      ],
+    })).toBe('repository named node_modules')
+    expect(existsSync(join(
+      directSaved,
+      'deps/node_modules',
+    ))).toBe(false)
+
+    expect(readFileSync(
+      join(
+        saved,
+        'build/tour.mp4',
+      ),
+      'utf8',
+    )).toBe('unique video')
+    expect(existsSync(join(
+      checkout,
+      'node_modules/pkg/index.js',
+    ))).toBe(false)
+    expect(git({
+      cwd: join(
+        folder,
+        'from-copy/runtime/work/node_modules/nested',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('nested unique work')
+    expect(git({
+      cwd: join(
+        folder,
+        'from-copy/runtime/work/node_modules/outer/node_modules/deep',
+      ),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('deep unique work')
+  },
+)
+
+test.each([
+  {
+    marker: '.gitmodules',
+    content: '[submodule "source"]\n',
+    reason: 'it has submodules',
+  },
+  {
+    marker: '.git/objects/info/alternates',
+    content: `${remotes}/guarded.git/objects\n`,
+    reason: 'its Git objects depend on another folder',
+  },
+])(
+  'a standalone checkout with $marker stays while its installed packages go',
+  async ({
+    marker,
+    content,
+    reason,
+  }) => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'guarded-checkout',
+    })
+    const { id } = await titan.task({ key: 'guarded-checkout' })
+    const checkout = join(
+      folder,
+      'guarded',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        [marker]: content,
+        'unique.txt': 'keep this work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'guarded-checkout',
+    })
+    expect((await listed({
+      titan,
+      key: 'guarded-checkout',
+      root: folder,
+    })).stays.guarded).toBe(reason)
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'guarded checkout packages to go',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(readFileSync(
+      join(
+        checkout,
+        'unique.txt',
+      ),
+      'utf8',
+    )).toBe('keep this work')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect((await cleanupLines({ task: id })).at(-1).status).toContain(reason)
+  },
+)
+
+test(
+  'a dangling ignored link keeps a standalone checkout and reports why',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'dangling-result',
+    })
+    const { id } = await titan.task({ key: 'dangling-result' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: { 'new.txt': 'unique work' },
+    })
+    symlinkSync(
+      'missing-settings',
+      join(
+        checkout,
+        '.env',
+      ),
+    )
+    await close({
+      titan,
+      key: 'dangling-result',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the dangling result to be refused',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('does not lead to a regular file')
+    expect(readlinkSync(join(
+      checkout,
+      '.env',
+    ))).toBe('missing-settings')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(existsSync(join(
+      folder,
+      'cleaned.json',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'a checkout stays whole while a checkout inside it cannot be saved',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'held-child',
+    })
+    const { id } = await titan.task({ key: 'held-child' })
+    const outer = join(
+      folder,
+      'outer',
+    )
+    const inner = join(
+      outer,
+      'inner',
+    )
+    pushedClone({
+      path: outer,
+      files: {
+        '.git/info/exclude': 'inner\n',
+        'outer.txt': 'outer work',
+      },
+    })
+    pushedClone({
+      path: inner,
+      files: {
+        '.gitmodules': '[submodule "source"]\n',
+        'inner.txt': 'inner work',
+      },
+    })
+    await close({
+      titan,
+      key: 'held-child',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to leave both checkouts',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('outer/inner: it has submodules')
+    expect(line.status).toContain('outer: it holds a folder that could not be saved')
+
+    for (const file of [
+      'outer.txt',
+      'inner/inner.txt',
+    ]) {
+      expect(existsSync(join(
+        outer,
+        file,
+      ))).toBe(true)
+    }
+
+    expect(lstatSync(outer).isSymbolicLink()).toBe(false)
+  },
+)
+
+const cleanedMark = ({ folder }: { folder: string }) => existsSync(join(
+  folder,
+  'cleaned.json',
+))
+
+test(
+  'an abandoned Git socket and FIFOs hold no work, so their checkout is still saved and removed',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'ipc-entries',
+    })
+    const { id } = await titan.task({ key: 'ipc-entries' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unique settings',
+        'cache-data/data.txt': 'ignored data',
+        '.git/info/exclude': 'cache-data\n',
+      },
+    })
+    // KEEP: the child exits at once and leaves its socket file behind, as a stopped Git file-system monitor does; a relative name keeps the path short enough to bind.
+    execFileSync(
+      process.execPath,
+      [
+        '--eval',
+        "require('node:net').createServer().listen(process.argv[1], () => process.exit(0))",
+        'fsmonitor--daemon.ipc',
+      ],
+      {
+        cwd: join(
+          checkout,
+          '.git',
+        ),
+        stdio: 'ignore',
+      },
+    )
+    const pipes = [
+      'events.pipe',
+      'cache-data/events.pipe',
+    ]
+
+    for (const pipe of pipes) {
+      execFileSync(
+        'mkfifo',
+        [
+          join(
+            checkout,
+            pipe,
+          ),
+        ],
+        { stdio: 'ignore' },
+      )
+      expect(lstatSync(join(
+        checkout,
+        pipe,
+      )).isFIFO()).toBe(true)
+    }
+
+    expect(lstatSync(join(
+      checkout,
+      '.git/fsmonitor--daemon.ipc',
+    )).isSocket()).toBe(true)
+    await close({
+      titan,
+      key: 'ipc-entries',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the checkout with socket and FIFOs to be cleaned',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toMatch(/^cleaned/)
+    expect(cleanedMark({ folder })).toBe(true)
+
+    const saved = readlinkSync(checkout)
+
+    for (const [
+      file,
+      text,
+    ] of [
+        [
+          '.env',
+          'unique settings',
+        ],
+        [
+          'cache-data/data.txt',
+          'ignored data',
+        ],
+      ]) {
+      expect(readFileSync(
+        join(
+          saved,
+          file!,
+        ),
+        'utf8',
+      )).toBe(text)
+    }
+
+    for (const ipc of [
+      '.git/fsmonitor--daemon.ipc',
+      ...pipes,
+    ]) {
+      expect(lstatSync(
+        join(
+          saved,
+          ipc,
+        ),
+        { throwIfNoEntry: false },
+      )).toBeUndefined()
+    }
+
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+    git({
+      cwd: saved,
+      args: [
+        'fsck',
+        '--full',
+      ],
+    })
+  },
+)
+
+test(
+  'a submodule checkout stays with its parent, keeps its unique edits, and loses its installed packages',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'submodule-child',
+    })
+    const { id } = await titan.task({ key: 'submodule-child' })
+    const donor = titan.folder({ name: 'submodule-donor' })
+    write({
+      root: donor,
+      files: {
+        '.gitignore': 'node_modules\n',
+        'donor.txt': 'donor',
+      },
+    })
+
+    for (const args of [
+      [
+        'init',
+        '-q',
+        '-b',
+        'main',
+      ],
+      [
+        'add',
+        '.',
+      ],
+      [
+        'commit',
+        '-q',
+        '-m',
+        'donor',
+      ],
+    ]) {
+      git({
+        cwd: donor,
+        args,
+      })
+    }
+
+    const parent = join(
+      folder,
+      'parent',
+    )
+    const submodule = join(
+      parent,
+      'deps/donor',
+    )
+    pushedClone({
+      path: parent,
+      files: {
+        'unique-parent.txt': 'parent work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    // KEEP: Git refuses local-path submodules unless the file protocol is allowed, so only this command allows it.
+    git({
+      cwd: parent,
+      args: [
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        '-q',
+        donor,
+        'deps/donor',
+      ],
+    })
+    git({
+      cwd: parent,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'add donor',
+      ],
+    })
+    write({
+      root: submodule,
+      files: {
+        'donor.txt': 'edited',
+        'edit.txt': 'submodule work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'submodule-child',
+    })
+    expect(await listed({
+      titan,
+      key: 'submodule-child',
+      root: folder,
+    })).toEqual({
+      goes: [
+        'parent/deps/donor/node_modules',
+        'parent/node_modules',
+      ],
+      stays: {
+        parent: 'it has submodules',
+        'parent/deps/donor': 'it has submodules',
+      },
+      whole: undefined,
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the parent and its submodule to be looked at',
+      check: () => cleanedMark({ folder }),
+    })
+    const line = (await cleanupLines({ task: id })).at(-1)
+    expect(line.status).toContain('parent/deps/donor: it has submodules')
+
+    for (const path of [
+      parent,
+      submodule,
+    ]) {
+      expect(lstatSync(path).isSymbolicLink()).toBe(false)
+      expect(git({
+        cwd: path,
+        args: [
+          'rev-parse',
+          '--is-inside-work-tree',
+        ],
+      })).toBe('true')
+    }
+
+    expect(lstatSync(join(
+      submodule,
+      '.git',
+    )).isFile()).toBe(true)
+    expect(git({
+      cwd: parent,
+      args: [
+        'submodule',
+        'status',
+      ],
+    })).toContain('deps/donor')
+
+    const status = git({
+      cwd: submodule,
+      args: [
+        'status',
+        '--porcelain',
+      ],
+    })
+    expect(status).toContain('donor.txt')
+    expect(status).toContain('edit.txt')
+    expect(readFileSync(
+      join(
+        submodule,
+        'donor.txt',
+      ),
+      'utf8',
+    )).toBe('edited')
+    expect(readFileSync(
+      join(
+        submodule,
+        'edit.txt',
+      ),
+      'utf8',
+    )).toBe('submodule work')
+    expect(readFileSync(
+      join(
+        parent,
+        'unique-parent.txt',
+      ),
+      'utf8',
+    )).toBe('parent work')
+
+    for (const packages of [
+      join(
+        parent,
+        'node_modules',
+      ),
+      join(
+        submodule,
+        'node_modules',
+      ),
+    ]) {
+      expect(existsSync(packages)).toBe(false)
+    }
+  },
+)
+
+test(
+  'a worktree in the task folder is saved, removed and restored, and its reflog-only commit survives Git garbage collection',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'runtime-worktree',
+    })
+    const { id } = await titan.task({ key: 'runtime-worktree' })
+    const origin = titan.folder({ name: 'worktree-origin' })
+    write({
+      root: origin,
+      files: {
+        'README.md': 'origin',
+        '.gitignore': '.env\n',
+      },
+    })
+
+    for (const args of [
+      [
+        'init',
+        '-q',
+        '-b',
+        'main',
+      ],
+      [
+        'add',
+        '.',
+      ],
+      [
+        'commit',
+        '-q',
+        '-m',
+        'origin',
+      ],
+    ]) {
+      git({
+        cwd: origin,
+        args,
+      })
+    }
+
+    const worktree = join(
+      folder,
+      'side',
+    )
+    git({
+      cwd: origin,
+      args: [
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        'side-work',
+        worktree,
+      ],
+    })
+    write({
+      root: worktree,
+      files: { 'reflog-only.txt': 'reflog-only work' },
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'Worktree history',
+      ],
+    })
+    const reflogCommit = git({
+      cwd: worktree,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'reset',
+        '--hard',
+        'HEAD~1',
+      ],
+    })
+    write({
+      root: worktree,
+      files: {
+        'new.txt': 'uncommitted work',
+        '.env': 'private settings',
+      },
+    })
+    await close({
+      titan,
+      key: 'runtime-worktree',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the runtime worktree to be saved',
+      check: () => cleanedMark({ folder }),
+    })
+    expect((await cleanupLines({ task: id })).at(-1).status).toMatch(/^cleaned/)
+
+    const saved = readlinkSync(worktree)
+    expect(readFileSync(
+      join(
+        saved,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('private settings')
+    expect(existsSync(`${saved}.worktree-git`)).toBe(true)
+    expect(git({
+      cwd: origin,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('uncommitted work')
+    git({
+      cwd: origin,
+      args: [
+        'reflog',
+        'expire',
+        '--expire=now',
+        '--expire-unreachable=now',
+        '--all',
+      ],
+    })
+    git({
+      cwd: origin,
+      args: [
+        'gc',
+        '--prune=now',
+      ],
+    })
+    expect(git({
+      cwd: origin,
+      args: [
+        'show',
+        `${reflogCommit}:reflog-only.txt`,
+      ],
+    })).toBe('reflog-only work')
+
+    const restore = runRestore({
+      text: readFileSync(
+        `${saved}.restore.md`,
+        'utf8',
+      ),
+    })
+    expect(restore.command).not.toContain('/.git-saved-')
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('uncommitted work')
+
+    const listedTrees = git({
+      cwd: origin,
+      args: [
+        'worktree',
+        'list',
+      ],
+    })
+    expect(listedTrees).not.toContain(worktree)
+    expect(listedTrees).not.toContain(join(
+      realpathSync(folder),
+      'side',
+    ))
+  },
+)
+
+test(
+  'a task below a linked runtime parent saves a repository nested in an ignored folder',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'linked-runtime',
+    })
+    const { id } = await titan.task({ key: 'linked-runtime' })
+    const runtimeParent = dirname(folder)
+    const moved = titan.folder({ name: 'moved-runtime-parent' })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        mkdirSync(
+          runtimeParent,
+          { recursive: true },
+        )
+        renameSync(
+          runtimeParent,
+          moved,
+        )
+        symlinkSync(
+          moved,
+          runtimeParent,
+          'dir',
+        )
+      },
+    })
+    onTestFinished(() => othrys.restart({
+      whileStopped: () => {
+        unlinkSync(runtimeParent)
+        renameSync(
+          moved,
+          runtimeParent,
+        )
+      },
+    }))
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: { '.git/info/exclude': 'vendor\n' },
+    })
+    pushedClone({
+      path: join(
+        checkout,
+        'vendor/inner',
+      ),
+      files: { 'new.txt': 'nested unique work' },
+    })
+    await close({
+      titan,
+      key: 'linked-runtime',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the nested repository to be saved through the linked folder',
+      check: () => cleanedMark({ folder }),
+    })
+    expect((await cleanupLines({ task: id })).at(-1).status).toMatch(/^cleaned/)
+
+    const saved = readlinkSync(checkout)
+    const nested = join(
+      saved,
+      'vendor/inner',
+    )
+    expect(lstatSync(nested).isSymbolicLink()).toBe(true)
+
+    for (const path of [
+      nested,
+      join(
+        folder,
+        'from-copy/runtime/work/vendor/inner',
+      ),
+    ]) {
+      expect(git({
+        cwd: path,
+        args: [
+          'show',
+          `refs/othrys/discarded/${id}:new.txt`,
+        ],
+      })).toBe('nested unique work')
+    }
+  },
+)
+
+test(
+  'a cleanup journal left after the saved folder moved aside, before its link existed, restores the link and finishes the removal',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'journal-window',
+    })
+    const { id } = await titan.task({ key: 'journal-window' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unique settings',
+      },
+    })
+    const original = join(
+      titan.folder({ name: 'journal-original' }),
+      'work',
+    )
+    cpSync(
+      checkout,
+      original,
+      {
+        recursive: true,
+        verbatimSymlinks: true,
+      },
+    )
+    await close({
+      titan,
+      key: 'journal-window',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the real save to finish',
+      check: () => cleanedMark({ folder }),
+    })
+    const kept = readlinkSync(checkout)
+    expect(git({
+      cwd: kept,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+
+    await cleanAfter({ hours: HELD_BACK_HOURS })
+    const removing = `${checkout}.${randomUUID()}.removing`
+    const journal = join(
+      process.env.OTHRYS_HOME!,
+      'runtime/cleanup-move.json',
+    )
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        // KEEP: the state a kill leaves between renaming the folder to .removing and linking its old path to the verified save.
+        unlinkSync(checkout)
+        rmSync(join(
+          folder,
+          'cleaned.json',
+        ))
+        renameSync(
+          original,
+          removing,
+        )
+        mkdirSync(
+          dirname(journal),
+          { recursive: true },
+        )
+        writeFileSync(
+          journal,
+          JSON.stringify({
+            from: checkout,
+            checking: `${checkout}.${randomUUID()}.checking`,
+            removing,
+            kept,
+          }),
+        )
+        expect(lstatSync(
+          checkout,
+          { throwIfNoEntry: false },
+        )).toBeUndefined()
+        expect(existsSync(removing)).toBe(true)
+      },
+    })
+    expect(existsSync(removing)).toBe(true)
+
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the interrupted removal to finish',
+      check: () => cleanedMark({ folder }) && !existsSync(removing),
+    })
+    expect(readlinkSync(checkout)).toBe(kept)
+    expect(readFileSync(
+      join(
+        checkout,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('unique settings')
+    expect(git({
+      cwd: checkout,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+    expect(readdirSync(folder).filter(name => name.endsWith('.removing'))).toEqual([])
+    expect(existsSync(journal)).toBe(false)
+  },
+)
+
+test(
+  'a repository at the temporary folder root stays with its work while packages, ignored builds and nested checkouts are cleaned',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'root-temp-repository'
+    const {
+      folder,
+      temp,
+    } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    pushedClone({
+      path: temp,
+      files: {
+        'new.txt': 'root unique work',
+        '.env': 'root private settings',
+        '.gitignore': 'node_modules\n.env\nbuild\nnested\n',
+        'node_modules/pkg/index.js': 'installed',
+        'build/index.js': 'generated',
+      },
+    })
+    const nested = join(
+      temp,
+      'nested',
+    )
+    pushedClone({
+      path: nested,
+      files: { 'nested.txt': 'nested unique work' },
+    })
+    await close({
+      titan,
+      key,
+    })
+    const preview = await listed({
+      titan,
+      key,
+      root: temp,
+    })
+    expect(preview.whole).toBe('its temporary folder root is a Git repository; unique work stays here')
+    expect(preview.goes).toEqual([
+      'build',
+      'nested',
+      'node_modules',
+    ])
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'root repository cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    expect(readFileSync(
+      join(
+        temp,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('root unique work')
+    expect(readFileSync(
+      join(
+        temp,
+        '.env',
+      ),
+      'utf8',
+    )).toBe('root private settings')
+    expect(lstatSync(join(
+      temp,
+      '.git',
+    )).isDirectory()).toBe(true)
+    expect(existsSync(join(
+      temp,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      temp,
+      'build',
+    ))).toBe(false)
+    expect(lstatSync(nested).isSymbolicLink()).toBe(true)
+    const kept = join(
+      folder,
+      'from-copy/temp/nested',
+    )
+    const restore = readFileSync(
+      `${kept}.restore.md`,
+      'utf8',
+    )
+    const restored = runRestore({ text: restore })
+    expect(readFileSync(
+      join(
+        restored.folder,
+        'nested.txt',
+      ),
+      'utf8',
+    )).toBe('nested unique work')
+    expect((await cleanupLines({ task: id })).at(-1).status).toContain(`${basename(temp)}: its temporary folder root is a Git repository`)
+    const shown = await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })
+    expect(shown.task.notes).toEqual([expect.objectContaining({ source: 'task.cleanup' })])
+    const history = await titan.owner({
+      args: [
+        'task',
+        'history',
+        key,
+        '--full',
+      ],
+    })
+    expect(JSON.stringify(history)).toContain(`Kept ${temp}: its temporary folder root is a Git repository; unique work stays here.`)
+  },
+)
+
+test(
+  'a bare repository at the temporary folder root keeps its Git objects and unique files while packages go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'root-temp-bare'
+    const {
+      folder,
+      temp,
+    } = await saveTask({
+      titan,
+      key,
+    })
+    mkdirSync(
+      temp,
+      { recursive: true },
+    )
+    git({
+      cwd: temp,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        '.',
+      ],
+    })
+    write({
+      root: temp,
+      files: {
+        'payload.txt': 'unique Git object',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    const object = git({
+      cwd: temp,
+      args: [
+        'hash-object',
+        '-w',
+        'payload.txt',
+      ],
+    })
+    await close({
+      titan,
+      key,
+    })
+    expect((await listed({
+      titan,
+      key,
+      root: temp,
+    })).whole).toBe('its temporary folder root is a Git repository; unique work stays here')
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'bare root cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    expect(git({
+      cwd: temp,
+      args: [
+        'cat-file',
+        '-p',
+        object,
+      ],
+    })).toBe('unique Git object')
+    expect(readFileSync(
+      join(
+        temp,
+        'payload.txt',
+      ),
+      'utf8',
+    )).toBe('unique Git object')
+    expect(existsSync(join(
+      temp,
+      'node_modules',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'a checkout with a folder named like a glob is saved in one pass after the packages inside it go',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'glob-name',
+    })
+    const { id } = await titan.task({ key: 'glob-name' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '[ui]/node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'glob-name',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the checkout with a glob-named folder to be cleaned',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toBe('cleaned')
+    expect(cleanedMark({ folder })).toBe(true)
+    expect(git({
+      cwd: readlinkSync(checkout),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+    expect(existsSync(join(
+      readlinkSync(checkout),
+      '[ui]/node_modules',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'a named folder keeps its result without another copy of tracked dependency code already saved by Git',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'linked-folder-deps'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'app/report.txt': 'unique report',
+        'app/node_modules/pkg/index.js': 'tracked dependency code',
+      },
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'add',
+        '--force',
+        'app/report.txt',
+        'app/node_modules/pkg/index.js',
+      ],
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: {
+        'documents/linked-folder-deps.md': `[App](${checkout}/app)\n`,
+      },
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'named folder cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    const saved = readlinkSync(checkout)
+    expect(readFileSync(
+      join(
+        saved,
+        'app/report.txt',
+      ),
+      'utf8',
+    )).toBe('unique report')
+    expect(existsSync(join(
+      saved,
+      'app/node_modules',
+    ))).toBe(false)
+    expect(git({
+      cwd: saved,
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:app/node_modules/pkg/index.js`,
+      ],
+    })).toBe('tracked dependency code')
+  },
+)
+
+test(
+  'a checkout whose Git directory has no index is saved as all new work, restored from its ref, and loses its packages',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'no-index'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        'notes/draft.txt': 'unique draft',
+        'node_modules/pkg/index.js': 'installed',
+        'app/node_modules/pkg/index.js': 'installed too',
+      },
+    })
+    rmSync(join(
+      checkout,
+      '.git/index',
+    ))
+    expect(existsSync(join(
+      checkout,
+      '.git/index',
+    ))).toBe(false)
+    expect(lstatSync(join(
+      checkout,
+      '.git',
+    )).isDirectory()).toBe(true)
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the checkout without an index to be cleaned',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toBe('cleaned')
+    expect(cleanedMark({ folder })).toBe(true)
+
+    const saved = readlinkSync(checkout)
+    const ref = `refs/othrys/discarded/${id}`
+
+    for (const [
+      file,
+      text,
+    ] of [
+        [
+          'new.txt',
+          'unique work',
+        ],
+        [
+          'notes/draft.txt',
+          'unique draft',
+        ],
+        [
+          'before.png',
+          'picture',
+        ],
+      ]) {
+      expect(git({
+        cwd: saved,
+        args: [
+          'show',
+          `${ref}:${file}`,
+        ],
+      })).toBe(text)
+    }
+
+    for (const packages of [
+      'node_modules',
+      'app/node_modules',
+    ]) {
+      expect(existsSync(join(
+        saved,
+        packages,
+      ))).toBe(false)
+    }
+
+    const restore = runRestore({
+      text: readFileSync(
+        `${saved}.restore.md`,
+        'utf8',
+      ),
+    })
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(readFileSync(
+      join(
+        restore.folder,
+        'notes/draft.txt',
+      ),
+      'utf8',
+    )).toBe('unique draft')
+  },
+)
+
+test(
+  'an ignored build containing a bare repository keeps its Git objects while installed packages go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'bare-build'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        '.gitignore': 'node_modules\n.env\nbuild\n',
+        'new.txt': 'unique work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    const bare = join(
+      checkout,
+      'build/archive.git',
+    )
+    mkdirSync(
+      bare,
+      { recursive: true },
+    )
+    git({
+      cwd: bare,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        '.',
+      ],
+    })
+    renameSync(
+      join(
+        bare,
+        'objects',
+      ),
+      join(
+        bare,
+        'object-store',
+      ),
+    )
+    symlinkSync(
+      'object-store',
+      join(
+        bare,
+        'objects',
+      ),
+      'dir',
+    )
+    write({
+      root: bare,
+      files: { 'payload.txt': 'unique bare object' },
+    })
+    const object = git({
+      cwd: bare,
+      args: [
+        'hash-object',
+        '-w',
+        'payload.txt',
+      ],
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'bare build cleanup',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('it holds a git repository without a checkout')
+    expect(git({
+      cwd: bare,
+      args: [
+        'cat-file',
+        '-p',
+        object,
+      ],
+    })).toBe('unique bare object')
+    expect(readFileSync(
+      join(
+        bare,
+        'payload.txt',
+      ),
+      'utf8',
+    )).toBe('unique bare object')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
+  },
+)
+
+test(
+  'installed packages holding a bare repository stay when Git cannot read the checkout around them',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'bare-in-packages'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    const bare = join(
+      checkout,
+      'node_modules/vendored.git',
+    )
+    mkdirSync(
+      bare,
+      { recursive: true },
+    )
+    git({
+      cwd: bare,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        '.',
+      ],
+    })
+    write({
+      root: bare,
+      files: { 'payload.txt': 'unique vendored object' },
+    })
+    const object = git({
+      cwd: bare,
+      args: [
+        'hash-object',
+        '-w',
+        'payload.txt',
+      ],
+    })
+    writeFileSync(
+      join(
+        checkout,
+        '.git/index',
+      ),
+      'corrupt',
+    )
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the packages with a bare repository to be kept',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('work: git cannot read its checkout')
+    expect(line.status).toContain('work/node_modules: it holds a git repository without a checkout')
+    expect(git({
+      cwd: bare,
+      args: [
+        'cat-file',
+        '-p',
+        object,
+      ],
+    })).toBe('unique vendored object')
+    expect(existsSync(join(
+      checkout,
+      'node_modules/pkg/index.js',
+    ))).toBe(true)
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
+  },
+)
+
+// KEEP: the super-user reads a file with no permissions, so the failure this test needs cannot happen there.
+test.skipIf(process.getuid?.() === 0)(
+  'an unreadable ignored file keeps only its own checkout while the task\'s other packages and builds still go',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'unreadable-ignored-file'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'checkout-with-unreadable-file',
+    )
+    const settings = join(
+      checkout,
+      '.env',
+    )
+    const shared = join(
+      folder,
+      'lib',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '.env': 'unreadable settings',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    pushedClone({
+      path: shared,
+      files: {
+        '.gitignore': 'node_modules\n.env\ndist\n',
+        'lib.txt': 'unique library work',
+        'dist/index.js': 'built',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    write({
+      root: folder,
+      files: { 'tool/node_modules/pkg/index.js': 'installed' },
+    })
+    chmodSync(
+      settings,
+      0o000,
+    )
+    onTestFinished(() => {
+      if (existsSync(settings)) {
+        chmodSync(
+          settings,
+          0o600,
+        )
+      }
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to keep the checkout with an unreadable file',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    chmodSync(
+      settings,
+      0o600,
+    )
+    expect(line.status).toContain('checkout-with-unreadable-file')
+    expect(line.status).toContain('EACCES')
+    expect(line.status).toContain('checkout-with-unreadable-file/.env')
+    expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
+    expect(readFileSync(
+      settings,
+      'utf8',
+    )).toBe('unreadable settings')
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(existsSync(join(
+      checkout,
+      'node_modules',
+    ))).toBe(false)
+    expect(existsSync(join(
+      folder,
+      'tool/node_modules',
+    ))).toBe(false)
+    expect(lstatSync(shared).isSymbolicLink()).toBe(true)
+    const savedLibrary = readlinkSync(shared)
+    const restoredLibrary = runRestore({
+      text: readFileSync(
+        `${savedLibrary}.restore.md`,
+        'utf8',
+      ),
+    })
+    expect(readFileSync(
+      join(
+        restoredLibrary.folder,
+        'lib.txt',
+      ),
+      'utf8',
+    )).toBe('unique library work')
+
+    for (const name of [
+      'dist',
+      'node_modules',
+    ]) {
+      expect(existsSync(join(
+        shared,
+        name,
+      ))).toBe(false)
+    }
+
+    expect(readdirSync(folder).filter(name => /\.(?:checking|removing)$/.test(name))).toEqual([])
+    expect(cleanedMark({ folder })).toBe(false)
+  },
+)
+
+test(
+  'a python environment inside a folder a document links to goes without a copy of its installed files',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'linked-python-environment'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    write({
+      root: folder,
+      files: {
+        'app/notes.md': 'notes',
+        'app/.venv/pyvenv.cfg': 'home = /usr/bin',
+        'app/.venv/lib/site.py': 'installed',
+      },
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: { 'documents/linked-python-environment.md': `[App](${folder}/app/)\n` },
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'python environment cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    expect(existsSync(join(
+      folder,
+      'app/.venv',
+    ))).toBe(false)
+    expect(existsSync(join(
+      folder,
+      'from-copy',
+    ))).toBe(false)
+    expect(readFileSync(
+      join(
+        folder,
+        'app/notes.md',
+      ),
+      'utf8',
+    )).toBe('notes')
   },
 )

@@ -16,7 +16,7 @@ function startedGap({ card }: { card: Card }): Blocker | undefined {
   if (card.sessionIds?.length) {
     return {
       reason: `${card.id} already has worker ${card.sessionIds.join(', ')}`,
-      clear: `Reply with \`othrys send --task ${card.id} --text "<message>"\` or detach the worker in the UI`,
+      clear: `Reply with \`othrys send --task ${card.id} --about <kind> --text "<message>"\` or detach the worker in the UI`,
     }
   }
 

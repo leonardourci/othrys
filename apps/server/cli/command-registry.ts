@@ -105,6 +105,7 @@ const COMMAND_REGISTRY = {
         'list',
         'show',
         'history',
+        'activity',
         'times',
         'updates',
         'messages',

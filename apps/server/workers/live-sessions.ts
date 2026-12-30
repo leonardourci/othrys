@@ -42,6 +42,7 @@ import { activeCompaction, compactCommand } from '#agents/compaction/state.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady, type CutCause } from './host.ts'
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
+import { RECORD_ASK } from '#messages/about.ts'
 import { steeringMessages } from '#messages/inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
 import { nativeIdle } from '#agents/native-session.ts'
@@ -866,6 +867,13 @@ export function createLiveSessions({
               inputId,
               interrupted.id,
             )
+          }
+
+          const ownerWroteOnCard = latest?.replies?.some(reply => reply.id === item.id
+            && reply.fromOwner)
+
+          if (ownerWroteOnCard && !item.text.startsWith('/') && !item.text.includes(RECORD_ASK)) {
+            item.text = `${RECORD_ASK}\n\n${item.text}`
           }
 
           const telling = new Set([...warningInputs.values()].flat())

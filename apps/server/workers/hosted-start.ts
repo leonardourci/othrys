@@ -737,7 +737,7 @@ export function createWorkerStarts({
           folder: started.agent.cwd,
           host: 'othrys',
         },
-        help: [`Run \`othrys send --task ${started.id} --text <text>\` to continue; the Othrys server runs the agent`],
+        help: [`Run \`othrys send --task ${started.id} --about <kind> --text <text>\` to continue; the Othrys server runs the agent`],
       }
     } catch (error) {
       session?.close()
@@ -866,7 +866,7 @@ export function createWorkerStarts({
             folder: agent.cwd,
             host: 'othrys',
           },
-          help: [`Send a message with \`othrys send --task ${card.id} --text <text>\` to resume the session in Othrys`],
+          help: [`Send a message with \`othrys send --task ${card.id} --about <kind> --text <text>\` to resume the session in Othrys`],
         }
       },
     })

@@ -63,4 +63,4 @@ Othrys knows an agent's programs by `OTHRYS_AGENT` in their environment. macOS h
 
 ## Sessions and reply routes
 
-Attach a recorded session to a task in the UI. Inspect it in the UI or read its `task.log` and recorded transcript files and send a reply with `othrys send --task <task> --text "<message>" --titan <id>`. See [Provider sessions](provider-sessions.md) for hosted conversations and [Data and privacy](data.md) for retention.
+Attach a recorded session to a task in the UI. Inspect it in the UI or read its `task.log` and recorded transcript files and send a reply with `othrys send --task <task> --about <kind> --text "<message>" --titan <id>`. See [Provider sessions](provider-sessions.md) for hosted conversations and [Data and privacy](data.md) for retention.

@@ -3,7 +3,7 @@ import { listLeftovers } from '#tasks/leftovers-list.ts'
 
 export const cleanCommand = defineCommand({
   name: 'clean',
-  summary: 'Lists what closed tasks left on disk: what may go, and what stays and why. It deletes nothing.',
+  summary: 'Lists what closed tasks left on disk, what will be saved, and why folders stay. It deletes nothing.',
   example: 'othrys clean',
   flags: {
     task: {

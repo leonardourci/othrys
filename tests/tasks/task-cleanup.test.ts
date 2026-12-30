@@ -247,8 +247,6 @@ test(
       'app/coverage/Screenshot-1.png',
       'app/web/dist/report.html',
       'app/linked/dist/index.html',
-      'app/build/inner/README.md',
-      'tree/README.md',
       'notes/build/plan.md',
       'outside/node_modules/pkg/index.js',
     ]
@@ -303,17 +301,19 @@ test(
     expect(git({
       cwd: app,
       args: [
+        'show',
+        `refs/othrys/discarded/${task.id}:README.md`,
+      ],
+    })).toBe('README.md')
+    expect(git({
+      cwd: app,
+      args: [
         'stash',
         'show',
         '-p',
       ],
     })).toContain('+stashed work')
-    expect(line).toMatchObject({
-      count: [
-        cutOff,
-        ...removed,
-      ].length,
-    })
+    expect(line.count).toBe(14)
     expect(line.bytes).toBeGreaterThan(0)
   },
 )
@@ -562,7 +562,7 @@ const finishTogether = async ({
 }
 
 test(
-  'tasks cleaned in one pass share one search for links, and each keeps the packages a document links to',
+  'tasks cleaned in one pass share one search for links and keep only the package file a document names',
   async () => {
     const titan = await othrys.titan()
     const searches = join(
@@ -579,6 +579,10 @@ test(
       grep: `echo search >> '${searches}'`,
     })
     const linked = tasks.at(-1)!
+    write({
+      root: linked.folder,
+      files: ['node_modules/pkg/extra.js'],
+    })
     write({
       root: process.env.OTHRYS_HOME!,
       files: ['documents/linked-packages.md'],
@@ -606,6 +610,10 @@ test(
       false,
       true,
     ])
+    expect(existsSync(join(
+      linked.folder,
+      'node_modules/pkg/extra.js',
+    ))).toBe(false)
     expect(readFileSync(
       searches,
       'utf8',
@@ -809,7 +817,7 @@ test(
 )
 
 test(
-  'a finished task keeps a build that holds a phone app\'s release files and loses its other builds',
+  'a finished task saves phone release files and removes ordinary build output',
   async () => {
     await cleanAfter({ hours: 0 })
     const titan = await othrys.titan()
@@ -855,7 +863,14 @@ test(
       app,
       'dist/index.js',
     ))).toBe(false)
-    expect(line.status).toContain('app/build: it holds a phone app\'s release files')
+    expect(line.status).toContain('app: git cannot read its checkout')
+    expect(readFileSync(
+      join(
+        task.folder,
+        'from-copy/runtime/app/build/shop.aab',
+      ),
+      'utf8',
+    )).toBe('build/shop.aab\n')
   },
 )
 

@@ -1,11 +1,14 @@
-// Runs for: apps/server/cli, apps/server/messages
-// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that does not exist is refused with the list, and an ordinary update stays as it was written.
+// Runs for: apps/server/cli, apps/server/messages, apps/server/workers
+// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that is missing or does not exist is refused with the list, an ordinary update stays as it was written, a worker is asked to record what the owner decides with it, and an agent reads the decisions, learnings and open work of a card with one command.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { agentCli, startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { taskFolder } from '../setup/task-folder.ts'
+import { workerLine } from '../setup/worker-log.ts'
 
 const KINDS = 'decision, learning, next, update'
+const RECORD_ASK = 'record it in your next report with --about decision'
 
 let othrys: Othrys
 
@@ -14,7 +17,7 @@ beforeAll(async () => {
 })
 
 test(
-  'a worker says what its report is about, and an unknown kind writes nothing',
+  'a worker says what its report is about, and a missing or unknown kind writes nothing',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'report-kinds' })
@@ -78,6 +81,17 @@ test(
     })
     expect(unknown.code).toBe('VALIDATION_ERROR')
     expect(unknown.help?.join(' ')).toContain(KINDS)
+    const missing = await caller.refused({
+      args: report({
+        args: [
+          'status',
+          'done',
+          'Finished',
+        ],
+      }),
+    })
+    expect(missing.code).toBe('VALIDATION_ERROR')
+    expect(missing.help?.join(' ')).toContain(KINDS)
     const wait = await caller.refused({
       args: report({
         args: [
@@ -142,6 +156,29 @@ test(
       ],
     })
     expect(unknown.help?.join(' ')).toContain(KINDS)
+    const missing = await caller.refused({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--text',
+        'the colors',
+      ],
+    })
+    expect(missing.code).toBe('VALIDATION_ERROR')
+    expect(missing.help?.join(' ')).toContain(KINDS)
+    const otherPath = await caller.refused({
+      args: [
+        'task',
+        'send',
+        task,
+        '--harness',
+        'claude',
+        '--text',
+        'the colors',
+      ],
+    })
+    expect(otherPath.help?.join(' ')).toContain(KINDS)
     const withoutTask = await caller.refused({
       args: [
         'send',
@@ -153,5 +190,179 @@ test(
     })
     expect(withoutTask.error).toContain('--about needs --task')
     expect(worker.received.some(text => text.includes('the colors'))).toBe(false)
+  },
+)
+
+test(
+  'a worker is asked to record what the owner decides with it, Titan\'s messages carry no such line, and the saved chat holds only the owner\'s words',
+  async () => {
+    const titan = await othrys.titan()
+    const main = await titan.chat({ text: 'Run the work.' })
+    const { worker } = await titan.startTask({ key: 'owner-decides' })
+    const { id: task } = await titan.task({ key: 'owner-decides' })
+    const caller = titan.as({ session: main })
+    const inputWith = ({ text }: { text: string }) => until({
+      what: `the worker to read "${text}"`,
+      check: () => worker.received.find(input => input.includes(text)),
+    })
+    const toWorker = [
+      '--task',
+      task,
+      '--text',
+    ]
+    await titan.owner({
+      args: [
+        'send',
+        ...toWorker,
+        'Take the blue one',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        task,
+        '--text',
+        'And make it larger',
+        '--harness',
+        'claude',
+      ],
+    })
+
+    for (const text of [
+      'Take the blue one',
+      'And make it larger',
+    ]) {
+      expect((await inputWith({ text })).split(RECORD_ASK)).toHaveLength(2)
+    }
+
+    await caller.run({
+      args: [
+        'send',
+        ...toWorker,
+        'Check the phone too',
+        '--about',
+        'update',
+      ],
+    })
+    await caller.run({
+      args: [
+        'send',
+        ...toWorker,
+        'Check the tablet too',
+        '--about',
+        'update',
+        '--harness',
+        'claude',
+      ],
+    })
+
+    for (const text of [
+      'Check the phone too',
+      'Check the tablet too',
+    ]) {
+      expect(await inputWith({ text })).not.toContain(RECORD_ASK)
+    }
+
+    const saved = await until({
+      what: 'the chat of the task to be saved',
+      check: () => {
+        const rows = readFileSync(
+          join(
+            taskFolder({ task }),
+            'task.log',
+          ),
+          'utf8',
+        ).split('\n')
+          .filter(row => row.includes('"kind":"owner"'))
+
+        return rows.some(row => row.includes('And make it larger')) && rows.join('\n')
+      },
+    })
+    expect(saved).not.toContain(RECORD_ASK)
+  },
+)
+
+test(
+  'an agent reads what was decided, learned and left to do on a card, and what its Activity shows besides',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'reads-activity' })
+    const { id: task } = await titan.task({ key: 'reads-activity' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--text',
+        'Decision: only my way of writing',
+      ],
+    })
+
+    for (const line of [
+      'note: Decision: keep the old file',
+      'note: Halfway through',
+      'done: Finished. Learned: it scrolls. Left to do: the phone',
+    ]) {
+      await workerLine({
+        titan,
+        key: 'reads-activity',
+        line,
+      })
+    }
+
+    const read = async ({ flags = [] }: { flags?: string[] } = {}) => {
+      const answer = await agentCli({
+        session: worker,
+        titan,
+        args: [
+          'task',
+          'activity',
+          task,
+          ...flags,
+        ],
+      })
+      expect(
+        answer.status,
+        JSON.stringify(answer.output),
+      ).toBe(0)
+
+      return (answer.output.entries as {
+        kind: string
+        text: string
+      }[]).map(({
+        kind,
+        text,
+      }) => `${kind}: ${text}`)
+    }
+
+    expect(await read({
+      flags: [
+        '--about',
+        'decision,learning,next',
+      ],
+    })).toEqual([
+      'learning: it scrolls.',
+      'next: the phone',
+      'decision: keep the old file',
+    ])
+    expect(await read()).toEqual(expect.arrayContaining([
+      'status: Finished.',
+      'status: Halfway through',
+      'message: Decision: only my way of writing',
+    ]))
+    const unknown = await agentCli({
+      session: worker,
+      titan,
+      args: [
+        'task',
+        'activity',
+        task,
+        '--about',
+        'opinion',
+      ],
+    })
+    expect(unknown.output.code).toBe('VALIDATION_ERROR')
+    expect(unknown.output.help).toEqual(['--about takes one or more of decision,learning,next'])
   },
 )

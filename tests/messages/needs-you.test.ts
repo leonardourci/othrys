@@ -209,6 +209,8 @@ test(
         task.id,
         '--text',
         'Continue with the saved scope',
+        '--about',
+        'update',
         '--actor',
         'titan',
       ],
@@ -786,6 +788,8 @@ test(
         'task',
         'note',
         'Halfway through',
+        '--about',
+        'update',
       ],
     })
     await until({
@@ -807,6 +811,8 @@ test(
         'task',
         'reply',
         'It listens on port 8080',
+        '--about',
+        'update',
       ],
     })
     expect(reply.status).toBe(0)
@@ -881,6 +887,8 @@ test(
         'task',
         'note',
         'Not mine',
+        '--about',
+        'update',
         '--task',
         otherTask.id,
       ],

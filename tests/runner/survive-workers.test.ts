@@ -72,6 +72,8 @@ test(
         text,
         '--actor',
         'titan',
+        '--about',
+        'update',
       ],
     })
     await say({ text: 'Said before the restart' })

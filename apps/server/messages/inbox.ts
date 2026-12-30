@@ -322,7 +322,7 @@ export function acknowledgeSteering({
       audience: 'agent',
       task: card.id,
       reason: 'Steering marked blocked without an explanatory note',
-      clear: 'Record the blocker in the assigned worker.log.',
+      clear: 'Report the blocker with `othrys task status blocked "<why>" --about <kind>`.',
     })
     ack = {
       ...ack,
