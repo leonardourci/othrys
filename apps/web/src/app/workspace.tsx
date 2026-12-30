@@ -51,8 +51,8 @@ import { RowsPanel } from '#web-tasks/rows-panel.tsx'
 import { ProjectRow, ProjectRows } from '#web-tasks/project-row.tsx'
 import { TaskChat } from '#web-tasks/task-chat.tsx'
 import { TaskFamily, type FamilyCard } from '#web-tasks/task-family.tsx'
-import { projectColumns, ideasDestination, taskSortScope, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
-import { taskProjectGroup } from '#tasks/order.ts'
+import { projectColumns, ideasDestination, taskRollup, taskSortScope, IDEAS_COLUMN, type ProjectColumnData } from '#web-tasks/project-view.ts'
+import { pinnedFirst, taskProjectGroup } from '#tasks/order.ts'
 import { Detail } from '#web-tasks/detail.tsx'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { TaskCreate } from '#web-tasks/task-create.tsx'
@@ -425,10 +425,12 @@ export function TitanView({
     && !preview.nest && preview.scope === preview.targetScope
     ? orderedColumns.map(column => ({
       ...column,
-      cards: movedOrder({
-        items: column.cards,
-        ...preview,
-        key: ({ item }) => item.id,
+      cards: pinnedFirst({
+        cards: movedOrder({
+          items: column.cards,
+          ...preview,
+          key: ({ item }) => item.id,
+        }),
       }),
     })) : orderedColumns
   const titanFolded = view.workspace.collapsed && !phone && !skyShown
@@ -1005,6 +1007,23 @@ export function TitanView({
     patch: { workspace: { chatCollapsed: !view.workspace.chatCollapsed } },
   })
 
+  const pendingStatus = ({ card }: { card: Card }) => {
+    const pending = titan.pendingTurns[card.id]
+
+    return pending && observedStatus({
+      card,
+      state,
+      action: actions[card.id],
+      pending,
+    })
+  }
+
+  const statusOf = ({ card }: { card: Card }) => pendingStatus({ card }) ?? taskRollup({
+    state,
+    card,
+    actions,
+  }).status
+
   const renderCard = ({
     column,
     card: item,
@@ -1019,12 +1038,7 @@ export function TitanView({
       },
     }) : undefined
     const pendingTurn = titan.pendingTurns[item.id]
-    const statusOverride = pendingTurn ? observedStatus({
-      card: item,
-      state,
-      action: actions[item.id],
-      pending: pendingTurn,
-    }) : family.status
+    const statusOverride = pendingStatus({ card: item }) ?? family.status
 
     return (
       <TitanCard
@@ -1418,10 +1432,6 @@ export function TitanView({
                       <ProjectRows titanId={navigation.titanId} listRef={setRowList}>
                         <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
                           {columns.map(c => {
-                            const items = c.cards
-                            const firstSibling = items.find(card =>
-                              card.parentId === creatingTask?.parent)
-
                             return (
                               <ProjectRow
                                 key={c.id}
@@ -1436,6 +1446,9 @@ export function TitanView({
                                   />
                                 )}
                                 titanId={navigation.titanId}
+                                state={state}
+                                openTasks={expandedIds}
+                                statusOf={statusOf}
                                 view={view}
                                 save={save}
                                 holdsOpenCard={openCardRows.has(c.id)}
@@ -1448,7 +1461,13 @@ export function TitanView({
                                     ? c.repositories[0] : undefined,
                                   group: c.id,
                                 })}
-                              >{() => (
+                              >{({
+                                  tasks: {
+                                    onBoard,
+                                    offBoard,
+                                    foundInside,
+                                  },
+                                }) => (
                                   <>
                                     {creatingTask?.group === c.id && (
                                       <TaskCreate
@@ -1459,10 +1478,6 @@ export function TitanView({
                                         group={c.id}
                                         repositories={repositoryOptions.filter(option =>
                                           c.repositories.includes(option.value))}
-                                        before={firstSibling && {
-                                          task: firstSibling.id,
-                                          repositories: c.repositories,
-                                        }}
                                         command={command}
                                         connected={connected}
                                         notify={notify}
@@ -1493,9 +1508,12 @@ export function TitanView({
                                         }}
                                       />
                                     )}
-                                    <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={items.map(item => item.id)}>
+                                    <SortGroup namespace={`tasks:${navigation.titanId}`} id={`tasks:${navigation.titanId}:${c.id}`} items={onBoard.map(item => item.id)}>
                                       <ProjectTasks
-                                        items={items}
+                                        titanId={navigation.titanId}
+                                        column={c.id}
+                                        onBoard={onBoard}
+                                        offBoard={offBoard}
                                         render={({ card: item }) => (
                                           <TaskFamily
                                             card={item}
@@ -1504,6 +1522,7 @@ export function TitanView({
                                             actions={actions}
                                             selected={expandedIds}
                                             preview={preview}
+                                            foundInside={foundInside.has(item.id)}
                                             renderCard={({ ...family }) => renderCard({
                                               ...family,
                                               column: c,

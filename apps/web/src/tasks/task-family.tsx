@@ -1,5 +1,5 @@
-import { shownTasks } from '#tasks/order.ts'
-import { ProjectTasks } from './project-tasks.tsx'
+import { pinnedFirst, shownTasks } from '#tasks/order.ts'
+import { SubtaskList } from './project-tasks.tsx'
 import { useFamilyFolds } from './task-view.ts'
 import { useKept } from '#web-shared/stable.ts'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
@@ -76,6 +76,7 @@ export function TaskFamily({
   actions,
   selected,
   preview,
+  foundInside,
   renderCard,
 }: {
   card: Card
@@ -84,6 +85,7 @@ export function TaskFamily({
   actions: Record<string, CurrentAction>
   selected: string[]
   preview: SortMove | null
+  foundInside: boolean
 } & FamilyRenderer) {
   const [
     folds,
@@ -131,10 +133,12 @@ export function TaskFamily({
   })
   const shown = preview?.kind === 'task' && preview.titan === titanId
     && !preview.nest && preview.scope === preview.targetScope
-    ? movedOrder({
-      items: sorted,
-      ...preview,
-      key: ({ item }) => item.id,
+    ? pinnedFirst({
+      cards: movedOrder({
+        items: sorted,
+        ...preview,
+        key: ({ item }) => item.id,
+      }),
     }) : sorted
   const previousCount = useRef(children.length)
   useEffect(
@@ -148,7 +152,8 @@ export function TaskFamily({
     [children.length],
   )
   const childSelected = children.some(child => selected.includes(child.id))
-  const childrenOpen = expanded || childSelected || children.length > previousCount.current
+  const childrenOpen = expanded || childSelected || foundInside
+    || children.length > previousCount.current
   const showsSubtasks = childrenOpen && children.length > 0
   const className = `task-family min-w-0 task-family-sizing ${showsSubtasks ? 'col-span-full' : ''}`
 
@@ -175,9 +180,9 @@ export function TaskFamily({
         <FoldContent open={childrenOpen}>
           <Subtasks data-sort-surface={`children:${card.id}`}>
             <SortGroup namespace={`tasks:${titanId}`} id={`children:${card.id}`} items={shown.map(child => child.id)}>
-              <ProjectTasks
-                items={shown.filter(child => !child.hidden || selected.includes(child.id))}
-                singleColumn
+              <SubtaskList
+                items={shown.filter(child =>
+                  !child.hidden || card.hidden || selected.includes(child.id))}
                 render={({ card: child }) => (
                   <DraggableFamily
                     id={child.id}
