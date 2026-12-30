@@ -159,6 +159,7 @@ export function SendControl({
   const touch = useTouch()
   const enter = useEnterWay()
   const control = useRef<HTMLDivElement>(null)
+  const chevron = useRef<HTMLButtonElement>(null)
   const [
     menu,
     toggleMenu,
@@ -182,6 +183,7 @@ export function SendControl({
         <Icon name="send" size={ICON_SIZE.toolbar} />
       </Button>
       <Button
+        ref={chevron}
         variant="primary"
         aria-label="More ways to send"
         aria-haspopup="menu"
@@ -198,7 +200,7 @@ export function SendControl({
         </span>
       </Button>
       {menu && (
-        <ContextMenu label="Ways to send" anchor={control} close={() => closeMenu()}>
+        <ContextMenu label="Ways to send" anchor={control} opener={chevron} close={() => closeMenu()}>
           {sendWays({ enter }).map(way => {
             const off = way === 'queue' ? unavailable : undefined
 

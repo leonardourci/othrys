@@ -141,8 +141,6 @@ export function useHypnosPresentation({
       show()
     } else {
       setShown(false)
-      closeSummary()
-      showTitanPage({ id: titanId })
     }
   }
 

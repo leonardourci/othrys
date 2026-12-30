@@ -119,7 +119,7 @@ export function TitanHead({
         <ContextMenu
           label={`${titanTitle({ name })} menu`}
           at={menu}
-          contextTrigger={trigger}
+          contextOpener={trigger}
           close={closeMenu}
         >
           <Button onClick={() => setEditing(true)}>Edit</Button>

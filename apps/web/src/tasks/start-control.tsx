@@ -89,7 +89,7 @@ export function StartControl({
         <ContextMenu
           label="Start options"
           at={menu}
-          trigger={trigger}
+          opener={trigger}
           close={() => setMenu(null)}
         >
           <Button onClick={start}>{label}</Button>

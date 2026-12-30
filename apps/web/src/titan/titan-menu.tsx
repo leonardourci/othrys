@@ -96,7 +96,7 @@ export function TitanMenu({
     <ContextMenu
       label={`${titanTitle(titan)} menu`}
       at={at}
-      contextTrigger={{ current: opener }}
+      contextOpener={{ current: opener }}
       close={close}
     >
       <MenuTitle titan={titan} />
