@@ -76,6 +76,7 @@ The finish command does the archiving: it counts the pass on the dated notes thi
 7. Rewrite every file you read so that it ends shorter, not only the ones a finding lands in:
    - Merge notes that overlap and say each in as few words as a fresh agent needs, permanent ones too. Cut history: when something was tried, what it replaced, how a problem was found.
    - Take out task state and secrets, what the code or docs already say, and dated notes whose expiry has passed or that something newer replaced. Move a note that is still true to the narrowest file it applies to.
+   - Leave the notes quoted in a question that still waits for the owner word for word as they are.
    - Never drop a unique current fact. What leaves for another reason than a copy elsewhere goes to the archive under its source file's section, with its marker and a one-line reason.
    - Give a new note that is not permanent its marker with today's date, and renew the dated notes this sweep confirmed.
    - Match the layout above: bullets under the right section, one fact each. When `archive.md` still holds a section that came from your own files, move it whole to `archive/titans/<titan>.md`: write it there first, check that it is there, then take it out. Leave a section of another Titan alone.
