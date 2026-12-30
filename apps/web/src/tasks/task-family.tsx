@@ -1,6 +1,6 @@
 import { disclosureValue } from '#web-shared/ui/disclosure.ts'
-import { shownTasks } from '#tasks/order.ts'
-import { ProjectTasks } from './project-tasks.tsx'
+import { pinnedFirst, shownTasks } from '#tasks/order.ts'
+import { SubtaskList } from './project-tasks.tsx'
 import { useFamilyFolds } from './task-view.ts'
 import { useKept } from '#web-shared/stable.ts'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
@@ -12,6 +12,7 @@ import type { Card } from '#tasks/model.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import { movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { taskRollup } from './project-view.ts'
+import { leftBoard } from './task-filter.ts'
 import type { ObservedStatus } from './observed-status.ts'
 
 function Subtasks({
@@ -77,6 +78,8 @@ export function TaskFamily({
   actions,
   selected,
   preview,
+  showsOffBoard,
+  foundInside,
   renderCard,
 }: {
   card: Card
@@ -85,6 +88,8 @@ export function TaskFamily({
   actions: Record<string, CurrentAction>
   selected: string[]
   preview: SortMove | null
+  showsOffBoard: boolean
+  foundInside: boolean
 } & FamilyRenderer) {
   const [
     folds,
@@ -136,10 +141,12 @@ export function TaskFamily({
   })
   const shown = preview?.kind === 'task' && preview.titan === titanId
     && !preview.nest && preview.scope === preview.targetScope
-    ? movedOrder({
-      items: sorted,
-      ...preview,
-      key: ({ item }) => item.id,
+    ? pinnedFirst({
+      cards: movedOrder({
+        items: sorted,
+        ...preview,
+        key: ({ item }) => item.id,
+      }),
     }) : sorted
   const previousCount = useRef(children.length)
   useEffect(
@@ -153,7 +160,15 @@ export function TaskFamily({
     [children.length],
   )
   const childSelected = children.some(child => selected.includes(child.id))
-  const childrenOpen = expanded || childSelected || children.length > previousCount.current
+
+  const isListed = ({ child }: { child: Card }) => {
+    const wasPicked = selected.includes(child.id) || showsOffBoard && leftBoard({ card: child })
+
+    return !child.hidden || card.hidden || wasPicked
+  }
+
+  const childrenOpen = expanded || childSelected || foundInside
+    || children.length > previousCount.current
   const showsSubtasks = childrenOpen && children.length > 0
   const className = `task-family min-w-0 task-family-sizing ${showsSubtasks ? 'col-span-full' : ''}`
 
@@ -173,16 +188,15 @@ export function TaskFamily({
           progress: children.length ? `${done}/${children.length}` : undefined,
           hasChildren: children.length > 0,
           childrenOpen,
-          toggleChildren,
+          toggleChildren: foundInside ? undefined : toggleChildren,
         }}
       />
       {children.length > 0 && (
         <FoldContent open={childrenOpen}>
           <Subtasks data-sort-surface={`children:${card.id}`}>
             <SortGroup namespace={`tasks:${titanId}`} id={`children:${card.id}`} items={shown.map(child => child.id)}>
-              <ProjectTasks
-                items={shown.filter(child => !child.hidden || selected.includes(child.id))}
-                singleColumn
+              <SubtaskList
+                items={shown.filter(child => isListed({ child }))}
                 render={({ card: child }) => (
                   <DraggableFamily
                     id={child.id}

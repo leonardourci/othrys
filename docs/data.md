@@ -16,7 +16,7 @@ Each Titan saves authored decisions and owner words in `titans/<titan>/titan.log
 
 Only the daemon writes canonical state. It applies commands through one ordered queue, appends their meaningful facts and syncs the files before returning success. Native IDs make uncertain receipts safe to retry. Each file has its own line number; browser cursors use an in-memory epoch and sequence. The derived state files in each task's and Titan's folder follow every change, so a restart reads only what a log gained after them. They are disposable: the logs remain authoritative. See [file recovery and receipts](file-store.md).
 
-A `task.edited` change can hold `pinned`: `true` pins the task, and `null` takes the pin off. A pinned task stands above the others of its list and stays on the board after it is done. This version reads and keeps pins, but nothing in it sets one yet.
+A `task.edited` change can hold `pinned`: `true` pins the task, and `null` takes the pin off. A pinned task stands above the others of its list and stays on the board after it is done. Pinning a task that had left the board also holds `hidden: false`.
 
 Every change of a card's state is saved as one line in the task's `task.log`, or in `titan.log` for the Titan's own turns: when, from, to and why, such as `running` to `idle` because the turn ended. `othrys task times` adds them up. It reads a small derived `times.jsonl` in the task's folder instead of the logs. Nothing deletes these lines while the task's folder exists; see [the native file store](file-store.md).
 

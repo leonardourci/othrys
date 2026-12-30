@@ -5,9 +5,6 @@ const parsedSpacing = parseFloat(spacing) * (spacing.endsWith('rem') ? rootFont 
 const unit = Number.isFinite(parsedSpacing) ? parsedSpacing : 4
 
 const closedMinimumWidth = parseFloat(styles?.getPropertyValue('--spacing-card-min') ?? '')
-const closedMinimumHeight = parseFloat(
-  styles?.getPropertyValue('--spacing-card-closed-height') ?? '',
-)
 const subtaskIndent = parseFloat(styles?.getPropertyValue('--spacing-subtask-indent') ?? '')
 const floatingWidth = parseFloat(styles?.getPropertyValue('--spacing-floating-card') ?? '')
 let phoneBreakpoint: number | undefined
@@ -34,7 +31,6 @@ export function phoneLayout({ width }: { width: number }) {
 export const CARD_SIZING = {
   closed: {
     minWidth: Number.isFinite(closedMinimumWidth) ? closedMinimumWidth : 260,
-    minHeight: Number.isFinite(closedMinimumHeight) ? closedMinimumHeight : 96,
   },
   nest: {
     hoverScale: 0.84,
@@ -107,7 +103,6 @@ export function liftedCardSize({
   columnWidth,
   gap,
   indent = 0,
-  open = false,
 }: {
   size: {
     width: number
@@ -116,7 +111,6 @@ export function liftedCardSize({
   columnWidth: number
   gap: number
   indent?: number
-  open?: boolean
 }) {
   const grid = cardGrid({
     width: columnWidth,
@@ -124,15 +118,8 @@ export function liftedCardSize({
   })
   const cell = grid.cell - indent
 
-  if (!open && size.width <= Math.ceil(cell)) {
-    return size
-  }
-
-  return {
-    width: Math.min(
-      size.width,
-      cell,
-    ),
-    height: open ? CARD_SIZING.closed.minHeight : size.height,
+  return size.width <= Math.ceil(cell) ? size : {
+    ...size,
+    width: cell,
   }
 }

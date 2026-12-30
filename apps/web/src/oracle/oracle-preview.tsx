@@ -28,7 +28,7 @@ import { markdownText } from '#web-chat/markdown-text.ts'
 import { Highlight, SettingRow } from '#web-shared/ui/setting-row.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
 import { CardLinks, LinkTitanContext } from '#web-tasks/card-links.tsx'
-import { CardSummary } from '#web-tasks/card-summary.tsx'
+import { CardSummary, TaskLabels } from '#web-tasks/card-summary.tsx'
 import { CardContent } from '#web-tasks/card-shell.tsx'
 import { taskRollup } from '#web-tasks/project-view.ts'
 import { cardState } from '#web-tasks/view.ts'
@@ -137,9 +137,9 @@ function TaskPreview({
             card={card}
             status={status}
             now={now}
-            colors={state.labelColors}
             heading={<h3 className="oracle-card-title"><Highlight text={card.title} terms={terms} /></h3>}
           />
+          <TaskLabels card={card} colors={state.labelColors} />
           {said && <p className="oracle-card-said line-clamp-4 text-muted"><Highlight text={markdownText({ text: said.text })} terms={terms} /></p>}
           <LinkTitanContext value={state.config?.id}>
             <CardLinks links={card.links} expanded={false} />
