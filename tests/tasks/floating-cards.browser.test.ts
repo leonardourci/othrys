@@ -1328,10 +1328,7 @@ test.each([
     })
     expect((await card.boundingBox())!.width).toBe(1168)
     await page.reload()
-    await openFromRow({
-      page,
-      id,
-    })
+    await card.waitFor()
     await focusFromPill({
       page,
       card,
