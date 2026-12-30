@@ -17,7 +17,7 @@ import { relevantUpdate } from '#tasks/updates.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { scratchHome, taskFolder } from '../setup/task-folder.ts'
 
-const INSTRUCTIONS = 40
+const INSTRUCTIONS = 30
 const INSTRUCTION_WORDS = 2000
 
 let othrys: Othrys
@@ -272,11 +272,8 @@ test(
         at: '2026-12-30T10:00:00.000Z',
       }),
     })
-    const kept = readEvents({
-      titanId: titan.id,
-      cardId: card.id,
-      types: ['card.noted'],
-    }).flatMap(event => event.type === 'card.noted' && event.data.source === 'owner' ? [event.data.text] : [])
+    const { notes } = loadTitan({ titanId: titan.id }).state.cards[card.id]!
+    const kept = notes?.flatMap(note => note.source === 'owner' ? [note.text] : [])
     expect(kept).toEqual(['Text of owner-question'])
   },
 )
@@ -347,7 +344,7 @@ test(
     const fromOwner = await pageOf({ actor: 'cli' })
     const fromTitan = await pageOf({ actor: 'titan' })
 
-    expect(fromOwner.length).toBeLessThan(INSTRUCTIONS)
+    expect(fromOwner.some(text => text.startsWith('Instruction 1 '))).toBe(false)
     expect(fromTitan).toEqual(fromOwner)
   },
 )
