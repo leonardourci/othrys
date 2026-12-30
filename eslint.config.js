@@ -43,6 +43,10 @@ const PUSH_IMPORT = {
 const IMPORT_RESTRICTIONS = [
   LAZY_ICON_IMPORT,
   {
+    selector: 'ImportSpecifier[imported.name="monitorEventLoopDelay"]',
+    message: 'Measure the event loop with sampleLoopDelay in apps/server/diagnostics/loop-delay.ts; monitorEventLoopDelay loses a stop around each reset.',
+  },
+  {
     selector: `ImportExpression[source.value=${OTHER_FOLDER}]`,
     message: USE_ALIASES,
   },

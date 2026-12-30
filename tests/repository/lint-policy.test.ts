@@ -157,6 +157,19 @@ test(
 )
 
 test(
+  'the event loop is measured only with the sampler that keeps its place over a reset',
+  async () => {
+    const results = await new ESLint().lintText(
+      "import { monitorEventLoopDelay } from 'node:perf_hooks'\nmonitorEventLoopDelay()",
+      { filePath: 'apps/server/diagnostics/process-line.ts' },
+    )
+
+    expect(results.flatMap(result => result.messages)
+      .filter(message => message.ruleId === 'no-restricted-syntax')).toHaveLength(1)
+  },
+)
+
+test(
   'the server confirms a write on the disk only through flushFile',
   async () => {
     const eslint = new ESLint()
