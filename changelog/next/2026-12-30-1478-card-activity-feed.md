@@ -17,7 +17,7 @@ Nothing.
 
 ## For agents
 
-Nothing.
+- `--about decision`, `learning`, `next` or `update` on `othrys send --task` and on `task note`, `reply` and `status` says what the text is about. The card's Activity lists each kind.
 
 ## Internal
 
