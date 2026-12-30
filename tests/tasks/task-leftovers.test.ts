@@ -250,6 +250,23 @@ const pushedClone = ({
   })
 }
 
+const runRestore = ({ text }: { text: string }) => {
+  const command = /`(git .+?)`/.exec(text)![1]!
+  execFileSync(
+    '/bin/sh',
+    [
+      '-c',
+      command,
+    ],
+    { stdio: 'ignore' },
+  )
+
+  return {
+    command,
+    folder: command.split(' ').at(-2)!,
+  }
+}
+
 test(
   'the list names generated folders and the checkouts whose unique work will be saved, without deleting anything',
   async () => {
@@ -801,17 +818,16 @@ test(
     )
     pushedClone({ path: deletedThere })
     pushedClone({ path: silent })
-    // KEEP: a worktree's repository stays, so objects it borrows from a folder that survives do not stop the cleanup.
-    const borrowed = join(
+    const survivingRepositoryAlternates = join(
       titan.folder({ name: 'cleaned' }),
       '.git/objects/info/alternates',
     )
     mkdirSync(
-      dirname(borrowed),
+      dirname(survivingRepositoryAlternates),
       { recursive: true },
     )
     writeFileSync(
-      borrowed,
+      survivingRepositoryAlternates,
       `${join(
         remotes,
         'closed-pr.git',
@@ -1020,24 +1036,18 @@ test(
         `${worktreeCommit}:worktree-only.txt`,
       ],
     })).toBe('reflog-only work')
-    const worktreeRestore = /`(git .+?)`/.exec(readFileSync(
-      join(
-        saved,
-        'temp/side.restore.md',
+    const worktreeRestore = runRestore({
+      text: readFileSync(
+        join(
+          saved,
+          'temp/side.restore.md',
+        ),
+        'utf8',
       ),
-      'utf8',
-    ))![1]!
-    expect(worktreeRestore).not.toContain('/.git-saved-')
-    execFileSync(
-      '/bin/sh',
-      [
-        '-c',
-        worktreeRestore,
-      ],
-      { stdio: 'ignore' },
-    )
+    })
+    expect(worktreeRestore.command).not.toContain('/.git-saved-')
     expect(existsSync(join(
-      worktreeRestore.split(' ').at(-2)!,
+      worktreeRestore.folder,
       'README.md',
     ))).toBe(true)
     expect(git({
@@ -1270,16 +1280,7 @@ test(
       check: () => state().includes(ref),
     })
 
-    const command = /`(git .+?)`/.exec(reason)![1]!
-    execFileSync(
-      '/bin/sh',
-      [
-        '-c',
-        command,
-      ],
-      { stdio: 'ignore' },
-    )
-    const restored = command.split(' ').at(-2)!
+    const restored = runRestore({ text: reason }).folder
     expect(readFileSync(
       join(
         restored,
@@ -2224,8 +2225,6 @@ test(
       root: process.env.OTHRYS_HOME!,
       files: {
         'documents/keep-leftovers.md': `[Report](${temp}/linked/report.html)\n[Picture](${checkout}/before.png)\n[Source](${temp}/reports/source.html)\n[Package result](${unreadable}/node_modules/pkg/report.txt)\n`,
-        'copies/unowned-result/only.txt': 'unowned',
-        'runtime/tasks/unowned-task/only.txt': 'unowned task',
       },
     })
     await close({
@@ -2313,21 +2312,15 @@ test(
         reflogCommit,
       ],
     })).toBe('Reflog work')
-    const restore = /`(git .+?)`/.exec(readFileSync(
-      `${saved}.restore.md`,
-      'utf8',
-    ))![1]!
-    execFileSync(
-      '/bin/sh',
-      [
-        '-c',
-        restore,
-      ],
-      { stdio: 'ignore' },
-    )
+    const restore = runRestore({
+      text: readFileSync(
+        `${saved}.restore.md`,
+        'utf8',
+      ),
+    })
     expect(readFileSync(
       join(
-        restore.split(' ').at(-2)!,
+        restore.folder,
         'new.txt',
       ),
       'utf8',
@@ -2434,6 +2427,67 @@ test(
       'utf8',
     )).toBe('linked package result')
     expect((await cleanupLines({ task: id })).at(-1).status).toContain('git cannot read')
+  },
+)
+
+test(
+  'unowned copy and runtime folders are reported without deletion',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'owned-folder',
+    })
+    const home = process.env.OTHRYS_HOME!
+    onTestFinished(() => {
+      rmSync(
+        join(
+          home,
+          'copies/unowned-result',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      rmSync(
+        join(
+          home,
+          'runtime/tasks/unowned-task',
+        ),
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    })
+    write({
+      root: home,
+      files: {
+        'copies/unowned-result/only.txt': 'unowned',
+        'runtime/tasks/unowned-task/only.txt': 'unowned task',
+      },
+    })
+    write({
+      root: folder,
+      files: { 'node_modules/pkg/index.js': 'installed' },
+    })
+    await close({
+      titan,
+      key: 'owned-folder',
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the owned task to finish its cleanup',
+      check: () => existsSync(join(
+        folder,
+        'cleaned.json',
+      )),
+    })
+    expect(existsSync(join(
+      folder,
+      'node_modules',
+    ))).toBe(false)
     const all = await titan.owner({ args: ['clean'] })
     expect(all.stays).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -2460,6 +2514,13 @@ test(
       ),
       'utf8',
     )).toBe('unowned')
+    expect(readFileSync(
+      join(
+        home,
+        'runtime/tasks/unowned-task/only.txt',
+      ),
+      'utf8',
+    )).toBe('unowned task')
   },
 )
 
@@ -2467,22 +2528,25 @@ test.each([
   {
     when: 'its files change after the snapshot',
     expected: 'later\n',
+    savedStays: false,
     script: 'case "$2:$*" in *.checking:*update-ref*) echo later > "$2/new.txt";; esac',
   },
   {
     when: 'its saved objects cannot be read',
     expected: 'new work',
-    discardsPartialSave: true,
+    savedStays: false,
     script: 'case "$*" in *fsck*) exit 1;; esac',
   },
   {
     when: 'a write arrives while saved objects are checked',
     expected: 'later\n',
+    savedStays: false,
     script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); echo later > "$source/new.txt";; esac',
   },
   {
     when: 'Git refs change after snapshot readback',
     expected: 'new work',
+    savedStays: false,
     script: 'case "$*" in *fsck*) source=$(node -p \'JSON.parse(require("fs").readFileSync(process.env.OTHRYS_HOME + "/runtime/cleanup-move.json")).checking\'); /usr/bin/git -C "$source" update-ref refs/heads/late HEAD;; esac',
   },
 ])(
@@ -2490,7 +2554,7 @@ test.each([
   async ({
     script,
     expected,
-    discardsPartialSave,
+    savedStays,
   }) => {
     const titan = await othrys.titan()
     const { folder } = await saveTask({
@@ -2545,12 +2609,10 @@ test.each([
       'utf8',
     )).toBe(expected)
 
-    if (discardsPartialSave) {
-      expect(existsSync(join(
-        fromCopy({ id }),
-        'runtime/work',
-      ))).toBe(false)
-    }
+    expect(existsSync(join(
+      fromCopy({ id }),
+      'runtime/work',
+    ))).toBe(savedStays)
 
     expect(existsSync(join(
       folder,
@@ -2701,7 +2763,8 @@ test.each([
       'exit',
     )
     onTestFinished(async () => {
-      child.kill('SIGKILL'); await exited
+      child.kill('SIGKILL')
+      await exited
     })
     await until({
       what: 'the standalone save to be interrupted',
