@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-**Accounts return after quota resets.** An unused account becomes available for automatic picks again when a fresh quota reading shows room.
+- **Accounts return after quota resets.** An unused account becomes available for automatic picks again when a fresh quota reading shows room.
 
 ## Upgrade notes
 
