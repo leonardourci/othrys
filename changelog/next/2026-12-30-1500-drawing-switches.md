@@ -1,6 +1,6 @@
 ## New
 
-- **Only the switches that apply.** A drawing made only for a phone, a computer, light or dark opens that way, without the switch that would show nothing.
+- **Switches that explain themselves.** A drawing made only for a phone, a computer, light or dark opens that way, and the button that is off tells you why.
 
 ## Improved
 

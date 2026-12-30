@@ -26,7 +26,7 @@ A string is a press on that element and a pair is a field with what was typed. T
 
 A drawing works in light and dark and on a computer and a phone, and the owner switches between them in Othrys's bar. The page gets the chosen look the way any page gets it from a browser: through `color-scheme`, `prefers-color-scheme` in styles and in `<picture>` sources, and `matchMedia`. Chromium would answer the last three with the computer's own setting, so Othrys answers them inside the page. Styles inside a shadow root keep the browser's answer.
 
-A page made for one of them only says so when it is shown, for example `othrys drawing --page <file.html> --only-on computer` or `--only-in dark`. That version always shows that way and its bar has no switch for it. The choice belongs to the version: a next one shown without it has both switches again.
+A page made for one of them only says so when it is shown, for example `othrys drawing --page <file.html> --only-on computer` or `--only-in dark`. That version always shows that way. The other button stays in the bar, turned off, and says on hover, focus or a press why it is off and that the owner can ask for that version. The choice belongs to the version: a next one shown without it has both buttons on again.
 
 ## Local assets
 
