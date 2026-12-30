@@ -22,6 +22,12 @@ After pressing or filling in ["#new",["#name","Daily"]]:
 
 A string is a press on that element and a pair is a field with what was typed. The same list brings the page back when the owner opens a note: a drawing has no network and saves nothing, so a fresh page that gets the same presses shows the same state. Othrys repeats up to 30 of them and waits up to a second for each element. Dragging, hovering, keys without a press and links that leave the page are not repeated, passwords and files are never recorded, and a page that shows something random or waits longer can end elsewhere. Give elements an `id` to keep the list short and steady.
 
+## Light and dark, computer and phone
+
+A drawing works in light and dark and on a computer and a phone, and the owner switches between them in Othrys's bar. The page gets the chosen look the way any page gets it from a browser: through `color-scheme`, `prefers-color-scheme` in styles and in `<picture>` sources, and `matchMedia`. Chromium would answer the last three with the computer's own setting, so Othrys answers them inside the page. Styles inside a shadow root keep the browser's answer.
+
+A page made for one of them only says so when it is shown, for example `othrys drawing --page <file.html> --only-on computer` or `--only-in dark`. That version always shows that way and its bar has no switch for it. The choice belongs to the version: a next one shown without it has both switches again.
+
 ## Local assets
 
 Only regular files within the page’s folder can be packed, including its subfolders. Paths are checked after resolving symbolic links. A link outside that folder stays unresolved. Remote addresses stay remote; the drawing’s security policy prevents network loads. The `missing` receipt names unresolved resource references, including decoded query strings, responsive image candidates and literal module imports.
