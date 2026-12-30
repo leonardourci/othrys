@@ -1015,47 +1015,59 @@ test(
 
       expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
 
-      for (const [
-        recipient,
-        id,
-      ] of [
-          [
-            session,
-            'toolu_titan_build',
-          ],
-          [
-            worker,
-            'toolu_worker_build',
-          ],
-        ] as const) {
-        await appendRecords({
-          session: recipient,
-          records: [
-            {
-              type: 'user',
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: id,
-                  content: 'ok',
-                },
-              ],
-            },
-          ],
-        })
-      }
-
+      titanTurn.release()
+      workerTurn.release()
       await until({
         what: 'finished tool titles to leave both chats',
         check: async () => (await page.locator('.chat-running .action-text').count()) === 0,
       })
       expect(await page.locator('[data-progress-kind=tool]').count()).toBe(0)
 
+      const nextTool = {
+        id: 'toolu_next_read',
+        name: 'Bash',
+        input: { command: `othrys send --task ${task.id} --text "Check it"` },
+      }
+      const nextTitan = othrys.claude.plan({
+        titan: titan.id,
+        text: 'Check the task',
+        tool: nextTool,
+        hold: true,
+      })
+      const nextWorker = othrys.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('Check the task worker'),
+        tool: nextTool,
+        hold: true,
+      })
+      onTestFinished(() => {
+        nextTitan.release()
+        nextWorker.release()
+      })
+      await until({
+        what: 'both first turns to finish',
+        check: () => {
+          const titanFinished = session.answered === session.received.length
+          const workerFinished = worker.answered === worker.received.length
+
+          return titanFinished && workerFinished
+        },
+      })
+      await titan.chat({ text: 'Check the task' })
+      await titan.owner({
+        args: [
+          'reply',
+          'build',
+          '--text',
+          'Check the task worker',
+        ],
+      })
+
       for (const line of working) {
-        expect(await line.getByText(
-          'Working',
+        await line.getByText(
+          'Running a command',
           { exact: true },
-        ).isVisible()).toBe(true)
+        ).waitFor()
       }
 
       for (const recipient of [
@@ -1094,6 +1106,28 @@ test(
           'Running a command',
           { exact: true },
         ).count()).toBe(0)
+      }
+
+      await setFocusMode({
+        titan,
+        on: false,
+      })
+
+      for (const line of working) {
+        await line.locator('.action-bubble button').waitFor()
+      }
+
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+      await until({
+        what: 'focus mode to remove task links from both live titles',
+        check: async () => await page.locator('.chat-running .action-bubble button').count() === 0,
+      })
+
+      for (const line of working) {
+        expect(await line.textContent()).not.toMatch(/othrys send|Check it|pnpm build/)
       }
 
       const pictures = join(
