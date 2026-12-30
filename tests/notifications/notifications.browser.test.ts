@@ -9,7 +9,7 @@ import { logFiles } from '#diagnostics/log-files.ts'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/storage.ts'
 import { changeNotifications, readNotifications } from '#notifications/files.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -240,6 +240,8 @@ beforeAll(async () => {
     )).ok,
   })
 })
+// KEEP: The page draws every Titan of the server, so those of earlier tests must be gone.
+beforeEach(() => othrys.restart())
 
 test(
   'this device asks permission on a press, sends one test, restores a missing worker, and keeps Off after reopening',
