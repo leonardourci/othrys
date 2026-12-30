@@ -146,13 +146,19 @@ export async function queueCardInput({
         present: present?.agent,
         pick,
       })
-      requirePremiumRequest({
-        titanId,
-        ...meta,
-        ...agent,
-        ask,
-        message,
-      })
+      const keepsModel = present !== undefined && agent.harness === present.agent.harness
+        && agent.model === present.agent.model
+
+      if (!keepsModel) {
+        requirePremiumRequest({
+          titanId,
+          ...meta,
+          ...agent,
+          ask,
+          message,
+        })
+      }
+
       const keepsAccount = present !== undefined && agent.account === present.agent.account
       const change = agentChange({
         card,
