@@ -210,11 +210,14 @@ export async function tellAccountsRunningOut(): Promise<void> {
 
     const left = usage.reading?.effective?.effectivePercentRemaining
 
-    if (left !== undefined && usage.reading?.auth === 'usable' && !usage.reading.failed && !usage.reading.retryAfter) {
+    const reading = usage.reading
+    const isFreshAndUsable = reading?.auth === 'usable' && !reading.failed && !reading.retryAfter
+
+    if (reading && left !== undefined && isFreshAndUsable) {
       noteRoom({
         account: usage.name,
         hasRoom: left > 0,
-        readAt: usage.reading.readAt,
+        readAt: reading.readAt,
       })
     }
 

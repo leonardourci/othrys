@@ -328,11 +328,12 @@ export function noteRoom({
   current.hasRoom.add(account)
 
   const limits = quotaLimits({ wait: current.waits[account] })
-  const remaining = limits.filter(wait => quotaModelFamily({ limit: wait.limit })
-    || readAt <= lastTriedAt({
-      current,
-      account,
-    }))
+  const lastTried = lastTriedAt({
+    current,
+    account,
+  })
+  const readBeganAfterLastTry = readAt > lastTried
+  const remaining = limits.filter(wait => quotaModelFamily({ limit: wait.limit }) || !readBeganAfterLastTry)
 
   if (remaining.length !== limits.length) {
     saveLimits({
