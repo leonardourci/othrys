@@ -583,7 +583,11 @@ export const TitanCard = memo(function TitanCard({
         }
       },
       focus: () => {
-        setFocusAsked(true)
+        setFocusAsked(disclosureValue({
+          current: focused,
+          opened: true,
+          closed: false,
+        }))
 
         if (!selected) {
           void open({
