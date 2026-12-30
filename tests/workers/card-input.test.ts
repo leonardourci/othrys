@@ -10,7 +10,7 @@ import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
 import { createProject } from '../setup/projects.ts'
 import { columnOf } from '../setup/settings-file.ts'
-import { startOthrys, until, othrys as installedCli, parsed, type Othrys, othrys as runOthrys } from '../setup/othrys.ts'
+import { startOthrys, until, othrys as installedCli, parsed, type Othrys } from '../setup/othrys.ts'
 
 const MODEL_SEND = '5f8d0a42-7c6e-4a3d-9b94-8e0f2a3c4d56'
 
@@ -1308,7 +1308,7 @@ test.each([
     ])
 
     for (const args of named) {
-      const answer = await runOthrys({
+      const answer = await installedCli({
         args,
         env: fresh.env,
       })
