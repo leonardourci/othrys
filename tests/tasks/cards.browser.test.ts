@@ -5,7 +5,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { nameAtFrontOfBar } from '../setup/browser/titans.ts'
@@ -50,6 +50,8 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+// KEEP: The page draws every Titan of the server, so those of earlier tests must be gone.
+beforeEach(() => othrys.restart())
 
 async function addRevealProjects({ titan }: { titan: Titan }) {
   const projects: string[] = []

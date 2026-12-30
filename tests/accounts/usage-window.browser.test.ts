@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator } from 'playwright-core'
 import type { ServerMessage } from '#connection/server-transport.ts'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -15,6 +15,8 @@ let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
 })
+// KEEP: The page draws every Titan of the server, so those of earlier tests must be gone.
+beforeEach(() => app.restart())
 
 test(
   'the usage window adds, renames and removes an account in place',

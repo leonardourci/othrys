@@ -6,7 +6,7 @@ import type { TitanEvent } from '#store/model.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { othrys as runCli, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
@@ -21,6 +21,8 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+// KEEP: The page draws every Titan of the server, so those of earlier tests must be gone.
+beforeEach(() => othrys.restart())
 
 test(
   'named local agents send to Titan and worker chats with their sender preserved',
@@ -3121,7 +3123,7 @@ test.for([
       touch,
       reducedMotion: true,
     })
-    const titanChat = page.getByRole(
+    const titanChat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
       'complementary',
       { name: 'Titan’s chat' },
     )
