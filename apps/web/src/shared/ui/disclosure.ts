@@ -30,6 +30,23 @@ export function disclosureValue<T>({
   }) ? closed : opened
 }
 
+// An opener whose state lives elsewhere (a route, a store, the DOM) runs this: it hides when open, otherwise shows.
+export function activateDisclosure<Shown, Hidden = Shown>({
+  open,
+  show,
+  hide,
+}: {
+  open: boolean
+  show(): Shown
+  hide(): Hidden
+}): Shown | Hidden {
+  return disclosureValue({
+    current: open,
+    opened: true,
+    closed: false,
+  }) ? show() : hide()
+}
+
 export function useDisclosure({ initial = false }: { initial?: boolean } = {}) {
   const [
     open,

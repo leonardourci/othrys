@@ -90,6 +90,101 @@ test(
 )
 
 test(
+  'the Settings shortcut closes Settings that the Oracle opened with a search query',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const shortcut = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+,' : 'Control+,')
+    const oracle = page.getByRole(
+      'dialog',
+      { name: 'Oracle' },
+    )
+    await page.locator('.oracle-trigger').click()
+    await oracle.getByRole(
+      'combobox',
+      { name: 'Oracle' },
+    ).fill('Accounts')
+    await oracle.getByRole(
+      'option',
+      { name: /Accounts/ },
+    ).first().click()
+    await page.locator('.settings-route').waitFor()
+    await page.keyboard.press(shortcut)
+    await page.locator('.settings-route').waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'a Select and a Popover close on a repeated press of their opener',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const popover = page.locator('button[aria-haspopup="dialog"][aria-expanded]:visible').first()
+    await popover.click()
+    expect(await popover.getAttribute('aria-expanded')).toBe('true')
+    await popover.click()
+    expect(await popover.getAttribute('aria-expanded')).toBe('false')
+    await popover.click()
+    expect(await popover.getAttribute('aria-expanded')).toBe('true')
+    await page.keyboard.press('Escape')
+
+    const shortcut = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+,' : 'Control+,')
+    await page.keyboard.press(shortcut)
+    await page.locator('.settings-route').waitFor()
+    const select = page.locator('.settings-route [role="combobox"][aria-haspopup="listbox"]:visible').first()
+    await select.click()
+    expect(await select.getAttribute('aria-expanded')).toBe('true')
+    await select.click()
+    expect(await select.getAttribute('aria-expanded')).toBe('false')
+    await select.click()
+    expect(await select.getAttribute('aria-expanded')).toBe('true')
+  },
+)
+
+test(
+  'a Titan header menu closes on a repeated right click and on a left click, and opens again',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const head = page.locator('header.titan-head')
+    const menu = head.getByRole(
+      'menu',
+      { name: /menu$/ },
+    )
+    const edge = {
+      button: 'right',
+      position: {
+        x: 4,
+        y: 4,
+      },
+    } as const
+
+    await head.click(edge)
+    await menu.waitFor()
+    await head.click(edge)
+    await menu.waitFor({ state: 'hidden' })
+    await head.click(edge)
+    await menu.waitFor()
+    await head.click({
+      position: {
+        x: 4,
+        y: 4,
+      },
+    })
+    await menu.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
   'the schedules shortcut closes its window on the next press',
   async () => {
     const titan = await othrys.titan()

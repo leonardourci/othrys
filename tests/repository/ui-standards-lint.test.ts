@@ -345,6 +345,20 @@ export function Probe() {
 )
 
 test(
+  'disclosure lint accepts openers that go through the shared activation helper',
+  async () => {
+    const messages = await messagesFor({
+      source: `import { activateDisclosure, useDisclosure } from '#web-shared/ui/disclosure.ts'
+export function Probe() {
+  const [open, toggle, close, show] = useDisclosure()
+  return <button aria-expanded={open} onClick={() => activateDisclosure({ open, show, hide: close })}>Open</button>
+}`,
+    })
+    expect(messages).not.toContain('Use useDisclosure or disclosureValue')
+  },
+)
+
+test(
   'disclosure lint follows named handlers and descriptive state names',
   async () => {
     const messages = await messagesFor({

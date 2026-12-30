@@ -1,4 +1,4 @@
-import { disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
+import { activateDisclosure, disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -568,25 +568,29 @@ export function TitanView({
         pointer?: boolean
         focusPanel?: boolean
       }) => {
-        if (expandedIds.includes(id)) {
-          closeCard({ id })
+        return activateDisclosure({
+          open: expandedIds.includes(id),
+          hide: () => {
+            closeCard({ id })
 
-          return Promise.resolve(false)
-        }
+            return Promise.resolve(false)
+          },
+          show: () => {
+            const finish = timeUIFlow({
+              surface: 'workspace',
+              titanId: navigation.titanId,
+              action: 'card.open',
+            })
+            const opened = open({
+              id,
+              pointer,
+              focusPanel,
+            })
+            finishAfterPaint({ finish })
 
-        const finish = timeUIFlow({
-          surface: 'workspace',
-          titanId: navigation.titanId,
-          action: 'card.open',
+            return opened
+          },
         })
-        const opened = open({
-          id,
-          pointer,
-          focusPanel,
-        })
-        finishAfterPaint({ finish })
-
-        return opened
       },
     },
   })

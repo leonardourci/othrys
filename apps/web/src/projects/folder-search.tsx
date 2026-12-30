@@ -20,7 +20,7 @@ export function FolderSearch({
   const id = useId()
   const [
       open,
-      toggleOpen,
+      ,
       closeOpen,
       showOpen,
     ] = useDisclosure(), [
@@ -56,7 +56,7 @@ export function FolderSearch({
         placeholder="/path/to/folder"
         disabled={disabled}
         required
-        onClick={toggleOpen}
+        onFocus={showOpen}
         onChange={e => {
           onChange({ path: e.target.value }); showOpen(); setActive(-1)
         }}
