@@ -14,6 +14,10 @@ const asJpeg = ({ canvas }: { canvas: HTMLCanvasElement }) => new Promise<Blob |
   ),
 )
 
+const releaseCanvasMemory = ({ canvas }: { canvas: HTMLCanvasElement }) => {
+  canvas.width = 0
+}
+
 async function smallerJpeg({ file }: { file: File }): Promise<Blob | undefined> {
   const source = URL.createObjectURL(file)
   const canvas = document.createElement('canvas')
@@ -66,8 +70,7 @@ async function smallerJpeg({ file }: { file: File }): Promise<Blob | undefined> 
     return undefined
   } finally {
     URL.revokeObjectURL(source)
-    // Safari keeps a canvas's memory until it is collected, which several photos in a row would exhaust.
-    canvas.width = 0
+    releaseCanvasMemory({ canvas })
   }
 }
 
