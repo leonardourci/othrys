@@ -1,4 +1,4 @@
-import { compactCommand } from '#agents/compact-command.ts'
+import { COMPACT_COMMAND, compactCommand } from '#agents/compact-command.ts'
 import { ownerActor } from '#titan/actors.ts'
 import type { TitanState } from '#store/model.ts'
 import { titanWorking } from '#messages/chat-queue.ts'
@@ -12,7 +12,7 @@ const INSCRIBE_ASK = `<othrys-wake>Run the inscribe skill now: the owner sent ${
 const NO_PASS_ERROR = 'Titan ended its turn without finishing an inscribe pass, so Othrys did not compact'
 
 export const inscribeAsk = ({ text }: { text: string }) => compactCommand({ text })
-  ? `<othrys-wake>Run the inscribe skill now: the owner sent ${text.trim()}. Othrys compacts this session after the pass, even if saving fails. Its sweep starts at the last inscribe.</othrys-wake>`
+  ? `<othrys-wake>Run the inscribe skill now: the owner sent ${COMPACT_COMMAND}. Othrys compacts this session after the pass, even if saving fails. Its sweep starts at the last inscribe.</othrys-wake>`
   : INSCRIBE_ASK
 
 export const inscribeCompactCommand = ({ text }: { text: string }) =>
