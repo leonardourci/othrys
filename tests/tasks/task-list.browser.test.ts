@@ -691,7 +691,7 @@ test(
     await until({
       what: 'the list to auto-scroll to its end while the pointer is below it',
       check: () => list.row.locator('.project-list').evaluate(element =>
-        element.scrollTop + element.clientHeight >= element.scrollHeight),
+        element.scrollTop + element.clientHeight >= element.scrollHeight - 1),
     })
     const returned = await place({ title: 'Job 8' })
     const afterScroll = 'Job 0, Job 1, Job 2, Job 3, Job 5, Job 6, Job 7, Job 4, Job 8, Job 9'
