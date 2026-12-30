@@ -41,10 +41,10 @@ export function steeringMessages({
   messages: {
     id: string
     text: string
-    source: string
+    actor: string
   }[]
 }): string {
-  const fromOwner = messages.some(message => ownerActor({ actor: message.source }))
+  const fromOwner = messages.some(message => ownerActor({ actor: message.actor }))
 
   return [
     `New instructions for task ${task}, in order (Othrys inbox IDs ${JSON.stringify(messages.map(message => message.id))}):`,
