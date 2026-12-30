@@ -1,3 +1,4 @@
+import { disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useStore } from 'zustand'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
 import {
@@ -158,10 +159,12 @@ export function SendControl({
   const touch = useTouch()
   const enter = useEnterWay()
   const control = useRef<HTMLDivElement>(null)
+  const chevron = useRef<HTMLButtonElement>(null)
   const [
     menu,
-    setMenu,
-  ] = useState(false)
+    toggleMenu,
+    closeMenu,
+  ] = useDisclosure({ initial: false })
   const keyOf = ({ way }: { way: SendWay }) => touch ? undefined : sendKey({
     way,
     enter,
@@ -180,13 +183,14 @@ export function SendControl({
         <Icon name="send" size={ICON_SIZE.toolbar} />
       </Button>
       <Button
+        ref={chevron}
         variant="primary"
         aria-label="More ways to send"
         aria-haspopup="menu"
         aria-expanded={menu}
         disabled={disabled}
         className="h-(--spacing-composer-control) min-h-(--spacing-composer-control) rounded-l-none rounded-r-full border-l-gold-ink/20 px-1.5"
-        onClick={() => setMenu(true)}
+        onClick={toggleMenu}
       >
         <span
           className="inline-flex transition-transform duration-base ease-ui data-open:rotate-180 motion-reduce:transition-none"
@@ -196,7 +200,12 @@ export function SendControl({
         </span>
       </Button>
       {menu && (
-        <ContextMenu label="Ways to send" anchor={control} close={() => setMenu(false)}>
+        <ContextMenu
+          label="Ways to send"
+          anchor={control}
+          opener={chevron}
+          close={closeMenu}
+        >
           {sendWays({ enter }).map(way => {
             const off = way === 'queue' ? unavailable : undefined
 
@@ -319,10 +328,10 @@ function QueuedMessageLine({
   const touch = useTouch()
   const [
     revealed,
-    setRevealed,
-  ] = useState(false)
+    toggleRevealed,
+  ] = useDisclosure({ initial: false })
   const showsActions = !touch || revealed
-  const press = showsActions ? edit : () => setRevealed(true)
+  const press = showsActions ? edit : toggleRevealed
 
   return (
     <>
@@ -864,7 +873,11 @@ export function ComposerQueue({
           className="min-h-6 w-full min-w-0 justify-start gap-1.5 px-1 py-0 text-left text-muted"
           onClick={() => {
             if (!edited) {
-              setOpen(shown => !shown)
+              setOpen(current => disclosureValue({
+                current,
+                opened: true,
+                closed: false,
+              }))
             }
           }}
         >

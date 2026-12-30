@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
@@ -123,7 +124,11 @@ export function useStopEverything({
   return {
     label: paused ? 'Resume' : 'Stop everything',
     icon: paused ? 'play' : 'stop',
-    ask: () => setConfirming(paused),
+    ask: () => setConfirming(disclosureValue({
+      current: confirming,
+      opened: paused,
+      closed: undefined,
+    })),
     question,
   }
 }

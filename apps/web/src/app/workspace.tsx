@@ -1,3 +1,4 @@
+import { activateDisclosure, disclosureValue, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -194,17 +195,22 @@ export function TitanView({
   // Another Titan's Add project request waits in the URL until that Titan opens.
   const [
     projectRequest,
-    setProjectRequest,
-  ] = useState(active && new URLSearchParams(location.search).has('add-project'))
+    ,
+    closeProjectRequest,
+    showProjectRequest,
+  ] = useDisclosure({ initial: active && new URLSearchParams(location.search).has('add-project') })
 
   const [
     addsProject,
-    setAddsProject,
-  ] = useState(false)
+    toggleAddsProject,
+    closeAddsProject,
+  ] = useDisclosure({ initial: false })
   const [
     schedulesShown,
-    setSchedulesShown,
-  ] = useState(false)
+    toggleSchedulesShown,
+    closeSchedulesShown,
+    showSchedules,
+  ] = useDisclosure({ initial: false })
 
   const openPage = ({ page: nextPage }: { page: 'titan' | 'settings' }) => {
     if (nextPage === 'settings') {
@@ -516,7 +522,7 @@ export function TitanView({
   const requestProject = () => {
     unfoldChat()
     setPage({ page: 'titan' })
-    setProjectRequest(true)
+    showProjectRequest()
   }
 
   const closeCard = ({ id }: { id: string }) => {
@@ -562,25 +568,29 @@ export function TitanView({
         pointer?: boolean
         focusPanel?: boolean
       }) => {
-        if (expandedIds.includes(id)) {
-          closeCard({ id })
+        return activateDisclosure({
+          open: expandedIds.includes(id),
+          hide: () => {
+            closeCard({ id })
 
-          return Promise.resolve(false)
-        }
+            return Promise.resolve(false)
+          },
+          show: () => {
+            const finish = timeUIFlow({
+              surface: 'workspace',
+              titanId: navigation.titanId,
+              action: 'card.open',
+            })
+            const opened = open({
+              id,
+              pointer,
+              focusPanel,
+            })
+            finishAfterPaint({ finish })
 
-        const finish = timeUIFlow({
-          surface: 'workspace',
-          titanId: navigation.titanId,
-          action: 'card.open',
+            return opened
+          },
         })
-        const opened = open({
-          id,
-          pointer,
-          focusPanel,
-        })
-        finishAfterPaint({ finish })
-
-        return opened
       },
     },
   })
@@ -782,7 +792,17 @@ export function TitanView({
     }))
 
   const toggleTitan = () => {
-    save({ patch: { workspace: { collapsed: !view.workspace.collapsed } } })
+    save({
+      patch: {
+        workspace: {
+          collapsed: disclosureValue({
+            current: view.workspace.collapsed,
+            opened: true,
+            closed: false,
+          }),
+        },
+      },
+    })
     requestAnimationFrame(() => layer && showTitan({ titan: layer }))
   }
 
@@ -1002,7 +1022,15 @@ export function TitanView({
   }
 
   const toggleChat = () => save({
-    patch: { workspace: { chatCollapsed: !view.workspace.chatCollapsed } },
+    patch: {
+      workspace: {
+        chatCollapsed: disclosureValue({
+          current: view.workspace.chatCollapsed,
+          opened: true,
+          closed: false,
+        }),
+      },
+    },
   })
 
   const renderCard = ({
@@ -1142,7 +1170,7 @@ export function TitanView({
         name,
         icon,
       }),
-      projectRequested: () => setProjectRequest(false),
+      projectRequested: closeProjectRequest,
       openTask: ({ id }: { id: string }) => {
         openDrawing({
           titanId: navigation.titanId,
@@ -1191,7 +1219,7 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
-          schedules={<SchedulesButton open={() => setSchedulesShown(true)} />}
+          schedules={<SchedulesButton open={toggleSchedulesShown} />}
           news={(
             <WhatsNew
               status={upgrade}
@@ -1297,8 +1325,8 @@ export function TitanView({
           connected={connected}
           active={active && !covered}
           shown={schedulesShown}
-          show={() => setSchedulesShown(true)}
-          hide={() => setSchedulesShown(false)}
+          show={showSchedules}
+          hide={closeSchedulesShown}
           projects={state.projects}
           titans={navigation.titans}
           workspaces={titan.workspaces}
@@ -1316,7 +1344,7 @@ export function TitanView({
             command={command}
             connected={connected}
             notify={notify}
-            close={() => setAddsProject(false)}
+            close={closeAddsProject}
           />
         )}
         {titanFolded && (
@@ -1519,7 +1547,7 @@ export function TitanView({
                           })}
                         </SortGroup>
                         <div role="listitem">
-                          <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={() => setAddsProject(true)}>
+                          <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={toggleAddsProject}>
                             <Icon name="plus" size={ICON_SIZE.inline} />
                             Add project
                           </Button>

@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { DeslopConfigFile, DeslopProject, DeslopProjectDetails } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -224,8 +225,8 @@ export function ProjectDeslop({
   )
   const [
     settingUp,
-    setSettingUp,
-  ] = useState(false)
+    toggleSettingUp,
+  ] = useDisclosure({ initial: false })
   const start = ({ args }: { args: string[] }) => change({
     from: commandFor({ id: project.titans[0]! }),
     args: [
@@ -272,7 +273,7 @@ export function ProjectDeslop({
         <p className="m-0 text-muted">It reads each finished change, fixes what is wrong and asks about the rest.</p>
         {project.task
           ? changeButton
-          : <Button variant="primary" disabled={!connected} onClick={() => setSettingUp(true)}>Set up</Button>}
+          : <Button variant="primary" disabled={!connected} onClick={toggleSettingUp}>Set up</Button>}
       </div>
     )
   }
