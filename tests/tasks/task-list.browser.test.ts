@@ -586,7 +586,7 @@ test(
 )
 
 test(
-  'a card dragged in a scrolled list lands where it is dropped, and cards scrolled out of sight take no part',
+  'a card dragged in a scrolled list lands where it is dropped after auto-scroll, and cards scrolled out of sight take no part',
   async () => {
     const titan = await othrys.titan()
 
@@ -688,14 +688,21 @@ test(
       list,
       titles: jobs.join(', '),
     })
+    await until({
+      what: 'the list to auto-scroll to its end while the pointer is below it',
+      check: () => list.row.locator('.project-list').evaluate(element =>
+        element.scrollTop + element.clientHeight >= element.scrollHeight - 1),
+    })
+    const returned = await place({ title: 'Job 8' })
+    const afterScroll = 'Job 0, Job 1, Job 2, Job 3, Job 5, Job 6, Job 7, Job 4, Job 8, Job 9'
     await page.mouse.move(
-      to.x,
-      to.y - 40,
+      returned.x,
+      returned.y - 40,
       { steps: 6 },
     )
     await shows({
       list,
-      titles: dropped,
+      titles: afterScroll,
     })
     await page.mouse.up()
     await until({
@@ -704,14 +711,14 @@ test(
         const { state } = loadTitan({ titanId: titan.id })
         const rank = ({ key }: { key: string }) => state.cards[state.keys[key]!]!.rank!
 
-        return rank({ key: 'Job 4' }) < rank({ key: 'Job 3' })
-          && rank({ key: 'Job 2' }) < rank({ key: 'Job 4' })
+        return rank({ key: 'Job 4' }) < rank({ key: 'Job 8' })
+          && rank({ key: 'Job 7' }) < rank({ key: 'Job 4' })
       },
     })
     await page.reload()
     await shows({
       list,
-      titles: dropped,
+      titles: afterScroll,
     })
   },
 )
