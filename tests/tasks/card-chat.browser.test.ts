@@ -68,7 +68,10 @@ test(
     })
     const picker = card.locator('[aria-label="Worker agent"]')
     await expect.poll(() => picker.innerText()).toMatch(/opus/i)
-    await expect.poll(() => picker.innerText()).toMatch(/xhigh/i)
+    await picker.getByRole(
+      'button',
+      { name: /Worker agent:.*opus.*xhigh/i },
+    ).waitFor()
     await othrys.restart({ restored: titan })
     await page.reload()
     const restored = await openCard({
@@ -76,22 +79,21 @@ test(
       titan,
       key: 'fence',
     })
-    await expect.poll(() => restored.locator('[aria-label="Worker agent"]').innerText()).toMatch(/opus/i)
-    await expect.poll(() => restored.locator('[aria-label="Worker agent"]').innerText()).toMatch(/xhigh/i)
-    await restored.getByRole(
+    const restoredPicker = restored.locator('[aria-label="Worker agent"]')
+    await expect.poll(() => restoredPicker.innerText()).toMatch(/opus/i)
+    await restoredPicker.getByRole(
+      'button',
+      { name: /Worker agent:.*opus.*xhigh/i },
+    ).waitFor()
+    const field = restored.getByRole(
       'textbox',
       {
         name: 'Message worker',
         exact: true,
       },
-    ).fill('Continue after restart')
-    await restored.getByRole(
-      'textbox',
-      {
-        name: 'Message worker',
-        exact: true,
-      },
-    ).press('Enter')
+    )
+    await field.fill('Continue after restart')
+    await field.press('Enter')
     const resumed = await until({
       what: 'the card message reaches the chosen model',
       check: () => othrys.claude.sessions.find(session => session.cwd === worker.cwd && session.received.some(text => text.includes('Continue after restart'))),
