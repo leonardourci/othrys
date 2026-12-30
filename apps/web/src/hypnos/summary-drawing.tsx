@@ -168,7 +168,7 @@ function DrawingFrame({
 
   return (
     <>
-      <div ref={controls} className="flex flex-wrap gap-2">
+      <div ref={controls} className="flex flex-wrap items-center gap-2">
         <DrawingBar base={base} change={change} />
         <StartOverButton startOver={() => setStarts(count => count + 1)} />
       </div>
