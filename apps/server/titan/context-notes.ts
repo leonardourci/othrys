@@ -471,8 +471,14 @@ export function turnNotes({
     ...due.filter(note=>note.shown),
     ...listable.filter(note=>!wakeItemDue({note})),
   ]
-  const alarms = listable.filter(note => note.heardOnce
-    || note.wake && !WORKER_REPORT_KINDS.includes(note.wake.kind))
+  const isAlarm = ({ note }: { note: ContextNote }) => {
+    if (note.heardOnce) {
+      return true
+    }
+
+    return !!note.wake && !WORKER_REPORT_KINDS.includes(note.wake.kind)
+  }
+  const alarms = listable.filter(note => isAlarm({ note }))
   const reports = listable.filter(note => !alarms.includes(note))
   const newestUnread = reports.filter(note => !read.has(note.id)).toSorted((
     a,
