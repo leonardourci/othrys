@@ -5,69 +5,8 @@ import type { DispatchChange } from '#accounts/dispatch-check.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-connection/connection.ts'
 import { useTitanDispatch } from './heads-dispatch.ts'
-import { useModelName, type NameModel } from './model-names.ts'
 
-function withModelNames({
-  value,
-  field,
-  nameModel,
-}: {
-  value: unknown
-  field?: string
-  nameModel: NameModel
-}): unknown {
-  if (typeof value === 'string') {
-    return field === 'model' ? nameModel({ model: value }) : value
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((
-      item: unknown,
-      index,
-    ) => withModelNames({
-      value: item,
-      field: String(index),
-      nameModel,
-    }))
-  }
-
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([
-      key,
-      part,
-    ]) => [
-      key,
-      withModelNames({
-        value: part,
-        field: key,
-        nameModel,
-      }),
-    ]))
-  }
-
-  return value
-}
-
-function shown({
-  path,
-  value,
-  nameModel,
-}: {
-  path: string
-  value: unknown
-  nameModel: NameModel
-}): string {
-  if (value === undefined) {
-    return 'none'
-  }
-
-  return JSON.stringify(withModelNames({
-    value,
-    field: path.split('/').at(-1),
-    nameModel,
-  }))
-}
-
+const shown = ({ value }: { value: unknown }) => value === undefined ? 'none' : JSON.stringify(value)
 const COMMAND_PREVIEW_FIELDS = [
   'name',
   'args',
@@ -154,8 +93,6 @@ export function DispatchProposals({
     notify,
   })
 
-  const nameModel = useModelName()
-
   return proposals.map(({
     proposal,
     status,
@@ -186,17 +123,9 @@ export function DispatchProposals({
           <ul>
             {changes.map(change => (
               <li key={change.path}>
-                <code>{change.path}</code> {shown({
-                  path: change.path,
-                  value: change.before,
-                  nameModel,
-                })}
+                <code>{change.path}</code> {shown({ value: change.before })}
                 {' → '}
-                {shown({
-                  path: change.path,
-                  value: change.after,
-                  nameModel,
-                })}
+                {shown({ value: change.after })}
               </li>
             ))}
           </ul>

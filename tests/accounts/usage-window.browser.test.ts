@@ -515,7 +515,6 @@ const levelsDocument = async ({ titan }: { titan: Awaited<ReturnType<Othrys['tit
       effort: string
       models: {
         harness: string
-        model?: string
         account?: string
       }[]
     }>
@@ -543,54 +542,6 @@ const applyLevels = async ({
     ],
   })
 }
-
-test(
-  'a settings change Titan proposes names its models in full, and confirming it saves the model as proposed',
-  async () => {
-    const titan = await app.titan()
-    const { revision } = await levelsDocument({ titan })
-    await titan.owner({
-      args: [
-        'rule',
-        'apply',
-        '--propose',
-        '--json',
-        JSON.stringify({
-          version: 1,
-          expected: { revision },
-          patch: {
-            levels: {
-              hard: {
-                effort: 'high',
-                models: [
-                  {
-                    harness: 'codex',
-                    model: 'gpt-6.1-sol',
-                  },
-                ],
-              },
-            },
-          },
-        }),
-      ],
-    })
-    const page = await openTitan({
-      port: app.port(),
-      titanId: titan.id,
-    })
-    onTestFinished(() => page.close())
-    const proposal = page.getByLabel('Pending settings change').filter({ visible: true })
-    await proposal.getByText('GPT-6.1-Sol').waitFor()
-    await proposal.getByRole(
-      'button',
-      { name: 'Confirm' },
-    ).click()
-    await until({
-      what: 'the proposed model saved by its id',
-      check: async () => (await levelsDocument({ titan })).document.levels.hard?.models[0]?.model === 'gpt-6.1-sol',
-    })
-  },
-)
 
 test(
   'the usage window checks the model each level starts now, says why a level cannot start, and edits a level in place without undoing another window',
