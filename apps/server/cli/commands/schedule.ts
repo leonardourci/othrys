@@ -39,6 +39,14 @@ export const scheduleCommand = defineCommand({
   summary: 'Lists schedules by title, time, next run and ID; --id <uuid> shows one with its instructions and its latest 50 runs, and --before pages older ones. Saves a definition, switches it on or off, moves and deletes it. Intervals use whole hours from 1 to 23; every-days uses firstDate, time and a positive whole number of days. --change saves only the fields it names; --deleted lists deleted schedules.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
+    ask: {
+      type: 'string',
+      description: 'The owner’s exact words requesting premium work.',
+    },
+    message: {
+      type: 'string',
+      description: 'The saved owner message ID for --ask.',
+    },
     preview: {
       type: 'string',
       description: 'Preview a local date and time in the computer timezone: JSON kind, date, time, hours, days or also. Saves nothing.',
@@ -234,6 +242,8 @@ export const scheduleCommand = defineCommand({
 
     if (input.save !== undefined) {
       saveSchedule({
+        ask: input.ask,
+        message: input.message,
         input: {
           ...jsonObject({ text: input.save }),
           id: input.id,
@@ -250,6 +260,8 @@ export const scheduleCommand = defineCommand({
 
     if (edits && !moveAlreadyDone) {
       saveSchedule({
+        ask: input.ask,
+        message: input.message,
         input: {
           ...saved.schedule,
           ...change,

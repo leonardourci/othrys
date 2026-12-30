@@ -1,3 +1,4 @@
+import { requirePremiumRequest } from '#accounts/premium-request.ts'
 import { copySettling } from '#projects/copy-lease.ts'
 import { taskLease } from '#routine-helper/leases.ts'
 import { decideSession } from './sessions.ts'
@@ -84,6 +85,8 @@ export async function queueCardInput({
   once = false,
   meta,
   afterTurn = false,
+  ask,
+  message,
 }: {
   titanId: string
   task: string
@@ -92,6 +95,8 @@ export async function queueCardInput({
   once?: boolean
   meta: Meta
   afterTurn?: boolean
+  ask?: string
+  message?: string
 }) {
   const byOwner = sentByOwner({ actor: meta.actor })
 
@@ -145,6 +150,19 @@ export async function queueCardInput({
         present: present?.agent,
         pick,
       })
+      const keepsModel = present !== undefined && agent.harness === present.agent.harness
+        && agent.model === present.agent.model
+
+      if (!keepsModel) {
+        requirePremiumRequest({
+          titanId,
+          ...meta,
+          ...agent,
+          ask,
+          message,
+        })
+      }
+
       const keepsAccount = present !== undefined && agent.account === present.agent.account
       const change = agentChange({
         card,
