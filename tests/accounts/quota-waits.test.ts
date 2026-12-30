@@ -2449,9 +2449,18 @@ test(
   },
 )
 
-test(
-  'a /compact whose save the limit refuses saves and compacts after the reset',
-  async () => {
+test.each([
+  {
+    stop: false,
+    action: 'saves and compacts',
+  },
+  {
+    stop: true,
+    action: 'stays stopped',
+  },
+])(
+  'a /compact whose save the limit refuses $action after the reset',
+  async ({ stop }) => {
     const clock = useFakeClock({
       now: '2026-12-24T01:00:00Z',
       dateOnly: true,
@@ -2493,6 +2502,33 @@ test(
       titan,
       text: behind,
     })
+
+    if (stop) {
+      const result = await titan.owner({
+        args: [
+          'titan',
+          'stop',
+        ],
+      })
+      expect(result.stopped).toBe('titan')
+      clock.set({ at: '2026-12-24T01:01:00Z' })
+      await send({
+        titan,
+        text: 'Continue after the stopped save',
+      })
+      await until({
+        what: 'the next owner message to arrive',
+        check: () => taken({ titan: titan.id }).some(input =>
+          input.includes('Continue after the stopped save')),
+      })
+      await titanSettled({ titan })
+      expect(taken({ titan: titan.id }).some(input => input.includes(save))).toBe(false)
+      expect(taken({ titan: titan.id }).some(input => input === '/compact')).toBe(false)
+      expect(taken({ titan: titan.id }).some(input => input.includes(behind))).toBe(false)
+
+      return
+    }
+
     clock.set({ at: '2026-12-24T01:01:00Z' })
     await until({
       what: 'the message behind the compaction to get its receipt',
