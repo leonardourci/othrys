@@ -6,13 +6,24 @@ import type { OthrysLookup } from './othrys-action.ts'
 import { openedTool, progressLabel, type TraceRow } from './progress-rows.ts'
 import { TraceTexts, useTraceTexts } from './trace-texts.ts'
 
+const SENDERS: Record<string, string> = {
+  worker: 'Worker',
+  helper: 'Routine helper',
+}
+
 export const roleLabel = ({
   role,
   assistantLabel = 'Agent',
 }: {
   role: string
   assistantLabel?: string
-}) => role === 'assistant' ? assistantLabel : role === 'user' ? 'You' : role
+}) => {
+  if (role === 'assistant') {
+    return assistantLabel
+  }
+
+  return role === 'user' ? 'You' : SENDERS[role.split(':')[0]!] ?? role
+}
 
 export function TraceText({ ...props }: ComponentProps<'pre'>) {
   return <pre {...props} className="trace-text m-0 mt-1.5 max-h-100 max-w-full overflow-auto rounded-lg border border-line bg-raised p-2.5 font-mono text-code leading-(--chat-line) font-normal wrap-anywhere whitespace-pre-wrap not-italic" />

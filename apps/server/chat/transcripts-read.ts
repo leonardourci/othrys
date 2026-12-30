@@ -4,7 +4,7 @@ import { knownProvider } from '#agents/providers.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import type { EventSelection } from '#store/event-index.ts'
 import { readEvents } from '#store/event-log.ts'
-import { TITAN_ACTOR, localAgentName } from '#titan/actors.ts'
+import { TITAN_ACTOR, chatRole, localAgentName } from '#titan/actors.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { messageReference } from './message-reference.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -214,7 +214,9 @@ function pageCut({ items }: { items: ThreadEntry[] }): {
       }
     }
 
-    if (ownMessage({ entry })) {
+    const startsTurn = ownMessage({ entry }) || entry.replyId !== undefined
+
+    if (startsTurn) {
       newestTurn ??= index
 
       if (bytes <= TARGET_PAGE_BYTES) {
@@ -1598,7 +1600,7 @@ function readThreadPage(
         id: replyEntryId({ reply: e.data.reply }),
         reference: replyEntryId({ reply: e.data.reply }),
         replyId: e.data.reply,
-        role: 'You',
+        role: chatRole({ actor: e.actor }),
         sender: localAgentName({ actor: e.actor }),
         kind: 'message',
         text: e.data.text!,
