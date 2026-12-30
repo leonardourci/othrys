@@ -400,7 +400,7 @@ export async function takeOutFiles({
       continue
     }
 
-    const listedWithItsFolder = entries.find(entry => reaches({
+    const listedWithItsFolder = copyEntry ? link : entries.find(entry => reaches({
       entry,
       link,
     })) ?? link
