@@ -1825,7 +1825,7 @@ export async function startServer({
     RETRY_MS,
   ).unref()
   let upgradeTimer: NodeJS.Timeout | undefined
-  let diskCleanupTimer: NodeJS.Timeout | undefined = undefined
+  let diskCleanupTimer: NodeJS.Timeout | undefined
   let reclaimingDisk: Promise<void> | undefined
 
   const reclaimDisk = () => {
