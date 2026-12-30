@@ -393,12 +393,13 @@ export function beginBackupRetention({
                 'backups',
               ),
             })
-            delete saved.removing
-            saveLedger({
-              home,
-              ledger,
-            })
           }
+
+          delete saved.removing
+          saveLedger({
+            home,
+            ledger,
+          })
 
           log({
             operation: 'home.backup.reclaim',

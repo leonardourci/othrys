@@ -526,3 +526,83 @@ test.each([
     next.stop()
   },
 )
+
+test(
+  'a changed staged backup with an occupied original name stays unmanaged without repeated recovery warnings',
+  async () => {
+    const home = join(
+      process.env.TMPDIR!,
+      'changed-staged-backup',
+    )
+    const original = migrationCopy({
+      home,
+      name: SESSION_COPY,
+    })
+    const running = beginBackupRetention({
+      home,
+      now: () => 0,
+    })
+    running.ready()
+    running.stop()
+    const saved = ledger({ home })
+    const removing = '.othrys-removing-00000000-0000-4000-8000-000000000002'
+    saved.backups[SESSION_COPY]!.removing = removing
+    saved.backups[SESSION_COPY]!.healthyMs = 7 * DAY
+    writeFileSync(
+      join(
+        home,
+        'runtime',
+        'backup-retention.json',
+      ),
+      JSON.stringify(saved),
+    )
+    renameSync(
+      original,
+      join(
+        home,
+        'original-saved-outside-backups',
+      ),
+    )
+    migrationCopy({
+      home,
+      name: SESSION_COPY,
+    })
+    const staged = join(
+      home,
+      'backups',
+      removing,
+    )
+    mkdirSync(staged)
+    writeFileSync(
+      join(
+        staged,
+        'notes.txt',
+      ),
+      'keep the changed backup',
+    )
+    const recovered = beginBackupRetention({
+      home,
+      now: () => 0,
+    })
+    recovered.ready()
+    await recovered.check()
+    expect(ledger({ home }).backups[SESSION_COPY]?.removing).toBeUndefined()
+    expect(readFileSync(
+      join(
+        staged,
+        'notes.txt',
+      ),
+      'utf8',
+    )).toBe('keep the changed backup')
+    expect(existsSync(original)).toBe(true)
+    await flushLogs()
+    const warnings = diagnosticLines().filter(line => line.operation === 'home.backup.reclaim'
+    && line.status === 'Backup changed; left untouched').length
+    await recovered.check()
+    await flushLogs()
+    expect(diagnosticLines().filter(line => line.operation === 'home.backup.reclaim'
+    && line.status === 'Backup changed; left untouched')).toHaveLength(warnings)
+    expect(listBackups({ home }).find(entry => entry.name === removing)?.kind).toBeUndefined()
+    recovered.stop()
+  },
+)
