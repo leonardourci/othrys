@@ -3,6 +3,7 @@ import { ownerActor } from './actors.ts'
 import type { Writer } from '#store/writer.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
+import { recordCompaction } from '#agents/compaction/record.ts'
 
 export function stopTitanInputs({
   writer,
@@ -13,6 +14,24 @@ export function stopTitanInputs({
   ids: readonly string[]
   at: string
 }) {
+  const held = writer.state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+
+  for (const input of held) {
+    const stopped = ids.includes(input.id) || input.carried?.some(id => ids.includes(id))
+
+    if (input.route === 'titan' && stopped) {
+      recordCompaction({
+        writer,
+        card: TITAN_CARD,
+        at,
+        change: {
+          kind: 'taken',
+          id: input.id,
+        },
+      })
+    }
+  }
+
   const messages = (writer.state.titanMessages ?? [])
     .filter(message => !message.toOwner && ids.includes(message.id)
       && !message.received && !message.stopped && !message.queued
