@@ -35,6 +35,7 @@ export interface TitanSettings {
   helperTurnMinutes: number
   reviewMinutes: number
   deslop?: boolean
+  memoryTokens?: number
 }
 
 export interface ProjectSettings {
@@ -45,6 +46,7 @@ export interface ProjectSettings {
   merge?: Merger
   copy?: string
   deslop?: boolean
+  memoryTokens?: number
   startCommand?: {
     name: string
     command: string
