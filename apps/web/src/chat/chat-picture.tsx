@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ImageViewer } from './attached-image.tsx'
@@ -160,7 +161,11 @@ function ShownPicture({
     <Button
       className={`chat-picture max-w-full items-start border-0 p-0 ${loaded ? '' : 'invisible'}`}
       aria-label={picture.label}
-      onClick={event => setOpener(event.currentTarget)}
+      onClick={event => setOpener(disclosureValue({
+        current: opener,
+        opened: event.currentTarget,
+        closed: undefined,
+      }))}
     >
       <img
         src={src}
