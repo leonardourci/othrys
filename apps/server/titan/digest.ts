@@ -114,7 +114,7 @@ const unheardMessages = ({
   conversation: boolean
 }) => pendingSteering({ card })
   .filter(message => card.replies?.some(reply => reply.id === message.reply && reply.state === 'queued'))
-  .filter(message => conversation || !ownerActor({ actor: message.source }))
+  .filter(message => conversation || !ownerActor({ actor: message.actor }))
 
 export function taskStateLines({
   state,
