@@ -447,7 +447,7 @@ export function createServerTick({
           settling = settle()
         }
 
-        cleanup.start({ after: settling })
+        cleanup.start({ afterCopyCheck: settling })
 
         lastSuccessAt = new Date().toISOString()
         lastSuccessSeq = state().seq
