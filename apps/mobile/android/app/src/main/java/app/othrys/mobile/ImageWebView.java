@@ -35,7 +35,6 @@ import java.util.function.Consumer;
 public final class ImageWebView extends CapacitorWebView {
     private static final String IMAGE_MIME_TYPE = "image/*";
     private static final String LOG_TAG = "OthrysPaste";
-    // The page makes a large picture fit; this only bounds the memory one picture takes here.
     private static final int MAX_IMAGE_BYTES = 12 * 1024 * 1024;
     private static final int IMAGE_PASTE_MENU_GROUP = 1;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();

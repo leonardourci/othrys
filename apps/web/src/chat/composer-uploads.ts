@@ -137,7 +137,6 @@ export function useComposerUploads({
     [path]: fraction,
   }))
 
-  // Each image takes its place at the caret at once, so typing goes on while it uploads.
   const attachImages = ({ files }: { files: File[] }) => void addImages({
     files,
     signal: uploading.current.signal,
@@ -219,7 +218,6 @@ export function useComposerUploads({
     }
   }
 
-  // The one way files get into a field, whether picked, dropped or pasted.
   const attach = ({ files }: { files: File[] }) => {
     const images = files.filter(file => isImage({ file }))
     const texts = files.filter(file => !isImage({ file }))

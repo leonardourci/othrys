@@ -29,7 +29,6 @@ async function textBlock({ file }: { file: File }) {
   })
 }
 
-// Every file that can be read, and why each other one can't.
 export async function readTextFiles({ files }: { files: File[] }) {
   const read: {
     name: string

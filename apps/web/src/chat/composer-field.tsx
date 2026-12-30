@@ -150,7 +150,6 @@ export function ComposerField({
 }: {
   value: string
   change({ text }: { text: string }): void
-  // Whether a message with this text can still be sent.
   fits?({ text }: { text: string }): boolean
   label: string
   id?: string

@@ -18,8 +18,7 @@ const CAMERA = {
   height: 3024,
 }
 const TYPED = 'Look at these'
-// The Exif block of a photo taken upright: a phone saves it lying on its side and says to turn it.
-const TURNED = Buffer.from(
+const EXIF_SAYS_TURN_SIDEWAYS_PHOTO_UPRIGHT = Buffer.from(
   'ffe100224578696600004d4d002a00000008000101120003000000010006000000000000',
   'hex',
 )
@@ -31,8 +30,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// A repeated tile of noise, so the picture is as heavy as a detailed photo.
-async function cameraPicture({ page }: { page: Page }) {
+async function noisyCameraPicture({ page }: { page: Page }) {
   const drawn = await page.evaluate(
     ({
       width,
@@ -89,7 +87,7 @@ async function cameraPicture({ page }: { page: Page }) {
       0,
       JPEG_START,
     ),
-    TURNED,
+    EXIF_SAYS_TURN_SIDEWAYS_PHOTO_UPRIGHT,
     jpeg.subarray(JPEG_START),
   ])
 }
@@ -304,7 +302,7 @@ for (const {
         },
       )
       await field.fill(TYPED)
-      const camera = await cameraPicture({ page })
+      const camera = await noisyCameraPicture({ page })
       expect(camera.byteLength).toBeGreaterThan(MAX_IMAGE_BYTES)
       const files = photos({ camera })
       await (way === 'pick' ? pick({
@@ -377,7 +375,7 @@ test(
     await hand({
       target: passage,
       way: 'paste',
-      files: photos({ camera: await cameraPicture({ page }) }),
+      files: photos({ camera: await noisyCameraPicture({ page }) }),
     })
     const comment = page.locator('[data-comment-id] .composer-text')
     await Promise.all([

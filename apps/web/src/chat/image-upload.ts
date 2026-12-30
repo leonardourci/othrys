@@ -8,7 +8,6 @@ export const pastedImages = ({ clipboardData }: { clipboardData: DataTransfer })
 
 export const isImage = ({ file }: { file: File }) => file.type.startsWith('image/')
 
-// Any image counts here; uploadImage makes one that is too large or in another format fit.
 export function checkImages({ files }: { files: File[] }) {
   const images = files.filter(file => isImage({ file }))
 
@@ -96,8 +95,6 @@ export async function uploadImage({
   })
 }
 
-// Each image holds its place in the text with a placeholder until its upload ends; one that fails takes
-// only its own placeholder out, and every failure so far is told together.
 export async function addImages({
   files,
   signal,

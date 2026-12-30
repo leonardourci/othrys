@@ -1,8 +1,7 @@
 import { MAX_IMAGE_BYTES, imageExtension } from '#chat/images.ts'
 
-// Safari draws at most 16.7 million pixels on a canvas, and Claude refuses an image side over 8,000.
-const MAX_PIXELS = 12_000_000
-const MAX_SIDE = 8000
+const MAX_CANVAS_PIXELS = 12_000_000
+const MAX_AGENT_IMAGE_SIDE = 8000
 const JPEG_QUALITY = 0.85
 const SMALLER_STEP = 0.7
 const MAX_TRIES = 5
@@ -29,19 +28,19 @@ async function smallerJpeg({ file }: { file: File }): Promise<Blob | undefined> 
     } = image
     let scale = Math.min(
       1,
-      MAX_SIDE / Math.max(
+      MAX_AGENT_IMAGE_SIDE / Math.max(
         width,
         height,
       ),
-      Math.sqrt(MAX_PIXELS / (width * height)),
+      Math.sqrt(MAX_CANVAS_PIXELS / (width * height)),
     )
 
     for (let tries = 0; tries < MAX_TRIES; tries++) {
       canvas.width = Math.floor(width * scale)
       canvas.height = Math.floor(height * scale)
       const context = canvas.getContext('2d')!
-      // JPEG has no transparency; what is see-through would turn black.
-      context.fillStyle = 'white'
+      const backgroundForTransparency = 'white'
+      context.fillStyle = backgroundForTransparency
       context.fillRect(
         0,
         0,
@@ -72,15 +71,14 @@ async function smallerJpeg({ file }: { file: File }): Promise<Blob | undefined> 
   }
 }
 
-let previous: Promise<unknown> = Promise.resolve()
+let lastConversion: Promise<unknown> = Promise.resolve()
 
-// One picture at a time: several decoded camera photos at once can end the page on a phone.
 export function fittingImage({ file }: { file: File }): Promise<Blob> {
   if (imageExtension({ type: file.type }) && file.size <= MAX_IMAGE_BYTES) {
     return Promise.resolve(file)
   }
 
-  const fitted = previous.then(() => smallerJpeg({ file })).catch(() => undefined)
+  const fitted = lastConversion.then(() => smallerJpeg({ file })).catch(() => undefined)
     .then(jpeg => {
       if (!jpeg) {
         throw new Error(`Could not read ${file.name || 'an image'}. Add it as PNG, JPEG, GIF or WebP.`)
@@ -88,7 +86,7 @@ export function fittingImage({ file }: { file: File }): Promise<Blob> {
 
       return jpeg
     })
-  previous = fitted.catch(() => undefined)
+  lastConversion = fitted.catch(() => undefined)
 
   return fitted
 }
