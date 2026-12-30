@@ -358,14 +358,14 @@ const shownWords = ({
 export function matchingEntries({
   entries,
   query,
-  kind,
+  kinds,
 }: {
   entries: ActivityEntry[]
   query: string
-  kind?: ActivityKind
+  kinds: string[]
 }): ActivityEntry[] {
   const words = textWords({ query })
-  const ofKind = kind ? entries.filter(entry => entry.kind === kind) : entries
+  const ofKind = kinds.length ? entries.filter(entry => kinds.includes(entry.kind)) : entries
 
   if (!words.length) {
     return ofKind

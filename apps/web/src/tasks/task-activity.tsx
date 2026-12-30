@@ -4,10 +4,11 @@ import type { Command } from '#web-connection/connection.ts'
 import { TouchSelectionLayer } from '#web-chat/touch-selection-layer.tsx'
 import { useOwnSelectionEnabled } from '#web-chat/touch-selection.ts'
 import { clock } from '#web-shared/time.ts'
-import { ChipOptions, OPTIONS_PANEL } from '#web-shared/ui/chip-picker.tsx'
+import type { ChipOption } from '#web-shared/ui/chip-picker.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { CollapsibleText } from '#web-shared/ui/disclosure.tsx'
 import { FilterButton } from '#web-shared/ui/filter-button.tsx'
+import { ChosenFilters, FilterChoices, toggledFilter } from '#web-shared/ui/filter-choices.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
 import { activityEntries, matchingEntries, type ActivityEntry, type ActivityKind } from './activity.ts'
@@ -16,7 +17,6 @@ import { OwnTask } from './task-reference.tsx'
 import { shortTime, UpdateLine } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
 
-const ALL = 'all'
 const KINDS: Record<ActivityKind, {
   label: string
   icon: string
@@ -58,24 +58,17 @@ const KINDS: Record<ActivityKind, {
     tone: 'bg-raised text-purple',
   },
 }
-const FILTERS = [
+const FILTERS: ChipOption[] = Object.entries(KINDS).map(([
+  value,
   {
-    value: ALL,
-    label: 'All activity',
-    icon: 'list',
-  },
-  ...Object.entries(KINDS).map(([
-    value,
-    {
-      label,
-      icon,
-    },
-  ]) => ({
-    value,
     label,
     icon,
-  })),
-]
+  },
+]) => ({
+  value,
+  label,
+  icon,
+}))
 
 const LIST_START = /^(?:[-*+]|\d+\.)\s/
 
@@ -99,31 +92,27 @@ function toggleLongText({ event }: { event: MouseEvent<HTMLLIElement> }) {
 const entryOf = ({ target }: { target: Element }) => target.closest('[data-update]')
 
 function ActivityFilter({
-  kind,
-  choose,
+  filters,
+  change,
 }: {
-  kind?: ActivityKind
-  choose({ kind }: { kind?: ActivityKind }): void
+  filters: string[]
+  change({ filters }: { filters: string[] }): void
 }) {
-  const chosen = kind && KINDS[kind]
-
   return (
-    <FilterButton
-      label={chosen ? `Filter activity: ${chosen.label}` : 'Filter activity'}
-      text={chosen?.label}
-      icon={chosen?.icon}
-      chevron
-      className={OPTIONS_PANEL}
-    >
-      {({ close }) => (
-        <ChipOptions
-          label="Show"
+    <FilterButton label={filters.length ? `Filter activity, ${filters.length} active` : 'Filter activity'}>
+      {() => (
+        <FilterChoices
+          label="Show activity"
+          searchLabel="Search filters"
           options={FILTERS}
-          chosen={[kind ?? ALL]}
-          choose={({ value }) => {
-            choose({ kind: value === ALL ? undefined : value as ActivityKind })
-            close()
-          }}
+          filters={filters}
+          height="tall"
+          toggle={({ value }) => change({
+            filters: toggledFilter({
+              filters,
+              value,
+            }),
+          })}
         />
       )}
     </FilterButton>
@@ -215,9 +204,9 @@ export function TaskActivity({
   const ownSelection = useOwnSelectionEnabled()
   const search = useListSearch()
   const [
-    kind,
-    setKind,
-  ] = useState<ActivityKind>()
+    filters,
+    setFilters,
+  ] = useState<string[]>([])
   const [
     oldestFirst,
     setOldestFirst,
@@ -238,12 +227,12 @@ export function TaskActivity({
     () => matchingEntries({
       entries,
       query: search.query,
-      kind,
+      kinds: filters,
     }),
     [
       entries,
       search.query,
-      kind,
+      filters,
     ],
   )
   const hasOlder = list?.older !== undefined && !loading && !error
@@ -262,8 +251,15 @@ export function TaskActivity({
         label="Search activity"
         search={search}
         inline
-        beside={<ActivityFilter kind={kind} choose={({ kind }) => setKind(kind)} />}
+        beside={<ActivityFilter filters={filters} change={({ filters }) => setFilters(filters)} />}
       >
+        <ChosenFilters
+          className="pb-1"
+          label="Active filters of the activity"
+          options={FILTERS}
+          filters={filters}
+          change={({ filters }) => setFilters(filters)}
+        />
         <div className="flex justify-end">
           <Button
             className="quiet px-1.5 py-0.5 text-meta text-muted"
