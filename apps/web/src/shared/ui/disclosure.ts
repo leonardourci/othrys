@@ -1,0 +1,60 @@
+import { useCallback, useState } from 'react'
+
+export function disclosureValue<T>({
+  current,
+  opened,
+  closed,
+  same = ({
+    current,
+    opened,
+  }) => Object.is(
+    current,
+    opened,
+  ),
+}: {
+  current: T
+  opened: T
+  closed: T
+  same?({
+    current,
+    opened,
+  }: {
+    current: T
+    opened: T
+  }): boolean
+}): T {
+  return same({
+    current,
+    opened,
+  }) ? closed : opened
+}
+
+export function useDisclosure({ initial = false }: { initial?: boolean } = {}) {
+  const [
+    open,
+    setOpen,
+  ] = useState(initial)
+  const toggle = useCallback(
+    () => setOpen(current => disclosureValue({
+      current,
+      opened: true,
+      closed: false,
+    })),
+    [],
+  )
+  const close = useCallback(
+    () => setOpen(false),
+    [],
+  )
+  const show = useCallback(
+    () => setOpen(true),
+    [],
+  )
+
+  return [
+    open,
+    toggle,
+    close,
+    show,
+  ] as const
+}

@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useState, type ReactNode } from 'react'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 
@@ -33,7 +34,18 @@ export function Disclosure({
         onToggle?.({ open: opened })
       }}
     >
-      <summary className={`relative cursor-pointer list-none text-ui in-[.ask]:py-0.75 [&::-webkit-details-marker]:hidden ${summaryPadding}`}>
+      <summary
+        onClick={event => {
+          event.preventDefault()
+          const details = event.currentTarget.parentElement as HTMLDetailsElement
+          details.open = disclosureValue({
+            current: details.open,
+            opened: true,
+            closed: false,
+          })
+        }}
+        className={`relative cursor-pointer list-none text-ui in-[.ask]:py-0.75 [&::-webkit-details-marker]:hidden ${summaryPadding}`}
+      >
         {typeof title === 'function' ? title({ open: expanded }) : title}
         <span className={`disclosure-chevron absolute ${position}`} aria-hidden="true"><DisclosureChevron expanded={expanded} /></span>
       </summary>
