@@ -10,7 +10,7 @@ import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
 import { createProject } from '../setup/projects.ts'
 import { columnOf } from '../setup/settings-file.ts'
-import { startOthrys, until, othrys as installedCli, parsed, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, othrys as installedCli, parsed, type Othrys, othrys as runOthrys } from '../setup/othrys.ts'
 
 const MODEL_SEND = '5f8d0a42-7c6e-4a3d-9b94-8e0f2a3c4d56'
 
@@ -1298,6 +1298,26 @@ test.each([
     expect(fresh.received[0]).toContain('bs=8192 count=1 skip=0')
     expect(fresh.received[0]).toContain('--before')
     expect(fresh.received[0]).toContain('never read the whole conversation')
+    const named = [...fresh.received[0]!.matchAll(/`othrys (task (?:activity|history) [^`]+)`/g)]
+      .map(match => match[1]!.split(' '))
+    expect(named.map(([
+      , action,
+    ]) => action)).toEqual([
+      'activity',
+      'history',
+    ])
+
+    for (const args of named) {
+      const answer = await runOthrys({
+        args,
+        env: fresh.env,
+      })
+      expect(
+        answer.status,
+        answer.stderr,
+      ).toBe(0)
+    }
+
     await until({
       what: 'the follow-up receipt is delivered',
       check: () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies?.some(reply => reply.text === 'Check the export again' && reply.state === 'delivered'),
