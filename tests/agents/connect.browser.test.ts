@@ -896,7 +896,7 @@ test(
 )
 
 test(
-  'a usual model shows its full name, its effort and every busy composer control on a phone',
+  'a usual model shows its full name, its effort and every busy composer control on a phone, on one line where the message box is wide enough',
   async () => {
     const { titan } = await workedCodexTitan()
     const busy = othrys.codex.plan({
@@ -942,5 +942,19 @@ test(
         },
       ).innerText()).toMatch(/medium/i)
     }
+
+    await page.setViewportSize({
+      width: 640,
+      height: 844,
+    })
+
+    const middle = async ({ control }: { control: Locator }) => {
+      const box = (await control.boundingBox())!
+
+      return Math.round(box.y + box.height / 2)
+    }
+
+    await expect.poll(async () => await middle({ control: workspace.locator('.composer .titan-agent-pickers') })
+      - await middle({ control: workspace.locator('.composer-send') })).toBe(0)
   },
 )

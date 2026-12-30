@@ -49,40 +49,12 @@ interface PickerPlace {
   ownLine: boolean
 }
 
-function placeInBar({
-  bar,
-  room,
-  row,
-}: {
-  bar: HTMLElement
-  room: HTMLElement
-  row: HTMLElement
-}): PickerPlace {
-  const {
-    columnGap,
-    minHeight,
-  } = getComputedStyle(bar)
-  const gap = parseFloat(columnGap) || 0
-  const items = [...bar.children].filter(item => item instanceof HTMLElement)
-  const buttons = items.filter(item => !item.contains(room))
-  const taken = buttons.reduce(
-    (
-      sum,
-      button,
-    ) => sum + button.offsetWidth + gap,
-    0,
-  )
-  const beside = bar.clientWidth - taken
-  const full = row.offsetWidth
-  const stopShown = buttons.some(button => button.matches('.composer-stop'))
-  const roomKeptForStop = stopShown ? 0 : parseFloat(minHeight) + gap
-  const ownLine = full > beside - roomKeptForStop
+// The buttons of a message box with Stop, a usual model name, its effort and Fast take about this many button heights side by side.
+const ONE_LINE_IN_BUTTONS = 17
 
-  return {
-    ownLine,
-    folded: full > bar.clientWidth,
-  }
-}
+// Only the width decides, so the message box keeps its height while the model's name loads.
+const needsOwnLine = ({ bar }: { bar: HTMLElement }) =>
+  bar.clientWidth < parseFloat(getComputedStyle(bar).minHeight) * ONE_LINE_IN_BUTTONS
 
 export function usePickerPlace({
   room,
@@ -111,13 +83,11 @@ export function usePickerPlace({
       const bar = roomElement.closest<HTMLElement>('.composer-bar')
 
       const fit = () => {
-        const next = bar ? placeInBar({
-          bar,
-          room: roomElement,
-          row: rowElement,
-        }) : {
-          folded: rowElement.offsetWidth > roomElement.clientWidth,
-          ownLine: false,
+        const ownLine = bar !== null && needsOwnLine({ bar })
+        const space = ownLine ? bar.clientWidth : roomElement.clientWidth
+        const next = {
+          ownLine,
+          folded: rowElement.offsetWidth > space,
         }
         setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
       }
