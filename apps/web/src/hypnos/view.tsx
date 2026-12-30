@@ -97,9 +97,13 @@ export function useHypnosPresentation({
     period?: string
   }) => {
     void connection.navigate({
-      url: summaryPath({
-        titanId,
-        period,
+      url: disclosureValue({
+        current: location.pathname + location.search,
+        opened: summaryPath({
+          titanId,
+          period,
+        }),
+        closed: `/titan/${encodeURIComponent(titanId)}/`,
       }),
     })
       .catch((error: Error) => notify({ text: error.message }))
