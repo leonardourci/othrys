@@ -19,7 +19,7 @@ import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type Contex
 import { agentChangeText } from './agent-change-text.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, runsDifferently, startsFromSummary, titanAgent } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
-import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
+import { heldInscribeCompact, inscribeAsk, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
 import { automaticInscribeInput } from '#memory/names.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -441,19 +441,14 @@ export function createTitanTurns({
 
   const askToInscribe = ({ id }: { id: string }) => {
     const state = loadTitan({ titanId }).state
-    const command = state.titanMessages?.find(message => message.id === id) ?? {
-      id,
-      text: '',
-    }
+    const command = state.titanMessages?.find(message => message.id === id)
 
     background({
       name: 'inscribe ask',
       run: () => titan({
-        id: inscribeAskId({ message: command }),
+        id: inscribeAskId({ message: command ?? { id } }),
         actor: 'othrys',
-        text: compactCommand({ text: command.text ?? '' })
-          ? `<othrys-wake>Run the inscribe skill now: the owner sent ${command.text}. Othrys compacts this session after the pass, even if saving fails. Its sweep starts at the last inscribe.</othrys-wake>`
-          : INSCRIBE_ASK,
+        text: inscribeAsk({ text: command?.text ?? '' }),
       }),
     })
   }
@@ -594,7 +589,7 @@ export function createTitanTurns({
         return { state: 'failed' }
       }
 
-      if (outcome.state === 'running') {
+      if (outcome.state === 'running' && !compactCommand({ text })) {
         throw new TitanError({
           message: 'Titan must be hosted by Othrys to run /inscribe-compact',
           code: 'VALIDATION_ERROR',
