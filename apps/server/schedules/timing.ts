@@ -249,7 +249,7 @@ export function scheduleTiming({
     at: new Date(at).toISOString(),
     ...local,
   })
-  const dayStep = when.kind === 'every-days' ? when.days : 1
+  const dayStep = 1
 
   const dates = ({
     from,
