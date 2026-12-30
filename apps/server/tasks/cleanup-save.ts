@@ -30,7 +30,7 @@ export interface SaveAttempt {
   links: KeptLink[]
 }
 
-export interface KeptLink {
+interface KeptLink {
   path: string
   target: string
 }
