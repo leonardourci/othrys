@@ -369,7 +369,7 @@ test(
     const description = workspace.getByRole(
       'textbox',
       {
-        name: 'Description',
+        name: 'Starting instructions',
         exact: true,
       },
     )
