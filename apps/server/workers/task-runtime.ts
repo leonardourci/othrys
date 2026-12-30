@@ -167,6 +167,8 @@ export function untrackTaskSession({ entry }: { entry: Live }): void {
   }
 }
 
+export const taskHasSession = ({ task }: { task: string }): boolean => runtime().tasks.has(task)
+
 export function taskUsages({ titanId }: { titanId: string }): Map<string, Omit<HostedUsage, 'type'>> {
   const { usages } = runtime()
   const readings = usages.get(titanId)

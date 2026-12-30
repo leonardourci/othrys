@@ -52,6 +52,7 @@ import { logMessageHops, ownerMessageHops, type MessageHop } from '#messages/mes
 import { agentTrouble } from '#agents/agent-trouble.ts'
 import { TitanError } from '#store/errors.ts'
 import { harnessOf, providerLabel } from '#agents/providers.ts'
+import { packagesNote } from './packages-back.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from '#messages/steering.ts'
 import type { createSteeringDelivery } from '#messages/steering-delivery.ts'
@@ -597,6 +598,10 @@ export function createLiveSessions({
       }[] = []
       const resumedInputs = new Map<string, string>()
       const warningInputs = new Map<string, string[]>()
+      let tellingPackages: {
+        input: string
+        heard(): void
+      } | undefined
 
       const nowWith = ({
         id,
@@ -900,6 +905,18 @@ export function createLiveSessions({
             )
           }
 
+          const missingPackages = item.text.startsWith('/') || tellingPackages
+            ? undefined
+            : packagesNote({ folder: card.agent.cwd })
+
+          if (missingPackages) {
+            item.text = `${item.text}\n\n${missingPackages.text}`
+            tellingPackages = {
+              input: inputId,
+              heard: missingPackages.heard,
+            }
+          }
+
           if (tried) {
             triedInputs.add(inputId)
           }
@@ -1154,6 +1171,14 @@ export function createLiveSessions({
           resumedInputs.delete(receipt.inputId)
           const told = receipt.phase === 'confirmed' ? warningInputs.get(receipt.inputId) ?? [] : []
           warningInputs.delete(receipt.inputId)
+
+          if (tellingPackages?.input === receipt.inputId) {
+            if (receipt.phase === 'confirmed') {
+              tellingPackages.heard()
+            }
+
+            tellingPackages = undefined
+          }
 
           for (const message of told) {
             note({

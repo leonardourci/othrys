@@ -90,7 +90,10 @@ export type PageSettings = Settings & {
     folders: string[]
     accounts?: string[]
   }>
-  projects: Record<string, { folder?: string }>
+  projects: Record<string, {
+    folder?: string
+    install?: string
+  }>
 }
 
 export const SETTING_KEYS = [

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { git, checkoutRoot, checkoutState, matchesCheckout, restoreCheckout, saveHandoff, clearHandoff, readHandoffEvent, otherWorkers, handoffPending } from './handoff-checkout.ts'
 import { sameProjectPath } from '#projects/identity.ts'
 import { copySettling } from '#projects/copy-lease.ts'
+import { removalEnded } from '#tasks/idle-copy.ts'
 import { createTaskBranch } from '#projects/git.ts'
 import { branchTitanName, recordedBranches } from '#projects/copy-pool.ts'
 import { landingContext, provesLanding } from '#tasks/delivery/proof.ts'
@@ -267,6 +268,8 @@ async function landedBranch({
     }),
   })
 
+  // KEEP: a folder the idle cleanup has aside for its last check would count as an uncommitted change.
+  await removalEnded({ copy: root })
   const checkout = await checkoutState({ cwd })
 
   if (checkout.dirty) {

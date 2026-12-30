@@ -683,6 +683,14 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     }),
     requires: ['repo'],
   },
+  install: {
+    ...text({
+      description: 'A shell command run in a task’s copy that installs the project’s packages. After about a day without work, Othrys removes the packages and builds of a task’s copy, and runs this before its agent starts again. Leave it out to install what the copy’s lock file asks for.',
+      pattern: NON_BLANK,
+    }),
+    requires: ['repo'],
+    affects: ['which packages an idle task’s copy gives back: without a command or a lock file they stay'],
+  },
   deslop: bool({
     description: 'Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.',
     default: true,
@@ -866,6 +874,7 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
           'landing',
           'merge',
           'copy',
+          'install',
           'startCommand',
         ].map(key => [
           key,

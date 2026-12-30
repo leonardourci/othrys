@@ -21,6 +21,7 @@ import { othrysHome } from '#store/storage.ts'
 import type { Card } from '#tasks/model.ts'
 import { decideNote } from '#tasks/notes.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
+import { packagesNote } from './packages-back.ts'
 import { freeTask } from './start.ts'
 import { checkRevision, findCard } from '#tasks/push-rules.ts'
 import { titanPrompt, taskPrompt } from './worker-brief.ts'
@@ -192,6 +193,8 @@ export async function startCommand({
 
   const tempEnvironment = role === 'worker' ? taskTempEnvironment({ task: target }) : {}
 
+  const missingPackages = packagesNote({ folder: claimed.cwd })
+
   const { pid } = runCommand({
     command: claimed.command,
     cwd: claimed.cwd,
@@ -207,11 +210,12 @@ export async function startCommand({
       }),
       OTHRYS_ROLE: role,
       OTHRYS_TASK_TITLE: claimed.card?.title ?? 'Titan',
-      OTHRYS_PROMPT: preparedPrompt,
+      OTHRYS_PROMPT: missingPackages ? `${preparedPrompt}\n\n${missingPackages.text}` : preparedPrompt,
       OTHRYS_HARNESS: harness ?? '',
       OTHRYS_FOLDER: claimed.cwd,
     },
   })
+  missingPackages?.heard()
   const text = `Started ${role === 'titan' ? 'Titan' : 'a worker'} with ${commandName ? `project command ${commandName}` : 'the Titan command'} in ${claimed.cwd}`
   await withWriter({
     titanId,

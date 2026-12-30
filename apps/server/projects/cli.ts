@@ -1,8 +1,9 @@
 import { childRepositories, attachProjectGroup, projectGroupCommand } from './group-cli.ts'
 import { checkProjectsRevision, keepProject } from './ownership.ts'
+import { lockFileInstall } from './install.ts'
 import { attachProject, detachProject, githubLinks, projectEntry, recordProjectChanges } from './settings.ts'
 import type { Meta } from '#cli/command-meta.ts'
-import { updateSettingsFile } from '#settings/file.ts'
+import { readSettingsFile, updateSettingsFile } from '#settings/file.ts'
 import { requestCwd } from '#cli/request-context.ts'
 import { CLONE_TIMEOUT_MS } from './limits.ts'
 import { runFile } from '#app/run-process.ts'
@@ -32,6 +33,7 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
       command: { type: 'string' },
       'brings-own-folder': { type: 'string' },
       copy: { type: 'string' },
+      install: { type: 'string' },
       landing: { type: 'string' },
       merge: { type: 'string' },
     },
@@ -60,7 +62,7 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     })
   }
 
-  if ((settings || values.copy !== undefined) && action !== 'set') {
+  if ((settings || values.copy !== undefined || values.install !== undefined) && action !== 'set') {
     throw new TitanError({
       message: 'Command settings need project set <name|path>',
       code: 'VALIDATION_ERROR',
@@ -99,6 +101,8 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
     return {
       project: shownProject.name,
       attachment,
+      install: readSettingsFile().document.projects[shownProject.name]?.install ?? 'none: installs what the lock file asks for',
+      lockFileInstall: shownProject.path && lockFileInstall({ folder: shownProject.path }),
     }
   }
 
@@ -157,9 +161,11 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
       }),
     })
 
-    if (values.clone || values.into || (!settings && !rules && values.copy === undefined)) {
+    const commands = values.copy !== undefined || values.install !== undefined
+
+    if (values.clone || values.into || (!settings && !rules && !commands)) {
       throw new TitanError({
-        message: 'Use project set <name|path> --command-name <name> --command <shell> [--brings-own-folder true|false], --copy <shell> or --landing pr|branch --merge owner|titan',
+        message: 'Use project set <name|path> --command-name <name> --command <shell> [--brings-own-folder true|false], --copy <shell>, --install <shell> or --landing pr|branch --merge owner|titan',
         code: 'VALIDATION_ERROR',
       })
     }
@@ -222,6 +228,15 @@ async function projectCommand({ args }: { args: string[] }): Promise<Output> {
 
             if (copy) {
               after.copy = copy
+            }
+          }
+
+          if (values.install !== undefined) {
+            const install = String(values.install).trim()
+            delete after.install
+
+            if (install) {
+              after.install = install
             }
           }
 

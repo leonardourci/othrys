@@ -6,13 +6,19 @@ import { lstatSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { log } from '#diagnostics/diagnostics.ts'
+import { copySettling } from '#projects/copy-lease.ts'
 import type { TitanState } from '#store/model.ts'
 import type { DoneAfterHours } from '#settings/model.ts'
 import { readSettings } from '#settings/store.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
+import { handoffPending } from '#workers/handoff-checkout.ts'
+import { isStarting } from '#workers/running-starts.ts'
+import { taskHasSession } from '#workers/task-runtime.ts'
 import { cleanTask, putBackCutOffMove } from './cleanup-folder.ts'
-import { searchLinksOnce, type LinksTo } from './leftovers.ts'
+import { cleanIdleCopy } from './idle-cleanup.ts'
+import { agentStartsIn, IDLE_MS, idleSince, removedPackages } from './idle-copy.ts'
+import { poolCopy, searchLinksOnce, type LinksTo } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { finishedDeadline, HOUR_MS } from './retention-rules.ts'
 import { quietRunner } from './run-quietly.ts'
@@ -76,6 +82,41 @@ export function cleanupDeadline({
   })
 }
 
+interface Planned {
+  at: number
+  since: string
+  idle: boolean
+}
+
+function plannedCleanup({
+  card,
+  hours,
+}: {
+  card: Card
+  hours: DoneAfterHours
+}): Planned | undefined {
+  const deadline = cleanupDeadline({
+    card,
+    hours,
+  })
+
+  if (deadline !== undefined && card.doneAt) {
+    return {
+      at: deadline,
+      since: card.doneAt,
+      idle: false,
+    }
+  }
+
+  const since = idleSince({ card })
+
+  return since === undefined ? undefined : {
+    at: Date.parse(since) + IDLE_MS,
+    since,
+    idle: true,
+  }
+}
+
 let lastTurn: Promise<void> = Promise.resolve()
 
 export function createTaskCleanup({
@@ -111,16 +152,16 @@ export function createTaskCleanup({
     }[] = []
 
     for (const card of Object.values(state().cards)) {
-      const deadline = cleanupDeadline({
+      const planned = plannedCleanup({
         card,
         hours,
       })
 
-      if (deadline !== undefined && cleaned.get(card.id) !== card.doneAt) {
+      if (planned && cleaned.get(card.id) !== planned.since) {
         waiting.push({
           task: card.id,
           at: Math.max(
-            deadline,
+            planned.at,
             retries.get(card.id)?.at ?? 0,
             firstPassAt,
           ),
@@ -133,12 +174,14 @@ export function createTaskCleanup({
 
   const skip = ({
     task,
+    name,
     reason,
     error,
     count = 0,
     bytes = 0,
   }: {
     task: string
+    name: string
     reason: string
     error?: unknown
     count?: number
@@ -159,6 +202,7 @@ export function createTaskCleanup({
 
     const line = {
       operation: 'task.cleanup',
+      name,
       titanId,
       taskId: task,
       status: count ? `cleaned in part, later: ${reason}` : `skipped: ${reason}`,
@@ -181,22 +225,56 @@ export function createTaskCleanup({
     linksTo: LinksTo
   }) => {
     const started = performance.now()
-    const doneAt = state().cards[task]?.doneAt
 
-    const due = () => {
+    const planned = () => {
       const card = state().cards[task]
 
-      const deadline = card && cleanupDeadline({
+      return card && plannedCleanup({
         card,
         hours: readSettings().settings.doneAfterHours,
       })
+    }
 
-      return !closing.aborted && card?.doneAt === doneAt
-        && deadline !== undefined && deadline <= Date.now()
+    const plan = planned()
+
+    if (!plan) {
+      return
+    }
+
+    const {
+      since,
+      idle,
+    } = plan
+    const name = idle ? 'idle copy' : 'finished task'
+    const copy = idle ? poolCopy({ card: state().cards[task]! }) : undefined
+    const agentNeedsCopy = () => (copy && agentStartsIn({ copy: copy.path }))
+      || isStarting({ task }) || taskHasSession({ task })
+      || copySettling({
+        titanId,
+        task,
+      }) || handoffPending({
+      titanId,
+      task,
+    })
+
+    const due = () => {
+      const now = planned()
+
+      return !closing.aborted && now?.since === since && now.idle === idle
+        && now.at <= Date.now() && !(idle && agentNeedsCopy())
     }
 
     try {
-      if (!doneAt || !due()) {
+      if (!due()) {
+        // KEEP: without a later look, a card whose agent holds its copy would be looked at again and again.
+        if (idle && !closing.aborted) {
+          skip({
+            task,
+            name,
+            reason: 'its agent or a handover uses the copy',
+          })
+        }
+
         return
       }
 
@@ -241,27 +319,36 @@ export function createTaskCleanup({
         { throwIfNoEntry: false },
       )
 
-      const alreadyMarked = entry?.isDirectory() && await cleanupMark({
-        folder,
-        doneAt,
-      })
+      const alreadyCleaned = idle
+        ? !copy || removedPackages({ copy: copy.path })?.idleSince === since
+        : await cleanupMark({
+          folder,
+          doneAt: since,
+        }) !== undefined
 
-      if (!entry?.isDirectory() || alreadyMarked) {
+      if (!entry?.isDirectory() || alreadyCleaned) {
         cleaned.set(
           task,
-          doneAt,
+          since,
         )
 
         return
       }
 
-      const result = await cleanTask({
+      const card = state().cards[task]!
+      const options = {
         titanId,
-        card: state().cards[task]!,
+        card,
         due,
         linksTo,
         runQuietly,
-      })
+      }
+      const result = copy ? await cleanIdleCopy({
+        ...options,
+        copy,
+        project: card.copy!.project,
+        since,
+      }) : await cleanTask(options)
 
       if (closing.aborted) {
         return
@@ -270,6 +357,7 @@ export function createTaskCleanup({
       if (result.later) {
         skip({
           task,
+          name,
           reason: result.later,
           count: result.count,
           bytes: result.bytes,
@@ -280,14 +368,14 @@ export function createTaskCleanup({
 
       const lookAgainAtNextStart = result.refused
 
-      if (!lookAgainAtNextStart) {
+      if (!idle && !lookAgainAtNextStart) {
         replaceFile({
           path: join(
             folder,
             CLEANED_FILE,
           ),
           text: JSON.stringify({
-            doneAt,
+            doneAt: since,
             covers: CLEANED_COVERS,
           }),
         })
@@ -295,13 +383,14 @@ export function createTaskCleanup({
 
       cleaned.set(
         task,
-        doneAt,
+        since,
       )
       retries.delete(task)
       log({
         operation: 'task.cleanup',
         titanId,
         taskId: task,
+        name,
         status: result.kept.length ? `cleaned, kept ${result.kept.join('; ')}` : 'cleaned',
         count: result.count,
         bytes: result.bytes,
@@ -311,6 +400,7 @@ export function createTaskCleanup({
       if (!closing.aborted) {
         skip({
           task,
+          name,
           reason: 'its folder could not be checked or cleaned',
           error,
         })

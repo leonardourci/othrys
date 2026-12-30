@@ -45,6 +45,7 @@ export interface ProjectSettings {
   landing?: Landing
   merge?: Merger
   copy?: string
+  install?: string
   deslop?: boolean
   memoryTokens?: number
   startCommand?: {
