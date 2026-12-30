@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import { queuedAgentLabel } from '#agents/providers.ts'
+import { useModelNames } from '#web-accounts/model-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { receiptFailure } from '#web-connection/receipt.ts'
@@ -225,6 +226,7 @@ export function useMessageDelivery({
     ],
   )
   const { resource } = delivery
+  const modelNames = useModelNames()
   const snapshot = useSyncExternalStore(
     resource.subscribe,
     resource.snapshot,
@@ -500,6 +502,7 @@ export function useMessageDelivery({
         unsent: intent.stage === 'refused' && !waitingForReceipt ? intent.error?.message : undefined,
         waiting: intent.patch.targetAgent ? queuedAgentLabel({
           agent: intent.patch.targetAgent,
+          names: modelNames,
         }) : undefined,
       }
     })

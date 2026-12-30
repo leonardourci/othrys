@@ -1,3 +1,4 @@
+import { modelName } from '#agents/model-name.ts'
 import type { ModelOption } from '#agents/provider.ts'
 
 export function modelOptions({
@@ -17,7 +18,7 @@ export function modelOptions({
   if (selected && selected !== 'default' && !configured) {
     options.push({
       value: selected,
-      label: selected,
+      label: modelName({ model: selected }),
     })
   }
 

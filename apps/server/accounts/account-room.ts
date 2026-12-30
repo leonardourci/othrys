@@ -4,6 +4,7 @@ import { onlyAccountOf, type TitanLimit } from '#titan/limit.ts'
 import type { EffectiveQuota, ModelQuota, QuotaWindow } from './usage.service.ts'
 import { ONE_MILLION } from './dispatch-check.ts'
 import type { Candidate } from './dispatch-config.ts'
+import { CLAUDE_ALIASES } from '#agents/model-name.ts'
 import { windowWords } from './quota-state.ts'
 
 const FULL_PERCENT = 100
@@ -53,12 +54,7 @@ function nativeModel({
     '',
   )
 
-  return rows?.find(row => row.id === id || (candidate.harness === 'claude' && id && [
-    'opus',
-    'sonnet',
-    'haiku',
-    'fable',
-  ].includes(id) && row.id.startsWith(`claude-${id}-`)))
+  return rows?.find(row => row.id === id || (candidate.harness === 'claude' && id && CLAUDE_ALIASES.includes(id) && row.id.startsWith(`claude-${id}-`)))
 }
 
 function exhausted({ effective }: { effective: EffectiveQuota }): boolean {

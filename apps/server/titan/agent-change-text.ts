@@ -1,25 +1,27 @@
 import { accountLabel } from '#accounts/account-choice.ts'
 import type { Account } from '#accounts/dispatch-config.ts'
-import { PROVIDERS } from '#agents/providers.ts'
+import { fullModelName } from '#accounts/model-catalog.ts'
+import { fallbackAccount } from '#agents/providers.ts'
 import type { AgentConfig } from '#workers/model.ts'
 
-const describe = ({
+export function agentText({
   agent,
   accounts,
 }: {
   agent: AgentConfig
   accounts: Record<string, Account>
-}) => [
-  PROVIDERS[agent.harness].name,
-  agent.account ? accountLabel({
-    name: agent.account,
-    account: accounts[agent.account],
-  }) : 'default account',
-  agent.model ?? 'default model',
-  agent.effort ?? 'default',
-]
+}): string {
+  const account = agent.account ?? fallbackAccount({ provider: agent.harness })
 
-const EFFORT = 3
+  return [
+    accountLabel({
+      name: account,
+      account: accounts[account],
+    }),
+    fullModelName({ model: agent.model }),
+    agent.effort ?? 'default effort',
+  ].join(' · ')
+}
 
 export function agentChangeText({
   before,
@@ -30,20 +32,16 @@ export function agentChangeText({
   after: AgentConfig
   accounts: Record<string, Account>
 }): string | undefined {
-  const old = describe({
-    agent: before,
+  const [
+    old,
+    now,
+  ] = [
+    before,
+    after,
+  ].map(agent => agentText({
+    agent,
     accounts,
-  })
-  const changes = describe({
-    agent: after,
-    accounts,
-  }).flatMap((
-    value,
-    index,
-  ) => value === old[index] ? [] : [`${index === EFFORT ? 'effort ' : ''}${old[index]} → ${value}`])
+  }))
 
-  return changes.join(' · ').replace(
-    /^effort/,
-    'Effort',
-  ) || undefined
+  return old === now ? undefined : `${old} → ${now}`
 }

@@ -4,6 +4,7 @@ import { createClockJumpCheck } from './clock-jump.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
+import { modelNames } from '#accounts/model-catalog.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
@@ -472,6 +473,7 @@ export async function startServer({
     memory: [],
     accounts: pageAccounts(),
     dispatch: pageDocument(),
+    modelNames: modelNames(),
     hotMachines: hotMachines(),
     notifications: notificationPage(),
     scopes: {},
@@ -490,6 +492,7 @@ export async function startServer({
           memory: memory.files(),
           accounts: pageAccounts(),
           dispatch: pageDocument(),
+          modelNames: modelNames(),
           hotMachines: hotMachines(),
           hypnos: hypnos.pages(),
           notifications: notificationPage(),

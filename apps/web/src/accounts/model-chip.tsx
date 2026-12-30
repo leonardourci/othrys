@@ -6,6 +6,7 @@ import { AddChip, Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { providerFor, SelectionMenu } from './account-model-picker.tsx'
 import { ModelPicker } from './model-menu.tsx'
+import { useModelName } from './model-names.ts'
 import { runOrder } from './run-order.ts'
 
 const PROVIDER_SHORT: Record<Harness, string> = {
@@ -20,11 +21,6 @@ export const modelLine = ({ candidate }: { candidate: Candidate }): Candidate =>
   ...candidate.model ? { model: candidate.model } : {},
   ...candidate.account ? { account: candidate.account } : {},
 })
-
-export const shortModel = ({ model }: { model?: string }) => model?.replace(
-  /^claude-/,
-  '',
-) ?? 'default model'
 
 export function ModelChip({
   candidate,
@@ -50,7 +46,8 @@ export function ModelChip({
   }
 }) {
   const provider = providerFor({ harness: candidate.harness })
-  const model = shortModel({ model: candidate.model })
+  const nameModel = useModelName()
+  const model = nameModel({ model: candidate.model })
   const accounts = effective && runOrder({
     effective,
     candidate,

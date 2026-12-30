@@ -1779,8 +1779,7 @@ test(
       { name: 'Activity' },
     ).click()
     await details.getByText(
-      'claude:test · Opus · high effort',
-      { exact: true },
+      /^claude:test · Claude Opus .+ · high effort$/,
     ).waitFor()
     const created = details.locator('.update-row').filter({ hasText: 'Created' })
     await created.getByText('Initial request: “The photos take too long.”').waitFor()
@@ -1816,7 +1815,7 @@ test(
     ).click()
     const agent = taskCard.getByRole(
       'button',
-      { name: /^Worker agent: / },
+      { name: /^Worker model: / },
     )
     await agent.hover()
     const hint = page.getByRole('tooltip')
@@ -1836,7 +1835,7 @@ test(
       count: 2,
     })
     expect(await hint.count()).toBe(1)
-    expect(await hint.innerText()).toMatch(/^Worker agent: /)
+    expect(await hint.innerText()).toMatch(/^Worker model: /)
   },
 )
 

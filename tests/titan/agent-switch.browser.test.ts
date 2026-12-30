@@ -145,7 +145,7 @@ test(
       page,
       within: chat,
       account: OUTSIDE,
-      model: 'Sonnet 5.5',
+      model: 'Claude Sonnet 5.5',
     })
     await picker({
       within: chat,
@@ -203,7 +203,7 @@ test(
       page,
       within: chat,
       account: OUTSIDE,
-      model: 'Sonnet 5.5',
+      model: 'Claude Sonnet 5.5',
     })
     await page.getByText(`account ${OUTSIDE} is not registered for claude`).first()
       .waitFor()
@@ -230,7 +230,7 @@ test(
       page,
       within: chat,
       account: OUTSIDE,
-      model: 'Sonnet 5.5',
+      model: 'Claude Sonnet 5.5',
     })
     const field = chat.locator('.composer .composer-text')
     await field.fill('Go on over there')
