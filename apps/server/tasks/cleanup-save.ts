@@ -864,7 +864,7 @@ export async function saveLeftover({
     folder.path,
     name,
   ))
-  const wholeFolderLinked = leftover.kind !== 'packages' && linkedPaths.some(linkedPath => within({
+  const wholeFolderLinked = !onlyPackages && linkedPaths.some(linkedPath => within({
     root: linkedPath,
     path: leftover.path,
   }))

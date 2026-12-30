@@ -796,8 +796,7 @@ function copyReason({
   return hasSubmodules({ path: folder.path }) ? SUBMODULES_REASON : undefined
 }
 
-// KEEP: an earlier save leaves a link into the task's kept files, and saving it again would only add a copy of what is already kept.
-function pointsIntoKept({
+function savedByEarlierCleanup({
   path,
   keptRoot,
 }: {
@@ -906,7 +905,7 @@ export async function leftoversIn({
         name,
       )
 
-      if (pointsIntoKept({
+      if (savedByEarlierCleanup({
         path,
         keptRoot,
       })) {

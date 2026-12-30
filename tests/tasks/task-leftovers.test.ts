@@ -4662,3 +4662,51 @@ test(
     expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
   },
 )
+
+test(
+  'a python environment inside a folder a document links to goes without a copy of its installed files',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'linked-python-environment'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    write({
+      root: folder,
+      files: {
+        'app/notes.md': 'notes',
+        'app/.venv/pyvenv.cfg': 'home = /usr/bin',
+        'app/.venv/lib/site.py': 'installed',
+      },
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: { 'documents/linked-python-environment.md': `[App](${folder}/app/)\n` },
+    })
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'python environment cleanup',
+      check: () => cleanedMark({ folder }),
+    })
+    expect(existsSync(join(
+      folder,
+      'app/.venv',
+    ))).toBe(false)
+    expect(existsSync(join(
+      folder,
+      'from-copy',
+    ))).toBe(false)
+    expect(readFileSync(
+      join(
+        folder,
+        'app/notes.md',
+      ),
+      'utf8',
+    )).toBe('notes')
+  },
+)

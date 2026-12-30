@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
@@ -36,6 +36,26 @@ type RunGit = ({
   env?: Record<string, string>
 }) => Promise<string>
 
+function copyIndexWhenPresent({
+  gitDirectory,
+  index,
+}: {
+  gitDirectory: string
+  index: string
+}): void {
+  const checkoutIndex = join(
+    gitDirectory,
+    'index',
+  )
+
+  if (existsSync(checkoutIndex)) {
+    copyFileSync(
+      checkoutIndex,
+      index,
+    )
+  }
+}
+
 async function snapshot({
   run,
   index,
@@ -61,20 +81,10 @@ async function snapshot({
     ],
   })
 
-  try {
-    copyFileSync(
-      join(
-        gitDirectory,
-        'index',
-      ),
-      index,
-    )
-  } catch (error) {
-    // KEEP: Git reads a missing index as an empty one, so a checkout without an index stages everything as new work.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error
-    }
-  }
+  copyIndexWhenPresent({
+    gitDirectory,
+    index,
+  })
 
   const indexedPaths = await run({
     args: [
