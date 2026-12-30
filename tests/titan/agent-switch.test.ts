@@ -206,7 +206,7 @@ test(
       what: 'a line for each change',
       check: () => {
         const found = (loadTitan({ titanId: titan.id }).state.titanMessages ?? [])
-          .filter(message => message.kind === 'divider')
+          .filter(message => message.kind === 'divider' && message.text.includes(' → '))
           .map(message => message.text)
 
         return found.length >= 3 && found
