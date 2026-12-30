@@ -31,6 +31,7 @@ type MicrophoneTestWindow = Window & {
 
 const MOCKED = 'This is a mocked transcription of what you said.'
 const UNAMPLIFIED_VOICE_GAIN = 0.008
+const AUDIO_EDGE_SECONDS = 0.25
 const WIDE = {
   width: 1440,
   height: 900,
@@ -1656,13 +1657,16 @@ const loudness = ({
   page: Page
   clip: Buffer
 }) => page.evaluate(
-  async bytes => {
+  async ({
+    bytes,
+    edgeSeconds,
+  }) => {
     const context = new AudioContext()
     const audio = await context.decodeAudioData(new Uint8Array(bytes).buffer)
     await context.close()
     const samples = audio.getChannelData(0)
-    const part = Math.floor(samples.length / 4)
-    const loudest = (quarter: Float32Array) => quarter.reduce(
+    const part = Math.floor(audio.sampleRate * edgeSeconds)
+    const loudest = (edge: Float32Array) => edge.reduce(
       (
         most,
         sample,
@@ -1681,7 +1685,10 @@ const loudness = ({
       end: loudest(samples.subarray(-part)),
     }
   },
-  [...clip],
+  {
+    bytes: [...clip],
+    edgeSeconds: AUDIO_EDGE_SECONDS,
+  },
 )
 
 async function recordAudioFor({
