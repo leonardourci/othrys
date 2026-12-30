@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-**Voice checks.** Recording tests wait for captured audio instead of a clock value that can disappear between checks.
+- **Voice recording tests.** The recording tests wait for captured audio time instead of a clock value that a delayed timer tick can skip.
