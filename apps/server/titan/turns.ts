@@ -58,7 +58,7 @@ import { COMPACT_COMMAND, compactCommand } from '#agents/compaction/state.ts'
 import type { CompactInput } from '#agents/compaction/model.ts'
 import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
-import { markQuotaWaiting } from '#accounts/quota-observation.ts'
+import { markQuotaWaiting, notYetQuotaWaiting } from '#accounts/quota-observation.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
@@ -698,7 +698,13 @@ export function createTitanTurns({
       })
 
       if (blocked) {
-        if (blocked.account) {
+        const unmarked = notYetQuotaWaiting({
+          state,
+          inputs,
+        })
+
+        // KEEP: Every write makes Othrys look at its Titans again, and that asks for the waiting save again.
+        if (blocked.account && unmarked.length) {
           await write({
             fn: ({ writer }) => markQuotaWaiting({
               writer,

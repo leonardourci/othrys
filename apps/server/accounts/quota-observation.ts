@@ -17,6 +17,17 @@ import type { HostedQuota } from '#agents/provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { serverCommandText } from '#upgrade/model.ts'
 
+export const notYetQuotaWaiting = ({
+  state,
+  inputs,
+}: {
+  state: TitanState
+  inputs: readonly string[]
+}) => (state.titanMessages ?? []).filter(message => inputs.includes(message.id)
+  && message.action === 'send' && !message.toOwner && ownerActor({ actor: message.actor })
+  && !message.received && !message.stopped && !message.failure
+  && !waitsForQuota({ message }) && !serverCommandText({ text: message.text }))
+
 // Pass only inputs that were just refused: a missing receipt does not show that a message was never delivered.
 export function markQuotaWaiting({
   writer,
@@ -25,10 +36,10 @@ export function markQuotaWaiting({
   writer: Writer
   inputs: readonly string[]
 }): void {
-  const refused = (writer.state.titanMessages ?? []).filter(message => inputs.includes(message.id)
-    && message.action === 'send' && !message.toOwner && ownerActor({ actor: message.actor })
-    && !message.received && !message.stopped && !message.failure
-    && !waitsForQuota({ message }) && !serverCommandText({ text: message.text }))
+  const refused = notYetQuotaWaiting({
+    state: writer.state,
+    inputs,
+  })
 
   for (const message of refused) {
     applyDecision({
