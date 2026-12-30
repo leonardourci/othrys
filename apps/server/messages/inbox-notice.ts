@@ -1,3 +1,5 @@
+import { ownerActor } from '#titan/actors.ts'
+import { RECORD_ASK } from './about.ts'
 import { STEERING_NOTICE } from './steering-text.ts'
 import { TitanError } from '#store/errors.ts'
 import { nativeHome } from '#store/native-home.ts'
@@ -39,11 +41,15 @@ export function steeringMessages({
   messages: {
     id: string
     text: string
+    source: string
   }[]
 }): string {
+  const fromOwner = messages.some(message => ownerActor({ actor: message.source }))
+
   return [
     `New instructions for task ${task}, in order (Othrys inbox IDs ${JSON.stringify(messages.map(message => message.id))}):`,
     messages.map(message => message.text).join('\n\n---\n\n'),
+    ...fromOwner ? [RECORD_ASK] : [],
     `Othrys marks them read once you receive this. ${recordContext({
       titanId,
       task,
