@@ -24,4 +24,4 @@ Othrys keeps the time, also while no agent runs, the computer sleeps or Othrys r
 
 Change one with `--id <uuid> --change '{ "when": { ... } }'`, naming only what changes; `--enabled off` pauses it and `--delete` removes it. `--id <uuid>` shows one with its instructions and runs.
 
-Waiting for something to finish is no schedule. A worker writes `waiting: <what> [until <time>]` in its `worker.log`, and Othrys wakes it.
+Waiting for something to finish is no schedule. A worker runs `othrys task status waiting "<what>" [--until <time>]`, and Othrys wakes it.
