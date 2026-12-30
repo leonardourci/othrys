@@ -712,14 +712,14 @@ async function clean({
         )
       }
 
-      const savedSizes = kept && existsSync(kept) ? await bytesOf({
+      const savedBytes = kept && existsSync(kept) ? (await bytesOf({
         paths: [kept],
         runQuietly,
-      }) : new Map<string, number>()
+      })).get(kept) ?? 0 : 0
       result.count++
       result.bytes += Math.max(
         0,
-        leftover.bytes - (savedSizes.get(kept ?? '') ?? 0),
+        leftover.bytes - savedBytes,
       )
     }
 

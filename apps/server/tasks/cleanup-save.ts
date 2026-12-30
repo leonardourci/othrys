@@ -96,10 +96,7 @@ async function copyKeptEntry({
       }
 
       await copyKeptEntry({
-        from: join(
-          from,
-          name,
-        ),
+        from: child,
         to: join(
           to,
           name,
