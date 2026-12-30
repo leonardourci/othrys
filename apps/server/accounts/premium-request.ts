@@ -1,5 +1,6 @@
 import { effectiveDispatch } from './dispatch-config.ts'
 import { levelSetting } from './levels.ts'
+import { harnessOf } from '#agents/providers.ts'
 import { loadTitan } from '#store/store.ts'
 import { requireOwnerRequest } from '#tasks/owner-ask.ts'
 
@@ -25,7 +26,8 @@ export function requirePremiumRequest({
   message?: string
 }): void {
   const dispatch = effectiveDispatch()
-  const provider = harness ?? (account ? dispatch.accounts[account]?.provider : undefined)
+  const accountProvider = account ? dispatch.accounts[account]?.provider : undefined
+  const provider = harness ?? (accountProvider === undefined ? undefined : harnessOf({ provider: accountProvider }))
   const premium = levelSetting({
     dispatch: dispatch.dispatch,
     level: 'premium',
