@@ -4847,9 +4847,16 @@ test.skipIf(process.getuid?.() === 0)(
       'tool/node_modules',
     ))).toBe(false)
     expect(lstatSync(shared).isSymbolicLink()).toBe(true)
+    const savedLibrary = readlinkSync(shared)
+    const restoredLibrary = runRestore({
+      text: readFileSync(
+        `${savedLibrary}.restore.md`,
+        'utf8',
+      ),
+    })
     expect(readFileSync(
       join(
-        shared,
+        restoredLibrary.folder,
         'lib.txt',
       ),
       'utf8',

@@ -72,7 +72,7 @@ export function savedFolderFailure({
     root: checking,
     path,
   }) ? join(
-      original,
+      basename(original),
       relative(
         checking,
         path,
@@ -81,7 +81,7 @@ export function savedFolderFailure({
 
   return new TitanError({
     code: 'COPY_FAILED',
-    message: `${named} could not be read or saved (${failure.code}); its folder was kept`,
+    message: `${failure.code}: ${named} could not be read or saved; its folder was kept`,
     cause: error,
   })
 }
