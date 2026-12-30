@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
+import { checkAccountsAtWork } from '#accounts/running-out.ts'
 import { quietTryDue } from '#accounts/account-waits.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -494,5 +495,87 @@ test(
     })
     expect(othrys.claude.sessions.filter(({ cwd }) => cwd.endsWith('/five'))).toHaveLength(1)
     expect(loadTitan({ titanId: titan.id }).state.cards[task]?.launch?.record?.warnings?.[0]).toContain('this start makes 5')
+  },
+)
+
+test.each([
+  { untilReset: undefined },
+  { untilReset: '2026-01-05T11:00:00Z' },
+])(
+  'an unused account returns to level picks after a fresh reading, with reset $untilReset',
+  async ({ untilReset }) => {
+    const clock = useFakeClock({
+      now: START,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const name = untilReset ? 'reset-idle' : 'unknown-idle'
+    const account = `claude:${name}`
+    const folder = login({
+      name,
+      answer: 'spent',
+    })
+    const backup = `claude:${name}-backup`
+    login({
+      name: `${name}-backup`,
+      answer: 'even',
+    })
+    useAccounts({
+      titan,
+      accounts: [
+        account,
+        backup,
+      ],
+    })
+    const marks = join(
+      process.env.OTHRYS_HOME!,
+      'accounts.json',
+    )
+    await othrys.restart({
+      whileStopped: async () => {
+        writeFileSync(
+          marks,
+          JSON.stringify({
+            [account]: {
+              seenAt: START,
+              limit: 'session',
+              ...(untilReset ? { until: untilReset } : {}),
+            },
+          }),
+        )
+      },
+    })
+    await checkAccountsAtWork()
+    answerQuota({
+      login: folder,
+      answer: 'week-only',
+      at: HALF_AN_HOUR_LATER,
+    })
+    clock.set({ at: HALF_AN_HOUR_LATER })
+    await until({
+      what: 'the fresh quota reading to release the saved refusal without waiting work',
+      check: () => !JSON.parse(readFileSync(
+        marks,
+        'utf8',
+      ))[account],
+    })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        name,
+        '--key',
+        name,
+        '--brief',
+        'Use the recovered account',
+        '--folder',
+        titan.folder({ name }),
+        '--level',
+        'medium',
+      ],
+    })
+    const started = loadTitan({ titanId: titan.id }).state.cards[card.id as string]
+    expect(started?.agent?.account).toBe(account)
   },
 )

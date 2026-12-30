@@ -311,9 +311,11 @@ export const accountsOut = (): string[] => Object.keys(accounts().waits)
 export function noteRoom({
   account,
   hasRoom,
+  readAt,
 }: {
   account: string
   hasRoom: boolean
+  readAt: number
 }): void {
   const current = accounts()
 
@@ -327,6 +329,18 @@ export function noteRoom({
   current.hasRoom.add(account)
 
   if (roomIsNew) {
+    const limits = quotaLimits({ wait: current.waits[account] })
+    const remaining = limits.filter(wait => quotaModelFamily({ limit: wait.limit })
+      || Date.parse(wait.seenAt) >= readAt)
+
+    if (remaining.length !== limits.length) {
+      saveLimits({
+        current,
+        account,
+        limits: remaining,
+      })
+    }
+
     tryAgainNow({ account })
   }
 }
