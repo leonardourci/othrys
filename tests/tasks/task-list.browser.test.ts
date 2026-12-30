@@ -860,8 +860,8 @@ test(
     )
     await page.locator('[data-drag-preview]').waitFor()
     await page.mouse.move(
-      to.x + to.width - 20,
-      to.y + to.height - 12,
+      to.x + 40,
+      to.y + to.height / 2,
       { steps: 6 },
     )
     await until({
@@ -941,7 +941,7 @@ test(
     await list.row.getByRole(
       'button',
       {
-        name: 'Save',
+        name: 'Save task',
         exact: true,
       },
     ).click()
