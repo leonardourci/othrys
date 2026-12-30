@@ -1,3 +1,4 @@
+import { disclosureValue } from '#web-shared/ui/disclosure.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { sessionViewKey } from '#web-app/session-view.ts'
 import { timeUIFlow, finishAfterPaint } from '#web-app/ui-metrics.ts'
@@ -107,7 +108,13 @@ export function ProjectRow({
     void save({
       patch: {
         workspace: {
-          foldedProjects: { [column.id]: open },
+          foldedProjects: {
+            [column.id]: disclosureValue({
+              current: !open,
+              opened: true,
+              closed: false,
+            }),
+          },
         },
       },
     })
