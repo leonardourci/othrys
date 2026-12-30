@@ -1,4 +1,4 @@
-const PRESENTATION = /^set(?:.*(?:Open|Opened|Shown|Expanded|Visible|Menu|Confirming|Prompting)|Full)$/
+const PRESENTATION = /^set(?:.*(?:Open|Opened|Shown|Expanded|Visible|Menu|Confirming|Prompting))$/
 
 function containsDisclosure({ node }) {
   if (!node || typeof node !== 'object') {
