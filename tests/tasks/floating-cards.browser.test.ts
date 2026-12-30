@@ -1295,6 +1295,29 @@ test.each([
       by: 80,
     })
     await expect.poll(async () => (await card.boundingBox())!.width).toBe(1200)
+    await expect.poll(async () => (await details.boundingBox())!.width)
+      .toBeGreaterThanOrEqual(initialSummary)
+    const summaryAt1200 = (await details.boundingBox())!.width
+    await page.setViewportSize(TWO_PLACES)
+    await drag({
+      edge: width,
+      by: 200,
+    })
+    await expect.poll(async () => (await card.boundingBox())!.width).toBe(1600)
+    await expect.poll(async () => (await details.boundingBox())!.width)
+      .toBeGreaterThanOrEqual(summaryAt1200)
+    await page.screenshot({
+      path: join(
+        pictures,
+        `focus-wide-${theme}.png`,
+      ),
+    })
+    await drag({
+      edge: width,
+      by: -200,
+    })
+    await expect.poll(async () => (await card.boundingBox())!.width).toBe(1200)
+    await page.setViewportSize(LAPTOP)
     const beforeMiddle = (await details.boundingBox())!.width
     await drag({
       edge: middle,

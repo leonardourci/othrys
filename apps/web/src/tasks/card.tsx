@@ -189,7 +189,7 @@ const summaryWidths = ({ panel }: { panel: HTMLElement }): PanelSize => ({
 })
 
 const summaryBasis = ({ width }: { width?: number }) => {
-  const insets = '2 * var(--chat-inset)'
+  const insets = '2 * var(--chat-pad)'
   const chosen = width === undefined ? `calc(50% - ${insets})` : `${width}px`
 
   return `clamp(${SMALLEST_FOCUS_PANEL}px, ${chosen}, calc(100% - ${SMALLEST_FOCUS_PANEL}px - ${insets}))`
@@ -892,7 +892,7 @@ export const TitanCard = memo(function TitanCard({
           <div className={`card-open-content flex min-h-0 flex-1 pt-1.5 ${chatBeside ? '' : 'flex-col'} ${openLayout}`}>
             <div
               hidden={chatOnly}
-              className={`card-details relative mx-(--chat-inset) flex min-w-0 flex-col [&[hidden]]:hidden ${detailsLayout}`}
+              className={`card-details relative mx-(--chat-pad) flex min-w-0 flex-col [&[hidden]]:hidden ${detailsLayout}`}
               style={runtimeStyle(chatBelow ? {
                 flexBasis: draggedHeight ?? savedHeight,
                 minHeight: SMALLEST_SUMMARY,
