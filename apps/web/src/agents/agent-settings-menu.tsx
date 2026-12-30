@@ -128,9 +128,11 @@ export function usePickerPlace({
         setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
       }
 
-      // Folding or unfolding under the owner's focus would unmount or hide the control they are using.
+      const menuOpen = () => roomElement.querySelector('[aria-expanded="true"]') !== null
+
+      // Folding or unfolding under the owner's focus or open menu would unmount or hide the control they are using.
       const measure = () => {
-        if (!roomElement.contains(document.activeElement)) {
+        if (!roomElement.contains(document.activeElement) && !menuOpen()) {
           fit()
         }
       }
@@ -138,7 +140,9 @@ export function usePickerPlace({
       const leave = (event: FocusEvent) => {
         const target = event.relatedTarget
 
-        if (!(target instanceof Node) || !roomElement.contains(target)) {
+        const staysInside = target instanceof Node && roomElement.contains(target)
+
+        if (!staysInside && !menuOpen()) {
           fit()
         }
       }
