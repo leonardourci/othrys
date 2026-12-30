@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -15,8 +15,9 @@ export function ProgramLine({
 }) {
   const [
     asking,
-    setAsking,
-  ] = useState(false)
+    toggleAsking,
+    closeAsking,
+  ] = useDisclosure({ initial: false })
   const {
     running,
     problem,
@@ -32,7 +33,7 @@ export function ProgramLine({
       <Button
         className="text-meta"
         disabled={running !== undefined}
-        onClick={() => setAsking(true)}
+        onClick={() => toggleAsking()}
       >{running ? 'Removing…' : 'Remove'}
       </Button>
       {problem && <p className="basis-full text-red" role="alert">{problem}</p>}
@@ -41,7 +42,7 @@ export function ProgramLine({
           title="Remove othrys-vitals?"
           confirm="Remove"
           onConfirm={() => void run({ step: 'uninstall' })}
-          close={() => setAsking(false)}
+          close={() => closeAsking()}
         >
           <p>
             Othrys then no longer sees how this machine is doing.
