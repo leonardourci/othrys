@@ -330,7 +330,6 @@ export function createCompactionControl({
       return
     }
 
-    // A turn-end request must survive a pass that still saw that turn running.
     if (releasingCompact.has(id)) {
       releaseAgain.add(id)
 

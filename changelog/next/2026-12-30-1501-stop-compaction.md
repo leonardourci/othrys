@@ -10,7 +10,6 @@ Nothing.
 
 - **Stop keeps waiting messages queued.** A message waiting behind a memory save stays queued after Stop and reaches Titan once when sent again.
 - **Stop catches an idle save.** A quota reset cannot revive a compaction or its waiting messages after you stopped them.
-
 - **Compaction stops waiting.** A save that ends without finishing no longer leaves its compaction command waiting forever.
 
 ## Upgrade notes
