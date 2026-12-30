@@ -49,9 +49,6 @@ interface PickerPlace {
   ownLine: boolean
 }
 
-// The menu shows one arrow for all its settings, where the effort has an arrow and side spacing of its own.
-const EFFORT_ARROW = 24
-
 function placeInBar({
   bar,
   room,
@@ -77,16 +74,13 @@ function placeInBar({
   )
   const beside = bar.clientWidth - taken
   const full = row.offsetWidth
-  const fast = row.querySelector<HTMLElement>('.fast-toggle')?.offsetWidth ?? 0
-  const effort = row.querySelector('.select') ? EFFORT_ARROW : 0
-  const menu = full - fast - effort
   const stopShown = buttons.some(button => button.matches('.composer-stop'))
   const roomKeptForStop = stopShown ? 0 : parseFloat(minHeight) + gap
-  const ownLine = menu > beside - roomKeptForStop
+  const ownLine = full > beside - roomKeptForStop
 
   return {
     ownLine,
-    folded: full > (ownLine ? bar.clientWidth : beside),
+    folded: full > bar.clientWidth,
   }
 }
 
@@ -128,12 +122,9 @@ export function usePickerPlace({
         setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
       }
 
-      const menuOpen = () => roomElement.querySelector('[aria-expanded="true"]') !== null
-
-      const ownerIsUsingPicker = () => roomElement.contains(document.activeElement) || menuOpen()
-
+      // Folding or unfolding under the owner's focus would unmount or hide the control they are using.
       const measure = () => {
-        if (!ownerIsUsingPicker()) {
+        if (!roomElement.contains(document.activeElement)) {
           fit()
         }
       }
@@ -141,9 +132,7 @@ export function usePickerPlace({
       const leave = (event: FocusEvent) => {
         const target = event.relatedTarget
 
-        const staysInside = target instanceof Node && roomElement.contains(target)
-
-        if (!staysInside && !menuOpen()) {
+        if (!(target instanceof Node) || !roomElement.contains(target)) {
           fit()
         }
       }

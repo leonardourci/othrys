@@ -1768,7 +1768,7 @@ test(
     ).click()
     const agent = taskCard.getByRole(
       'button',
-      { name: /^Worker agent: / },
+      { name: /^Worker model: / },
     )
     await agent.hover()
     const hint = page.getByRole('tooltip')
@@ -1788,7 +1788,7 @@ test(
       count: 2,
     })
     expect(await hint.count()).toBe(1)
-    expect(await hint.innerText()).toMatch(/^Worker agent: /)
+    expect(await hint.innerText()).toMatch(/^Worker model: /)
   },
 )
 

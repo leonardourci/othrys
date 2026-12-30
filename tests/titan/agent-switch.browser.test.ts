@@ -6,10 +6,10 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota } from '../setup/quota.ts'
 import { editSettings } from '../setup/settings-file.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { openTitan } from '../setup/browser/page.ts'
 
 const OUTSIDE = 'claude:outside'
-const PICKER_NAMING_A_MODEL = /^(Model|Worker model|Titan agent settings|Worker agent): .*· Claude (Opus|Sonnet|Haiku|Fable) \d/
+const PICKER = /^(Model|Worker model|Titan agent settings|Worker agent): /
 
 let othrys: Othrys
 let titan: Titan
@@ -81,13 +81,8 @@ async function openAccount({
 }) {
   const settings = within.getByRole(
     'button',
-    { name: PICKER_NAMING_A_MODEL },
+    { name: PICKER },
   )
-  await settings.waitFor()
-  await nextFrames({
-    page,
-    count: 2,
-  })
   await settings.click()
   const folded = !/^(Model|Worker model)/.test(await settings.getAttribute('aria-label') ?? '')
 

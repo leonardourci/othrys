@@ -11,7 +11,7 @@ import { WAIT_MS } from '../setup/until.ts'
 import { shortHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Found } from '#setup/found.ts'
-import type { Locator, Page } from 'playwright-core'
+import type { Locator } from 'playwright-core'
 
 let othrys: Othrys
 
@@ -66,23 +66,11 @@ process.exit(1)
   }
 }
 
-// The agent's long name folds the pickers into one button a moment after the chat shows.
-async function openModelPicker({
-  page,
-  workspace,
-}: {
-  page: Page
-  workspace: Locator
-}) {
+async function openModelPicker({ workspace }: { workspace: Locator }) {
   await workspace.getByRole(
     'button',
-    { name: /^Titan agent settings:.*DeepSeek V4.1 Flash 1214 Free/ },
+    { name: /^Model:.*DeepSeek V4.1 Flash 1214 Free/ },
   ).click()
-  await page.getByRole(
-    'option',
-    { name: /^Model:/ },
-  ).getByRole('button')
-    .click()
 }
 
 beforeAll(async () => {
@@ -505,10 +493,7 @@ test(
       'button',
       { name: 'Close Settings' },
     ).click()
-    await openModelPicker({
-      page,
-      workspace,
-    })
+    await openModelPicker({ workspace })
     const providers = page.getByRole(
       'listbox',
       { name: 'Providers' },
@@ -617,10 +602,7 @@ test(
       height: 900,
     })
     await page.reload()
-    await openModelPicker({
-      page,
-      workspace,
-    })
+    await openModelPicker({ workspace })
 
     await page.getByRole(
       'listbox',
