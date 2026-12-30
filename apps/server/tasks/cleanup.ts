@@ -303,16 +303,17 @@ export function createTaskCleanup({
 
       return waiting.length ? Math.min(...waiting.map(({ at }) => at)) : undefined
     },
-    start(): void {
+    start({ afterCopyCheck }: { afterCopyCheck?: Promise<void> }): void {
       if (running || closing.aborted || !deadlines().some(({ at }) => at <= Date.now())) {
         return
       }
 
       running = true
-      void cleanDue().finally(() => {
-        running = false
-        changed()
-      })
+      void Promise.resolve(afterCopyCheck).then(cleanDue)
+        .finally(() => {
+          running = false
+          changed()
+        })
     },
     current: () => current,
   }
