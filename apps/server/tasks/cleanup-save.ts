@@ -163,11 +163,10 @@ async function sameKeptEntry({
 }): Promise<boolean> {
   const linkSource = await lstat(from)
   const saved = await lstat(to)
-  // KEEP: only a partial-save check follows a source link, and only the one whose raw target was recorded when its file was copied.
-  const recorded = links?.find(link => link.path === to)
-  const followed = linkSource.isSymbolicLink() && saved.isFile() && recorded !== undefined
-    && await readlink(from) === recorded.target
-  const source = followed ? await stat(from) : linkSource
+  const copiedLink = links?.find(link => link.path === to)
+  const isCopiedLink = linkSource.isSymbolicLink() && saved.isFile() && copiedLink !== undefined
+  const followsCopiedLink = isCopiedLink && await readlink(from) === copiedLink.target
+  const source = followsCopiedLink ? await stat(from) : linkSource
 
   if ((!subset || !source.isDirectory()) && (source.mode & 0o777) !== (saved.mode & 0o777)) {
     return false
@@ -267,11 +266,11 @@ async function sameKeptEntry({
         }
       }
 
-      const current = followed ? await stat(from) : await lstat(from)
+      const current = followsCopiedLink ? await stat(from) : await lstat(from)
 
       const sameFile = current.ino === source.ino && current.size === source.size
       const untouched = current.mtimeMs === source.mtimeMs && current.ctimeMs === source.ctimeMs
-      const sameLink = !followed || await readlink(from) === recorded?.target
+      const sameLink = !followsCopiedLink || await readlink(from) === copiedLink?.target
 
       return sameFile && untouched && sameLink
     } finally {
@@ -319,6 +318,11 @@ async function flushKept({ path }: { path: string }): Promise<void> {
   }
 }
 
+export const keptFilesRoot = ({ task }: { task: string }): string => join(
+  taskRuntimeDir({ task }),
+  FROM_COPY,
+)
+
 export const keptFolder = ({
   task,
   folder,
@@ -326,8 +330,7 @@ export const keptFolder = ({
   task: string
   folder: TaskFolder
 }): string => join(
-  taskRuntimeDir({ task }),
-  FROM_COPY,
+  keptFilesRoot({ task }),
   folder.temp ? 'temp' : 'runtime',
 )
 

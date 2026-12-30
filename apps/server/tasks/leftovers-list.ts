@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { titanIds } from '#store/home-migration.ts'
 import { programsInUse } from '#app/process-paths.ts'
 import { loadTitan } from '#store/store.ts'
@@ -8,7 +8,7 @@ import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { cleanupDeadline, cleanupMark, type CleanupMark } from './cleanup.ts'
-import { keptFolder } from './cleanup-save.ts'
+import { keptFilesRoot, keptFolder } from './cleanup-save.ts'
 import { folderInUse, leftoversIn, searchLinksOnce, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
@@ -180,10 +180,7 @@ export async function listLeftovers({
         folder,
         links,
         runQuietly,
-        keptRoot: dirname(keptFolder({
-          task: card.id,
-          folder,
-        })),
+        keptRoot: keptFilesRoot({ task: card.id }),
       })
 
       for (const {
