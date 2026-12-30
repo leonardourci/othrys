@@ -404,7 +404,7 @@ export function TitansSettings({
           connected={connected}
           notify={notify}
           openDocument={openDocument}
-          close={list === undefined ? close : () => setOpened(disclosureValue({
+          close={list === undefined ? close : () => setOpened(disclosureValue<Opened | undefined>({
             current: opened,
             opened: {
               kind: 'documents',
