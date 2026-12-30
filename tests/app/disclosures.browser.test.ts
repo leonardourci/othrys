@@ -111,7 +111,9 @@ test(
       'option',
       { name: /Accounts/ },
     ).first()
-      .click()
+      .hover()
+    const openSetting = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : 'Control+Enter')
+    await page.keyboard.press(openSetting)
     await page.locator('.settings-route').waitFor()
     await page.keyboard.press(shortcut)
     await page.locator('.settings-route').waitFor({ state: 'hidden' })
