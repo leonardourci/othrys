@@ -373,7 +373,13 @@ export function createCompactionControl({
               return
             }
 
-            if (compactionBusy({ card: loadTitan({ titanId }).state.cards[id] })) {
+            const current = loadTitan({ titanId }).state.cards[id]
+
+            if (!current?.compaction?.inputs.some(held => held.id === input.id)) {
+              continue
+            }
+
+            if (compactionBusy({ card: current })) {
               return
             }
 
