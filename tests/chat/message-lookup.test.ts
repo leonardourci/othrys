@@ -50,6 +50,6 @@ test(
     const second = await titan.owner({ args })
 
     expect(second.message).toBe(first.message)
-    expect(second.duplicate).toBe(true)
+    expect(second.duplicate).toBe('event id already applied; nothing appended')
   },
 )
