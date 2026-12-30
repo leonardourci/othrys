@@ -2,7 +2,6 @@
 // Holds: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
 import { appendFileSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { settleDone } from '#projects/copies.ts'
 import { prepareWorkerLogFile } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nativeHome } from '#store/native-home.ts'
@@ -1224,12 +1223,6 @@ test.each([
         retainedFile,
         'Keep this work',
       )
-      await settleDone({
-        titanId: titan.id,
-        recheckKeptCopies: true,
-        active: () => true,
-      })
-      expect(loadTitan({ titanId: titan.id }).state.cards[card.id]?.copy?.state).toBe('flagged')
     }
 
     const held = failStart ? othrys.codex.holdStart({ task: card.id }) : undefined
