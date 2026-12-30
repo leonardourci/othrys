@@ -28,7 +28,7 @@ export interface DispatchEnvelope {
   patch: Fields
 }
 
-export const DISPATCH_HELP_LINE = ['Run `othrys rule schema` for every field and allowed value']
+export const DISPATCH_HELP_LINE = ['Read dispatch in settings.json and run `othrys setup check` to check an edit']
 
 const ENVELOPE_FIELDS = [
   'version',
@@ -356,7 +356,7 @@ export async function applyDispatch({
         inform({
           audience: 'agent',
           reason: 'Dispatch settings applied directly; confirmation is no longer needed',
-          clear: 'Use othrys rule show to inspect dispatch settings',
+          clear: 'Read dispatch in settings.json to inspect dispatch settings',
         })
       }
 
@@ -508,7 +508,7 @@ export async function resolveProposal({
   if (titanActor({ actor: meta.actor })) {
     inform({
       reason: 'Dispatch proposal answered by an agent',
-      clear: 'othrys rule show',
+      clear: 'Read dispatch in settings.json',
     })
   }
 
