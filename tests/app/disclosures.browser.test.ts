@@ -17,6 +17,7 @@ for (const activation of [
     `a start menu closes on repeated ${activation} and opens again`,
     async () => {
       const titan = await othrys.titan()
+      await titan.chat({ text: 'Planning release notes' })
       const page = await openTitan({
         port: othrys.port(),
         titanId: titan.id,
@@ -76,6 +77,7 @@ test(
   'the Settings shortcut closes the current Settings page on its second press',
   async () => {
     const titan = await othrys.titan()
+    await titan.chat({ text: 'Planning release notes' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -93,6 +95,7 @@ test(
   'the Settings shortcut closes Settings that the Oracle opened with a search query',
   async () => {
     const titan = await othrys.titan()
+    await titan.chat({ text: 'Planning release notes' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -106,10 +109,10 @@ test(
     await oracle.getByRole(
       'combobox',
       { name: 'Oracle' },
-    ).fill('Accounts')
+    ).fill('Models')
     await oracle.getByRole(
       'option',
-      { name: /Accounts/ },
+      { name: /Models/ },
     ).first()
       .hover()
     const openSetting = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : 'Control+Enter')
@@ -124,11 +127,18 @@ test(
   'a Select and a Popover close on a repeated press of their opener',
   async () => {
     const titan = await othrys.titan()
+    await titan.chat({ text: 'Planning release notes' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
-    const popover = page.locator('button[aria-haspopup="dialog"][aria-expanded]:visible').first()
+    const popover = page.getByRole(
+      'button',
+      {
+        name: 'Add to message',
+        exact: true,
+      },
+    ).first()
     await popover.click()
     expect(await popover.getAttribute('aria-expanded')).toBe('true')
     await popover.click()
@@ -137,10 +147,13 @@ test(
     expect(await popover.getAttribute('aria-expanded')).toBe('true')
     await page.keyboard.press('Escape')
 
-    const shortcut = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+,' : 'Control+,')
-    await page.keyboard.press(shortcut)
-    await page.locator('.settings-route').waitFor()
-    const select = page.locator('.settings-route [role="combobox"][aria-haspopup="listbox"]:visible').first()
+    const select = page.getByRole(
+      'combobox',
+      {
+        name: 'Effort',
+        exact: true,
+      },
+    ).first()
     await select.click()
     expect(await select.getAttribute('aria-expanded')).toBe('true')
     await select.click()
@@ -151,14 +164,29 @@ test(
 )
 
 test(
-  'a Titan header menu closes on a repeated right click and on a left click, and opens again',
+  'a Titan menu closes on a repeated right click and on a left click, and opens again',
   async () => {
     const titan = await othrys.titan()
+    await titan.chat({ text: 'Planning release notes' })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Repeated menu',
+      ],
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
     })
-    const head = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat header.titan-head`)
+    const head = page.getByRole(
+      'button',
+      {
+        name: /^Repeated menu(?:, stopped)?$/,
+        exact: true,
+      },
+    )
     const bounds = await head.boundingBox()
 
     if (!bounds) {
@@ -166,17 +194,17 @@ test(
     }
 
     const otherSide = {
-      x: bounds.width - 4,
+      x: 4,
       y: 4,
     }
-    const menu = head.getByRole(
+    const menu = page.getByRole(
       'menu',
       { name: /menu$/ },
     )
     const edge = {
       button: 'right',
       position: {
-        x: 4,
+        x: bounds.width - 4,
         y: 4,
       },
     } as const
@@ -199,6 +227,7 @@ test(
   'the schedules shortcut closes its window on the next press',
   async () => {
     const titan = await othrys.titan()
+    await titan.chat({ text: 'Planning release notes' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
