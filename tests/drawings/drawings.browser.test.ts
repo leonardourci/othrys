@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/app, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan’s message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses,nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, the Othrys header stays above an open drawing and keeps taking presses, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
 import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -196,10 +196,7 @@ test.for([
       'heading',
       { name: 'A, B or C' },
     ).waitFor()
-    const navigation = page.getByRole(
-      'banner',
-      { name: 'Othrys navigation' },
-    )
+    const navigation = page.locator('header[aria-label="Othrys navigation"]')
     const pictures = join(
       othrysHome(),
       'screenshots',
