@@ -174,6 +174,7 @@ describe(
             'serve',
             'runner',
             'setup',
+            'help',
           ].includes(argv[0]!)
 
           if (argv[0] === 'setup') {
@@ -635,7 +636,7 @@ describe(
           ],
         })
         expect(unregistered.status).toBe(1)
-        expect(unregistered.stderr).toContain('Run `othrys account list`')
+        expect(unregistered.stderr).toContain('Read accounts in settings.json')
 
         const refusedAsJson = await run({
           args: [
@@ -1717,10 +1718,7 @@ describe(
         for (const args of [
           [
             'task',
-            'rename',
-            'anything',
-            '--title',
-            'Changed',
+            'not-a-real-action',
           ],
           [
             'column',
