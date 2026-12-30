@@ -633,6 +633,7 @@ test.each([
   { ending: 'finish' },
   { ending: 'fail' },
   { ending: 'unfinished' },
+  { ending: 'no pass' },
 ] as const)(
   'a typed /compact saves first and still compacts after a $ending pass',
   async ({ ending }) => {
@@ -661,7 +662,7 @@ test.each([
     })
     expect(finishedCompactions({ titan })).toBe(0)
 
-    if (ending !== 'unfinished') {
+    if (ending !== 'no pass') {
       const pass = await titan.owner({
         args: [
           'titan',
@@ -669,23 +670,26 @@ test.each([
           'start',
         ],
       })
-      await titan.owner({
-        args: ending === 'finish'
-          ? [
-            'titan',
-            'inscribe',
-            'finish',
-            '--through',
-            String(pass.through),
-          ]
-          : [
-            'titan',
-            'inscribe',
-            'fail',
-            '--error',
-            'Cannot save memory',
-          ],
-      })
+
+      if (ending !== 'unfinished') {
+        await titan.owner({
+          args: ending === 'finish'
+            ? [
+              'titan',
+              'inscribe',
+              'finish',
+              '--through',
+              String(pass.through),
+            ]
+            : [
+              'titan',
+              'inscribe',
+              'fail',
+              '--error',
+              'Cannot save memory',
+            ],
+        })
+      }
     }
 
     saving.release()
@@ -697,6 +701,7 @@ test.each([
     expect(session.received.filter(text => text === '/compact')).toHaveLength(1)
     const before = session.received.findIndex(text => text.includes(ask))
     expect(before).toBeLessThan(session.received.indexOf('/compact'))
+    expect(loadTitan({ titanId: titan.id }).state.historyMilestones?.some(pass => pass.kind === 'inscribe' && pass.state === 'finished') ?? false).toBe(ending === 'finish')
   },
 )
 
@@ -748,6 +753,7 @@ test(
       check: () => finishedCompactions({ titan }) === 1,
     })
     await idle({ titan })
+    await othrys.restart({ restored: titan })
     await titan.chat({ text: 'Continue after the save' })
     await idle({ titan })
     const failed = await titan.owner({
@@ -770,6 +776,6 @@ test(
     })
     await titan.chat({ text: 'Continue after the failed save' })
     await idle({ titan })
-    expect(session.received.filter(text => text === '/compact')).toHaveLength(1)
+    expect(finishedCompactions({ titan })).toBe(1)
   },
 )
