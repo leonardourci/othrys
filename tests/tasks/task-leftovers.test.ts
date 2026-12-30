@@ -749,6 +749,41 @@ test(
         worktree,
       ],
     })
+    write({
+      root: worktree,
+      files: { 'worktree-only.txt': 'reflog-only work' },
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'add',
+        '.',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'commit',
+        '-q',
+        '-m',
+        'Worktree history',
+      ],
+    })
+    const worktreeCommit = git({
+      cwd: worktree,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    git({
+      cwd: worktree,
+      args: [
+        'reset',
+        '--hard',
+        'HEAD~1',
+      ],
+    })
     pushedClone({
       path: join(
         temp,
@@ -943,6 +978,31 @@ test(
       check: async () => (await cleanupLines({ task: id })).at(-1),
     })
     expect(line.status).toBe('cleaned')
+    const commonProject = titan.folder({ name: 'cleaned' })
+    git({
+      cwd: commonProject,
+      args: [
+        'reflog',
+        'expire',
+        '--expire=now',
+        '--expire-unreachable=now',
+        '--all',
+      ],
+    })
+    git({
+      cwd: commonProject,
+      args: [
+        'gc',
+        '--prune=now',
+      ],
+    })
+    expect(git({
+      cwd: commonProject,
+      args: [
+        'show',
+        `${worktreeCommit}:worktree-only.txt`,
+      ],
+    })).toBe('reflog-only work')
     const worktreeRestore = /`(git .+?)`/.exec(readFileSync(
       join(
         saved,

@@ -641,7 +641,6 @@ async function clean({
             path,
             links,
             to: kept,
-            runQuietly,
           }) : undefined,
         }) : ACTIVE_AGAIN
       } catch (error) {

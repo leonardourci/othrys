@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { constants, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, lstatSync, mkdirSync } from 'node:fs'
 import { cp, readdir, lstat, mkdir, readlink, stat, open } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { checkSavedWork, saveDiscardedWork, savedWorkText } from '#projects/copy-discard.ts'
@@ -10,8 +10,13 @@ import { FROM_COPY, type TaskCopy } from '#projects/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical, taskRuntimeDir, within } from '#store/paths.ts'
 import { replaceFile, syncDirectory } from '#store/storage.ts'
-import type { RunQuietly } from './run-quietly.ts'
 import { linksInto, type Leftover, type TaskFolder } from './leftovers.ts'
+
+const COMPARE_BYTES = 64 * 1024
+const PRIVATE = {
+  recursive: true,
+  mode: 0o700,
+}
 
 interface KeptLink {
   path: string
@@ -32,19 +37,13 @@ async function copyKeptEntry({
   const entry = await lstat(from)
   await mkdir(
     dirname(to),
-    {
-      recursive: true,
-      mode: 0o700,
-    },
+    PRIVATE,
   )
 
   if (entry.isDirectory()) {
     await mkdir(
       to,
-      {
-        recursive: true,
-        mode: 0o700,
-      },
+      PRIVATE,
     )
 
     for (const name of await readdir(from)) {
@@ -66,7 +65,13 @@ async function copyKeptEntry({
   }
 
   if (entry.isSymbolicLink()) {
-    const target = await stat(from).catch(() => undefined)
+    const target = await stat(from).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return undefined
+      }
+
+      throw error
+    })
 
     const destination = canonical({ path: from })
 
@@ -86,7 +91,7 @@ async function copyKeptEntry({
     if (!target?.isFile()) {
       throw new TitanError({
         code: 'COPY_FAILED',
-        message: `the symbolic link ${from} does not lead to a regular file; its folder was kept`,
+        message: `a symbolic link does not lead to a regular file; its folder was kept (${basename(from)})`,
       })
     }
 
@@ -105,6 +110,128 @@ async function copyKeptEntry({
       mode: constants.COPYFILE_FICLONE,
     },
   )
+}
+
+// KEEP: Git refreshes object timestamps during readback, so metadata checks compare contents.
+async function sameKeptEntry({
+  from,
+  to,
+}: {
+  from: string
+  to: string
+}): Promise<boolean> {
+  const source = await lstat(from)
+  const saved = await lstat(to)
+
+  if ((source.mode & 0o777) !== (saved.mode & 0o777)) {
+    return false
+  }
+
+  if (source.isSymbolicLink()) {
+    return saved.isSymbolicLink() && await readlink(from) === await readlink(to)
+  }
+
+  if (source.isDirectory()) {
+    if (!saved.isDirectory()) {
+      return false
+    }
+
+    const names = (await readdir(from)).sort()
+    const keptNames = (await readdir(to)).sort()
+
+    if (names.length !== keptNames.length || names.some((
+      name,
+      index,
+    ) => name !== keptNames[index])) {
+      return false
+    }
+
+    for (const name of names) {
+      if (!await sameKeptEntry({
+        from: join(
+          from,
+          name,
+        ),
+        to: join(
+          to,
+          name,
+        ),
+      })) {
+        return false
+      }
+    }
+
+    return true
+  }
+
+  if (!source.isFile() || !saved.isFile() || source.size !== saved.size) {
+    return false
+  }
+
+  const left = await open(
+    from,
+    'r',
+  )
+
+  try {
+    const right = await open(
+      to,
+      'r',
+    )
+
+    try {
+      const sourceBytes = Buffer.alloc(COMPARE_BYTES)
+      const savedBytes = Buffer.alloc(COMPARE_BYTES)
+
+      for (let position = 0; position < source.size; position += COMPARE_BYTES) {
+        const length = Math.min(
+          COMPARE_BYTES,
+          source.size - position,
+        )
+        const [
+          readSource,
+          readSaved,
+        ] = await Promise.all([
+          left.read(
+            sourceBytes,
+            0,
+            length,
+            position,
+          ),
+          right.read(
+            savedBytes,
+            0,
+            length,
+            position,
+          ),
+        ])
+
+        const complete = readSource.bytesRead === length && readSaved.bytesRead === length
+        const identical = sourceBytes.subarray(
+          0,
+          length,
+        ).equals(savedBytes.subarray(
+          0,
+          length,
+        ))
+
+        if (!complete || !identical) {
+          return false
+        }
+      }
+
+      const current = await lstat(from)
+
+      const sameFile = current.ino === source.ino && current.size === source.size
+      const untouched = current.mtimeMs === source.mtimeMs && current.ctimeMs === source.ctimeMs
+
+      return sameFile && untouched
+    } finally {
+      await right.close()
+    }
+  } finally {
+    await left.close()
+  }
 }
 
 async function flushKept({ path }: { path: string }): Promise<void> {
@@ -183,9 +310,7 @@ export async function saveLeftover({
   path,
   links,
   to,
-  runQuietly,
 }: {
-  runQuietly: RunQuietly
   to: string
   task: string
   folder: TaskFolder
@@ -221,10 +346,7 @@ export async function saveLeftover({
     )
     mkdirSync(
       directory,
-      {
-        recursive: true,
-        mode: 0o700,
-      },
+      PRIVATE,
     )
     replaceFile({
       path: join(
@@ -290,10 +412,7 @@ export async function saveLeftover({
 
     mkdirSync(
       to,
-      {
-        recursive: true,
-        mode: 0o700,
-      },
+      PRIVATE,
     )
 
     const gitDirectory = await git({
@@ -311,117 +430,125 @@ export async function saveLeftover({
       })
     }
 
-    const checkpoint = join(
-      taskRuntimeDir({ task }),
-      'cleanup-git-started',
-    )
-    writeFileSync(
-      checkpoint,
-      '',
-    )
-
-    try {
-      if (clone) {
-        await cp(
-          join(
-            path,
-            '.git',
-          ),
-          join(
-            to,
-            '.git',
-          ),
-          {
-            recursive: true,
-            preserveTimestamps: true,
-            verbatimSymlinks: true,
-            mode: constants.COPYFILE_FICLONE,
-          },
-        )
-      }
-
-      const project = clone ? to : common!
-      const checked = await checkSavedWork({
-        path,
-        task,
-        project,
-        saved,
-      })
-      const readable = await git({
-        cwd: project,
+    if (!clone) {
+      const reflog = await git({
+        cwd: path,
         args: [
-          'fsck',
-          '--full',
+          'reflog',
+          'show',
+          '--format=%H',
+          'HEAD',
         ],
       })
 
-      if (checked || !readable.ok) {
+      if (!reflog.ok) {
         throw new TitanError({
           code: 'COPY_FAILED',
-          message: checked ?? 'its saved Git objects could not be read back',
+          message: 'git cannot read its worktree history',
         })
       }
 
-      replaceFile({
-        path: join(
-          to,
-          'saved-work.md',
-        ),
-        text: `${savedWorkText({
-          ref: saved.ref!,
-          task,
-          project: basename(project) === '.git' ? dirname(project) : project,
-        })}\n`,
+      for (const commit of new Set(reflog.out.split('\n').filter(Boolean))) {
+        const kept = await git({
+          cwd: path,
+          args: [
+            '-c',
+            'core.fsync=all',
+            'update-ref',
+            '--no-deref',
+            `refs/othrys/kept-worktrees/${task}/${commit}`,
+            commit,
+          ],
+        })
+
+        if (!kept.ok) {
+          throw new TitanError({
+            code: 'COPY_FAILED',
+            message: 'git could not keep its worktree history',
+          })
+        }
+      }
+    }
+
+    const metadata = join(
+      to,
+      clone ? '.git' : 'worktree-git',
+    )
+    await cp(
+      gitDirectory.out,
+      metadata,
+      {
+        recursive: true,
+        preserveTimestamps: true,
+        verbatimSymlinks: true,
+        mode: constants.COPYFILE_FICLONE,
+      },
+    )
+    const project = clone ? to : common!
+    const checked = await checkSavedWork({
+      path,
+      task,
+      project,
+      saved,
+    })
+    const readable = await git({
+      cwd: project,
+      args: [
+        'fsck',
+        '--full',
+      ],
+    })
+
+    if (checked || !readable.ok) {
+      throw new TitanError({
+        code: 'COPY_FAILED',
+        message: checked ?? 'its saved Git objects could not be read back',
       })
-      await takeOutFiles({
-        path,
-        inside: '',
-        copy,
-        task,
-        links,
-        builds: false,
-        tooBig: leftOut,
+    }
+
+    replaceFile({
+      path: join(
         to,
-        linkFolder: folder,
-        leaveLink: false,
-        copyEntry,
-      })
-
-      await finish()
-
-      const latest = await checkSavedWork({
-        path,
+        'saved-work.md',
+      ),
+      text: `${savedWorkText({
+        ref: saved.ref!,
         task,
-        project,
-        saved,
-      })
-      const changedGit = await runQuietly({
-        command: 'find',
-        args: [
-          gitDirectory.out,
-          '(',
-          '-newer',
-          checkpoint,
-          '-o',
-          '-cnewer',
-          checkpoint,
-          ')',
-          '-print',
-          '-quit',
-        ],
-      })
+        project: basename(project) === '.git' ? dirname(project) : project,
+      })}\n`,
+    })
+    await takeOutFiles({
+      path,
+      inside: '',
+      copy,
+      task,
+      links,
+      builds: false,
+      tooBig: leftOut,
+      to,
+      linkFolder: folder,
+      leaveLink: false,
+      copyEntry,
+    })
 
-      if (latest || changedGit) {
-        throw new TitanError({
-          code: 'COPY_FAILED',
-          message: latest ?? 'its Git data changed while its work was saved',
-        })
-      }
-    } finally {
-      rmSync(
-        checkpoint,
-        { force: true },
-      )
+    await finish()
+
+    const latest = await checkSavedWork({
+      path,
+      task,
+      project,
+      saved,
+    })
+    const unchangedGit = await sameKeptEntry({
+      from: gitDirectory.out,
+      to: metadata,
+    })
+
+    if (latest || !unchangedGit) {
+      throw new TitanError({
+        code: 'COPY_FAILED',
+        message: latest ?? 'its Git data changed while its work was saved',
+      })
     }
 
     return
