@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import type { SavedNote } from '#chat/note-reference.ts'
 import { FollowingNotes } from './following-notes.tsx'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -13,7 +14,7 @@ import { useCovered } from '#web-shared/covered.tsx'
 import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { focusChatComposer } from '#web-chat/composer-shortcut.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
-import { DrawingBar, shownScheme, type Base } from './drawing-bar.tsx'
+import { DrawingBar, shownScheme, StartOverButton, type Base } from './drawing-bar.tsx'
 import { drawingMark, markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
 import { DrawingPage, type Choice, type Mark, type Place, type ShownPlace } from './drawing-page.tsx'
 
@@ -37,8 +38,9 @@ function VersionPicker({
   const control = useRef<HTMLButtonElement>(null)
   const [
     open,
-    setOpen,
-  ] = useState(false)
+    toggleOpen,
+    closeOpen,
+  ] = useDisclosure({ initial: false })
   const age = ({ version }: { version: Version }) => relativeTime({
     at: version.at,
     now,
@@ -51,13 +53,18 @@ function VersionPicker({
         className="min-h-0 shrink-0 border-0 px-1.5 py-1 text-muted max-phone:-ml-1.5"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={toggleOpen}
       >
         {versionLabel({ version: shown })} · {age({ version: shown })}
         <Icon name="chevron_down" size={ICON_SIZE.inline} />
       </Button>
       {open && (
-        <ContextMenu label="Versions" anchor={control} close={() => setOpen(false)}>
+        <ContextMenu
+          label="Versions"
+          anchor={control}
+          opener={control}
+          close={closeOpen}
+        >
           {versions.toReversed().map(version => (
             <Button
               key={version.number}
@@ -173,6 +180,10 @@ export function DrawingView({
     ...current,
     ...next,
   }))
+  const [
+    starts,
+    setStarts,
+  ] = useState(0)
   const commenting = base.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const covered = useCovered()
@@ -311,6 +322,13 @@ export function DrawingView({
     showVersion({})
   }
 
+  const letGoOfCommentPlace = () => showVersion({ version })
+
+  const startOver = () => {
+    letGoOfCommentPlace()
+    setStarts(count => count + 1)
+  }
+
   const bar = <DrawingBar base={base} change={change} />
 
   return (
@@ -328,6 +346,7 @@ export function DrawingView({
           />
         </div>
         {!phone && bar}
+        <StartOverButton startOver={startOver} />
         <IconButton
           icon="close"
           label="Close drawing"
@@ -345,6 +364,7 @@ export function DrawingView({
       <div className={`flex min-h-0 flex-1 ${narrow ? 'justify-center bg-raised' : ''} ${wide ? 'overflow-x-auto' : ''}`}>
         {page.current && (
           <DrawingPage
+            key={starts}
             title={drawing.title}
             address={page.current}
             base={{

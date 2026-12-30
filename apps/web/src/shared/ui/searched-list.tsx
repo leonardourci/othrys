@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { composing } from '#web-shared/ime.ts'
 import { useTouch } from '#web-shared/screen.ts'
-import { SearchBar } from './search-bar.tsx'
+import { SearchBar, clearOnEscape } from './search-bar.tsx'
 
 const STEPS: Record<string, number> = {
   ArrowDown: 1,
@@ -101,15 +100,6 @@ export function SearchedList({
     [pending],
   )
 
-  const empty = ({ event }: { event: KeyboardEvent }) => {
-    if (event.key === 'Escape' && query && !composing({ event: event.nativeEvent })) {
-      event.preventDefault()
-      event.stopPropagation()
-      type({ query: '' })
-      field.current?.focus()
-    }
-  }
-
   const keys = ({ event }: { event: KeyboardEvent }) => {
     if (!open) {
       return
@@ -141,7 +131,17 @@ export function SearchedList({
   const nothing = query.trim() !== '' && hits === 0
 
   return (
-    <div className={fill} onKeyDown={event => empty({ event })}>
+    <div
+      className={fill}
+      onKeyDown={event => clearOnEscape({
+        event,
+        query,
+        clear: () => {
+          type({ query: '' })
+          field.current?.focus()
+        },
+      })}
+    >
       <div className={`flex gap-2 ${inline ? 'relative z-1 pb-2' : 'flex-none px-4 pt-2.5 pb-1.5'}`}>
         <div className="min-w-0 flex-1">
           <SearchBar

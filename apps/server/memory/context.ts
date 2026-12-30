@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { memoryPath } from './files.ts'
+import { START_MEMORY_TOKENS } from './names.ts'
+import { BLOCK_START } from './notes.ts'
 
-export const MEMORY_CONTEXT_TOKENS = 7500
 export const WORKER_MEMORY_CONTEXT_TOKENS = 12000
 export const MEMORY_CONTEXT_INSTRUCTIONS = 'Othrys supplies the current saved memory from the files below. This snapshot replaces earlier memory snapshots. Omitted entries remain available at the paths shown; read or edit the files when needed.'
 export const MEMORY_CHANGE_INSTRUCTIONS = 'Othrys supplies changes to saved memory. Added lines replace removed lines; unlisted memory still applies.'
@@ -31,7 +32,7 @@ const memoryHeader = ({ file }: { file: string }) => `Memory file ${memoryPath({
 
 export function memoryContextParts({
   memory,
-  tokens = MEMORY_CONTEXT_TOKENS,
+  tokens = START_MEMORY_TOKENS,
 }: {
   memory: MemoryText[]
   tokens?: number
@@ -56,9 +57,17 @@ export function memoryContextParts({
     ) => bytes + Buffer.byteLength(file.overflow),
     0,
   )
-  let remaining = Math.max(
+  const limit = tokens * MEMORY_BYTES_PER_TOKEN
+  const textBytes = memory.reduce(
+    (
+      bytes,
+      { text },
+    ) => bytes + Buffer.byteLength(text),
     0,
-    tokens * MEMORY_BYTES_PER_TOKEN - pathBytes,
+  )
+  let remaining = textBytes <= limit ? Infinity : Math.max(
+    0,
+    limit - pathBytes,
   )
   const parts = new Map<string, string>()
 
@@ -89,7 +98,7 @@ export function memoryContextParts({
     const selected: string[] = []
     const headings: string[] = []
 
-    for (const block of text.split(/(?=^[-*] |^#{1,6} )/m)) {
+    for (const block of text.split(BLOCK_START)) {
       const heading = /^(#{1,6}) [^\n]*\n*/.exec(block)
       const body = heading ? block.slice(heading[0].length) : block
 

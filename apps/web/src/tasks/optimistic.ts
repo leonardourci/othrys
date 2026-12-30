@@ -1,4 +1,4 @@
-import { newTaskRank, taskRank, firstArrangement, joinsHandOrder } from '#tasks/order.ts'
+import { newTaskRank, taskRank, listArrangement, joinsHandOrder } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -7,6 +7,11 @@ import { knownHarness } from '#agents/providers.ts'
 import { titanConfig } from '#titan/config.ts'
 import { savedView } from '#preferences/view.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
+
+const OUT_OF_LIST = {
+  arranged: undefined,
+  arrangedAt: undefined,
+}
 
 export interface Edit {
   name: string
@@ -236,42 +241,30 @@ export function optimisticState({
 
   if (name === 'task' && card) {
     if (action === 'arrange') {
-      const ranks = firstArrangement({
+      const arrangement = listArrangement({
         state,
         card,
         before: option({ flag: '--before' }),
       })
 
-      if (ranks) {
-        return {
-          ...state,
-          cards: {
-            ...state.cards,
-            ...Object.fromEntries(Object.entries(ranks).map(([
-              id,
+      return arrangement ? {
+        ...state,
+        cards: {
+          ...state.cards,
+          ...Object.fromEntries(Object.entries(arrangement.ranks).map(([
+            id,
+            rank,
+          ]) => [
+            id,
+            {
+              ...state.cards[id]!,
               rank,
-            ]) => [
-              id,
-              {
-                ...state.cards[id]!,
-                rank,
-                arranged: true,
-              },
-            ])),
-          },
-        }
-      }
-
-      return update({
-        patch: {
-          rank: taskRank({
-            state,
-            card,
-            before: option({ flag: '--before' }),
-          }),
-          arranged: true,
+              arranged: true,
+              arrangedAt: state.changedAt,
+            },
+          ])),
         },
-      })
+      } : state
     }
 
     if (action === 'parent') {
@@ -297,6 +290,7 @@ export function optimisticState({
               before,
             }) : card.rank,
             arranged: placed ? true : undefined,
+            arrangedAt: undefined,
           },
         })
       }
@@ -308,7 +302,12 @@ export function optimisticState({
         return state
       }
 
-      return update({ patch: { parentId: parent.id } })
+      return update({
+        patch: {
+          parentId: parent.id,
+          ...OUT_OF_LIST,
+        },
+      })
     }
 
     if (action === 'rename') {
@@ -326,11 +325,29 @@ export function optimisticState({
     }
 
     if (action === 'project') {
-      return update({ patch: { project: option({ flag: '--project' }) } })
+      return update({
+        patch: {
+          project: option({ flag: '--project' }),
+          ...OUT_OF_LIST,
+        },
+      })
     }
 
     if (action === 'hide') {
       return update({ patch: { hidden: true } })
+    }
+
+    if (action === 'pin') {
+      return update({
+        patch: {
+          pinned: true,
+          hidden: false,
+        },
+      })
+    }
+
+    if (action === 'unpin') {
+      return update({ patch: { pinned: undefined } })
     }
 
     if (action === 'brief') {

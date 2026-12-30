@@ -7,7 +7,8 @@ import { privateDir, replaceFile } from '#store/storage.ts'
 import { recordBackup } from '#store/backups.ts'
 import { titanLimit } from '#titan/limit.ts'
 import { readMemory, saveMemory, titanArchiveFile } from './files.ts'
-import { ARCHIVE_FILE } from './names.ts'
+import { homePath } from './limits.ts'
+import { ARCHIVE_FILE, OWNER_FILE, WORKERS_FILE } from './names.ts'
 
 const SECTION_START = /^(?=## )/m
 const SOURCE = /^## (poleis|titans|projects)\/([^\s/]+?)(?:\/memory)?(?:\.md)?(?=\s|$)/
@@ -150,4 +151,50 @@ export function splitArchive(): string | undefined {
   const files = [...moved.keys()].map(titanId => `memory/${titanArchiveFile({ titanId })}`)
 
   return `Moved archived memories to ${files.join(' and ')}; the archive as it was is in ${copy}`
+}
+
+export interface ArchivedNote {
+  file: string
+  text: string
+  why: string
+}
+
+export function archiveNotes({
+  titanId,
+  notes,
+  today,
+}: {
+  titanId: string
+  notes: ArchivedNote[]
+  today: string
+}): void {
+  for (const [
+    file,
+    kept,
+  ] of Map.groupBy(
+      notes,
+      ({ file }) => file,
+    )) {
+    const shared = file === OWNER_FILE || file === WORKERS_FILE
+    const archive = shared ? ARCHIVE_FILE : titanArchiveFile({ titanId })
+    const heading = `## ${shared ? file : homePath({ file })}`
+    const sections = (readMemory({ file: archive }) || HEADING).split(SECTION_START)
+      .map(section => section.trimEnd())
+    const lines = kept.map(({
+      text,
+      why,
+    }) => `${text} (archived ${today}: ${why})`).join('\n')
+    const held = sections.findIndex(section => section.split('\n')[0]!.trimEnd() === heading)
+
+    if (held === -1) {
+      sections.push(`${heading}\n\n${lines}`)
+    } else {
+      sections[held] += `\n${lines}`
+    }
+
+    saveMemory({
+      file: archive,
+      text: `${sections.join('\n\n')}\n`,
+    })
+  }
 }

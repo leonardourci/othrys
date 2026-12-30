@@ -962,7 +962,16 @@ test(
         '--full',
       ],
     })
-    expect(restored.rank ?? restored.createdSeq).toBeGreaterThan(later.rank ?? later.createdSeq)
+    const { task: laterRestored } = await titan.owner({
+      args: [
+        'task',
+        'show',
+        'later',
+        '--full',
+      ],
+    })
+    expect(restored.rank ?? restored.createdSeq)
+      .toBeGreaterThan(laterRestored.rank ?? laterRestored.createdSeq)
 
     const earlierArrangement = await titan.owner({
       args: [

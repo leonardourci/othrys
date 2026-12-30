@@ -1,3 +1,4 @@
+import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { ComposerAction, ComposerBar, ComposerFrame } from './composer-ui.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { commandBytes, MAX_MESSAGE_BYTES } from '#connection/server-protocol.ts'
@@ -98,8 +99,9 @@ export function Composer({
   ] = useState(false)
   const [
     tall,
-    setTall,
-  ] = useState(false)
+    toggleTall,
+    closeTall,
+  ] = useDisclosure({ initial: false })
   const touch = useTouch()
   const enter = useEnterWay()
   const field = useRef<ComposerFieldHandle>(null)
@@ -215,7 +217,19 @@ export function Composer({
     ],
   )
 
-  const insertBlock = ({ block }: { block: string }) => field.current!.insertBlock({ block })
+  const fits = ({ text }: { text: string }) => commandBytes({
+    name: 'reply',
+    args: [
+      card,
+      commentReply({
+        draft: text,
+        comments: drafts.read().comments,
+        titanId,
+        card,
+      }),
+      crypto.randomUUID(),
+    ],
+  }) <= MAX_MESSAGE_BYTES
 
   const canQueue = queue !== undefined && queue.unavailable === undefined
 
@@ -292,7 +306,7 @@ export function Composer({
       setComments({ items: comments.filter(comment => !sendableComment({ comment })) })
       drafts.flush()
       field.current?.closePickers()
-      setTall(false)
+      closeTall()
     }
 
     try {
@@ -418,7 +432,7 @@ export function Composer({
           onClick={close}
         />
       )
-        : touch && <ComposerExpand tall={expanded} toggle={() => setTall(open => !open)} />}
+        : touch && <ComposerExpand tall={expanded} toggle={toggleTall} />}
       <ComposerField
         ref={field}
         standalone={false}
@@ -426,6 +440,7 @@ export function Composer({
         id={`reply-${card}`}
         value={drafts.read().text}
         change={setDraft}
+        fits={fits}
         label={fieldLabel ?? `Reply to ${title}`}
         placeholder={placeholder ?? (title === 'Titan' ? 'Message Titan…' : 'Reply, or / for commands…')}
         onKeyDown={draftKey}
@@ -435,34 +450,7 @@ export function Composer({
         corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
       />
       <ComposerBar>
-        <ComposerAdd
-          field={field}
-          insert={({ block }) => {
-            const before = drafts.read().text
-            const next = insertBlock({ block })
-            const args = [
-              card,
-              commentReply({
-                draft: next,
-                comments: drafts.read().comments,
-                titanId,
-                card,
-              }),
-              crypto.randomUUID(),
-            ]
-
-            if (commandBytes({
-              name: 'reply',
-              args,
-            }) > MAX_MESSAGE_BYTES) {
-              write({
-                text: before,
-                caret: draftView({ text: before }).display.length,
-              })
-              throw new Error('Files and draft exceed the 64 KiB message limit. Draft kept.')
-            }
-          }}
-        />
+        <ComposerAdd field={field} />
         {!recording && settings}
         {!recording && meter}
         {stop && (
