@@ -74,11 +74,8 @@ test(
     ).waitFor()
     await othrys.restart({ restored: titan })
     await page.reload()
-    const restored = await openCard({
-      page,
-      titan,
-      key: 'fence',
-    })
+    const restored = card
+    await restored.waitFor()
     const restoredPicker = restored.locator('[aria-label="Worker agent"]')
     await expect.poll(() => restoredPicker.innerText()).toMatch(/opus/i)
     await restoredPicker.getByRole(
