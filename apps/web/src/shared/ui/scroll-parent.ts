@@ -1,9 +1,36 @@
-export function scrollParent({ element }: { element: HTMLElement }) {
+const SCROLLS = /auto|scroll/
+
+const parentWhere = ({
+  element,
+  matches,
+}: {
+  element: HTMLElement
+  matches({ parent }: { parent: HTMLElement }): boolean
+}) => {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) {
+    if (SCROLLS.test(getComputedStyle(parent).overflowY) && matches({ parent })) {
       return parent
     }
   }
 
   return null
 }
+
+export const scrollParent = ({ element }: { element: HTMLElement }) => parentWhere({
+  element,
+  matches: () => true,
+})
+
+// The parent a wheel turned over the element would move: a list at its end hands the wheel on.
+export const wheelParent = ({
+  element,
+  down,
+}: {
+  element: HTMLElement
+  down: boolean
+}) => parentWhere({
+  element,
+  matches: ({ parent }) => down
+    ? parent.scrollTop + parent.clientHeight < parent.scrollHeight - 1
+    : parent.scrollTop > 0,
+})
