@@ -753,10 +753,16 @@ test.each([
       compacting: true,
       compactTo: 1000,
     })
-    await turn({
-      titan,
-      text: '/compact',
+    expect(session.received).toHaveLength(1)
+    await titan.chat({ text: '/compact' })
+    await until({
+      what: 'the save request and native compaction to finish',
+      check: () => loadTitan({ titanId: titan.id }).state.cards.$titan?.compaction?.operations
+        .some(operation => operation.state === 'done'),
     })
+    const saving = session.received.find(text => text.includes('Run the inscribe skill now'))
+    expect(saving).toBeDefined()
+    expect(saving?.includes('Reran the flaky check.')).toBe(!silent)
     const first = await turn({
       titan,
       text: 'Status?',
@@ -772,7 +778,7 @@ test.each([
       'Status?',
       'Anything new?',
     ].some(sent => text.includes(sent)))).toEqual([])
-    expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
+    expect(first.heard).not.toContain('Reran the flaky check.')
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)
   },

@@ -452,6 +452,7 @@ test(
         'start',
       ],
     })
+    compactNext({ titan })
     await titan.owner({
       args: [
         'titan',
@@ -461,6 +462,11 @@ test(
         String(previous.through),
       ],
     })
+    await until({
+      what: 'the seed save to compact',
+      check: () => compactions({ titan })[0]?.state === 'done',
+    })
+    await idle({ titan })
     const held = holdPass({ titan })
     const saving = othrys.claude.plan({
       titan: titan.id,
@@ -525,7 +531,7 @@ test(
           const state = stateOf({ titan })
           const automaticPass = state.historyMilestones?.find(item => item.id === automatic.id)
           const manualPass = state.historyMilestones?.find(item => item.id === manual.milestone)
-          const operations = compactions({ titan })
+          const operations = compactions({ titan }).slice(1)
           const passesEnded = automaticPass?.state === 'failed' && manualPass?.state === 'finished'
           const compactedOnce = operations.length === 1 && operations[0]?.state === 'done'
           const chat = othrys.home().scopes[titan.id]?.queue?.chat
@@ -583,9 +589,12 @@ test(
         state: 'failed',
       },
     ])
-    expect(compactions({ titan }).map(operation => operation.state)).toEqual(['done'])
-    expect(session.received.filter(text => text === '/compact')).toHaveLength(1)
-    expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations).toMatchObject([
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual([
+      'done',
+      'done',
+    ])
+    expect(session.received.filter(text => text === '/compact')).toHaveLength(2)
+    expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations.slice(1)).toMatchObject([
       {
         trigger: 'manual',
         state: 'done',
@@ -762,6 +771,7 @@ test.each([
         `saved-${ending}`,
       ],
     })
+    compactNext({ titan })
     await titan.owner({
       args: [
         'titan',
@@ -773,6 +783,11 @@ test.each([
         String(previous.through),
       ],
     })
+    await until({
+      what: 'the seed save to compact',
+      check: () => compactions({ titan })[0]?.state === 'done',
+    })
+    await idle({ titan })
     const held = holdPass({ titan })
     compactNext({ titan })
     othrys.claude.plan({
@@ -820,7 +835,7 @@ test.each([
 
     held.release()
     await done({ titan })
-    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(2)
     expect(passes({ titan })[0].state).toBe('failed')
     const next = await titan.owner({
       args: [
