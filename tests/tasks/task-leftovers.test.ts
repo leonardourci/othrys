@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks, apps/server/projects
-// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer. The copy of a closed task is saved, checked and removed, its card's command brings the work back, a copy that changes during its save or whose save cannot be read back stays, and a server killed in between leaves the copy or the save. Files Git ignores and new files too big for it wait in the task's private `from-copy` folder, old links into a removed copy still open, and a copy that goes back to the pool keeps only what the project folder has too.
+// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer. The copy of a closed task is saved, checked and removed, its card's command brings the work back, a copy that changes during its save or whose save cannot be read back stays, and a server killed in between leaves the copy or the save. A cleanup due at a start waits for the check of the kept copies. Files Git ignores and new files too big for it wait in the task's private `from-copy` folder, old links into a removed copy still open, and a copy that goes back to the pool keeps only what the project folder has too.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -61,6 +61,7 @@ const cleanAfter = async ({ hours }: { hours: number }) => {
 }
 
 const HELD_BACK_HOURS = 1000
+const LONGER_THAN_THE_CLEANUP_LOOKS_S = 5
 
 beforeEach(() => cleanAfter({ hours: HELD_BACK_HOURS }))
 
@@ -1342,7 +1343,7 @@ test.each([
           OTHRYS_CRASH_TITAN: titan.id,
           PATH: pathWith({
             titan,
-            script,
+            script: `case "$*" in *'${copy}'*) ${script};; esac`,
           }),
         },
         stdio: 'ignore',
@@ -1400,6 +1401,49 @@ test.each([
       ),
       'utf8',
     )).toBe('unsaved')
+  },
+)
+
+test(
+  'a cleanup due at a server start waits for the check of the kept copies, whose git it would take for a program in the copy',
+  async () => {
+    const titan = await othrys.titan()
+    const { id } = await closeWithWork({
+      titan,
+      key: 'checked-late',
+    })
+    const held = join(
+      titan.folder({ name: 'held-check' }),
+      'held',
+    )
+    const path = process.env.PATH
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        process.env.PATH = pathWith({
+          titan,
+          script: `case "$*" in *untracked-files=normal*) [ -e '${held}' ] || { touch '${held}'; sleep ${LONGER_THAN_THE_CLEANUP_LOOKS_S}; };; esac`,
+        })
+        editSettings({
+          change: ({ document }) => {
+            document.global.doneAfterHours = 0
+          },
+        })
+      },
+    })
+    const line = await until({
+      what: 'the cleanup to end',
+      check: async () => (await cleanupLines({ task: id })).at(0),
+    })
+    expect(existsSync(held)).toBe(true)
+    expect(line.status).toMatch(/^cleaned/)
+    expect((await copyOf({
+      titan,
+      key: 'checked-late',
+    })).state).toBe('removed')
   },
 )
 
