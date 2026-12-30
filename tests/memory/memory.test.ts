@@ -951,7 +951,7 @@ test(
 )
 
 test(
-  'a Titan gets the notes of a project only while it has an open card, each project within its own limit',
+  'a Titan retains supplied project notes across card closure, each project within its own limit',
   async () => {
     const titan = await othrys.titan()
     writeMemory({
@@ -1019,10 +1019,10 @@ test(
     })
     await finishCard({ key: 'notes-finished-card' })
 
-    const session = await titan.chat({ text: 'Use memory for my open tasks' })
+    const session = await titan.chat({ text: 'Use memory for notes-first and notes-second' })
     const context = digestOf({
       received: session.received,
-      text: 'Use memory for my open tasks',
+      text: 'Use memory for notes-first and notes-second',
     })
     expect(context).toContain('Owner badge is clear-elm-31.')
     expect(context).toContain(`- Titan badge ${'t'.repeat(20000)}`)
@@ -1044,10 +1044,10 @@ test(
       project: projects.get('notes-resting')!,
       key: 'notes-resting-card',
     })
-    await titan.chat({ text: 'Start on the resting project' })
+    await titan.chat({ text: 'Start on notes-resting' })
     const next = digestOf({
       received: session.received,
-      text: 'Start on the resting project',
+      text: 'Start on notes-resting',
     })
     expect(next).toContain(notes({ name: 'notes-resting' }))
     expect(next).not.toContain('notes-first contract')
@@ -1171,6 +1171,15 @@ test(
       })
     }
 
+    editSettings({
+      change: ({ document }) => {
+        document.projects['notes-only'] = { titans: [titan.id] }
+      },
+    })
+    writeMemory({
+      file: 'projects/notes-only.md',
+      text: 'A folderless project uses paper fixtures.',
+    })
     const session = await titan.chat({ text: 'Read your owner notes' })
     const first = digestOf({
       received: session.received,
@@ -1181,6 +1190,13 @@ test(
       expect(first).not.toContain(`Notes for ${name}`)
     }
 
+    expect(first).not.toContain('A folderless project uses paper fixtures.')
+    await titan.chat({ text: 'notes-only needs attention' })
+    expect(digestOf({
+      received: session.received,
+      text: 'notes-only needs attention',
+    }))
+      .toContain('A folderless project uses paper fixtures.')
     await titan.chat({ text: 'Check lazy-message-copy without loading another project' })
     expect(digestOf({
       received: session.received,
@@ -1265,17 +1281,20 @@ test(
       text: 'Compact this context',
       compactTo: 100,
     })
+    const beforeCompaction = resumed.contexts?.length ?? 0
     await titan.chat({ text: 'Compact this context' })
     await until({
       what: 'the compaction finishes',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
+    expect(resumed.contexts?.slice(beforeCompaction).join('\n'))
+      .toContain('Notes for lazy-message: use the green fixture.')
     await titan.chat({ text: 'Work on lazy-message after compaction' })
     expect(digestOf({
       received: resumed.received,
       text: 'Work on lazy-message after compaction',
     }))
-      .toContain('Notes for lazy-message: use the green fixture.')
+      .not.toContain('Notes for lazy-message: use the green fixture.')
     await titan.owner({
       args: [
         'titan',

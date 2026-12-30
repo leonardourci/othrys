@@ -143,17 +143,6 @@ export function createDigestContext({
     snapshot?: boolean
     text?: string
   } = {}): Promise<string> => {
-    if (snapshot) {
-      if (compacted) {
-        loaded = false
-      }
-
-      return await render({
-        compacted,
-        snapshot: true,
-      })
-    }
-
     if (!loaded && !compacted) {
       if (!sessionAgent && typeof agent === 'function') {
         sessionAgent = agent()
@@ -162,6 +151,19 @@ export function createDigestContext({
       const recovered = await lastDigest({ agent: sessionAgent })
       previousDigest = recovered.digest
       compacted = recovered.compacted
+    }
+
+    if (snapshot) {
+      if (compacted) {
+        loaded = false
+      }
+
+      return await render({
+        previousDigest,
+        compacted,
+        snapshot: true,
+        text,
+      })
     }
 
     loaded = true

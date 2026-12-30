@@ -267,10 +267,12 @@ export function createTitanTurns({
     checkpointed = false,
     onlyTasks,
     text,
+    snapshot,
   }: {
     previousDigest?: string
     checkpointed?: boolean
     text?: string
+    snapshot?: boolean
     onlyTasks?: string[]
   } = {}) => {
     const state = loadTitan({ titanId }).state
@@ -290,6 +292,7 @@ export function createTitanTurns({
         state,
         memory: parts,
         text,
+        snapshot,
         removedParts: new Map([
           [
             'hypnos',
@@ -315,6 +318,7 @@ export function createTitanTurns({
       state,
       memory: parts,
       text,
+      snapshot,
       removedParts: new Map([
         [
           'hypnos',
@@ -343,6 +347,7 @@ export function createTitanTurns({
       main: mainAnswers({
         context: createDigestContext({
           agent: () => agent ?? loadTitan({ titanId }).state.cards[TITAN_CARD]?.agent,
+          initialDigest: opensNewSession || switched ? '' : undefined,
           render: async ({
             previousDigest,
             compacted,
@@ -364,6 +369,7 @@ export function createTitanTurns({
               previousDigest,
               checkpointed: true,
               text,
+              snapshot,
             })
 
             if (!compacted && !startsSession && !snapshot) {

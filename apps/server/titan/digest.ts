@@ -688,6 +688,7 @@ export function titanDigest({
   onlyTasks,
   removedParts,
   text,
+  snapshot = false,
 }: {
   titanId: string
   records: string
@@ -698,6 +699,7 @@ export function titanDigest({
   checkpointed?: boolean
   onlyTasks?: string[]
   text?: string
+  snapshot?: boolean
   removedParts?: ReadonlyMap<string, string>
 }): string {
   const parts = digestParts({
@@ -709,7 +711,7 @@ export function titanDigest({
   const previousId = digestId({ digest: previousDigest })
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
   const previous = previousId ? checkpoints.get(previousId) : undefined
-  const before = previous?.hashes
+  const before = snapshot ? undefined : previous?.hashes
   const omitUnstartedCards = !before && !onlyTasks
   const hashes: DigestHashes = {}
   const changed: string[] = []

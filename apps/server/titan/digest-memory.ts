@@ -21,7 +21,11 @@ export const titanMemory = ({
   tasks?: string[]
   text?: string
 }): MemoryText[] => {
-  const mentioned = ({ value }: { value: string }) => {
+  const mentioned = ({ value }: { value?: string }) => {
+    if (!value) {
+      return false
+    }
+
     const escaped = value.replace(
       /[.*+?^${}()|[\]\\]/g,
       '\\$&',
