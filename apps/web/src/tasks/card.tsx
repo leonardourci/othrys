@@ -952,7 +952,7 @@ export const TitanCard = memo(function TitanCard({
                         drawing={shown}
                         address={drawing ? undefined : drawingAddress({
                           name: shown.name,
-                          version: shown.versions.length,
+                          version: shown.versions.at(-1)!.number,
                         })}
                         now={now}
                         open={() => setOpenDrawing(disclosureValue({

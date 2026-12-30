@@ -2880,6 +2880,10 @@ test(
       page,
       id,
     })
+    // The card's tile asks for the retained version's address by its number, not by the count of versions kept.
+    const retained = loadTitan({ titanId: titan.id }).state.cards[id]!.drawings![0]!.versions[0]!
+    await page.locator(`iframe[src*="/drawings/${id}/"][src*="${retained.digest}"]`).first()
+      .waitFor({ state: 'attached' })
     const { inside } = await openDrawing({ page })
     await inside.getByRole(
       'heading',
