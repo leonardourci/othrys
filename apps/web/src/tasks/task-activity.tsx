@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { Card } from '#tasks/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { TouchSelectionLayer } from '#web-chat/touch-selection-layer.tsx'
@@ -82,6 +82,20 @@ const LIST_START = /^(?:[-*+]|\d+\.)\s/
 const entryTime = ({ at }: { at: string }) =>
   new Date(at).toDateString() === new Date().toDateString() ? clock({ at }) : shortTime({ at })
 
+const isExpanded = ({ button }: { button: HTMLButtonElement }) => button.getAttribute('aria-expanded') === 'true'
+
+function toggleLongText({ event }: { event: MouseEvent<HTMLLIElement> }) {
+  const onControl = event.target instanceof Element && event.target.closest('a, button')
+
+  if (onControl || getSelection()?.toString()) {
+    return
+  }
+
+  const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.show-more')]
+  const closes = buttons.some(button => isExpanded({ button }))
+  buttons.filter(button => isExpanded({ button }) === closes).forEach(button => button.click())
+}
+
 const entryOf = ({ target }: { target: Element }) => target.closest('[data-update]')
 
 function ActivityFilter({
@@ -137,7 +151,12 @@ const ActivityRow = memo(({
   const tone = icon === 'check' ? 'bg-raised text-green' : shown.tone
 
   return (
-    <li className="update-row border-b border-subtle px-1 py-2.75 skip-offscreen-row last:border-b-0" data-update={id} data-kind={kind}>
+    <li
+      className="update-row border-b border-subtle px-1 py-2.75 skip-offscreen-row last:border-b-0 hover:[&:has(.show-more)]:rounded-md hover:[&:has(.show-more)]:bg-hover/55"
+      data-update={id}
+      data-kind={kind}
+      onClick={event => toggleLongText({ event })}
+    >
       <UpdateLine
         icon={icon ?? shown.icon}
         label={shown.label}
@@ -199,14 +218,20 @@ export function TaskActivity({
     kind,
     setKind,
   ] = useState<ActivityKind>()
+  const [
+    oldestFirst,
+    setOldestFirst,
+  ] = useState(false)
   const entries = useMemo(
     () => activityEntries({
       cardId: card.id,
       events: list?.events ?? [],
+      oldestFirst,
     }),
     [
       card.id,
       list,
+      oldestFirst,
     ],
   )
   const shown = useMemo(
@@ -239,6 +264,15 @@ export function TaskActivity({
         inline
         beside={<ActivityFilter kind={kind} choose={({ kind }) => setKind(kind)} />}
       >
+        <div className="flex justify-end">
+          <Button
+            className="quiet px-1.5 py-0.5 text-meta text-muted"
+            aria-label={oldestFirst ? 'Show newest updates first' : 'Show oldest updates first'}
+            onClick={() => setOldestFirst(order => !order)}
+          >{oldestFirst ? 'Oldest first ↑' : 'Newest first ↓'}
+          </Button>
+        </div>
+        {hasOlder && oldestFirst && <WhenSeen load={loadOlder} />}
         {error && <p role="alert">{error} <Button onClick={retry}>Try again</Button></p>}
         {shown.length > 0 && (
           <ul role="list" className="m-0 list-none p-0">
@@ -247,7 +281,7 @@ export function TaskActivity({
             </OwnTask.Provider>
           </ul>
         )}
-        {hasOlder && <WhenSeen load={loadOlder} />}
+        {hasOlder && !oldestFirst && <WhenSeen load={loadOlder} />}
         {loading && <p className="muted" role="status">Loading activity…</p>}
         {nothing && <p className="empty">{entries.length ? 'No matching activity.' : 'No activity yet.'}</p>}
       </SearchedList>
