@@ -316,6 +316,7 @@ export function DrawingView({
   }
 
   const letGoOfCommentPlace = () => showVersion({ version })
+
   const startOver = () => {
     letGoOfCommentPlace()
     setStarts(count => count + 1)
