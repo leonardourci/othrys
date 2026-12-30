@@ -35,8 +35,7 @@ interface KeptLink {
   target: string
 }
 
-// KEEP: only these file system failures keep one folder; any other error is a defect and still stops the task's cleanup.
-const FILE_FAILURES = [
+const FAILURES_THAT_KEEP_ONE_FOLDER = [
   'EACCES',
   'EPERM',
   'ENOENT',
@@ -46,7 +45,7 @@ const FILE_FAILURES = [
 const fileFailure = ({ error }: { error: unknown }): NodeJS.ErrnoException | undefined => {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 
-  return typeof code === 'string' && FILE_FAILURES.includes(code) ? error as NodeJS.ErrnoException : undefined
+  return typeof code === 'string' && FAILURES_THAT_KEEP_ONE_FOLDER.includes(code) ? error as NodeJS.ErrnoException : undefined
 }
 
 export function isFileFailure({ error }: { error: unknown }): boolean {

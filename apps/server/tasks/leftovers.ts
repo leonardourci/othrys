@@ -306,6 +306,7 @@ function kindOf({ path }: { path: string }): LeftoverKind | undefined {
 const RELEASE_REASON = 'it holds a phone app\'s release files'
 export const NOT_IGNORED_REASON = 'git does not ignore it'
 export const NOT_A_BUILD_REASON = 'no git checkout says it is a build'
+const BARE_REPOSITORY_REASON = 'it holds a git repository without a checkout'
 const LINKED_REASON = 'a card or document links to it'
 const HOLDS_RESULTS_REASON = 'it holds a checkout, log or screenshot'
 
@@ -477,7 +478,7 @@ async function disposableDecision({
     })
 
     if (nested.bare) {
-      return { keep: 'it holds a git repository without a checkout' }
+      return { keep: BARE_REPOSITORY_REASON }
     }
 
     for (const checkout of nested.checkouts) {
@@ -492,6 +493,15 @@ async function disposableDecision({
   }
 
   if (reason === UNREADABLE_REASON && kind === 'packages') {
+    const nested = await checkoutsIn({
+      path,
+      runQuietly,
+    })
+
+    if (nested.bare) {
+      return { keep: BARE_REPOSITORY_REASON }
+    }
+
     const named = linked({
       folder,
       path,
@@ -841,7 +851,7 @@ export async function leftoversIn({
     bare: boolean
   }) => {
     if (bare) {
-      return 'it holds a git repository without a checkout'
+      return BARE_REPOSITORY_REASON
     }
 
     for (const checkout of checkouts) {

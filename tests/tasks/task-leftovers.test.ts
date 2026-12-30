@@ -4663,6 +4663,97 @@ test(
   },
 )
 
+test(
+  'installed packages holding a bare repository stay when Git cannot read the checkout around them',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'bare-in-packages'
+    const { folder } = await saveTask({
+      titan,
+      key,
+    })
+    const { id } = await titan.task({ key })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        'node_modules/pkg/index.js': 'installed',
+      },
+    })
+    const bare = join(
+      checkout,
+      'node_modules/vendored.git',
+    )
+    mkdirSync(
+      bare,
+      { recursive: true },
+    )
+    git({
+      cwd: bare,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        '.',
+      ],
+    })
+    write({
+      root: bare,
+      files: { 'payload.txt': 'unique vendored object' },
+    })
+    const object = git({
+      cwd: bare,
+      args: [
+        'hash-object',
+        '-w',
+        'payload.txt',
+      ],
+    })
+    writeFileSync(
+      join(
+        checkout,
+        '.git/index',
+      ),
+      'corrupt',
+    )
+    await close({
+      titan,
+      key,
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the packages with a bare repository to be kept',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('work: git cannot read its checkout')
+    expect(line.status).toContain('work/node_modules: it holds a git repository without a checkout')
+    expect(git({
+      cwd: bare,
+      args: [
+        'cat-file',
+        '-p',
+        object,
+      ],
+    })).toBe('unique vendored object')
+    expect(existsSync(join(
+      checkout,
+      'node_modules/pkg/index.js',
+    ))).toBe(true)
+    expect(readFileSync(
+      join(
+        checkout,
+        'new.txt',
+      ),
+      'utf8',
+    )).toBe('unique work')
+    expect(lstatSync(checkout).isSymbolicLink()).toBe(false)
+  },
+)
+
 // KEEP: the super-user reads a file with no permissions, so the failure this test needs cannot happen there.
 test.skipIf(process.getuid?.() === 0)(
   'an unreadable ignored file keeps only its own checkout while the task\'s other packages and builds still go',

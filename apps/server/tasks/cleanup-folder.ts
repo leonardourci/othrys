@@ -299,8 +299,7 @@ async function removeLeftover({
   }
 
   if (save) {
-    // KEEP: a copy that cannot be read or removed is uncertain, so it stays and never replaces the refusal being reported.
-    const discardSave = async () => {
+    const discardSaveIfPossible = async () => {
       try {
         if (kept && due() && !await inUse()) {
           await discardRedundantSave({
@@ -336,7 +335,7 @@ async function removeLeftover({
       afterSave = changed ? 'it changed while its work was saved' : await inUse()
     } catch (error) {
       putBack({ move })
-      await discardSave()
+      await discardSaveIfPossible()
       throw savedFolderFailure({
         error,
         checking: move.checking,
@@ -350,7 +349,7 @@ async function removeLeftover({
 
     if (afterSave) {
       putBack({ move })
-      await discardSave()
+      await discardSaveIfPossible()
 
       return afterSave
     }
