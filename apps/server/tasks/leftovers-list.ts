@@ -179,7 +179,8 @@ export async function listLeftovers({
   if (!task) {
     const cards = titanIds().flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
     const ownedTasks = new Set(cards.map(({ id }) => id))
-    const ownedCopies = new Set(cards.flatMap(({ copy }) => copy ? [canonical({ path: copy.path }) ?? copy.path] : []))
+    const copyPaths = cards.flatMap(({ copy }) => copy ? [copy.path] : [])
+    const ownedCopies = new Set(copyPaths.map(path => canonical({ path }) ?? path))
 
     for (const name of [
       'copies',
