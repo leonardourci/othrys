@@ -1,8 +1,6 @@
 import { memoryDir, projectFile } from '#memory/files.ts'
-import { attachedProjects, startFiles } from '#memory/limits.ts'
-import { OWNER_FILE } from '#memory/names.ts'
+import { attachedProjects, openProjects, startFiles } from '#memory/limits.ts'
 import { readNotes } from '#memory/notes.ts'
-import { matchesProject } from '#projects/identity.ts'
 import type { TitanState } from '#store/model.ts'
 import { MEMORY_CONTEXT_INSTRUCTIONS, type MemoryText } from '#memory/context.ts'
 
@@ -11,45 +9,18 @@ export const titanMemory = ({
   state,
   supplied = [],
   onlyOwner = false,
-  tasks = [],
-  text = '',
 }: {
   titanId: string
   state: TitanState
   supplied?: string[]
   onlyOwner?: boolean
-  tasks?: string[]
-  text?: string
 }): MemoryText[] => {
-  const mentioned = ({ value }: { value?: string }) => {
-    if (!value) {
-      return false
-    }
-
-    const escaped = value.replace(
-      /[.*+?^${}()|[\]\\]/g,
-      '\\$&',
-    )
-
-    return new RegExp(
-      `(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`,
-      'iu',
-    ).test(text)
-  }
-
-  const cards = Object.values(state.cards).filter(card => tasks.includes(card.id)
-    || mentioned({ value: card.id }))
-  const projects = attachedProjects({ state }).filter(project => supplied.includes(projectFile({
-    project,
-  }))
-    || mentioned({ value: project.name }) || mentioned({ value: project.path })
-    || cards.some(card => matchesProject({
-      project,
-      ref: card.project,
-    })))
-    .map(project => projectFile({ project }))
+  const open = openProjects({ state }).map(project => projectFile({ project }))
+  const attached = attachedProjects({ state }).map(project => projectFile({ project }))
+  // KEEP: Notes the session already has stay supplied, so the project's next card does not send them whole again.
+  const projects = attached.filter(file => open.includes(file) || supplied.includes(file))
   const files = new Set([
-    ...onlyOwner ? [OWNER_FILE] : startFiles({ titanId }),
+    ...startFiles({ titanId }),
     ...onlyOwner ? [] : projects,
   ])
 
@@ -63,7 +34,7 @@ export function memoryParts({ memory }: { memory: MemoryText[] }): Map<string, s
   const parts = new Map([
     [
       'memory',
-      `${MEMORY_CONTEXT_INSTRUCTIONS} This applies whatever memory your harness keeps. The owner, worker and archive files are under ${memoryDir()}. Each project and Titan keeps memory.md in its own folder. A project's notes arrive once per session or compaction, when a supplied card or message names the project, its folder or one of its task IDs. Column counts alone do not load notes; changes to notes already supplied still arrive.`,
+      `${MEMORY_CONTEXT_INSTRUCTIONS} This applies whatever memory your harness keeps. The owner, worker and archive files are under ${memoryDir()}. Each project and Titan keeps memory.md in its own folder. A project's notes are supplied while it has an open card; read its memory.md before you work on a project without one.`,
     ],
   ])
 

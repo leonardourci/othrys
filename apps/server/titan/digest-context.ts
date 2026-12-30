@@ -36,7 +36,7 @@ function digestRecord({ line }: { line: string }): {
   return undefined
 }
 
-export async function lastDigest({ agent }: { agent?: AgentRef }): Promise<{
+async function lastDigest({ agent }: { agent?: AgentRef }): Promise<{
   digest?: string
   compacted: boolean
 }> {
@@ -122,12 +122,10 @@ export function createDigestContext({
     previousDigest,
     compacted,
     snapshot,
-    text,
   }: {
     previousDigest?: string
     compacted: boolean
     snapshot?: boolean
-    text?: string
   }): Promise<string>
 }) {
   let loaded = initialDigest !== undefined
@@ -137,12 +135,21 @@ export function createDigestContext({
   return async ({
     compacted = false,
     snapshot,
-    text,
   }: {
     compacted?: boolean
     snapshot?: boolean
-    text?: string
   } = {}): Promise<string> => {
+    if (snapshot) {
+      if (compacted) {
+        loaded = false
+      }
+
+      return await render({
+        compacted,
+        snapshot: true,
+      })
+    }
+
     if (!loaded && !compacted) {
       if (!sessionAgent && typeof agent === 'function') {
         sessionAgent = agent()
@@ -153,33 +160,18 @@ export function createDigestContext({
       compacted = recovered.compacted
     }
 
-    if (snapshot) {
-      if (compacted) {
-        loaded = false
-        previousDigest = undefined
-      }
-
-      return await render({
-        previousDigest,
-        compacted,
-        snapshot: true,
-        text,
-      })
-    }
-
     loaded = true
 
     if (compacted) {
       previousDigest = undefined
     }
 
-    const rendered = await render({
+    const text = await render({
       previousDigest,
       compacted,
-      text,
     })
-    previousDigest = rendered
+    previousDigest = text
 
-    return rendered
+    return text
   }
 }
