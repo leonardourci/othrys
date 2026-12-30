@@ -4319,3 +4319,48 @@ test(
     ))).toBe(false)
   },
 )
+
+test(
+  'a checkout with a folder named like a glob is saved in one pass after the packages inside it go',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'glob-name',
+    })
+    const { id } = await titan.task({ key: 'glob-name' })
+    const checkout = join(
+      folder,
+      'work',
+    )
+    pushedClone({
+      path: checkout,
+      files: {
+        'new.txt': 'unique work',
+        '[ui]/node_modules/pkg/index.js': 'installed',
+      },
+    })
+    await close({
+      titan,
+      key: 'glob-name',
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the checkout with a glob-named folder to be cleaned',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toBe('cleaned')
+    expect(cleanedMark({ folder })).toBe(true)
+    expect(git({
+      cwd: readlinkSync(checkout),
+      args: [
+        'show',
+        `refs/othrys/discarded/${id}:new.txt`,
+      ],
+    })).toBe('unique work')
+    expect(existsSync(join(
+      readlinkSync(checkout),
+      '[ui]/node_modules',
+    ))).toBe(false)
+  },
+)

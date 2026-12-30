@@ -162,6 +162,13 @@ async function deleteAside({
   return !exists({ path: move.removing })
 }
 
+const FIND_PATTERN_CHARACTERS = /[\\*?[\]]/g
+
+const literalFindPattern = ({ path }: { path: string }): string => path.replace(
+  FIND_PATTERN_CHARACTERS,
+  '\\$&',
+)
+
 async function changedSince({
   path,
   started,
@@ -211,10 +218,12 @@ async function changedSince({
       ...changedByCleanup.flatMap(name => [
         '!',
         '-path',
-        join(
-          path,
-          name,
-        ),
+        literalFindPattern({
+          path: join(
+            path,
+            name,
+          ),
+        }),
       ]),
       '-print',
       '-quit',
