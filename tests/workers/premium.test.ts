@@ -327,6 +327,40 @@ test(
 )
 
 test(
+  'an agent sending only an effort to an owner-started premium worker needs no quote',
+  async () => {
+    const titan = await app.titan()
+    const session = await titan.chat({ text: 'Hello' })
+    const owner = await titan.owner({
+      args: [
+        'task',
+        'create',
+        'owner-effort',
+        '--title',
+        'Owner effort',
+        '--level',
+        'premium',
+      ],
+    })
+    expect(owner.launch).toBe('started')
+    const sent = await titan.as({ session }).run({
+      args: [
+        'send',
+        '--task',
+        'owner-effort',
+        '--harness',
+        'codex',
+        '--effort',
+        'high',
+        '--text',
+        'Continue',
+      ],
+    })
+    expect(sent).toBeDefined()
+  },
+)
+
+test(
   'agents cannot schedule a premium model by name or change a regular schedule to premium',
   async () => {
     const titan = await app.titan()
