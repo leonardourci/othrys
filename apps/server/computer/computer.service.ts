@@ -574,14 +574,20 @@ export function createComputerService({
 
     const windows = await windowsOf(app)
     const own = windows.findLast(({ window_id: window }) => ownWindows.get(keyOf(use))?.has(window))
-    const shown = windows.filter(({ is_on_screen: isShown }) => isShown)
-    const [only] = shown.length === 1 && !opensWindows({ app: app.name }) ? shown : []
-    use.window = (own ?? only)?.window_id
 
-    if (only && isFresh) {
+    if (own || opensWindows({ app: app.name })) {
+      use.window = own?.window_id
+
+      return own ? undefined : TOLD.noWindow
+    }
+
+    const shown = await shownWindows(app)
+    use.window = shown.length === 1 ? shown[0] : undefined
+
+    if (use.window !== undefined && isFresh) {
       addOwn({
         use,
-        window: only.window_id,
+        window: use.window,
       })
     }
 

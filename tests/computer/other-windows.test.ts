@@ -303,6 +303,36 @@ test(
 )
 
 test(
+  'an app that brings back a window of before while it starts has none that is surely the agent’s',
+  async () => {
+    driver.write({
+      name: 'app',
+      text: 'Activity Monitor',
+    })
+    driver.windows({
+      windows: [
+        {
+          window_id: OWN,
+          title: 'Activity Monitor',
+        },
+      ],
+    })
+    driver.write({
+      name: 'returns',
+      text: PRIVATE.title,
+    })
+    await expect(call({
+      name: 'apps',
+      args: { launch: 'Rechner' },
+    })).resolves.toMatchObject({ text: expect.stringContaining('no window of it is yours') })
+    await expect(look()).resolves.toMatchObject({
+      isError: true,
+      pictures: 0,
+    })
+  },
+)
+
+test(
   'a window that comes up during a step is not passed on, and the agent hears only that there is one',
   async () => {
     await inOwnWindow()
