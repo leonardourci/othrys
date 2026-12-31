@@ -1321,7 +1321,9 @@ test(
       check: async () => Math.abs(await height() - cardHeight) <= 1,
     })
     const fontSize = savedSettings().global.fontSize
-    const panelMinimum = () => list.evaluate(element => Number.parseFloat(getComputedStyle(element.parentElement!).minHeight))
+    const panelMinimum = () => list.evaluate(
+      element => Number.parseFloat(getComputedStyle(element.parentElement!).minHeight),
+    )
     editSettings({
       change: ({ document }) => {
         document.global.fontSize = fontSize + 4
