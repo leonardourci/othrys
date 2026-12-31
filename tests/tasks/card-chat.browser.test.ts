@@ -30,15 +30,12 @@ const openCard = async ({
 }
 
 async function showsChosenModel({ picker }: { picker: Locator }) {
-  await picker.getByRole(
+  const settings = picker.getByRole(
     'button',
-    { name: /^Worker model:.*Claude Opus \d/ },
-  ).waitFor()
-  const effort = picker.getByRole(
-    'combobox',
-    { name: 'Effort' },
+    { name: /^Worker agent:.*Claude Opus \d/ },
   )
-  await expect.poll(() => effort.innerText()).toMatch(/xhigh/i)
+  await settings.waitFor()
+  await expect.poll(() => settings.getAttribute('aria-label')).toMatch(/Effort xhigh/i)
 }
 
 test(
@@ -55,10 +52,21 @@ test(
       titan,
       key: 'fence',
     })
-    await card.getByRole(
-      'img',
-      { name: /^Context window \d+% used$/ },
-    ).waitFor()
+    const settings = card.getByRole(
+      'button',
+      { name: /^Worker agent:/ },
+    )
+    await settings.click()
+    const menu = page.getByRole(
+      'listbox',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    )
+    await menu.getByText(/^\d+% used$/)
+      .waitFor()
+    await page.keyboard.press('Escape')
     await titan.owner({
       args: [
         'task',

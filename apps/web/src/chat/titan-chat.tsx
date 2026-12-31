@@ -26,7 +26,7 @@ import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
 import { restartNowCommand } from '#upgrade/model.ts'
 import { CompactionRow,CompactionRun } from '#web-agents/compaction.tsx'
 import { DispatchProposals } from '#web-accounts/dispatch-proposals.tsx'
-import { UsageRing } from '#web-accounts/usage-ring.tsx'
+import { UsageDetails, UsageRing } from '#web-accounts/usage-ring.tsx'
 import { memo,useEffect,useLayoutEffect,useRef,useState,useMemo } from 'react'
 import { ActionBubble } from './action-bubble.tsx'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
@@ -592,6 +592,7 @@ export const TitanChat = memo(function TitanChat({
             projectRequested={projectRequested}
             stop={canStop ? stop : undefined}
             queue={composerQueue}
+            usageDetails={<UsageDetails card={card} command={command} connected={connected} />}
             meter={<UsageRing card={card} command={command} connected={connected} />}
             settings={(
               <TitanAgent

@@ -27,6 +27,7 @@ const subscribePresentation = (changed: () => void) => {
 }
 
 interface TaskPresentation {
+  projectHeights?: Record<string, number | undefined>
   cardWidth?: number
   focusWidth?: number
   focusSummaryWidth?: number
@@ -75,7 +76,7 @@ function useTaskPresentation() {
   }
 }
 
-export function useCardSize({ field }: { field: keyof TaskPresentation }) {
+export function useCardSize({ field }: { field: Exclude<keyof TaskPresentation, 'projectHeights'> }) {
   const {
     preferences,
     change,
@@ -85,5 +86,25 @@ export function useCardSize({ field }: { field: keyof TaskPresentation }) {
   return {
     saved: typeof saved === 'number' ? saved : undefined,
     save: ({ value }: { value?: number }) => change({ patch: { [field]: value } }),
+  }
+}
+
+export function useProjectListSize({ project }: { project: string }) {
+  const {
+    preferences,
+    change,
+  } = useTaskPresentation()
+  const saved = preferences.projectHeights?.[project]
+
+  return {
+    saved: typeof saved === 'number' && Number.isFinite(saved) ? saved : undefined,
+    save: ({ value }: { value?: number }) => change({
+      patch: {
+        projectHeights: {
+          ...preferences.projectHeights,
+          [project]: value,
+        },
+      },
+    }),
   }
 }

@@ -24,15 +24,12 @@ test(
       },
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    const effort = workspace.getByRole(
-      'combobox',
-      {
-        name: 'Effort',
-        exact: true,
-      },
+    const settings = workspace.getByRole(
+      'button',
+      { name: /^Titan agent settings:/ },
     )
-    await effort.waitFor()
-    expect(await effort.innerText()).not.toBe('low')
+    await settings.waitFor()
+    expect(await settings.getAttribute('aria-label')).not.toMatch(/Effort low/i)
 
     const lent = await agentCli({
       titan,
@@ -54,7 +51,7 @@ test(
       ],
     })
     expect(lent.status).toBe(0)
-    await expect.poll(() => effort.innerText()).toBe('low')
+    await expect.poll(() => settings.getAttribute('aria-label')).toMatch(/Effort low/i)
     await workspace.getByRole(
       'separator',
       { name: /claude:test \(Claude Opus .+, low\).+until Thursday 6:00 PM.+use the smaller effort until six/ },
