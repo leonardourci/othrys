@@ -224,6 +224,7 @@
   --transition-property-left: left;
   --transition-property-field: border-color, box-shadow;
   --spacing-action-reference: min(4.5em, 100%);
+  --spacing-action: min(28ch, 100%);
   --animate-live-label: live-label-in var(--transition-duration-base) var(--ease-ui) var(--transition-duration-fast) backwards;
   --animate-live-label-out: live-label-out var(--transition-duration-base) var(--ease-ui) forwards;
   --animate-live-label-fade-out: live-label-fade-out var(--transition-duration-base) var(--ease-ui) forwards;

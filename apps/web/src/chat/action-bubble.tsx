@@ -1,4 +1,3 @@
-import { Chip } from '#web-shared/ui/chip.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ColumnChip } from '#web-tasks/column-chip.tsx'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
@@ -116,24 +115,20 @@ export function ActionBubble({
     return null
   }
 
-  const content = (
-    <LiveLabel<Shown>
-      value={value}
-      fallback={idleLabel({ idle })}
-      keyOf={shownKey}
-      render={({ value: shown }) => <ShownLabel value={shown} titleOnly={titleOnly} />}
-      dimmed={({ value: shown }) => shown.done}
-    />
-  )
-
-  if (look === 'inline') {
-    return <span className="action-label inline-flex min-w-0">{content}</span>
-  }
-
   return (
-    <Chip className="action-bubble w-max flex-initial font-medium empty:hidden [&_img]:text-muted [&_svg]:text-muted">
-      {content}
-    </Chip>
+    <span
+      className={look === 'inline' ? 'action-label inline-flex min-w-0'
+        // eslint-disable-next-line no-restricted-syntax -- The live line of what an agent does, not a chip.
+        : 'action-bubble inline-flex h-5.5 w-max max-w-action min-w-0 flex-initial items-center rounded-full border border-line bg-background px-2 py-0 font-medium text-ink empty:hidden [&_img]:text-muted [&_svg]:text-muted'}
+    >
+      <LiveLabel<Shown>
+        value={value}
+        fallback={idleLabel({ idle })}
+        keyOf={shownKey}
+        render={({ value: shown }) => <ShownLabel value={shown} titleOnly={titleOnly} />}
+        dimmed={({ value: shown }) => shown.done}
+      />
+    </span>
   )
 }
 

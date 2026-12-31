@@ -19,7 +19,9 @@ import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { repliesQueued } from '#web-chat/chat-send.ts'
 import { ComposerQueue, QUEUE_UNAVAILABLE } from '#web-chat/composer-queue.tsx'
+import { QueueKeysHint } from '#web-chat/queue-keys-hint.tsx'
 import { queuedCardReplies } from '#messages/queue/order.ts'
+import { useTouch } from '#web-shared/screen.ts'
 import { useTraceReader } from '#web-chat/trace-texts.ts'
 import { ActionBubble } from '#web-chat/action-bubble.tsx'
 import { useChatScroll } from '#web-chat/chat-scroll.ts'
@@ -227,6 +229,7 @@ export function TaskChat({
   })
   shownBefore.current = conversation
   const since = card.workingSince ?? null
+  const touch = useTouch()
   const queue = workerQueue({
     card,
     outside,
@@ -258,6 +261,7 @@ export function TaskChat({
       reading={NO_WAKE_QUEUE}
       waiting={NO_WAKE_QUEUE}
       state={state}
+      aside={working && queue?.list && !touch && <QueueKeysHint />}
     >
       {working && (view.focusMode || showsTools) && (
         <ActionBubble

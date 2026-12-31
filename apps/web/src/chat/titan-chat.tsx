@@ -36,6 +36,8 @@ import { CHAT_FRAME } from './chat-view.tsx'
 import { ChatConversation } from './conversation-view.tsx'
 import { repliesQueued } from './chat-send.ts'
 import { ComposerQueue, QUEUE_UNAVAILABLE } from './composer-queue.tsx'
+import { QueueKeysHint } from './queue-keys-hint.tsx'
+import { useTouch } from '#web-shared/screen.ts'
 import { useComposerSources } from './composer-sources.tsx'
 import { Composer } from './composer.tsx'
 import { TitanAgent } from '#web-titan/titan-agent.tsx'
@@ -387,6 +389,7 @@ export const TitanChat = memo(function TitanChat({
   })
   const othrysRuns = !card?.agent || card.agent.host === 'othrys'
   const canStop = ((working || compacting) && card?.agent?.host === 'othrys') || upgradeRunning
+  const touch = useTouch()
   const composerQueue = othrysRuns ? {
     list: (
       <ComposerQueue
@@ -415,6 +418,7 @@ export const TitanChat = memo(function TitanChat({
         reading={queue.reading}
         waiting={queue.waiting}
         state={state}
+        aside={running && othrysRuns && !touch && <QueueKeysHint />}
       >
         {running && (view.focusMode || showsTools) && (
           <ActionBubble
