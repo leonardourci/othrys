@@ -182,7 +182,14 @@ function reaches({
     value = '',
   }) => PAYMENT_PAGE.test(folded({ text: `${label} ${value}` })))
 
-  return !paysHere && !kinds.some(kind => yes.until.includes(kind))
+  // KEEP: What says little may be the very press the yes stops before, when the window lists one.
+  const mayBeThatPress = saysLittle && rows.some(row => {
+    const words = wordsOf(row)
+
+    return words !== undefined && kindsOf({ label: words }).some(kind => yes.until.includes(kind))
+  })
+
+  return !paysHere && !mayBeThatPress && !kinds.some(kind => yes.until.includes(kind))
 }
 
 function pressOf({ control }: { control: Row }): string | undefined {
@@ -230,12 +237,12 @@ export function checkSteps({
 
   const covered = ({
     label,
-    twice = false,
+    onlyWide = false,
   }: {
     label: string
-    twice?: boolean
+    onlyWide?: boolean
   }) => {
-    const left = twice ? [] : allowed.filter(press => !said.includes(press))
+    const left = onlyWide ? [] : allowed.filter(press => !said.includes(press))
     const once = left.find(press => press.label === label)
     const reached = yes && reaches({
       yes,
@@ -255,6 +262,12 @@ export function checkSteps({
     return press !== undefined
   }
 
+  // KEEP: Outside a text, Enter and Space press what has the focus, and nobody can tell what that is.
+  const pressesFocus = () => covered({
+    label: POINT,
+    onlyWide: true,
+  })
+
   // KEEP: Enter sends in a chat. Elsewhere it is free in a search and in a text of many lines, and may press any button otherwise.
   const enter = (): Refusal | undefined => {
     const searches = caret && SEARCH_FIELD.test(folded({ text: `${caret.role} ${caret.label ?? ''}` }))
@@ -270,7 +283,7 @@ export function checkSteps({
 
     const isLineBreak = caret && MANY_LINES.test(caret.role) && !sends
 
-    if (isLineBreak || covered({ label: ENTER })) {
+    if (isLineBreak || (sends ? covered({ label: ENTER }) : pressesFocus())) {
       return undefined
     }
 
@@ -307,7 +320,7 @@ export function checkSteps({
   }): Refusal | undefined => {
     const isFree = label === undefined || covered({
       label,
-      twice,
+      onlyWide: twice,
     })
 
     return isFree ? undefined : {
@@ -321,7 +334,7 @@ export function checkSteps({
       case 'enter':
         return enter()
       case 'space':
-        return caret || yes ? undefined : { reason: 'button-instead' }
+        return caret || pressesFocus() ? undefined : { reason: 'button-instead' }
       case 'delete':
       case 'backspace':
         return caret ? undefined : press({ label: DELETE })
