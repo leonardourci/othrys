@@ -60,7 +60,6 @@ interface Use {
     at: string
     answered?: true
   }
-  waitsFor?: Place
   // KEEP: The size of the picture the owner last saw while they had the window, which their presses are measured on.
   seen?: {
     width: number
@@ -139,7 +138,7 @@ export function createComputerService({
   const show = ({
     use,
     ...facts
-  }: { use: Use } & Partial<Pick<Use, 'phase' | 'line' | 'asks' | 'waitsFor'>>) => {
+  }: { use: Use } & Partial<Pick<Use, 'phase' | 'line' | 'asks'>>) => {
     if (!isLive({ use })) {
       throw new LinkClosed()
     }
@@ -465,7 +464,6 @@ export function createComputerService({
     show({
       use,
       phase: 'waits',
-      waitsFor: uses.get(holder),
     })
     const taken = await turns.takeWithin({
       window,
@@ -476,10 +474,18 @@ export function createComputerService({
     show({
       use,
       phase: taken ? 'works' : 'waits',
-      waitsFor: taken ? undefined : use.waitsFor,
     })
+    use.closed = TOLD.stale
 
     return answer({ text: taken ? TOLD.yourTurn : TOLD.inUse })
+  }
+
+  const whoHas = ({ use }: { use: Use }) => {
+    const holder = use.phase === 'waits' && use.window !== undefined
+      ? uses.get(turns.holderOf({ window: use.window }) ?? '')
+      : undefined
+
+    return holder && holder !== use ? named(holder) : undefined
   }
 
   // KEEP: A browser opens small windows of its own, such as a list of suggestions, and the driver then shows those. The agent stays in its page.
@@ -669,7 +675,6 @@ export function createComputerService({
       phase: 'works',
       line: lineOf({ step: steps[0] }),
       asks: said.some(({ label }) => label === use.asks?.label) ? undefined : use.asks,
-      waitsFor: undefined,
     })
     const link = await linkOf({ use })
     const actions = Array.isArray(args.actions) ? {
@@ -1136,7 +1141,6 @@ export function createComputerService({
       use.phase = 'stopped'
       use.line = undefined
       use.asks = undefined
-      use.waitsFor = undefined
       closeLink({ use })
       changed()
       await keepDecision({
@@ -1414,7 +1418,7 @@ export function createComputerService({
         phase: use.phase,
         line: use.line,
         asks: use.asks?.label,
-        waitsFor: use.waitsFor && named(use.waitsFor),
+        waitsFor: whoHas({ use }),
         yes: yeses.get(keyOf(use)),
       }))
       // KEEP: From before a restart: a stop is on the task, and nothing of it is in memory.

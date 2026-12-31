@@ -949,7 +949,12 @@ test(
       isError: true,
       text: expect.stringContaining('Look again'),
     })
+    await expect(second.computer.act({ actions: typing })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Look again'),
+    })
     expect(timesPressed({ label: 'Name' })).toBe(1)
+    await second.computer.tool({ name: 'computer' })
     const sent = await second.computer.act({ actions: typing })
     expect(sent.isError).toBe(false)
   },

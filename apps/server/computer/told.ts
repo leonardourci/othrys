@@ -82,6 +82,7 @@ export const TOLD = {
   restarting: 'Othrys is restarting. Nothing was sent. Try again in a moment.',
   otherWindow: 'Nothing was sent. Another window of this app is in front, and typed keys would land there, where the owner may be working. Fill fields with type or set by their row and press the button itself, or try again later.',
   emptyAddress: 'This browser window names no page yet, so Othrys passed on only its address field. Type an address there and press enter, in one call.',
+  stale: 'Nothing was sent. Another task had this window since you looked at it. Look again, then act.',
   yourTurn: 'Nothing was sent. The window was in use and is yours now, but it may have changed. Look again, then act.',
   inUse: 'Nothing was sent. Another task is using this window. Do other work and try again later.',
   ownerHasIt: 'Nothing was sent. The owner took this window over and may be typing something private. Do other work or end your turn; they give it back.',
