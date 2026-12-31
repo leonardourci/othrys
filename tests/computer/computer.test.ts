@@ -1760,8 +1760,24 @@ test(
     const off = await start({ key: 'before' }).catch((error: Error) => error)
     expect(off).toMatchObject({ message: expect.stringContaining('no computer') })
 
+    const asks = () => driver.starts().filter(({ args }) => !args.includes('--no-permissions-gate')).length
+    const asked = asks()
     await expect(computer({ flag: '--on' })).resolves.toMatchObject({ state: 'asking' })
-    const { computer: agents } = await start({ key: 'after' })
+    await until({
+      what: 'the driver’s own window that asks for them',
+      check: () => asks() === asked + 1,
+    })
+    await computer({ flag: '--off' })
+    await until({
+      what: 'the wait for the two switches to end',
+      check: async () => (await computer()).state === 'not-allowed',
+    })
+
+    await expect(computer({ flag: '--on' })).resolves.toMatchObject({ state: 'asking' })
+    const {
+      worker,
+      computer: agents,
+    } = await start({ key: 'after' })
     await expect(agents.look()).resolves.toMatchObject({ isError: true })
     driver.write({
       name: 'permissions.json',
@@ -1772,6 +1788,24 @@ test(
       check: async () => (await computer()).state === 'ready',
     })
     await expect(agents.look()).resolves.toMatchObject({ isError: false })
+
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":false}',
+    })
+    const askedTwice = asks()
+    await titan.as({ session: worker }).run({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the set-up by an agent to end',
+      check: async () => (await computer()).state === 'not-allowed',
+    })
+    expect(asks()).toBe(askedTwice)
+    expect(driver.starts().every(({ args }) => args.includes('--no-automation-prompts'))).toBe(true)
   },
 )
 

@@ -65,10 +65,11 @@ export type ComputerStatus = Awaited<ReturnType<typeof computerStatus>>
 export async function computerStatus() {
   const service = driverRunsHere() && driverInstalled() ? serviceHere() : undefined
   let permissions: Permissions | undefined
-  let problem = failure
+  let problem: string | undefined
 
   try {
     permissions = await service?.permissions()
+    problem = bothAllowed({ permissions }) ? undefined : failure
   } catch (error) {
     problem = error instanceof TitanError ? error.message : 'The driver does not start'
   }
@@ -92,7 +93,7 @@ async function askUntilAllowed({ service }: { service: ComputerService }): Promi
   await service.askOwner()
   const deadline = Date.now() + OWNER_TAKES_MS
 
-  while (!bothAllowed({ permissions: await service.permissions() })) {
+  while (computerOnSomewhere() && !bothAllowed({ permissions: await service.permissions() })) {
     if (Date.now() > deadline) {
       throw new TitanError({
         code: 'UNAVAILABLE',

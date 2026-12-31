@@ -1,5 +1,6 @@
 import { meta } from '#cli/cli-support.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
+import { agentRequest } from '#cli/request-context.ts'
 import { actOnTask, computerStatus, setUpComputer, usesNow } from '#computer/control.ts'
 import { switchComputerUse } from '#computer/settings.ts'
 import { TASK_ACTIONS } from '#computer/task-actions.ts'
@@ -59,7 +60,8 @@ export const computerCommand = defineCommand({
     titanId,
   }) => {
     if (input.on) {
-      setUpComputer()
+      // KEEP: The driver's window comes up on the owner's screen, so only the owner opens it.
+      setUpComputer({ mayAsk: !agentRequest() })
     }
 
     if (input.on || input.off) {
