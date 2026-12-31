@@ -1,6 +1,6 @@
 import { meta } from '#cli/cli-support.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { actOnTask, computerStatus, setUpComputer } from '#computer/control.ts'
+import { actOnTask, computerStatus, setUpComputer, usesNow } from '#computer/control.ts'
 import { switchComputerUse } from '#computer/settings.ts'
 import { TASK_ACTIONS } from '#computer/task-actions.ts'
 import { loadTitan } from '#store/store.ts'
@@ -81,6 +81,8 @@ export const computerCommand = defineCommand({
         task: id,
         meta: meta({ values: input }),
       })
+
+      return { uses: usesNow() }
     }
 
     return await computerStatus()

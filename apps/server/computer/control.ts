@@ -59,6 +59,8 @@ const stateOf = ({ permissions }: { permissions?: Permissions }) => {
   return bothAllowed({ permissions }) ? 'ready' : 'not-allowed'
 }
 
+export const usesNow = () => runningComputer.service?.uses() ?? []
+
 export type ComputerStatus = Awaited<ReturnType<typeof computerStatus>>
 
 export async function computerStatus() {
@@ -82,7 +84,7 @@ export async function computerStatus() {
     },
     permissions,
     neverOpen: neverOpenEntries(),
-    uses: service?.uses() ?? [],
+    uses: usesNow(),
   }
 }
 
