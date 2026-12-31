@@ -1269,7 +1269,7 @@ test(
       ],
     })).resolves.toMatchObject({
       ...hidden,
-      text: expect.stringContaining('News of today'),
+      text: expect.stringMatching(/News of today[\s\S]*next look/),
     })
     await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
       text: expect.stringContaining('News of today'),
@@ -1282,52 +1282,56 @@ test(
   'with no site kept closed the start page stays hidden too, and a page whose address was cleared comes back with it',
   async () => {
     await keepClosed({ entries: [] })
-    const { computer } = await start({ key: 'cleared-address' })
-    const look = () => computer.tool({ name: 'computer' })
-    const shows = ({
-      page,
-      address = '',
-    }: {
-      page?: string
-      address?: string
-    }) => driver.write({
-      name: 'window',
-      text: [
-        'Current view 0 · window 31',
-        `- [5] AXTextField "Address and search bar"${address}`,
-        ...page ? [`- [10] AXWebArea "${page}"`] : [],
-        '- [11] AXStaticText = "Favourite of the owner"',
-      ].join('\n'),
-    })
-    const news = {
-      page: 'News of today',
-      address: ' = "news.example"',
-    }
-    const hidden = {
-      text: expect.not.stringContaining('Favourite'),
-      pictures: 0,
-    }
-    const seen = {
-      text: expect.stringContaining('News of today'),
-      pictures: 1,
-    }
 
-    shows({})
-    await expect(computer.look()).resolves.toMatchObject(hidden)
-    shows(news)
-    await look()
-    await expect(look()).resolves.toMatchObject(seen)
+    try {
+      const { computer } = await start({ key: 'cleared-address' })
+      const look = () => computer.tool({ name: 'computer' })
+      const shows = ({
+        page,
+        address = '',
+      }: {
+        page?: string
+        address?: string
+      }) => driver.write({
+        name: 'window',
+        text: [
+          'Current view 0 · window 31',
+          `- [5] AXTextField "Address and search bar"${address}`,
+          ...page ? [`- [10] AXWebArea "${page}"`] : [],
+          '- [11] AXStaticText = "Favourite of the owner"',
+        ].join('\n'),
+      })
+      const news = {
+        page: 'News of today',
+        address: ' = "news.example"',
+      }
+      const hidden = {
+        text: expect.not.stringContaining('Favourite'),
+        pictures: 0,
+      }
+      const seen = {
+        text: expect.stringContaining('News of today'),
+        pictures: 1,
+      }
 
-    shows({ page: news.page })
-    await expect(look()).resolves.toMatchObject(hidden)
-    shows(news)
-    await expect(look()).resolves.toMatchObject(seen)
-    await keepClosed({
-      entries: [
-        'passwords',
-        'banks',
-      ],
-    })
+      shows({})
+      await expect(computer.look()).resolves.toMatchObject(hidden)
+      shows(news)
+      await look()
+      await expect(look()).resolves.toMatchObject(seen)
+
+      shows({ page: news.page })
+      await expect(look()).resolves.toMatchObject(hidden)
+      shows(news)
+      await expect(look()).resolves.toMatchObject(seen)
+    } finally {
+      await keepClosed({
+        entries: [
+          'passwords',
+          'banks',
+        ],
+      })
+    }
   },
 )
 
