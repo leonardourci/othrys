@@ -96,7 +96,7 @@ export function Running({
           )}
           {label && (
             <Chip
-              className="chat-status-label text-inherit!"
+              className="chat-status-label shrink-0 text-inherit!"
               role="status"
               aria-label={labelName}
               data-status={label}

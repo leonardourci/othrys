@@ -1204,6 +1204,7 @@ test(
           await expect.poll(
             () => visibleTitle.evaluate(element => element.getBoundingClientRect().width),
           ).toBeGreaterThan(0)
+          await line.scrollIntoViewIfNeeded()
           await page.screenshot({
             path: join(
               pictures,
@@ -1224,12 +1225,15 @@ test(
                 .find(word => word.textContent === title)!
 
               const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+              const status = element.querySelector<HTMLElement>('.chat-status-label')!
+              const statusWords = status.querySelector('span') ?? status
 
               return {
                 height: row.height,
                 singleHeight: Math.max(...boxes.map(box => box.height)) + padding,
                 centers: boxes.map(box => box.y + box.height / 2),
                 inside: boxes.every(box => box.x >= row.x - 1 && box.right <= row.right + 1),
+                statusFits: statusWords.scrollWidth <= statusWords.clientWidth + 1,
                 titleFits: words.scrollWidth <= words.clientWidth + 1,
                 titleWidth: words.clientWidth,
                 titleNaturalWidth: words.scrollWidth,
@@ -1242,6 +1246,7 @@ test(
           const centerSpread = Math.max(...geometry.centers) - Math.min(...geometry.centers)
           expect.soft(centerSpread).toBeLessThanOrEqual(1)
           expect.soft(geometry.inside).toBe(true)
+          expect.soft(geometry.statusFits).toBe(true)
 
           if (shape.name === 'desktop' && index === 0) {
             expect.soft(
