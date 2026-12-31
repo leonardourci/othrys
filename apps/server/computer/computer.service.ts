@@ -17,7 +17,7 @@ import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
-import { checkSteps, type OnePress, type Refusal } from './rules.ts'
+import { checkSteps, terminalText, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
@@ -43,6 +43,7 @@ const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
 const SHOWN_VIEW = /^Current view (\d+)/m
 const PAGE_COMES_MS = 4_000
 const PAGE_POLL_MS = 300
+const SHOWN_OF_TERMINAL = 2_000
 
 interface AskedOfDriver extends Record<string, unknown> {
   view?: unknown
@@ -1241,6 +1242,22 @@ export function createComputerService({
     return !front || front.pid === use.app?.pid && front.window !== use.window
   }
 
+  // KEEP: The driver cuts a long text at its end, and in a terminal that is where the prompt is.
+  const wholeTerminal = async ({ use }: { use: Use }): Promise<string | undefined> => {
+    const { structuredContent } = await askViewer({
+      name: 'get_window_state',
+      args: {
+        pid: use.app?.pid,
+        window_id: use.window,
+        include_screenshot: false,
+        full_output: true,
+      },
+    })
+    const tree = structuredContent?.tree_markdown
+
+    return typeof tree === 'string' ? terminalText({ rows: readRows({ text: tree }) })?.value : undefined
+  }
+
   const elementsOf = async ({
     use,
     window = use.window,
@@ -1592,6 +1609,28 @@ export function createComputerService({
       return answer({ text: isUnsettled ? withoutOthers({ text }) : use.closed })
     }
 
+    const terminal = terminalText(use)
+    const fullText = terminal && !use.whole && !query ? await wholeTerminal({ use }) : undefined
+
+    if (fullText !== undefined) {
+      use.rows = use.rows.map(row => row === terminal ? {
+        ...row,
+        value: fullText,
+      } : row)
+      use.whole = true
+    }
+
+    const takesCommands = use.whole && terminal !== undefined
+    const added = address ? [address] : []
+
+    if (fullText) {
+      added.push(TOLD.terminalEnd({ text: fullText.slice(-SHOWN_OF_TERMINAL) }))
+    }
+
+    if (takesCommands) {
+      added.push(TOLD.terminal)
+    }
+
     return {
       ...result,
       content: [
@@ -1599,7 +1638,10 @@ export function createComputerService({
           ...part,
           text: withoutOthers({ text: part.text }),
         }),
-        ...address ? answer({ text: address }).content : [],
+        ...added.map(text => ({
+          type: 'text',
+          text,
+        })),
       ],
     }
   }

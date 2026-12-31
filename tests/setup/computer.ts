@@ -146,6 +146,7 @@ export function fakeDriver() {
         'slow',
         'steps.jsonl',
         'suggests',
+        'tree',
         'typed',
         'unguarded',
         'unsettled',

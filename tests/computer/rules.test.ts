@@ -849,7 +849,8 @@ test(
         ' - [1] AXButton',
       ],
     })
-    await terminal({ text: 'Last login: today\nada@mac ~ %' })
+    const { text: seen } = await terminal({ text: 'Last login: today\nada@mac ~ %' })
+    expect(seen).toContain('Type a command with insert')
     await expect(sent({
       actions: [
         { insert: 'ls' },
@@ -860,6 +861,88 @@ test(
     await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
     await terminal({ text: 'ada@mac ~ % gh auth login\nPaste your authentication token:' })
     await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
+    const page = await show({
+      app: 'Google Chrome',
+      rows: [SHOP],
+    })
+    expect(page.text).not.toContain('Type a command')
+  },
+)
+
+const lookAtLongTerminal = ({ lines }: { lines: string[] }) => {
+  driver.write({
+    name: 'tree',
+    text: [
+      '- [0] AXWindow "ada — -zsh"',
+      '  - AXTextArea = "ada@mac ~ % cat list.md',
+      ...lines.slice(
+        0,
+        -1,
+      ),
+      `${lines.at(-1)}" (shell)`,
+      ' - [1] AXButton "Split pane"',
+    ].join('\n'),
+  })
+
+  return show({
+    app: 'Terminal',
+    rows: [
+      '- [0] AXWindow "ada — -zsh"',
+      '  - AXTextArea = "ada@mac ~ % cat list.md…',
+      CUT,
+    ],
+  })
+}
+
+test(
+  'a terminal with more text than one list shows its end, takes a command and hides no password prompt',
+  async () => {
+    const command = [
+      { insert: 'ls' },
+      ENTER,
+    ]
+    const { text } = await lookAtLongTerminal({
+      lines: [
+        '- milk',
+        '- [2] eggs',
+        'bread',
+        'ada@mac ~ %',
+      ],
+    })
+    expect(text).toContain('It ends with:\nada@mac ~ % cat list.md\n- milk\n- [2] eggs\nbread\nada@mac ~ %')
+    expect(text).toContain('Type a command with insert')
+    await expect(sent({ actions: command })).resolves.toBe(SENT)
+
+    await lookAtLongTerminal({
+      lines: [
+        '- milk',
+        'Password:',
+      ],
+    })
+    await expect(sent({ actions: command })).resolves.toBe('secret')
+  },
+)
+
+test(
+  'a terminal with thousands of lines shows only the last 2,000 characters of its text',
+  async () => {
+    const old = 'first line of the output'
+    const lines = [
+      old,
+      ...Array.from(
+        { length: 300 },
+        (
+          _,
+          index,
+        ) => `line ${index} of the output`,
+      ),
+      'ada@mac ~ %',
+    ]
+    const { text } = await lookAtLongTerminal({ lines })
+    expect(text).toContain('It ends with:\n')
+    expect(text).not.toContain(old)
+    expect(text).toContain('line 299 of the output\nada@mac ~ %')
+    expect(text.length - text.indexOf('It ends with:\n')).toBeLessThan(2_300)
   },
 )
 

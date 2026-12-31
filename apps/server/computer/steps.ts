@@ -36,7 +36,7 @@ const OTHER_NAMES: Record<string, string> = {
   esc: 'escape',
 }
 
-const ROW = /^\s*- (?:\[(\d+)\] )?(\S+)(.*)$/
+const ROW = /^\s*- (?:\[(\d+)\] )?(AX\w+)(.*)$/
 // KEEP: Each part ends where the next one starts, since a page's own words may hold quotes and brackets.
 const NAME = /^ "(.*?)(?:"(?= = "| \(| \[|$)|$)/
 const VALUE = /^(?: "(?:.*?)")? = "(.*?)(?:"(?= \(| \[|$)|$)/
