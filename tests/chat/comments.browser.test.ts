@@ -343,12 +343,7 @@ for (const engine of [
 
         await dropTouchSelection()
 
-        if (layout.touch) {
-          await press({ target: comment })
-        } else {
-          await comment.hover()
-          await page.mouse.down()
-        }
+        await press({ target: comment })
 
         const note = workspace.getByRole(
           'textbox',
@@ -359,10 +354,6 @@ for (const engine of [
         )
         await expect.poll(() => note.evaluate(field => field.contains(document.activeElement)
           || field === document.activeElement)).toBe(true)
-
-        if (!layout.touch) {
-          await page.mouse.up()
-        }
 
         await actions.waitFor({ state: 'detached' })
 
