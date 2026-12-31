@@ -700,3 +700,10 @@ kbd {
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
 .copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }
+
+.project-list[data-list-sized=true] {
+  @variant not-max-phone {
+    height: max(var(--project-list-height), var(--card-closed-height));
+    max-height: none;
+  }
+}

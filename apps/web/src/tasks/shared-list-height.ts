@@ -39,7 +39,7 @@ function contentHeight({ list }: { list: Element }): number {
 }
 
 function listShare({ rows }: { rows: HTMLElement }): number {
-  const lists = [...rows.querySelectorAll('.project-list')]
+  const lists = [...rows.querySelectorAll('.project-list')].filter(list => getComputedStyle(list).maxHeight !== 'none')
 
   if (!lists.length) {
     return 0
@@ -103,12 +103,23 @@ export function shareFreeHeight({ rows }: { rows: HTMLElement }): () => void {
     }
   }
 
-  const additions = new MutationObserver(watch)
+  const additions = new MutationObserver(() => {
+    share()
+    watch()
+  })
   share()
   watch()
   additions.observe(
     rows,
-    { childList: true },
+    {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        'data-list-sized',
+        'hidden',
+      ],
+    },
   )
 
   return () => {
