@@ -719,12 +719,10 @@ export function createComputerService({
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      const runs = args.select === undefined || (await appsNow()).some(({
-        pid,
-        running,
-      }) => running && pid === args.select)
+      const isRunning = args.select === undefined
+        || (await appsNow()).some(known => known.running && known.pid === args.select)
 
-      return runs ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
+      return isRunning ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
     }
 
     turns.free({ by: keyOf(use) })
