@@ -641,6 +641,37 @@ export function createComputerService({
     }
   }
 
+  const choosesApp = ({ args }: { args: Record<string, unknown> }) => 'select' in args || 'launch' in args
+
+  // KEEP: Names and numbers only, so an agent gets this also while its owner has a window of it.
+  const listApps = async ({
+    titanId,
+    task,
+    app,
+    window,
+  }: Place & Partial<Pick<Use, 'app' | 'window'>>): Promise<ToolResult> => {
+    const place = {
+      titanId,
+      task,
+    }
+    const { ownersWindow } = decisionFor(place)
+    const result = await askViewer({
+      name: 'apps',
+      args: {},
+    })
+    const list = appsWithoutTitles({
+      text: textOf({ result }),
+      selected: app?.pid,
+      isTheirs: ({ window: listed }) => listed !== ownersWindow
+        && (listed === window || ownWindows.get(keyOf(place))?.has(listed) === true),
+    })
+
+    return answer({
+      text: list ?? TOLD.unreadableApps,
+      isError: !list || result.isError,
+    })
+  }
+
   const callApps = async ({
     use,
     args: asked,
@@ -648,11 +679,20 @@ export function createComputerService({
     use: Use
     args: Record<string, unknown>
   }): Promise<ToolResult> => {
-    const chooses = asked.select !== undefined || asked.launch !== undefined
+    if (!choosesApp({ args: asked })) {
+      show({
+        use,
+        phase: 'works',
+        line: 'Looks at the open apps',
+      })
+
+      return await listApps(use)
+    }
+
     show({
       use,
       phase: 'works',
-      line: chooses ? 'Opens an app' : 'Looks at the open apps',
+      line: 'Opens an app',
     })
     const {
       args = asked,
@@ -671,18 +711,6 @@ export function createComputerService({
       args,
     })
     const text = textOf({ result })
-
-    if (!chooses) {
-      const list = appsWithoutTitles({
-        text,
-        isTheirs: isTheirs({ use }),
-      })
-
-      return answer({
-        text: list ?? TOLD.unreadableApps,
-        isError: !list || result.isError,
-      })
-    }
 
     const [
       , name,
@@ -1968,6 +1996,40 @@ export function createComputerService({
     return { missing: textOf({ result }).includes('screen_locked') ? 'locked' : 'none' }
   }
 
+  const failed = ({
+    titanId,
+    task,
+    name,
+    error,
+    started,
+    lost = TOLD.lost,
+  }: Place & {
+    name: string
+    error: unknown
+    started: number
+    lost?: string
+  }): ToolResult => {
+    if (error instanceof LinkClosed) {
+      return answer({ text: lost })
+    }
+
+    if (error instanceof DriverRefused) {
+      return answer({ text: `The driver did not take this call: ${error.message}` })
+    }
+
+    log({
+      operation: 'computer.call',
+      level: 'error',
+      name,
+      titanId,
+      taskId: task,
+      error,
+      ms: performance.now() - started,
+    })
+
+    return answer({ text: TOLD.broken })
+  }
+
   const handle = async ({
     titanId,
     task,
@@ -2006,8 +2068,23 @@ export function createComputerService({
       return answer({ text: TOLD.stopped })
     }
 
+    const started = performance.now()
+
     if (decided.ownersWindow !== undefined) {
-      return answer({ text: TOLD.ownerHasIt })
+      if (name !== 'apps' || choosesApp({ args })) {
+        return answer({ text: TOLD.ownerHasIt })
+      }
+
+      try {
+        return await listApps(place)
+      } catch (error) {
+        return failed({
+          ...place,
+          name,
+          error,
+          started,
+        })
+      }
     }
 
     const use = useOf(place)
@@ -2018,7 +2095,6 @@ export function createComputerService({
     }
 
     clearTimeout(use.rest)
-    const started = performance.now()
 
     try {
       if (!use.link && !await allowedByMac()) {
@@ -2052,25 +2128,13 @@ export function createComputerService({
         isError: result.isError,
       }
     } catch (error) {
-      if (error instanceof LinkClosed) {
-        return answer({ text: heldBecause(use) ?? TOLD.lost })
-      }
-
-      if (error instanceof DriverRefused) {
-        return answer({ text: `The driver did not take this call: ${error.message}` })
-      }
-
-      log({
-        operation: 'computer.call',
-        level: 'error',
+      return failed({
+        ...place,
         name,
-        titanId,
-        taskId: task,
         error,
-        ms: performance.now() - started,
+        started,
+        lost: heldBecause(use),
       })
-
-      return answer({ text: TOLD.broken })
     } finally {
       restUse({ use })
     }

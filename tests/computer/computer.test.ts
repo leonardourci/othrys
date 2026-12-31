@@ -1553,6 +1553,40 @@ test(
 )
 
 test(
+  'while the owner has its window, an agent can still list the apps and choose none',
+  async () => {
+    const { computer } = await start({ key: 'lists-only' })
+    await computer.look()
+    await ownerPresses({
+      key: 'lists-only',
+      action: 'take-over',
+    })
+    await expect(computer.tool({ name: 'apps' })).resolves.toMatchObject({
+      isError: false,
+      text: expect.stringMatching(/"app":"Google Chrome","pid":1369,"windows":\d\}/),
+    })
+
+    for (const args of [
+      { select: 1369 },
+      { launch: 'Google Chrome' },
+    ]) {
+      await expect(computer.tool({
+        name: 'apps',
+        args,
+      })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('took this window over'),
+      })
+    }
+
+    await ownerPresses({
+      key: 'lists-only',
+      action: 'give-back',
+    })
+  },
+)
+
+test(
   'an agent that selects its app again goes on in the window it used last, or in the one its owner gave back',
   async () => {
     const { computer } = await start({ key: 'goes-on' })
