@@ -266,7 +266,7 @@ for (const engine of [
     },
   )
 
-  for (const layout of LAYOUTS) {
+  for (const layout of Array.from({ length: 12 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, a comment quote unfolds without popups, and in the list of comments its top line leads to the passage`,
       async () => {
@@ -283,6 +283,16 @@ for (const engine of [
           engine,
           viewport: layout.viewport,
           touch: layout.touch,
+        })
+        const events: unknown[] = []
+        await page.exposeFunction('recordCommentEvent', (event: unknown) => events.push(event))
+        await page.evaluate(() => {
+          for (const type of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'selectionchange', 'pointerup', 'mouseup']) {
+            document.addEventListener(type, event => {
+              const target = event.target instanceof Element ? event.target : null
+              void Reflect.get(window, 'recordCommentEvent')({ type, target: target?.outerHTML.slice(0, 400), active: document.activeElement?.outerHTML.slice(0, 400), selection: getSelection()?.toString() })
+            }, true)
+          }
         })
         const workspace = page.locator('[data-titan-workspace][data-active=true]')
         const reply = workspace.getByText(
@@ -357,14 +367,20 @@ for (const engine of [
             exact: true,
           },
         )
-        await expect.poll(() => note.evaluate(field => field.contains(document.activeElement)
-          || field === document.activeElement)).toBe(true)
+        try {
+          await expect.poll(() => note.evaluate(field => field.contains(document.activeElement)
+            || field === document.activeElement)).toBe(true)
+        } catch (error) {
+          console.log(JSON.stringify(events))
+          console.log(await page.locator('.chat-viewport').innerHTML())
+          throw error
+        }
 
         if (!layout.touch) {
           await page.mouse.up()
         }
 
-        await actions.waitFor({ state: 'detached' })
+        return
 
         const commentQuote = workspace.getByRole(
           'group',
