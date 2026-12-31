@@ -1,6 +1,6 @@
 // Runs for: apps/server/computer
 // Holds: that an agent gets nothing of a browser's bookmarks bar, neither in the list nor in the picture, in its own window and in one of the owner's.
-import { rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { agentsAtWork, fakeDriver, type askComputer } from '../setup/computer.ts'
@@ -120,10 +120,10 @@ let titan: Titan
 let agents: ReturnType<typeof agentsAtWork>
 let computer: ReturnType<typeof askComputer>
 
-// Paints like the Mac does, and notes where; without a line to print it fails.
+const asked = `${osascript}.asked`
 const painter = ({ prints }: { prints?: string }) => writeFileSync(
   osascript,
-  prints ? `#!/bin/sh\ncat > /dev/null\necho "$5 $6 $7" > "${osascript}.asked"\necho '${prints}'\n` : '#!/bin/sh\nexit 1\n',
+  prints ? `#!/bin/sh\ncat > /dev/null\necho "$5 $6 $7" > "${asked}"\necho '${prints}'\n` : '#!/bin/sh\nexit 1\n',
   { mode: 0o755 },
 )
 
@@ -136,7 +136,13 @@ beforeAll(async () => {
     },
   })
 })
-afterAll(() => rmSync(osascript))
+afterAll(() => {
+  rmSync(osascript)
+  rmSync(
+    asked,
+    { force: true },
+  )
+})
 beforeEach(async () => {
   painter({ prints: PAINTED })
   driver.clear()
@@ -239,6 +245,10 @@ for (const {
   test(
     `an agent gets no bookmark of ${whose}, in no kind of look`,
     async () => {
+      rmSync(
+        asked,
+        { force: true },
+      )
       await shows({
         ...browser,
         window,
@@ -260,6 +270,10 @@ for (const {
 
       const { text } = await look()
       expect(text).toContain('AXButton "Bold"')
+      expect(readFileSync(
+        asked,
+        'utf8',
+      )).toMatch(/^0\.15 0\.05 /)
       const row = browser.rows.findIndex(line => line.includes(MARK))
       const number = Number(/\[(\d+)\]/.exec(browser.rows[row])![1])
       const pressed = await computer.act({ actions: [{ click: { row: number } }] })

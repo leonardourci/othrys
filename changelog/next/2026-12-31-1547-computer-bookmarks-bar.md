@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Nothing.
+- In a browser window your look has no bookmarks bar, in the list or in the picture. When Othrys cannot paint over the bar, the look has no picture and says why.
 
 ## Internal
 

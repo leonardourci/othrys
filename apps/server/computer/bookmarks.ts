@@ -38,7 +38,6 @@ export interface BookmarksBar {
 
 export const barQuery = ({ app }: { app: string }) => SAFARI.test(app) ? SAFARI_BOOKMARK : undefined
 
-// A list that holds all rows shows by itself whether there is a bar to ask for.
 export const mayHoldBar = ({ text }: { text: string }) => text.includes(SAFARI_BOOKMARK)
   || text.includes(`${TOOLBAR} "`)
 
@@ -72,12 +71,13 @@ export function bookmarksBar({ elements }: { elements: Element[] }): BookmarksBa
   const rows = elements.filter(element => element.automation_id?.startsWith(SAFARI_BOOKMARK)
     || bars.includes(element)
     || above({ element }).some(parent => bars.includes(parent)))
-  const window = elements.find(({ role }) => role === 'AXWindow')?.frame
-  const frames = rows.flatMap(({ frame }) => frame ?? [])
 
   if (!rows.length) {
     return undefined
   }
+
+  const window = elements.find(({ role }) => role === 'AXWindow')?.frame
+  const frames = rows.flatMap(({ frame }) => frame ?? [])
 
   if (!window || !frames.length) {
     return { rows }
