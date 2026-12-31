@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { createWriteStream, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { readdir, rename, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '#app/run-process.ts'
@@ -29,6 +30,7 @@ const COMMAND_MS = 20_000
 // KEEP: macOS checks a new app before its first start.
 const START_MS = 60_000
 const START_POLL_MS = 100
+const WINDOW_READ_LIMIT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+$/
 const HOLDS_POLICY = /user policy: configured=true, active=true/
 
@@ -467,6 +469,82 @@ export async function writePolicy({ neverOpen }: { neverOpen: string[] }): Promi
   })
 }
 
+interface DriverSettings {
+  get_window_state?: { timeout_ms?: number }
+}
+
+const settingsPath = () => join(
+  homedir(),
+  '.cua-driver',
+  'config.json',
+)
+
+const isObject = ({ value }: { value: unknown }) => typeof value === 'object'
+  && value !== null
+  && !Array.isArray(value)
+
+function driverSettings(): DriverSettings | undefined {
+  if (!existsSync(settingsPath())) {
+    return {}
+  }
+
+  let parsed: unknown
+
+  try {
+    parsed = JSON.parse(readFileSync(
+      settingsPath(),
+      'utf8',
+    ))
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return undefined
+    }
+
+    throw error
+  }
+
+  if (!isObject({ value: parsed })) {
+    return undefined
+  }
+
+  const settings = parsed as DriverSettings
+
+  if (settings.get_window_state !== undefined && !isObject({ value: settings.get_window_state })) {
+    return undefined
+  }
+
+  return settings
+}
+
+// KEEP: The driver reads this limit only from its own settings, and only when it starts.
+function giveTimeToRead(): void {
+  const settings = driverSettings()
+
+  if (!settings || settings.get_window_state?.timeout_ms !== undefined) {
+    return
+  }
+
+  const path = settingsPath()
+  mkdirSync(
+    dirname(path),
+    { recursive: true },
+  )
+  replaceFile({
+    path: existsSync(path) ? realpathSync(path) : path,
+    text: JSON.stringify(
+      {
+        ...settings,
+        get_window_state: {
+          ...settings.get_window_state,
+          timeout_ms: WINDOW_READ_LIMIT_MS,
+        },
+      },
+      undefined,
+      2,
+    ),
+  })
+}
+
 export async function startDriver({
   neverOpen,
   askOwner = false,
@@ -484,6 +562,7 @@ export async function startDriver({
     await stopDriver()
   }
 
+  giveTimeToRead()
   await launch({ askOwner })
   const deadline = Date.now() + START_MS
 

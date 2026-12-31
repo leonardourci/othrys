@@ -2,9 +2,10 @@
 // Holds: what an agent may do with the owner's windows, asked at the address Othrys gives it.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readdirSync, readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
@@ -2442,6 +2443,89 @@ test(
     }
 
     await expect(computer.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'the driver gets time to read a long window, unless its own settings say how much',
+  async () => {
+    const path = join(
+      homedir(),
+      '.cua-driver',
+      'config.json',
+    )
+    const { computer } = await start({ key: 'time-to-read' })
+
+    const settingsAfterStart = async ({ saved }: { saved?: string }) => {
+      rmSync(
+        path,
+        { force: true },
+      )
+
+      if (saved !== undefined) {
+        writeFileSync(
+          path,
+          saved,
+        )
+      }
+
+      await othrys.restart({ restored: titan })
+      await expect(computer.look()).resolves.toMatchObject({ isError: false })
+
+      return readFileSync(
+        path,
+        'utf8',
+      )
+    }
+
+    const limit = { get_window_state: { timeout_ms: 10_000 } }
+    expect(JSON.parse(await settingsAfterStart({}))).toEqual(limit)
+    expect(JSON.parse(await settingsAfterStart({
+      saved: '{"telemetry_enabled":false,"get_window_state":{"max_depth":9}}',
+    }))).toEqual({
+      telemetry_enabled: false,
+      get_window_state: {
+        ...limit.get_window_state,
+        max_depth: 9,
+      },
+    })
+
+    for (const saved of [
+      '{"get_window_state":{"timeout_ms":3000}}',
+      '{"half a file',
+      'null',
+      '[1,2]',
+      '{"get_window_state":"slow"}',
+    ]) {
+      await expect(settingsAfterStart({ saved })).resolves.toBe(saved)
+    }
+
+    const dotfile = join(
+      homedir(),
+      'dotfiles-cua-driver.json',
+    )
+    writeFileSync(
+      dotfile,
+      '{"telemetry_enabled":false}',
+    )
+    rmSync(
+      path,
+      { force: true },
+    )
+    symlinkSync(
+      dotfile,
+      path,
+    )
+    await othrys.restart({ restored: titan })
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+    expect(lstatSync(path).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(
+      dotfile,
+      'utf8',
+    ))).toEqual({
+      telemetry_enabled: false,
+      ...limit,
+    })
   },
 )
 
