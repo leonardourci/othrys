@@ -94,11 +94,11 @@ test(
       engine: 'chromium',
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
-    const settings = workspace.getByRole(
+    const agentSettings = workspace.getByRole(
       'button',
       { name: /^Titan agent settings:.*No account/ },
     )
-    await settings.click()
+    await agentSettings.click()
     const menu = page.getByRole(
       'listbox',
       {
