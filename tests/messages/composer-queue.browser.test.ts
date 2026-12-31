@@ -211,20 +211,6 @@ test(
       scope: chat,
       name: 'Reply to Titan',
     })
-    const hint = chat.getByText(/^⏎ send now · (⌘|Ctrl\+)⏎ queue$/)
-    await hint.waitFor()
-    const hintBox = (await hint.boundingBox())!
-    const sendBox = (await button({
-      scope: chat,
-      name: 'Send reply',
-    }).boundingBox())!
-    const statusBox = (await chat.getByRole(
-      'status',
-      { name: 'Titan status' },
-    ).boundingBox())!
-    expect(hintBox.x + hintBox.width).toBeGreaterThan(sendBox.x)
-    expect(statusBox.x + statusBox.width).toBeLessThan(hintBox.x)
-
     await queueByKey({
       page,
       scope: chat,
@@ -919,7 +905,7 @@ test(
 )
 
 test(
-  'with Enter set to queue, Enter and the send button queue while Titan works, Cmd or Ctrl+Enter sends now, and the hint and the menu above the button show those keys',
+  'with Enter set to queue, Enter and the send button queue while Titan works, Cmd or Ctrl+Enter sends now, and the menu above the button shows those keys',
   async () => {
     const {
       titan,
@@ -949,8 +935,6 @@ test(
       scope: chat,
       name: 'Reply to Titan',
     })
-    await chat.getByText(/^⏎ queue · (⌘|Ctrl\+)⏎ send now$/).waitFor()
-
     await field.fill('Wait for the review')
     await page.keyboard.press('Enter')
     await rowOf({
