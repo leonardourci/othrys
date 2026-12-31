@@ -41,6 +41,7 @@ const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
 const WINDOWS_SETTLE_WITHIN_MS = 6_000
+const WITHOUT_EARLIER_PICTURES = { replay: undefined }
 const WINDOW_GONE = 'window outside authorized app'
 const UNSETTLED = 'Windows are still changing. Observe again before continuing.'
 const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
@@ -146,8 +147,7 @@ const viewOf = ({ result }: { result: ToolResult }) => {
   return view === undefined ? undefined : Number(view)
 }
 
-// KEEP: No other way leads from the driver's windows to an agent.
-const inWindows = async ({
+const askForItsWindow = async ({
   link,
   args,
   stepped,
@@ -503,7 +503,6 @@ export function createComputerService({
   }
 
   // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
-  // The new window is the task's only when nothing else can be: one came, none went, and nobody works in that app.
   const openWindow = async ({ use }: { use: Use }): Promise<string | undefined> => {
     const { app } = use
 
@@ -538,13 +537,17 @@ export function createComputerService({
       ...others
     ] = after.filter(window => !before.includes(window))
 
+    if (window === undefined) {
+      return TOLD.didNotOpen
+    }
+
     // KEEP: A window that hides another one opened as its tab, and a tab bar names every window in it.
     if (before.some(known => !after.includes(known))) {
       return TOLD.openedAsTab
     }
 
-    if (window === undefined || others.length || await hasKeyboard({ pid })) {
-      return window === undefined ? TOLD.didNotOpen : TOLD.notSureWhose
+    if (others.length || await hasKeyboard({ pid })) {
+      return TOLD.notSureWhose
     }
 
     addOwn({
@@ -970,7 +973,7 @@ export function createComputerService({
     args?: Record<string, unknown>
     receipt?: string
   }): Promise<ToolResult | undefined> => {
-    const page = await inWindows({
+    const page = await askForItsWindow({
       link,
       args: {
         window: use.window,
@@ -1010,12 +1013,12 @@ export function createComputerService({
       return result
     }
 
-    const isNoList = use.app !== undefined && (await windowsOf(use.app))
+    const isTitled = use.app !== undefined && (await windowsOf(use.app))
       .some(({
         window_id: shown,
         title,
       }) => shown === window && title)
-    const receipt = `${receiptOf({ text })}${isNoList ? TOLD.anotherCame : ''}`
+    const receipt = `${receiptOf({ text })}${isTitled ? TOLD.anotherCame : ''}`
     const page = await inItsPage({
       use,
       link,
@@ -1081,7 +1084,7 @@ export function createComputerService({
         return latest
       }
 
-      latest = await inWindows({
+      latest = await askForItsWindow({
         link,
         args: {
           ...asked,
@@ -1141,7 +1144,7 @@ export function createComputerService({
     }
 
     if (at && use.typedAddressWindow === use.window) {
-      await inWindows({
+      await askForItsWindow({
         link,
         args: {
           view: at.view,
@@ -1478,12 +1481,12 @@ export function createComputerService({
     const lookedAt = isLook ? { window: asksFor } : {}
     const asked: AskedOfDriver = {
       ...args,
-      replay: undefined,
+      ...WITHOUT_EARLIER_PICTURES,
       ...lookedAt,
       ...query ? { query } : {},
       ...actions,
     }
-    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => inWindows({
+    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => askForItsWindow({
       link,
       args: asked,
       stepped: ({ done }) => {
@@ -1961,7 +1964,7 @@ export function createComputerService({
         ms: performance.now() - started,
       })
 
-      // KEEP: An agent's program may show it any other field as well.
+      // KEEP: Fields beside the content, such as structuredContent, may hold windows too, and some agents show them.
       return {
         content: result.content,
         isError: result.isError,
