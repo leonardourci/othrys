@@ -150,21 +150,45 @@ export function createComputerService({
     changed()
   }
 
-  const startNow = ({ askOwner }: { askOwner: boolean }) => {
-    starting = startDriver({
-      neverOpen: neverOpenEntries(),
-      askOwner,
-    }).finally(() => {
+  const startNow = ({
+    askOwner = false,
+    afresh = false,
+  }: {
+    askOwner?: boolean
+    afresh?: boolean
+  }) => {
+    const run = async () => {
+      if (afresh) {
+        await stopDriver()
+      }
+
+      await startDriver({
+        neverOpen: neverOpenEntries(),
+        askOwner,
+      })
+    }
+
+    starting = run().finally(() => {
       starting = undefined
     })
 
     return starting
   }
 
+  // KEEP: One start after the other. A second one in between would bring up a driver without its window.
+  // A start that failed is its own caller's to hear about; here only its end matters, and nothing awaits between it and the new one.
+  const startNext = async ({ ...how }: Parameters<typeof startNow>[0]) => {
+    while (starting) {
+      await starting.catch(() => undefined)
+    }
+
+    await startNow(how)
+  }
+
   const start = () => {
     clearTimeout(driverRest)
 
-    return starting ?? startNow({ askOwner: false })
+    return starting ?? startNow({})
   }
 
   const restDriver = () => {
@@ -1103,15 +1127,8 @@ export function createComputerService({
 
       return await readPermissions()
     },
-    // KEEP: One start after the other. A second one in between would bring up a driver without its window.
-    async askOwner(): Promise<void> {
-      // KEEP: A start that failed is its own caller's to hear about; here only its end matters. Nothing awaits between the last end and the new start.
-      while (starting) {
-        await starting.catch(() => undefined)
-      }
-
-      await startNow({ askOwner: true })
-    },
+    askOwner: () => startNext({ askOwner: true }),
+    startAgain: () => startNext({ afresh: true }),
     // KEEP: One call at a time for a task: its rows, its app and its yes belong to one view.
     call: ({
       titanId,

@@ -1942,6 +1942,21 @@ test(
       'without',
       'with its window',
     ])
+
+    // KEEP: One that ran while the Mac allowed it knows no window's title.
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":true}',
+    })
+    await until({
+      what: 'the set-up to end',
+      check: async () => (await state()).state === 'ready',
+    })
+    expect(starts()).toEqual([
+      'without',
+      'with its window',
+      'without',
+    ])
   },
 )
 
