@@ -104,6 +104,7 @@ export const refused = ({ refusal }: { refusal: Refusal }) => answer({
 export const TOLD = {
   noWindow: 'This app is selected, and no window of it is yours. Open one of your own with window({"new":true}), or, when your task is about one that is open, name it with window({"titled":"words of its title"}).',
   notYours: 'Nothing was done. That window is not yours. Name the one your task is about with window({"titled":"words of its title"}), or open one of your own with window({"new":true}).',
+  lookFirst: 'Nothing was sent. Steps go to the window of your last look. Look at the other one first, with computer({"window":ID}).',
   selectFirst: 'No app is selected. Select one with apps first.',
   opensNone: 'This app opens no second window this way. Name the open one your task is about with window({"titled":"words of its title"}).',
   ownerWorksHere: 'Nothing was done. The owner is working in this app right now, and a new window would take their keyboard. Try again later, or use another browser.',

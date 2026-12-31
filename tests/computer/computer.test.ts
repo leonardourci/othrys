@@ -1103,6 +1103,18 @@ test(
       text: expect.stringContaining('is new and yours'),
     })
     await expect(computer.act({ actions: [{ click: { name: 'Name' } }] })).resolves.toMatchObject({ text: expect.stringContaining('lists no such control') })
+    await computer.tool({ name: 'computer' })
+    await expect(computer.tool({
+      name: 'computer',
+      args: {
+        window: 50,
+        actions: [{ click: { name: 'Name' } }],
+      },
+    })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Look at the other one first'),
+    })
+    expect(driver.steps()).toEqual([])
 
     await launch({ name: 'Calculator' })
     expect(driver.launched()).toEqual(['/System/Applications/Calculator.app'])

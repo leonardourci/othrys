@@ -1382,6 +1382,10 @@ export function createComputerService({
       if (!isTheirs({ use })({ window: asksFor })) {
         return answer({ text: TOLD.notYours })
       }
+
+      if (steps.length && asksFor !== use.window) {
+        return answer({ text: TOLD.lookFirst })
+      }
     }
 
     const isShut = isWithOwner({ use }) ? TOLD.ownerHasIt : use.closed
