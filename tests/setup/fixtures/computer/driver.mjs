@@ -463,6 +463,35 @@ async function serveAgent() {
     }),
   }
 
+  let busy = false
+
+  const called = async ({ params }) => {
+    busy = true
+    await delay(POLL_MS)
+
+    try {
+      return { result: await methods['tools/call'](params) }
+    } finally {
+      busy = false
+    }
+  }
+
+  const replyTo = async ({
+    method,
+    params,
+  }) => {
+    if (method !== 'tools/call') {
+      return { result: await methods[method](params) }
+    }
+
+    return busy ? {
+      error: {
+        code: -32000,
+        message: 'A call is in progress. No actions queued.',
+      },
+    } : called({ params })
+  }
+
   createInterface({ input: process.stdin }).on(
     'line',
     async line => {
@@ -476,7 +505,10 @@ async function serveAgent() {
         say({
           message: {
             id,
-            result: await methods[method](params),
+            ...await replyTo({
+              method,
+              params,
+            }),
           },
         })
       }

@@ -486,6 +486,40 @@ test(
 )
 
 test(
+  'a browser window without an address passes on its address field and nothing else',
+  async () => {
+    for (const address of [
+      '',
+      ' = "nuba"',
+    ]) {
+      const seen = await show({
+        rows: [
+          '- [1] AXButton "Back"',
+          `- [2] AXTextField "Address and search bar"${address}`,
+          '- [3] AXStaticText = "Balance 1.234,56"',
+          '- [4] AXButton "Next"',
+        ],
+      })
+      expect(seen).toMatchObject({
+        isError: false,
+        text: expect.stringContaining('[2] AXTextField "Address and search bar"'),
+      })
+      expect(seen.text).not.toContain('Balance')
+      await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe(false)
+      await expect(sent({
+        actions: [
+          type({
+            row: 2,
+            value: 'news.example',
+          }),
+          ENTER,
+        ],
+      })).resolves.toBe(true)
+    }
+  },
+)
+
+test(
   'what needs the window in front is refused with the way around it',
   async () => {
     await show({

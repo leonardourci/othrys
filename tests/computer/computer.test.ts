@@ -121,7 +121,6 @@ const quoteOwner = ({
   computer: ReturnType<typeof askComputer>
   quote: string
   all?: boolean
-  until?: string
 }) => computer.tool({
   name: 'owner_said',
   args: {
@@ -245,6 +244,8 @@ test(
       quote: 'yes, book it',
     }
     await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: false })
+    await expect(computer.act({ actions: [{ double_click: { name: 'Confirm booking' } }] }))
+      .resolves.toMatchObject({ isError: true })
     await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: false })
     expect(await use({ key: 'yes' })).toMatchObject({ line: 'Presses “Confirm booking”, you said “yes, book it”' })
     expect(await activity({ key: 'yes' })).toContain('You said “yes, book it”: allowed “Confirm booking” once')
@@ -374,20 +375,41 @@ test(
       all: true,
     })).resolves.toMatchObject({ isError: true })
 
-    await ownerWrites({
-      key: 'far',
-      text: 'Yes to all up to payment',
-    })
     const yes = {
       computer,
       quote: 'yes to all',
       all: true,
     }
+    await ownerWrites({
+      key: 'far',
+      text: 'Yes to all the buttons until Friday',
+    })
     await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
+    await ownerWrites({
+      key: 'far',
+      text: 'Yes to everything except paying and deleting',
+    })
     await expect(quoteOwner({
       ...yes,
-      until: 'paying',
+      quote: 'yes to everything',
     })).resolves.toMatchObject({ isError: false })
+    expect(await use({ key: 'far' })).toMatchObject({
+      yes: {
+        until: [
+          'paying',
+          'deleting',
+        ],
+      },
+    })
+    await ownerPresses({
+      key: 'far',
+      action: 'take-yes-back',
+    })
+    await ownerWrites({
+      key: 'far',
+      text: 'Yes to all up to payment',
+    })
+    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: false })
     await computer.act({ actions: [CONFIRM] })
     await computer.act({ actions: [CONFIRM] })
     expect(timesPressed({ label: 'Confirm booking' })).toBe(2)
@@ -429,7 +451,7 @@ test(
     })
     expect(await use({ key: 'far' })).toMatchObject({
       yes: {
-        until: 'paying',
+        until: ['paying'],
         quote: 'yes to all',
       },
     })
@@ -439,10 +461,7 @@ test(
       action: 'take-yes-back',
     })
     expect(await use({ key: 'far' })).toBeUndefined()
-    await expect(quoteOwner({
-      ...yes,
-      until: 'paying',
-    })).resolves.toMatchObject({ isError: true })
+    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
     await computer.look()
     await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
   },
@@ -478,6 +497,21 @@ test(
         'cli',
       ],
     }).catch(() => undefined)
+    await titan.as({
+      session: worker,
+      env: {
+        ...worker.env,
+        OTHRYS_ACTOR: 'cli',
+      },
+    }).run({
+      args: [
+        'reply',
+        'quotes',
+        '--text',
+        words,
+      ],
+    })
+      .catch(() => undefined)
     await expect(quoteOwner({
       computer,
       quote: words,
@@ -1247,6 +1281,17 @@ test(
     const seen = await picture({ key: 'picture' })
     expect(seen.headers.get('content-type')).toBe('image/jpeg')
     expect(seen.headers.get('cache-control')).toBe('no-store')
+
+    const together = await Promise.all([
+      picture({ key: 'picture' }),
+      picture({ key: 'picture' }),
+      picture({ key: 'picture' }),
+    ])
+    expect(together.map(({ status }) => status)).toEqual([
+      200,
+      200,
+      200,
+    ])
 
     driver.write({ name: 'locked' })
     await expect((await picture({ key: 'picture' })).json()).resolves.toEqual({ missing: 'locked' })
