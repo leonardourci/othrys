@@ -441,6 +441,39 @@ test(
     await computer.look()
     await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
     await expect(computer.act({ actions: [{ click: { name: 'Pay now' } }] })).resolves.toMatchObject({ isError: true })
+
+    for (const {
+      button,
+      passes,
+    } of [
+        {
+          button: 'Pay now',
+          passes: false,
+        },
+        {
+          button: 'Next',
+          passes: true,
+        },
+      ]) {
+      driver.write({
+        name: 'window',
+        text: [
+          'Current view 0 · window 31',
+          '- [1] AXTextField "Address and search bar" = "shop.example/menu"',
+          `- [2] AXButton "${button}"`,
+        ].join('\n'),
+      })
+
+      for (const key of [
+        'space',
+        'enter',
+      ]) {
+        await computer.look()
+        const { isError } = await computer.act({ actions: [{ key }] })
+        expect(isError).toBe(!passes)
+      }
+    }
+
     driver.clear()
 
     await computer.ask({ method: 'notifications/cancelled' })
