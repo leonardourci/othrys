@@ -38,6 +38,7 @@ const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const CUT_LIST = 'Partial accessibility context'
 const TAB_ROLE = 'AXRadioButton'
+const TAB_SUBROLE = 'AXTabButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
@@ -406,7 +407,7 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
-  const isOpenedByAgent =({ use }: { use: Use }) => use.window !== undefined
+  const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
   const addOwn = ({
@@ -1344,7 +1345,7 @@ export function createComputerService({
       query: TAB_ROLE,
     })
 
-    return buttons.filter(({ subrole }) => subrole === 'AXTabButton').length > 1
+    return buttons.filter(({ subrole }) => subrole === TAB_SUBROLE).length > 1
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
