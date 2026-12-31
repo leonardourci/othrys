@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
-// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode shows only the running tool title in the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
+// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode shows only the running tool title in the working line, and a card's status never names one. The composer's working line stays on one row, in both themes and at wide, focused and phone widths, and the tool title uses the room it has. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
@@ -1108,7 +1108,14 @@ test(
       },
     ]) {
       if (shape.name === 'phone') {
-        await page.keyboard.press('Escape')
+        await card.getByRole(
+          'button',
+          {
+            name: 'Close',
+            exact: true,
+          },
+        ).click()
+        await page.locator(`[data-floating-card="${task.id}"]`).waitFor({ state: 'detached' })
       }
 
       await page.setViewportSize({
