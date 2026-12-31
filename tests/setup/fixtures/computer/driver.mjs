@@ -22,7 +22,7 @@
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
 // While opening exists there, a driver that shows its window for the two switches is not up yet.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
-// Like the real one it takes a view once, filters by query, and presses a control when a word of its label starts with the name.
+// Like the real one it takes a view once, filters by query (keeping the rows that a found one belongs to), and presses a control when a word of its label starts with the name.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, connect } from 'node:net'
 import { join } from 'node:path'
@@ -58,8 +58,7 @@ const at = ({ name }) => join(
   name,
 )
 
-// Like the real one it keeps the rows that a found one belongs to.
-const narrowed = ({
+const foundWithTheirParents = ({
   lines,
   terms,
 }) => {
@@ -88,8 +87,8 @@ const narrowed = ({
 
   return lines.filter((
     _,
-    at,
-  ) => kept.has(at))
+    index,
+  ) => kept.has(index))
 }
 
 const read = ({ name }) => existsSync(at({ name })) ? readFileSync(
@@ -450,7 +449,7 @@ async function serveAgent() {
       0,
       cut === -1 ? undefined : cut + 1,
     )
-    const rows = terms ? narrowed({
+    const rows = terms ? foundWithTheirParents({
       lines,
       terms,
     }) : whole
