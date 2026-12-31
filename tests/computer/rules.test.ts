@@ -68,15 +68,19 @@ const REFUSED = {
 }
 
 // KEEP: Why nothing was sent, since a look that failed before would refuse every step too.
-const sent = async ({ actions }: { actions: unknown[] }) => {
+const sent = async ({
+  actions,
+  extra = 0,
+}: {
+  actions: unknown[]
+  extra?: number
+}) => {
   const before = driver.steps().length
   const {
     isError,
     text,
   } = await computer.act({ actions })
-  // KEEP: Emptying the address field first is a step more.
-  const went = driver.steps().length - before
-  expect(isError ? went === 0 : went >= actions.length).toBe(true)
+  expect(driver.steps().length - before).toBe(isError ? 0 : actions.length + extra)
 
   if (!isError) {
     return SENT
@@ -1107,7 +1111,10 @@ test(
         1,
       ),
     })).resolves.toBe(SENT)
-    await expect(sent({ actions: go })).resolves.toBe(SENT)
+    await expect(sent({
+      actions: go,
+      extra: 1,
+    })).resolves.toBe(SENT)
     expect(driver.steps().slice(-3)
       .map(({ kind }) => kind)).toEqual([
       'set',

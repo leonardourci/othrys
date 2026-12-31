@@ -2,6 +2,10 @@ import { isAddressField } from './never-open.ts'
 import { rowOf, type Row, type Step } from './steps.ts'
 
 const STOPPED_FOR_WINDOW = /^Stopped before action (\d+): window changed/m
+const TYPES_ON = new Set([
+  'insert',
+  'key',
+])
 
 interface Sent {
   steps: Step[]
@@ -62,7 +66,11 @@ export const leavesAddress = ({
     rows,
   }
 
-  return isInAddress(sent) && (isError === true || !opensAddress(sent))
+  // KEEP: Nobody knows how far a call came that ended early, and emptying the field once too often harms nothing.
+  return isError === true ? steps.some(step => isOnAddress({
+    step,
+    rows,
+  })) : isInAddress(sent) && !opensAddress(sent)
 }
 
 export const typesOnlyAddress = ({
@@ -93,7 +101,7 @@ export function stoppedInAddress({
       done,
     ),
     rows,
-  }) && !steps.slice(done).some(({ target }) => target)
+  }) && steps.slice(done).every(({ kind }) => TYPES_ON.has(kind))
 
   return done > from && isStillInAddress ? done : undefined
 }

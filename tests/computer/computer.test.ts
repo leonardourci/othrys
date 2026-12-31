@@ -2224,11 +2224,26 @@ test(
         { click: { name: 'Reload' } },
       ],
     })
+    await computer.act({ actions: [type] })
     await stoppedAfterOne({
       suggests: address,
       actions: [
         { click: { name: address } },
         { click: { name: 'Reload' } },
+      ],
+    })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        { click: { name: address } },
+        {
+          scroll: {
+            x: 300,
+            y: 300,
+            direction: 'down',
+            amount: 1,
+          },
+        },
       ],
     })
     driver.write({ name: 'visits' })
@@ -2243,6 +2258,9 @@ test(
     expect(driver.steps().map(({ kind }) => kind)).toEqual([
       'click',
       'type',
+      'set',
+      'type',
+      'click',
       'click',
       'click',
     ])
