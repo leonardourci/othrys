@@ -1,4 +1,4 @@
-use crate::titan_files;
+use crate::{driver, titan_files};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -66,7 +66,10 @@ pub const RULES: &[Rule] = &[
     Rule {
         hosted: true,
         session: true,
-        check: titan_files::check,
+        check: |payload| match driver::check(payload) {
+            Outcome::Nothing => titan_files::check(payload),
+            refusal => refusal,
+        },
         ..report(CLAUDE, "PreToolUse")
     },
 ];

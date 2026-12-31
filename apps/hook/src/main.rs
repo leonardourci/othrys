@@ -1,3 +1,4 @@
+mod driver;
 mod report;
 mod rules;
 mod summary;
