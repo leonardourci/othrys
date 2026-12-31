@@ -2736,9 +2736,15 @@ export function createComputerService({
       before: SettingsDocument
       after: SettingsDocument
     }): void {
-      const newList = !isDeepStrictEqual(
-        before.global.neverOpen,
-        after.global.neverOpen,
+      const reachChanged = !isDeepStrictEqual(
+        [
+          before.global.neverOpen,
+          before.global.agentProfiles,
+        ],
+        [
+          after.global.neverOpen,
+          after.global.agentProfiles,
+        ],
       )
 
       for (const use of uses.values()) {
@@ -2748,7 +2754,7 @@ export function createComputerService({
           yeses.delete(keyOf(use))
         }
 
-        if (switchedOff && use.phase !== 'stopped' || newList && isLive({ use })) {
+        if (switchedOff && use.phase !== 'stopped' || reachChanged && isLive({ use })) {
           letGo({ use })
         }
       }
