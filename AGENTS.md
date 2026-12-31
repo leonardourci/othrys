@@ -65,6 +65,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/memory/` | the Markdown memory files under the home (owner, workers, Titan and project) and `inscribe` |
 | `apps/server/documents/` | the shared `documents/` folder, its header template, an HTML document as a page in the locked frame of a drawing, with its packed pages kept in `runtime/document-pages/`, and the migration from `research/` |
 | `apps/server/drawings/` | drawings on a task: packing an HTML page and its local assets into one file, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
+| `apps/server/computer/` | [computer use](docs/computer-use.md): the MCP server agents reach windows through (`relay.ts`), the fixed rules (`rules.ts`), the owner's words (`owner-said.ts`), who has which window, stops, taking over and pictures (`computer.service.ts`), and the pinned Cua Driver (`driver.ts`) |
 | `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `apps/server/preferences/` | view and layout preferences and their commands |

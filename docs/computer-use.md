@@ -1,0 +1,60 @@
+# Computer use
+
+[Back to Othrys](../README.md)
+
+An agent on a task can control windows on your Mac: read a page, fill in a form, press a button. It works behind the window you are using and does not move your mouse. Othrys uses [Cua Driver](https://github.com/trycua/cua) for this, an open source program by Cua. It is off until you switch it on.
+
+## Switch it on
+
+Open Settings → Computer use and switch on a Titan. That one press does the rest: it downloads the driver (61 MB), checks it and starts it. The driver's own window then leads you to two switches in the Mac's System Settings, Accessibility and Screen recording. Othrys notices when both are on. `othrys computer --on` does the same from a terminal, and `--off` takes the computer away from the Titan's tasks at once.
+
+Agents that start from then on have it. It works for tasks on Claude Code, on Codex and on ACP agents that take MCP servers by address. Titan itself and Pi do not have it.
+
+## What an agent may do
+
+The agent gets three tools from an MCP server named `computer`: `apps` and `computer`, which are Cua's, and `owner_said`, which is Othrys's. It reads Othrys's rules first and then Cua's own instructions, word for word as the installed version gives them. Cua's `browser` tool and the clipboard are switched off.
+
+Every call passes through Othrys, which checks it with fixed rules and no AI:
+
+- **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does.
+- **Your words count when they answer.** A short yes counts only in the task, after the agent asked. Older words, or words to Titan, count only when they speak of such a press. Each message allows a press once.
+- **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, and "yes to all up to payment" covers it until something is about paying. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
+- **Passwords, codes and card numbers** are yours to type.
+- **Enter, Space and Delete** work in a text the agent is typing. Elsewhere they press or delete whatever the window has in focus, so the agent has to press the button itself.
+- **Never open** in Settings lists apps and sites that agents leave alone. It starts with password managers and banks. The driver hides those apps. A site is told by the address the browser window shows, and a browser window without a readable address stays closed while the list holds a site.
+- Two tasks never act in the same window at once: the second waits. A task keeps its window while you decide.
+
+The rules read what the window lists, in English and Portuguese. They stop mistakes, not every trick. Other languages are not covered, and an agent that sets out to go around them could do so with its shell.
+
+An agent's window stays behind yours. macOS gives menus, hovering and the scroll wheel only to the window in front, so an agent moves through a page with the keys and presses what the window lists.
+
+A hook in Claude Code also refuses a command that calls `cua-driver` directly.
+
+## Watch, stop and take over
+
+A card shows what its agent does with the computer. Press that line to watch. You see the newest picture of the window, one line in words and which task has which window.
+
+- **Stop** ends the agent's connection at once, also in the middle of a text. It stays stopped, also after a restart, until you press "Let it go on". A yes from before a Stop no longer counts.
+- **Take over** gives you the window. You press and type in the picture, or bring the real window up with "Open on the Mac". Neither this agent nor another one sees the window until you give it back.
+
+`othrys computer` prints the same state, and `othrys computer --task <task> --do stop` stops a task from a terminal.
+
+## What is saved
+
+Othrys writes no picture and no typed text to disk. The pictures an agent looks at stay in its own session history, as with every other tool it uses.
+
+What you decide is kept with the task: a Stop, a yes and what it covered are lines in its Activity. Othrys keeps the driver and its rules in `computer/<version>/` of its home. Its log holds which tool was called, for which task and how long it took, never what was in the window.
+
+When computer use is switched on or the never-open list gets shorter anywhere but in Settings, Othrys says so in Titan's chat.
+
+Othrys switches the driver's usage reports off, both when it starts it and in the driver's own settings at `~/.cua-driver/config.json`. The driver starts with the first use, stops when nobody has used it for a while or when Othrys stops, and never starts at login.
+
+## The driver's version
+
+Othrys installs one version, with its size, SHA-256 and signer written in `apps/server/computer/driver.ts`. A download that differs is not installed. When a new Othrys knows a newer version and computer use is on, it installs that by itself; the two switches in System Settings stay on. A new version changes what agents read and what the rules see, so try it on a throwaway Mac before changing it there, and record the stand-in's answers in `tests/setup/fixtures/computer/recorded.json` again.
+
+`OTHRYS_COMPUTER_DRIVER` names another driver program in place of the installed one. The tests use it for their stand-in.
+
+## Remove it
+
+Switch it off for every Titan, delete `computer/` in the Othrys home and remove "CuaDriver" from the two lists in System Settings → Privacy & Security.
