@@ -4,8 +4,8 @@ import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { sessionViewKey } from '#web-app/session-view.ts'
 import { Resize, type PanelSize } from '#web-shared/ui/resize.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { useProjectListSize } from './presentation.ts'
 import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
+import { useProjectListSize } from './presentation.ts'
 
 const OFF_BOARD_AT_ONCE = 40
 
@@ -45,7 +45,8 @@ export function ProjectTasks({
     preview,
     setPreview,
   ] = useState<number | null>(null)
-  const hasCards = onBoard.length + offBoard.length > 0
+  const firstCardKey = onBoard[0]?.key ?? offBoard[0]?.key
+  const hasCards = firstCardKey !== undefined
   const panelRef = useRef<HTMLDivElement>(null)
   const [
     minimum,
@@ -66,7 +67,7 @@ export function ProjectTasks({
 
       return () => observer.disconnect()
     },
-    [hasCards],
+    [firstCardKey],
   )
   const height = hasCards ? preview ?? saved : undefined
 
