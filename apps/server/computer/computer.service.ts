@@ -228,6 +228,7 @@ export function createComputerService({
     const { link } = use
     use.link = undefined
     use.rows = []
+    use.terminal = undefined
     void link?.then(
       ({ close }) => close(),
       () => undefined,
@@ -1258,6 +1259,7 @@ export function createComputerService({
       turns.free({ by: keyOf(use) })
       use.window = undefined
       use.rows = []
+      use.terminal = undefined
 
       return result
     }
