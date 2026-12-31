@@ -59,10 +59,7 @@ const runs = () => new Promise(resolve => {
     () => resolve(false),
   )
 })
-const needsNoDriver = [
-  'serve',
-  'telemetry',
-].includes(command) || args.includes('--direct')
+const needsNoDriver = command === 'serve' || args.includes('--direct')
 
 if (!needsNoDriver && !await runs()) {
   console.error('Cua Driver daemon is not running')
@@ -517,11 +514,4 @@ async function serveAgent() {
       'close',
       () => process.exit(0),
     )
-}
-
-if (command === 'telemetry') {
-  writeFileSync(
-    at({ name: 'telemetry' }),
-    args.join(' '),
-  )
 }
