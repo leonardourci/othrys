@@ -14,7 +14,7 @@ import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
 import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
-import { agentsProfile } from './profiles.ts'
+import { agentsProfile, type AgentsProfile } from './profiles.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -426,8 +426,7 @@ export function createComputerService({
   const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
-  // KEEP: The one it used last stands last, so selecting the app again leads back to it.
-  const keepAsOwn = ({
+  const keepAsLatestOwn = ({
     use,
     window,
   }: {
@@ -522,17 +521,13 @@ export function createComputerService({
 
   const windowsInProfile = async ({
     use,
+    profile,
     windows,
   }: {
     use: Use
+    profile: AgentsProfile
     windows: number[]
   }): Promise<number[]> => {
-    const profile = agentsProfile({ app: use.app?.name ?? '' })
-
-    if (!profile) {
-      return windows
-    }
-
     const inIt: number[] = []
 
     for (const window of windows) {
@@ -571,12 +566,12 @@ export function createComputerService({
     }
 
     // KEEP: A new window comes up in the profile of the one that got the keys.
-    const inProfile = await windowsInProfile({
-      use,
-      windows: before,
-    })
-
     const profile = agentsProfile({ app: app.name })
+    const inProfile = profile ? await windowsInProfile({
+      use,
+      profile,
+      windows: before,
+    }) : before
 
     if (profile && !inProfile.length) {
       return profile.noWindow
@@ -611,7 +606,7 @@ export function createComputerService({
       return TOLD.notSureWhose
     }
 
-    keepAsOwn({
+    keepAsLatestOwn({
       use,
       window,
     })
@@ -651,7 +646,7 @@ export function createComputerService({
     use.window = shown.length === 1 ? shown[0] : undefined
 
     if (use.window !== undefined && isFresh) {
-      keepAsOwn({
+      keepAsLatestOwn({
         use,
         window: use.window,
       })
@@ -701,8 +696,7 @@ export function createComputerService({
   const choosesApp = ({ args }: { args: Record<string, unknown> }) => args.select !== undefined
     || args.launch !== undefined
 
-  // KEEP: Names and numbers only, so an agent gets this also while its owner has a window of it.
-  const listApps = async ({
+  const listAppNames = async ({
     titanId,
     task,
     app,
@@ -744,7 +738,7 @@ export function createComputerService({
         line: 'Looks at the open apps',
       })
 
-      return await listApps(use)
+      return await listAppNames(use)
     }
 
     show({
@@ -776,12 +770,10 @@ export function createComputerService({
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      const runs = args.select === undefined || (await appsNow()).some(({
-        pid,
-        running,
-      }) => running && pid === args.select)
+      const isRunning = args.select === undefined
+        || (await appsNow()).some(known => known.running && known.pid === args.select)
 
-      return runs ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
+      return isRunning ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
     }
 
     turns.free({ by: keyOf(use) })
@@ -969,25 +961,21 @@ export function createComputerService({
     return isStillThere || namesNoPageYet
   }
 
-  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile.
+  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile. The title comes from the window itself: in the list a page's title with a quote in it can end the row early and so name another profile.
   const closedProfile = async ({ use }: { use: Use }): Promise<string | undefined> => {
-    const app = use.app?.name ?? ''
-    const profile = agentsProfile({ app })
+    const profile = agentsProfile({ app: use.app?.name ?? '' })
 
     if (!profile || use.window === undefined) {
       return undefined
     }
 
-    // KEEP: In a part of the list a text of the page may have written a row that looks like the window's own.
-    const title = use.whole ? use.rows.find(({ role }) => role === WINDOW_ROLE)?.label : undefined
-    const isInIt = title === undefined
-      ? (await windowsInProfile({
-        use,
-        windows: [use.window],
-      })).length > 0
-      : profile.isIn({ title })
+    const inIt = await windowsInProfile({
+      use,
+      profile,
+      windows: [use.window],
+    })
 
-    return isInIt ? undefined : profile.notShown
+    return inIt.length ? undefined : profile.notShown
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
@@ -1557,8 +1545,7 @@ export function createComputerService({
       .find(text => addressField({ rows: readRows({ text }) }))
   }
 
-  // KEEP: The driver lists the three buttons of a window without a name, so a query for one finds nothing.
-  const windowButtonsFor = async ({
+  const namelessWindowButtonsFor = async ({
     use,
     query,
     result,
@@ -1692,6 +1679,14 @@ export function createComputerService({
 
     if (steps.length && isShut) {
       return answer({ text: isShut })
+    }
+
+    // KEEP: A key needs no row, so it could reach a window nobody has looked at yet.
+    const isUnseen = steps.length > 0 && !use.rows.length
+    const otherProfile = isUnseen ? await closedProfile({ use }) : undefined
+
+    if (otherProfile) {
+      return answer({ text: otherProfile })
     }
 
     if (goesToClosedSite({ steps })) {
@@ -1889,7 +1884,7 @@ export function createComputerService({
       }),
     }
 
-    const windowButtons = typeof args.query === 'string' ? await windowButtonsFor({
+    const windowButtons = typeof args.query === 'string' ? await namelessWindowButtonsFor({
       use,
       query: args.query,
       result,
@@ -1917,7 +1912,7 @@ export function createComputerService({
     windowGivenBack.delete(keyOf(use))
 
     if (isOpenedByAgent({ use }) && use.window !== undefined) {
-      keepAsOwn({
+      keepAsLatestOwn({
         use,
         window: use.window,
       })
@@ -2328,7 +2323,7 @@ export function createComputerService({
       }
 
       try {
-        return await listApps(place)
+        return await listAppNames(place)
       } catch (error) {
         return failed({
           ...place,

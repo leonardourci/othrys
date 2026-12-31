@@ -1,6 +1,7 @@
 // Runs for: apps/server/computer
 // Holds: that an agent opens and sees browser windows only in the profile their owner chose for agents.
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { loadTitan } from '#store/store.ts'
 import { agentsAtWork, fakeDriver, removeBrowser, writeBrowserProfiles, writeBrowserState, type askComputer } from '../setup/computer.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -223,6 +224,66 @@ test(
 )
 
 test(
+  'the owner hears when a profile is chosen anywhere but on the page',
+  async () => {
+    await choose({ profile: 'Profile 1' })
+    await until({
+      what: 'the line about the profile',
+      check: () => {
+        const { titanMessages = [] } = loadTitan({ titanId: titan.id }).state
+
+        return titanMessages.some(({ text }) => text.includes(`${WORK_NAME} in ${CHROME}`))
+      },
+    })
+  },
+)
+
+test(
+  'a chosen profile that no longer exists counts as none chosen',
+  async () => {
+    await choose({ profile: 'Profile 9' })
+    await expect(open()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('has several profiles'),
+    })
+    expect(driver.hands()).toEqual([])
+  },
+)
+
+test(
+  'a window whose title fits two profiles stays closed',
+  async () => {
+    writeBrowserProfiles({
+      browser: BROWSER,
+      profiles: {
+        Default: { name: 'Home' },
+        'Profile 1': { name: WORK_NAME },
+        'Profile 2': { name: `Team - ${WORK_NAME}` },
+      },
+    })
+    await choose({ profile: 'Profile 1' })
+    driver.windows({
+      windows: [
+        HOME,
+        WORK,
+      ],
+    })
+    driver.write({
+      name: 'profiles',
+      text: JSON.stringify({
+        [HOME.window_id]: 'Home',
+        [WORK.window_id]: `Team - ${WORK_NAME}`,
+      }),
+    })
+    await expect(openTitled({ title: 'Payroll' })).resolves.toMatchObject({
+      isError: true,
+      pictures: 0,
+      text: expect.stringContaining('not surely in the profile'),
+    })
+  },
+)
+
+test(
   'without a window of the chosen profile nothing opens, and the agent hears which one is missing',
   async () => {
     const told = {
@@ -279,26 +340,86 @@ test(
 )
 
 test(
+  'a window of another profile stays closed when its title ends the row of the list early',
+  async () => {
+    await choose({ profile: 'Default' })
+    const title = `Payroll - Google Chrome - ${HOME_NAME}" [`
+    showWindows({
+      windows: [
+        HOME,
+        {
+          ...WORK,
+          title,
+        },
+      ],
+    })
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify([
+        {
+          element_index: 0,
+          role: 'AXWindow',
+          title: `${title} - Google Chrome - ${WORK_NAME}`,
+        },
+      ]),
+    })
+    await expect(openTitled({ title: 'Payroll' })).resolves.toMatchObject({
+      isError: true,
+      pictures: 0,
+      text: expect.stringContaining('not surely in the profile'),
+    })
+  },
+)
+
+test(
+  'a key pressed before the first look does not reach a window of another profile',
+  async () => {
+    await choose({ profile: 'Default' })
+
+    const press = async ({ title }: { title: string }) => {
+      await computer.tool({
+        name: 'window',
+        args: { titled: title },
+      })
+
+      return await computer.act({ actions: [{ key: 'pagedown' }] })
+    }
+
+    await expect(press(WORK)).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('not surely in the profile'),
+    })
+    expect(driver.steps()).toEqual([])
+    await expect(press(HOME)).resolves.toMatchObject({ isError: false })
+    expect(driver.steps()).toHaveLength(1)
+  },
+)
+
+test(
   'a picture alone of a window in another profile is not shown either',
   async () => {
     await choose({ profile: 'Default' })
     // KEEP: With a site on the list a look without rows is refused for its missing address already.
     await keepClosed({ entries: [] })
-    await select()
-    await openTitled(WORK)
-    await expect(computer.tool({
-      name: 'computer',
-      args: { image_only: true },
-    })).resolves.toMatchObject({
-      isError: true,
-      pictures: 0,
-      text: expect.stringContaining('not surely in the profile'),
-    })
-    await keepClosed({
-      entries: [
-        'passwords',
-        'banks',
-      ],
-    })
+
+    try {
+      await select()
+      await openTitled(WORK)
+      await expect(computer.tool({
+        name: 'computer',
+        args: { image_only: true },
+      })).resolves.toMatchObject({
+        isError: true,
+        pictures: 0,
+        text: expect.stringContaining('not surely in the profile'),
+      })
+    } finally {
+      await keepClosed({
+        entries: [
+          'passwords',
+          'banks',
+        ],
+      })
+    }
   },
 )

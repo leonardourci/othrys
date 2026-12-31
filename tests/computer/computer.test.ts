@@ -1255,22 +1255,21 @@ for (const {
 
 for (const {
   app,
-  opens,
+  isBrowser,
 } of [
     {
       app: 'Activity Monitor',
-      opens: false,
+      isBrowser: false,
     },
-    // KEEP: Of a browser window without an address nothing is shown while a site is kept closed, but this is no page.
     {
       app: 'Google Chrome',
-      opens: true,
+      isBrowser: true,
     },
   ]) {
   test(
     `an agent that minimized its only window of ${app} hears that, and not that something failed`,
     async () => {
-      const { computer } = await start({ key: `minimizes-${opens}` })
+      const { computer } = await start({ key: `minimizes-${isBrowser}` })
       const own = {
         window_id: 50,
         title: app,
@@ -1279,13 +1278,13 @@ for (const {
         name: 'app',
         text: app,
       })
-      driver.windows({ windows: [opens ? PRIVATE : own] })
+      driver.windows({ windows: [isBrowser ? PRIVATE : own] })
       await computer.tool({
         name: 'apps',
         args: { launch: 'Rechner' },
       })
 
-      if (opens) {
+      if (isBrowser) {
         await computer.tool({
           name: 'window',
           args: { new: true },

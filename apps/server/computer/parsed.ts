@@ -1,6 +1,5 @@
 import { z } from 'zod'
 
-// What a text of another program holds, or nothing when it is not what we know.
 export function parsed<Known>({
   text,
   schema,

@@ -36,11 +36,9 @@ const LOCAL_STATE = z.object({
 interface Profile {
   id: string
   name: string
-  // KEEP: What the browser may write behind the title of a window: the name its owner gave, the one of the account, or both.
-  titles: string[]
+  namesInTitle: string[]
 }
 
-// Nothing when the browser's file is not as we know it.
 function profilesOf({ app }: { app: string }): Profile[] | undefined {
   const folder = FOLDERS[app]
 
@@ -82,7 +80,7 @@ function profilesOf({ app }: { app: string }): Profile[] | undefined {
     return {
       id,
       name: isUnnamed ? account : both,
-      titles: [
+      namesInTitle: [
         name,
         fullName,
         givenName,
@@ -112,32 +110,35 @@ const profilesNamedIn = ({
 }: {
   title: string
   profiles: Profile[]
-}) => profiles.filter(({ titles }) => titles.some(name => title.endsWith(` - ${name}`)))
+}) => profiles.filter(({ namesInTitle }) => namesInTitle.some(name => title.endsWith(` - ${name}`)))
 
-interface AgentsProfile {
+export interface AgentsProfile {
   isIn({ title }: { title: string }): boolean
-  // Said when no window opens, and when one is not shown.
   noWindow: string
   notShown: string
 }
 
+const shutProfile = ({ why }: { why: string }): AgentsProfile => ({
+  isIn: () => false,
+  noWindow: why,
+  notShown: why,
+})
+
 export function agentsProfile({ app }: { app: string }): AgentsProfile | undefined {
   const profiles = profilesOf({ app })
 
-  if (profiles && profiles.length < 2) {
+  if (!profiles) {
+    return shutProfile({ why: TOLD.unreadableProfiles({ app }) })
+  }
+
+  if (profiles.length < 2) {
     return undefined
   }
 
-  const chosen = profiles?.find(({ id }) => id === agentProfiles()[app])
+  const chosen = profiles.find(({ id }) => id === agentProfiles()[app])
 
-  if (!profiles || !chosen) {
-    const why = profiles ? TOLD.noProfile({ app }) : TOLD.unreadableProfiles({ app })
-
-    return {
-      isIn: () => false,
-      noWindow: why,
-      notShown: why,
-    }
+  if (!chosen) {
+    return shutProfile({ why: TOLD.noProfile({ app }) })
   }
 
   return {
