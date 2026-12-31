@@ -2,7 +2,7 @@
 // Holds: what an agent may do with the owner's windows, asked at the address Othrys gives it.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
@@ -2433,6 +2433,33 @@ test(
     ]) {
       await expect(settingsAfterStart({ saved })).resolves.toBe(saved)
     }
+
+    const dotfile = join(
+      homedir(),
+      'dotfiles-cua-driver.json',
+    )
+    writeFileSync(
+      dotfile,
+      '{"telemetry_enabled":false}',
+    )
+    rmSync(
+      path,
+      { force: true },
+    )
+    symlinkSync(
+      dotfile,
+      path,
+    )
+    await othrys.restart({ restored: titan })
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+    expect(lstatSync(path).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(
+      dotfile,
+      'utf8',
+    ))).toEqual({
+      telemetry_enabled: false,
+      ...limit,
+    })
   },
 )
 
