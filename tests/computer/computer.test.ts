@@ -1889,6 +1889,43 @@ test(
 )
 
 test(
+  'the driver’s window for the two switches comes up, however often its state is asked meanwhile',
+  async () => {
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":false}',
+    })
+    await othrys.restart({ restored: titan })
+    const before = driver.starts().length
+    const starts = () => driver.starts().slice(before)
+      .map(({ args }) => args.includes('--no-permissions-gate') ? 'without' : 'with its window')
+    const askOften = () => Promise.all(Array.from(
+      { length: 10 },
+      () => titan.owner({ args: ['computer'] }),
+    ))
+    await titan.owner({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the driver with its window',
+      check: async () => {
+        await askOften()
+
+        return starts().includes('with its window')
+      },
+    })
+    await askOften()
+    expect(starts()).toEqual([
+      'without',
+      'with its window',
+    ])
+  },
+)
+
+test(
   'one press switches it on and waits for the Mac’s two switches, and another takes it away',
   async () => {
     const computer = async ({ flag }: { flag?: string } = {}) => titan.owner({
