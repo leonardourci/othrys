@@ -1213,6 +1213,73 @@ test(
 )
 
 test(
+  'a browser’s start page stays hidden until another page is there, and its picture for that answer too',
+  async () => {
+    const { computer } = await start({ key: 'start-page' })
+
+    const startPage = ({ address = '' }: { address?: string }) => driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        '- [0] AXWindow "Start Page"',
+        '- [3] AXLink "Favourite of the owner"',
+        `- [5] AXTextField "Address and search bar"${address}`,
+      ].join('\n'),
+    })
+    const type = {
+      type: {
+        name: 'Address and search bar',
+        value: 'news.example',
+      },
+    }
+    const hidden = {
+      text: expect.not.stringContaining('Favourite'),
+      pictures: 0,
+    }
+    startPage({})
+    await expect(computer.look()).resolves.toMatchObject(hidden)
+    await expect(computer.act({ actions: [type] })).resolves.toMatchObject(hidden)
+
+    // KEEP: The address is only typed.
+    startPage({ address: ' = "news.example"' })
+
+    for (const args of [
+      {},
+      { query: 'favourite' },
+      { image_only: true },
+    ]) {
+      await expect(computer.tool({
+        name: 'computer',
+        args,
+      })).resolves.toMatchObject(hidden)
+    }
+
+    await computer.tool({ name: 'computer' })
+    driver.write({
+      name: 'arrives',
+      text: [
+        'Current view 0 · window 31',
+        '- [5] AXTextField "Address and search bar" = "news.example"',
+        '- [10] AXWebArea "News of today"',
+      ].join('\n'),
+    })
+    await expect(computer.act({
+      actions: [
+        type,
+        { key: 'enter' },
+      ],
+    })).resolves.toMatchObject({
+      ...hidden,
+      text: expect.stringContaining('News of today'),
+    })
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
+      text: expect.stringContaining('News of today'),
+      pictures: 1,
+    })
+  },
+)
+
+test(
   'an agent stays in its window whatever the driver shows, and hears when it is closed',
   async () => {
     const { computer } = await start({ key: 'shown-by-itself' })

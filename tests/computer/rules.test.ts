@@ -1241,6 +1241,14 @@ test(
         text: expect.stringContaining('unsupported shortcut'),
       })
     }
+
+    // KEEP: The other tests use the same window, so it leaves its start page.
+    await show({
+      rows: [
+        SHOP,
+        '- AXWebArea "Shop"',
+      ],
+    })
   },
 )
 

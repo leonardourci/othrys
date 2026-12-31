@@ -129,6 +129,7 @@ export const TOLD = {
   longQuery: 'Nothing was done. Use a shorter query, of at most 120 characters.',
   restarting: 'Othrys is restarting. Nothing was sent. Try again in a moment.',
   otherWindow: 'Nothing was sent. Another window of this app is in front, and typed keys would land there, where the owner may be working. Fill fields with type or set by their row and press the button itself, or try again later.',
+  pictureNext: 'The page is there. Its picture may still be the one before, so it comes with your next look.',
   emptyAddress: 'This browser window names no page yet, so Othrys passed on only its address field and the buttons of the window. Type an address there and press enter, in one call.',
   stale: 'Nothing was sent. Another task had this window since you looked at it. Look again, then act.',
   yourTurn: 'Nothing was sent. The window was in use and is yours now, but it may have changed. Look again, then act.',
