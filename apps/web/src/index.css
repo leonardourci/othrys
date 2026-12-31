@@ -638,9 +638,15 @@ kbd {
 .floating-cards:has(> [data-floating-card]:nth-of-type(2)) ~ .project-rows { --floating: 2; }
 .floating-cards:has(> [data-floating-card]:nth-of-type(3)) ~ .project-rows { --floating: 3; }
 .project-rows {
-  --project-list-rows: 4;
+  --project-list-rows: 3;
   --project-list-peek: --spacing(6.5);
-  @variant max-phone { --project-list-rows: 3; --project-list-peek: --spacing(1.5); }
+  @variant max-phone { --project-list-peek: --spacing(1.5); }
+}
+/* KEEP: narrower than two cards of --spacing-card-min with the gap and padding around them, one card stands in a row. */
+@container (width < 544px) {
+  .project-list {
+    @variant not-max-phone { --project-list-rows: 4; }
+  }
 }
 .project-rows, .card {
   --card-title-lines: 4;
@@ -694,16 +700,3 @@ kbd {
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
 .copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }
-
-.project-list[data-list-sized=true] {
-  @variant not-max-phone {
-    height: max(var(--project-list-height), var(--card-closed-height));
-    max-height: none;
-  }
-}
-
-.project-list > [data-scroll-content] > .task-family:not(.col-span-full) {
-  display: flex;
-  flex-direction: column;
-}
-.project-list > [data-scroll-content] > .task-family:not(.col-span-full) > .card { flex: 1; }
