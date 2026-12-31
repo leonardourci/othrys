@@ -3,6 +3,7 @@
 // In $COMPUTER_FIXTURE it notes each start in starts.jsonl and each step that reached a window in steps.jsonl.
 // While the file hold exists there, a step waits. A long text goes letter by letter into typed, as on a real Mac.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
+// sister puts another window of the same app in front of all others.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
 // While slow exists there, it waits before it says what the Mac allows, and notes in asked that it was asked.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
@@ -322,7 +323,28 @@ async function serveAgent() {
         read({ name: 'app' }) ?? 'Google Chrome',
       )
 
-      return answer({ texts: [select ? selected : recorded.apps] })
+      const inFront = read({ name: 'sister' }) === undefined ? recorded.apps : `Apps with visible windows, frontmost first: ${JSON.stringify([
+        {
+          app: 'Google Chrome',
+          pid: 1369,
+          title: 'Mail',
+          window_id: 32,
+          windows: [
+            {
+              front: true,
+              title: 'Mail',
+              window_id: 32,
+            },
+            {
+              front: false,
+              title: 'Casa Oliva',
+              window_id: 31,
+            },
+          ],
+        },
+      ])}. Selected: none.`
+
+      return answer({ texts: [select ? selected : inFront] })
     },
     computer: async ({
       given: {

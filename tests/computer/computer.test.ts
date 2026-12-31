@@ -251,9 +251,21 @@ test(
 
     await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
     await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
+
+    await ownerWrites({
+      key: 'yes',
+      text: 'You can confirm the booking for Friday',
+    })
+    const again = {
+      computer,
+      quote: 'confirm the booking',
+    }
+    await expect(quoteOwner(again)).resolves.toMatchObject({ isError: false })
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: false })
+    await expect(quoteOwner(again)).resolves.toMatchObject({ isError: true })
     await othrys.restart({ restored: titan })
-    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
-    expect(timesPressed({ label: 'Confirm booking' })).toBe(1)
+    await expect(quoteOwner(again)).resolves.toMatchObject({ isError: true })
+    expect(timesPressed({ label: 'Confirm booking' })).toBe(2)
   },
 )
 
@@ -300,6 +312,11 @@ test(
         {
           wrote: 'Look at the prices first. I can confirm the booking tomorrow myself.',
           quote: 'no such words here',
+          allows: false,
+        },
+        {
+          wrote: 'Ok, do it now',
+          quote: 'k do it now',
           allows: false,
         },
         {
@@ -593,7 +610,10 @@ test(
   async () => {
     const { computer } = await start({ key: 'early' })
     driver.write({ name: 'slow' })
-    const first = computer.look()
+    const first = computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
     await until({
       what: 'the call to wait for the Mac’s answer',
       check: async () => driver.read({ name: 'asked' }) !== '',
@@ -603,7 +623,10 @@ test(
       action: 'stop',
     })
     driver.clear()
-    await expect(first).resolves.toMatchObject({ isError: true })
+    await expect(first).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('stopped'),
+    })
     expect(await use({ key: 'early' })).toMatchObject({ phase: 'stopped' })
     await expect(computer.look()).resolves.toMatchObject({ text: expect.stringContaining('stopped') })
 
@@ -759,7 +782,6 @@ test(
       key: 'hands',
       action: 'take-over',
     })
-    await picture({ key: 'hands' })
     expect(await does({ input: press })).toBe(200)
     expect(await does({ input: { text: 'my own password' } })).toBe(200)
     expect(await does({
@@ -827,6 +849,57 @@ test(
       check: async () => await use({ key: 'hangup' }) === undefined,
     })
     expect(driver.read({ name: 'typed' }).length).toBeLessThan(LONG.length)
+  },
+)
+
+test(
+  'loose keys wait while another window of the same app is in front, since they would land there',
+  async () => {
+    const { computer } = await start({ key: 'sister' })
+    const typing = {
+      type: {
+        name: 'Address and search bar',
+        value: 'shop.example',
+      },
+    }
+    await computer.look()
+    driver.write({ name: 'sister' })
+
+    for (const actions of [
+      [
+        typing,
+        { key: 'enter' },
+      ],
+      [{ key: 'pagedown' }],
+      [{ shortcut: 'select_all' }],
+      [
+        { click: { name: 'Name' } },
+        { insert: 'Ada' },
+      ],
+      [
+        {
+          type: {
+            name: 'Long text',
+            value: 'one\ntwo',
+          },
+        },
+      ],
+    ]) {
+      await expect(computer.act({ actions })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('Another window of this app'),
+      })
+    }
+
+    expect(driver.steps()).toEqual([])
+    await expect(computer.act({ actions: [typing] })).resolves.toMatchObject({ isError: false })
+    driver.clear()
+    await expect(computer.act({
+      actions: [
+        typing,
+        { key: 'enter' },
+      ],
+    })).resolves.toMatchObject({ isError: false })
   },
 )
 

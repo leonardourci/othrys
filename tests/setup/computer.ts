@@ -122,6 +122,7 @@ export function fakeDriver() {
         'locked',
         'permissions.json',
         'popup',
+        'sister',
         'slow',
         'steps.jsonl',
         'typed',

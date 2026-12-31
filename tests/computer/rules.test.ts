@@ -190,6 +190,7 @@ test(
     })
     await expect(sent({ actions: [{ click: { name: 'Cancel' } }] })).resolves.toBe(false)
     await expect(sent({ actions: [{ click: { name: 'Edit' } }] })).resolves.toBe(false)
+    await expect(sent({ actions: [{ click: { name: 'Nex' } }] })).resolves.toBe(false)
     await expect(sent({ actions: [{ click: { name: 'Next' } }] })).resolves.toBe(true)
     expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 3 } })
   },
@@ -354,6 +355,7 @@ test(
 
     for (const actions of [
       [type({ row: 3 })],
+      [click({ row: 3 })],
       [
         click({ row: 3 }),
         INSERT,
