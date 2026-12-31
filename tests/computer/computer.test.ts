@@ -93,6 +93,22 @@ const ownerPresses = async ({
   }
 }
 
+const keepClosed = async ({ entries }: { entries: string[] }) => {
+  editSettings({
+    change: ({ document }) => {
+      document.global.neverOpen = entries
+    },
+  })
+  await until({
+    what: 'the list to count',
+    check: async () => {
+      const { neverOpen } = await titan.owner({ args: ['computer'] })
+
+      return JSON.stringify(neverOpen) === JSON.stringify(entries)
+    },
+  })
+}
+
 const use = async ({ key }: { key: string }) => {
   const { id } = await titan.task({ key })
   const { uses } = await titan.owner({ args: ['computer'] })
@@ -1030,13 +1046,11 @@ test(
     })).resolves.toMatchObject({ isError: true })
     expect(driver.steps()).toEqual([])
 
-    editSettings({
-      change: ({ document }) => {
-        document.global.neverOpen = [
-          'banks',
-          'WhatsApp',
-        ]
-      },
+    await keepClosed({
+      entries: [
+        'banks',
+        'WhatsApp',
+      ],
     })
     await until({
       what: 'the driver to start with the new list',
@@ -1051,11 +1065,7 @@ test(
       },
     })
 
-    editSettings({
-      change: ({ document }) => {
-        document.global.neverOpen = []
-      },
-    })
+    await keepClosed({ entries: [] })
     await until({
       what: 'the driver to start with an empty list',
       check: async () => {
@@ -1063,6 +1073,12 @@ test(
 
         return !isError && !driver.starts().at(-1)!.policy.excluded_apps.exclude_bundle_ids.includes('WhatsApp')
       },
+    })
+    await keepClosed({
+      entries: [
+        'passwords',
+        'banks',
+      ],
     })
   },
 )
@@ -1102,11 +1118,13 @@ test(
 test(
   'the owner hears when the switch goes on or the list gets shorter anywhere but on the page',
   async () => {
-    editSettings({
-      change: ({ document }) => {
-        document.global.neverOpen = ['passwords']
-      },
+    await keepClosed({
+      entries: [
+        'passwords',
+        'banks',
+      ],
     })
+    await keepClosed({ entries: ['passwords'] })
 
     const lines = () => {
       const { titanMessages = [] } = loadTitan({ titanId: titan.id }).state
@@ -1119,13 +1137,11 @@ test(
       check: () => lines().includes('may open this again'),
     })
     expect(lines()).toContain('switched on for this Titan')
-    editSettings({
-      change: ({ document }) => {
-        document.global.neverOpen = [
-          'passwords',
-          'banks',
-        ]
-      },
+    await keepClosed({
+      entries: [
+        'passwords',
+        'banks',
+      ],
     })
   },
 )
