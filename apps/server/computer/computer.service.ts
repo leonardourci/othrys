@@ -16,8 +16,9 @@ import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
-import { checkSteps, terminalText, type OnePress, type Refusal } from './rules.ts'
+import { checkSteps, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
 import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
@@ -55,6 +56,8 @@ interface Use {
   window?: number
   rows: Row[]
   whole: boolean
+  // KEEP: The text of a terminal, read to its end, also when the list of its window was cut.
+  terminal?: Row
   query?: string
   closed?: string
   phase: ComputerUse['phase']
@@ -108,6 +111,13 @@ const windowOf = ({ result }: { result: ToolResult }) => {
   const shown = SHOWN_WINDOW.exec(textOf({ result }))?.[1]
 
   return typeof live?.window === 'number' ? live.window : shown && Number(shown) || undefined
+}
+
+const forgetView = ({ use }: { use: Use }) => {
+  use.rows = []
+  use.whole = false
+  use.terminal = undefined
+  use.closed = undefined
 }
 
 export type ComputerService = ReturnType<typeof createComputerService>
@@ -612,9 +622,7 @@ export function createComputerService({
       app,
     })
     use.window = undefined
-    use.rows = []
-    use.whole = false
-    use.closed = undefined
+    forgetView({ use })
     show({
       use,
       line: `Opens ${name}`,
@@ -711,9 +719,7 @@ export function createComputerService({
       })
 
       if (problem === undefined) {
-        use.rows = []
-        use.whole = false
-        use.closed = undefined
+        forgetView({ use })
       }
 
       return answer({
@@ -746,9 +752,7 @@ export function createComputerService({
 
     turns.free({ by: keyOf(use) })
     use.window = named.window_id
-    use.rows = []
-    use.whole = false
-    use.closed = undefined
+    forgetView({ use })
 
     return answer({
       text: `Window ${named.window_id} of ${app.name} it is. Observe it with computer({}).`,
@@ -1026,7 +1030,7 @@ export function createComputerService({
   }
 
   // KEEP: The driver cuts a long text at its end, and in a terminal that is where the prompt is.
-  const wholeTerminal = async ({ use }: { use: Use }): Promise<string | undefined> => {
+  const wholeTree = async ({ use }: { use: Use }): Promise<string | undefined> => {
     const { structuredContent } = await askViewer({
       name: 'get_window_state',
       args: {
@@ -1038,7 +1042,7 @@ export function createComputerService({
     })
     const tree = structuredContent?.tree_markdown
 
-    return typeof tree === 'string' ? terminalText({ rows: readRows({ text: tree }) })?.value : undefined
+    return typeof tree === 'string' ? tree : undefined
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
@@ -1117,6 +1121,7 @@ export function createComputerService({
       allowed: use.allowed,
       yes: yeses.get(keyOf(use)),
       whole: use.whole,
+      terminal: use.terminal,
       isOthrys,
       isOwnWindow: isOwnWindow({ use }),
     })
@@ -1259,6 +1264,7 @@ export function createComputerService({
 
     use.window = windowOf({ result }) ?? use.window
     use.rows = readRows({ text })
+    use.terminal = undefined
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
@@ -1283,29 +1289,26 @@ export function createComputerService({
       return answer({ text: isUnsettled ? withoutOthers({ text }) : use.closed })
     }
 
-    const terminal = terminalText(use)
-    const fullText = terminal && !use.whole && !query ? await wholeTerminal({ use }) : undefined
+    const listed = query ? undefined : readTerminal({ text })
+    const tree = listed && !use.whole ? await wholeTree({ use }) : undefined
 
     if (!isLive({ use })) {
       throw new LinkClosed()
     }
 
-    if (fullText !== undefined) {
-      use.rows = use.rows.map(row => row === terminal ? {
-        ...row,
-        value: fullText,
-      } : row)
-      use.whole = true
+    if (tree !== undefined) {
+      use.terminal = readTerminal({ text: tree })
+    } else if (use.whole) {
+      use.terminal = listed
     }
 
-    const takesCommands = use.whole && terminal !== undefined
     const added: string[] = []
 
-    if (fullText) {
-      added.push(TOLD.terminalEnd({ text: fullText.slice(-SHOWN_OF_TERMINAL) }))
+    if (tree !== undefined && use.terminal?.value) {
+      added.push(TOLD.terminalEnd({ text: use.terminal.value.slice(-SHOWN_OF_TERMINAL) }))
     }
 
-    if (takesCommands) {
+    if (use.terminal) {
       added.push(TOLD.terminal)
     }
 

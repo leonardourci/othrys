@@ -859,13 +859,36 @@ test(
     await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
     await terminal({ text: 'ada@mac ~ % gh auth login\nPaste your authentication token:' })
     await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
+    await terminal({
+      text: [
+        'ada@mac ~ % cat rows.txt',
+        ...LIKE_ROWS,
+        'Password:',
+      ].join('\n'),
+    })
+    await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
     const page = await show({
       app: 'Google Chrome',
       rows: [SHOP],
     })
     expect(page.text).not.toContain('Type a command')
+    await show({
+      app: 'Letters',
+      rows: [
+        '- AXTextArea = "Dear Ada,"',
+        '- [2] AXTextField "To"',
+      ],
+    })
+    await expect(sent({ actions: [INSERT] })).resolves.toBe('caret')
   },
 )
+
+// KEEP: What a command may print, and no control of the window.
+const LIKE_ROWS = [
+  '- AXStaticText',
+  '- AXTextField "Name" = "Ada"',
+  '- [1] AXButton "Open photo"',
+]
 
 const lookAtLongTerminal = ({ lines }: { lines: string[] }) => {
   driver.write({
@@ -886,6 +909,7 @@ const lookAtLongTerminal = ({ lines }: { lines: string[] }) => {
     app: 'Terminal',
     rows: [
       '- [0] AXWindow "ada — -zsh"',
+      ' - [1] AXButton "Split pane"',
       '  - AXTextArea = "ada@mac ~ % cat list.md…',
       CUT,
     ],
@@ -914,10 +938,24 @@ test(
     await lookAtLongTerminal({
       lines: [
         '- milk',
+        ...LIKE_ROWS,
         'Password:',
       ],
     })
     await expect(sent({ actions: command })).resolves.toBe('secret')
+
+    // KEEP: Only its text was read whole. What the window lists is still a part.
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify([
+        {
+          element_index: 1,
+          role: 'AXButton',
+          title: 'Close pane',
+        },
+      ]),
+    })
+    await expect(sent({ actions: [click({ row: 1 })] })).resolves.toBe('doubtful')
   },
 )
 
