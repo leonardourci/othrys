@@ -1249,6 +1249,9 @@ test(
           return Math.abs(box.left) <= 1 && Math.abs(box.right - innerWidth) <= 1
         }),
       })
+      await page.evaluate(() => new Promise<void>(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }))
     }
 
     const capture = async ({ stage }: { stage: string }) => {
