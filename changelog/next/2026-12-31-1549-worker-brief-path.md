@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Workers receive the exact brief.md path after the state-first instruction; read it for the assignment and state.md for progress.
+- Workers receive the exact brief.md path after the state-first instruction; read it for the assignment and state.md for progress.
 
 ## Internal
 
