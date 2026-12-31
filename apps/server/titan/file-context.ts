@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { titanFiles, taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { ideasDir } from '#store/task-index.ts'
@@ -61,6 +61,11 @@ export function recordContext({
     titanId,
     task,
   })
+  const brief = join(
+    dirname(files.state),
+    'brief.md',
+  )
+  const assignment = task ? ` Then read ${JSON.stringify(brief)} for your assignment; state.md is the progress summary.` : ''
 
   const noProject = task ? '' : ` A task with no project lives under ${JSON.stringify(join(
     ideasDir({ home: othrysHome() }),
@@ -68,5 +73,5 @@ export function recordContext({
   ))} instead.`
   const history = task ? 'The relevant' : `${JSON.stringify(files.titan)} and the relevant`
 
-  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${noProject} ${history} ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
+  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${assignment}${noProject} ${history} ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
 }
