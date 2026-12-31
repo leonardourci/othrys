@@ -787,7 +787,11 @@ test(
     )
     await edge.focus()
     await page.keyboard.press('Home')
-    await page.keyboard.press('Shift+ArrowDown')
+
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press('Shift+ArrowDown')
+    }
+
     const jobs = [
       0,
       1,
@@ -821,8 +825,23 @@ test(
     }
 
     await list.row.locator('.project-list').evaluate(element => {
-      const target = element.querySelectorAll('.card')[3]!
+      const target = element.querySelectorAll('.card')[2]!
       element.scrollTop += target.getBoundingClientRect().top - element.getBoundingClientRect().top
+    })
+    await until({
+      what: 'both drag cards to be fully inside the resized list',
+      check: () => list.row.locator('.project-list').evaluate(element => {
+        const view = element.getBoundingClientRect()
+
+        return [...element.querySelectorAll('.card')].slice(
+          3,
+          5,
+        ).every(card => {
+          const box = card.getBoundingClientRect()
+
+          return box.top >= view.top && box.bottom <= view.bottom
+        })
+      }),
     })
     const from = await place({ title: 'Job 4' })
     const to = await place({ title: 'Job 3' })
