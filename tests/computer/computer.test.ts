@@ -1916,8 +1916,18 @@ test(
       state(),
     ]
     // KEEP: Asked after them and answered before them, so both looks are under way when the window comes up.
-    await titan.owner({ args: ['pause'] })
-    await titan.owner({ args: ['pause'] })
+    await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    })
     driver.write({
       name: 'permissions.json',
       text: '{"accessibility":true,"screen_recording":true}',

@@ -161,13 +161,6 @@ export function createComputerService({
     return starting
   }
 
-  // KEEP: A start that failed is its own caller's to hear about; here only its end matters.
-  const startsEnded = async () => {
-    while (starting) {
-      await starting.catch(() => undefined)
-    }
-  }
-
   const start = () => {
     clearTimeout(driverRest)
 
@@ -1112,7 +1105,11 @@ export function createComputerService({
     },
     // KEEP: One start after the other. A second one in between would bring up a driver without its window.
     async askOwner(): Promise<void> {
-      await startsEnded()
+      // KEEP: A start that failed is its own caller's to hear about; here only its end matters. Nothing awaits between the last end and the new start.
+      while (starting) {
+        await starting.catch(() => undefined)
+      }
+
       await startNow({ askOwner: true })
     },
     // KEEP: One call at a time for a task: its rows, its app and its yes belong to one view.
