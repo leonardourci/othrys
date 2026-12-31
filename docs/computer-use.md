@@ -28,6 +28,8 @@ The rules read what the window lists, in English and Portuguese. They stop mista
 
 An agent's window stays behind yours. macOS gives menus, hovering and the scroll wheel only to the window in front, so an agent moves through a page with the keys and presses what the window lists.
 
+macOS also gives an app's keys to the app's front window. While you work in another window of the same app, such as a second Chrome window, Othrys refuses Enter and every other key that names no field, since it would land in yours. Filling a field and pressing a button still work. If you switch to that app in the middle of a call, a key of that call can still reach your window.
+
 A hook in Claude Code also refuses a command that calls `cua-driver` directly.
 
 ## Watch, stop and take over
