@@ -2,6 +2,7 @@ import type { ChildProcessByStdio } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
 import { createInterface } from 'node:readline'
 import { openDriverLink } from './driver.ts'
+import { oneAtATime } from './turns.ts'
 
 const PROTOCOL = '2025-06-18'
 const CALL_MS = 5 * 60_000
@@ -58,6 +59,7 @@ export async function connectDriver({
   const child: ChildProcessByStdio<Writable, Readable, null> = openDriverLink({ alone })
   const waiting = new Map<number, PromiseWithResolvers<unknown>>()
   const steps = new Map<number, ({ done }: { done: number }) => void>()
+  const inTurn = oneAtATime()
   let next = 0
   let closed = false
 
@@ -208,14 +210,18 @@ export async function connectDriver({
       }
 
       try {
-        return await ask<ToolResult>({
-          id,
-          method: 'tools/call',
-          params: {
-            name,
-            arguments: args,
-            _meta: { progressToken: id },
-          },
+        // The driver refuses a second call while one runs.
+        return await inTurn({
+          key: 'tools',
+          run: () => ask<ToolResult>({
+            id,
+            method: 'tools/call',
+            params: {
+              name,
+              arguments: args,
+              _meta: { progressToken: id },
+            },
+          }),
         })
       } finally {
         steps.delete(id)
