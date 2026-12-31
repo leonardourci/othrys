@@ -132,6 +132,8 @@ export function fakeDriver() {
         'arrives',
         'aside',
         'closes',
+        'quits',
+        'hides',
         'asked',
         'elements',
         'entered',

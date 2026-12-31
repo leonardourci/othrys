@@ -1191,6 +1191,98 @@ test(
   },
 )
 
+for (const {
+  when,
+  file,
+  after,
+} of [
+    {
+      when: 'stays open without a window',
+      file: 'closes',
+      after: 'no visible window',
+    },
+    {
+      when: 'ends with it',
+      file: 'quits',
+      after: 'No app with this number runs',
+    },
+  ]) {
+  test(
+    `a query finds the button that closes the window, and the press counts as done when the app ${when}`,
+    async () => {
+      const { computer } = await start({ key: `closes-${file}` })
+      driver.write({
+        name: 'app',
+        text: 'Activity Monitor',
+      })
+      driver.windows({
+        windows: [
+          {
+            window_id: 50,
+            title: 'Activity Monitor',
+          },
+        ],
+      })
+      await computer.tool({
+        name: 'apps',
+        args: { launch: 'Rechner' },
+      })
+      const found = await computer.tool({
+        name: 'computer',
+        args: { query: 'Close' },
+      })
+      expect(found.text).toContain('- [3] AXButton "Close window"')
+      expect(found.text).not.toContain('Minimize window')
+
+      driver.write({ name: file })
+      const closed = await computer.act({ actions: [{ click: { name: 'Close window' } }] })
+      expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 3 } })
+      expect(closed).toMatchObject({
+        isError: false,
+        text: 'Your window is closed.',
+        pictures: 0,
+      })
+      await expect(computer.tool({
+        name: 'apps',
+        args: { select: 1369 },
+      })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining(after),
+      })
+    },
+  )
+}
+
+test(
+  'an agent that minimized its only window hears that, and not that something failed',
+  async () => {
+    const { computer } = await start({ key: 'minimizes' })
+    driver.write({
+      name: 'app',
+      text: 'Activity Monitor',
+    })
+    driver.windows({
+      windows: [
+        {
+          window_id: 50,
+          title: 'Activity Monitor',
+        },
+      ],
+    })
+    await computer.tool({
+      name: 'apps',
+      args: { launch: 'Rechner' },
+    })
+    await computer.tool({ name: 'computer' })
+    driver.write({ name: 'hides' })
+    await expect(computer.act({ actions: [{ click: { name: 'Minimize window' } }] })).resolves.toMatchObject({
+      isError: false,
+      text: expect.stringContaining('Your window is minimized'),
+      pictures: 0,
+    })
+  },
+)
+
 test(
   'an app that has just one window and opens no other is chosen with it',
   async () => {

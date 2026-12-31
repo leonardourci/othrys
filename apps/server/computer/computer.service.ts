@@ -44,7 +44,8 @@ const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
 const WINDOWS_SETTLE_WITHIN_MS = 6_000
 const WITHOUT_EARLIER_PICTURES = { replay: undefined }
-const WINDOW_GONE = 'window outside authorized app'
+const WINDOW_GONE = /window outside authorized app|authorized app has no visible windows|authorized process ended/
+const ALL_SENT = /, 0 unattempted\b/
 const UNSETTLED = 'Windows are still changing. Observe again before continuing.'
 const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
 const SHOWN_VIEW = /^Current view (\d+)/m
@@ -722,7 +723,12 @@ export function createComputerService({
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      return ofItsWindow({ result })
+      const runs = args.select === undefined || (await appsNow()).some(({
+        pid,
+        running,
+      }) => running && pid === args.select)
+
+      return runs ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
     }
 
     turns.free({ by: keyOf(use) })
@@ -1032,8 +1038,16 @@ export function createComputerService({
     return holder && holder !== use ? named(holder) : undefined
   }
 
-  const isStillOpen = async ({ use }: { use: Use }): Promise<boolean> => use.app !== undefined
-    && (await windowsOf(use.app)).some(({ window_id: window }) => window === use.window)
+  const whereItWent = async ({ use }: { use: Use }): Promise<string> => {
+    const windows = use.app ? await windowsOf(use.app) : []
+    const own = windows.find(({ window_id: window }) => window === use.window)
+
+    if (!own) {
+      return TOLD.windowGone
+    }
+
+    return own.is_on_screen ? UNSETTLED : TOLD.windowHidden
+  }
 
   const inItsPage = async ({
     use,
@@ -1078,8 +1092,14 @@ export function createComputerService({
     const text = textOf({ result })
     const window = windowOf({ result })
 
-    if (result.isError && text.includes(WINDOW_GONE)) {
-      return answer({ text: await isStillOpen({ use }) ? UNSETTLED : TOLD.windowGone })
+    // KEEP: The driver fails its look at a window that a step closed or minimized, though the step worked.
+    if (result.isError && WINDOW_GONE.test(text)) {
+      const told = await whereItWent({ use })
+
+      return answer({
+        text: told,
+        isError: told === UNSETTLED || !ALL_SENT.test(text),
+      })
     }
 
     if (window === undefined || window === use.window) {
@@ -1107,7 +1127,7 @@ export function createComputerService({
     }
 
     return answer({
-      text: `${receipt}${await isStillOpen({ use }) ? UNSETTLED : TOLD.windowGone}`,
+      text: `${receipt}${await whereItWent({ use })}`,
       isError: result.isError,
     })
   }
