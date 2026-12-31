@@ -164,11 +164,17 @@ function reaches({
   rows: Row[]
   whole: boolean
 }): boolean {
+  const kinds = kindsFor({ label })
+  const isAmongThem = kinds.length > 0 && kinds.every(kind => yes.only.includes(kind))
+
+  if (yes.only.length && !isAmongThem) {
+    return false
+  }
+
   if (!yes.until.length) {
     return true
   }
 
-  const kinds = kindsFor({ label })
   const saysLittle = kinds.every(kind => kind === 'accepting')
 
   const stopsBeforePaying = yes.until.includes('paying')

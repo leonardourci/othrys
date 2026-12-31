@@ -90,7 +90,7 @@ export const TOLD = {
   lost: 'The connection to the driver ended. Select the app again with apps and look before you act.',
   noQuote: 'Othrys did not find these words in what the owner wrote. A short yes counts only as their answer in this task, after you asked, and each message allows a press once. Quote them exactly, or ask.',
   allowed: 'The owner’s words are there. You may press it once.',
-  allowedAll: 'The owner’s words are there and cover the presses that follow in this task.',
+  allowedAll: 'The owner’s words are there and cover the presses that follow in this task, as far as they go.',
   oneOnly: 'Othrys found no yes to more than one press in this task with these words. Quote them without "all", or ask the owner how far their yes goes.',
   unclear: 'Othrys cannot tell where these words end. Quote them for one press, or ask the owner what their yes stops before.',
 }

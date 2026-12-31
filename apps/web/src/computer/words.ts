@@ -1,4 +1,4 @@
-import type { ComputerUse } from '#computer/model.ts'
+import type { ComputerUse, OwnerKind, WideYes } from '#computer/model.ts'
 
 export const quoted = ({ text }: { text: string }) => `“${text}”`
 
@@ -10,8 +10,18 @@ const KINDS = {
   accepting: 'accepting',
 }
 
-export const yesWords = ({ yes }: { yes: NonNullable<ComputerUse['yes']> }) =>
-  yes.until.length ? `Your yes: all up to ${yes.until.map(kind => KINDS[kind]).join(' and ')}` : 'Your yes: all'
+const kindWords = ({ kinds }: { kinds: OwnerKind[] }) => kinds.map(kind => KINDS[kind]).join(' and ')
+
+export const yesWords = ({
+  yes: {
+    only,
+    until,
+  },
+}: { yes: WideYes }) => {
+  const covers = only.length ? `only ${kindWords({ kinds: only })}` : 'all'
+
+  return `Your yes: ${covers}${until.length ? ` up to ${kindWords({ kinds: until })}` : ''}`
+}
 
 export function inWords({ use }: { use: ComputerUse }): string {
   switch (use.phase) {

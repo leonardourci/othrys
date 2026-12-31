@@ -522,7 +522,8 @@ export function createComputerService({
     show({
       use,
       phase: 'asks',
-      asks: {
+      // KEEP: An agent that tries again before it quotes asks nothing new, so the owner's answer still comes after the question.
+      asks: use.asks?.label === refusal.label ? use.asks : {
         label: refusal.label,
         at: new Date().toISOString(),
       },
@@ -732,13 +733,13 @@ export function createComputerService({
       return answer({ text: TOLD.unclear })
     }
 
-    const until = wide && typeof reach !== 'string' ? reach.until : undefined
+    const covered = wide && typeof reach !== 'string' ? reach : undefined
 
-    if (until) {
+    if (covered) {
       yeses.set(
         keyOf(use),
         {
-          until,
+          ...covered,
           quote,
         },
       )
@@ -752,7 +753,11 @@ export function createComputerService({
       ]
     }
 
-    const covers = until?.length ? `every press up to ${until.join(' and ')}` : 'every press'
+    const covers = [
+      'every press',
+      covered?.only.length && `for ${covered.only.join(' and ')}`,
+      covered?.until.length && `up to ${covered.until.join(' and ')}`,
+    ].filter(Boolean).join(' ')
     await keepDecision({
       titanId: use.titanId,
       task: use.task,

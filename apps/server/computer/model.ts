@@ -21,6 +21,8 @@ export const OWNER_KINDS = [
 export type OwnerKind = (typeof OWNER_KINDS)[number]
 
 export interface WideYes {
+  // KEEP: The kinds it is about, as in “you can delete all of them”; none when it covers every press.
+  only: OwnerKind[]
   // KEEP: The kinds it stops before; none when it covers every press.
   until: OwnerKind[]
   quote: string

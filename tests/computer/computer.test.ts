@@ -131,15 +131,17 @@ const timesPressed = ({ label }: { label: string }) =>
 const quoteOwner = ({
   computer,
   quote,
+  press = 'Confirm booking',
   ...more
 }: {
   computer: ReturnType<typeof askComputer>
   quote: string
+  press?: string
   all?: boolean
 }) => computer.tool({
   name: 'owner_said',
   args: {
-    press: 'Confirm booking',
+    press,
     quote,
     ...more,
   },
@@ -290,6 +292,8 @@ test(
       computer,
       quote: 'yes, book it',
     }
+    // KEEP: An agent may send its steps again before it quotes. The answer still comes after the question.
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
     await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: false })
     await expect(computer.act({ actions: [{ double_click: { name: 'Confirm booking' } }] }))
       .resolves.toMatchObject({ isError: true })
@@ -343,9 +347,36 @@ test(
           allows: false,
         },
         {
-          wrote: 'It worked yesterday, look at my notes from June',
-          quote: 'ok',
+          wrote: 'Fine, press it nowhere else',
+          quote: 'press it now',
           allows: false,
+        },
+        ...[
+          'Cancel that, please',
+          'Later please',
+          'Leave it for now, ok?',
+          'Skip it please, ok',
+          'Deixa pra depois, beleza?',
+          'Cancela isso, ok',
+        ].map(wrote => ({
+          wrote,
+          quote: wrote,
+          allows: false,
+        })),
+        {
+          wrote: 'Let me think about it please',
+          quote: 'think about it please',
+          allows: false,
+        },
+        {
+          wrote: 'Isso me parece caro',
+          quote: 'isso me parece caro',
+          allows: false,
+        },
+        {
+          wrote: 'Fine, press it',
+          quote: 'fine, press it',
+          allows: true,
         },
         {
           wrote: 'Open the first video of the channel',
@@ -389,6 +420,126 @@ test(
         allows,
       })
     }
+  },
+)
+
+test(
+  'a cancel takes the question back, unless the press itself cancels and the owner says yes or names it',
+  async () => {
+    const { computer } = await start({ key: 'cancels' })
+    const press = 'Cancel subscription'
+    driver.write({
+      name: 'window',
+      text: `Current view 0 · window 31\n- [1] AXTextField "Address and search bar" = "shop.example"\n- [2] AXButton "${press}"`,
+    })
+    await computer.look()
+    await computer.act({ actions: [{ click: { name: press } }] })
+
+    for (const {
+      wrote,
+      allows,
+    } of [
+        {
+          wrote: 'Cancel that, please',
+          allows: false,
+        },
+        {
+          wrote: 'Yes, cancel it',
+          allows: true,
+        },
+        {
+          wrote: 'Cancel my subscription please',
+          allows: true,
+        },
+      ]) {
+      await ownerWrites({
+        key: 'cancels',
+        text: wrote,
+      })
+      const { isError } = await quoteOwner({
+        computer,
+        press,
+        quote: wrote,
+      })
+      expect({
+        wrote,
+        allows: !isError,
+      }).toEqual({
+        wrote,
+        allows,
+      })
+    }
+  },
+)
+
+test(
+  'a yes to all of one kind covers that kind and no other',
+  async () => {
+    const { computer } = await start({ key: 'one-kind' })
+    const remove = { click: { name: 'Delete draft' } }
+    driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        '- [1] AXTextField "Address and search bar" = "shop.example"',
+        '- [2] AXButton "Delete draft"',
+        '- [3] AXButton "Pay now"',
+        '- [4] AXButton "Confirm booking"',
+      ].join('\n'),
+    })
+    await computer.look()
+    await ownerWrites({
+      key: 'one-kind',
+      text: 'You can delete any of the old drafts',
+    })
+    await expect(quoteOwner({
+      computer,
+      press: 'Delete draft',
+      quote: 'you can delete any of the old drafts',
+      all: true,
+    })).resolves.toMatchObject({ isError: false })
+    expect(await use({ key: 'one-kind' })).toMatchObject({ yes: { only: ['deleting'] } })
+    expect(await activity({ key: 'one-kind' }))
+      .toContain('You said “you can delete any of the old drafts”: allowed every press for deleting')
+
+    for (const action of [
+      { click: { name: 'Pay now' } },
+      CONFIRM,
+      {
+        click: {
+          point: [
+            10,
+            10,
+          ],
+        },
+      },
+    ]) {
+      await expect(computer.act({ actions: [action] })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('owner_said'),
+      })
+    }
+
+    await expect(computer.act({ actions: [remove] })).resolves.toMatchObject({ isError: false })
+    await expect(computer.act({ actions: [remove] })).resolves.toMatchObject({ isError: false })
+
+    for (const wrote of [
+      'Ok, skip all of that',
+      'Ok, cancel all of that',
+    ]) {
+      await ownerWrites({
+        key: 'one-kind',
+        text: wrote,
+      })
+      await expect(quoteOwner({
+        computer,
+        quote: wrote,
+        all: true,
+      })).resolves.toMatchObject({ isError: true })
+    }
+  },
+)
+
   },
 )
 
