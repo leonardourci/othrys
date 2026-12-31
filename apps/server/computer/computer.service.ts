@@ -101,6 +101,9 @@ const textOf = ({ result }: { result: ToolResult }) => result.content
   .filter(text => text !== undefined)
   .join('\n')
 
+// KEEP: What became of the steps, which the driver says before it shows the window.
+const receiptOf = ({ text }: { text: string }) => text.split(/^(?:Windows:|Current view)/m)[0]!
+
 const windowOf = ({ result }: { result: ToolResult }) => {
   const live = result._meta?.[LIVE] as { window?: unknown } | undefined
 
@@ -810,9 +813,11 @@ export function createComputerService({
   const onlyItsAddress = ({
     use,
     text,
+    isError,
   }: {
     use: Use
     text: string
+    isError: boolean
   }): ToolResult => {
     const field = addressField(use)
     const lines = text.split('\n')
@@ -825,11 +830,12 @@ export function createComputerService({
 
     return answer({
       text: [
+        receiptOf({ text }),
         TOLD.emptyAddress,
         SHOWN_WINDOW.exec(text)?.[0],
         ...use.rows.map(({ row }) => lines.find(line => line.trimStart().startsWith(`- [${row}] `))),
-      ].join('\n'),
-      isError: false,
+      ].filter(Boolean).join('\n'),
+      isError,
     })
   }
 
@@ -956,7 +962,7 @@ export function createComputerService({
         ...args.query === undefined ? {} : { query: args.query },
       },
     })
-    const [receipt = ''] = text.split(/^(?:Windows:|Current view)/m)
+    const receipt = receiptOf({ text })
 
     if (!page.isError && windowOf({ result: page }) === use.window) {
       return {
@@ -1256,6 +1262,7 @@ export function createComputerService({
       return onlyItsAddress({
         use,
         text,
+        isError: result.isError === true,
       })
     }
 

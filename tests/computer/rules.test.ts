@@ -1039,6 +1039,13 @@ test(
           ENTER,
         ],
       })).resolves.toBe(SENT)
+
+      // KEEP: What became of a call is told there too, or an agent takes a stop for a success.
+      const stopped = await computer.act({ actions: [{ shortcut: 'constructor' }] })
+      expect(stopped).toMatchObject({
+        isError: true,
+        text: expect.stringContaining('unsupported shortcut'),
+      })
     }
   },
 )
