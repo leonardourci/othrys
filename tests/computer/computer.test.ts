@@ -1220,6 +1220,7 @@ test(
         'stop',
       ],
     })
+    expect(await use({ key: 'stop-theirs' })).toMatchObject({ phase: 'owner' })
     await othrys.restart({ restored: titan })
     const { id } = await titan.task({ key: 'stop-theirs' })
     const { uses } = await titan.owner({ args: ['computer'] })
