@@ -69,8 +69,22 @@ process.exit(1)
 async function openModelPicker({ workspace }: { workspace: Locator }) {
   await workspace.getByRole(
     'button',
-    { name: /^Model:.*DeepSeek V4.1 Flash 1214 Free/ },
+    { name: /^(Model|Titan agent settings):.*DeepSeek V4.1 Flash 1214 Free/ },
   ).click()
+  const settings = workspace.page().getByRole(
+    'listbox',
+    {
+      name: 'Settings',
+      exact: true,
+    },
+  )
+
+  if (await settings.isVisible()) {
+    await settings.getByRole(
+      'button',
+      { name: /^Model/ },
+    ).click()
+  }
 }
 
 beforeAll(async () => {
