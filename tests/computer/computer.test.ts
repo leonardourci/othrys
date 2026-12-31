@@ -1253,35 +1253,56 @@ for (const {
   )
 }
 
-test(
-  'an agent that minimized its only window hears that, and not that something failed',
-  async () => {
-    const { computer } = await start({ key: 'minimizes' })
-    driver.write({
-      name: 'app',
-      text: 'Activity Monitor',
-    })
-    driver.windows({
-      windows: [
-        {
-          window_id: 50,
-          title: 'Activity Monitor',
-        },
-      ],
-    })
-    await computer.tool({
-      name: 'apps',
-      args: { launch: 'Rechner' },
-    })
-    await computer.tool({ name: 'computer' })
-    driver.write({ name: 'hides' })
-    await expect(computer.act({ actions: [{ click: { name: 'Minimize window' } }] })).resolves.toMatchObject({
-      isError: false,
-      text: expect.stringContaining('Your window is minimized'),
-      pictures: 0,
-    })
-  },
-)
+for (const {
+  app,
+  opens,
+} of [
+    {
+      app: 'Activity Monitor',
+      opens: false,
+    },
+    // KEEP: Of a browser window without an address nothing is shown while a site is kept closed, but this is no page.
+    {
+      app: 'Google Chrome',
+      opens: true,
+    },
+  ]) {
+  test(
+    `an agent that minimized its only window of ${app} hears that, and not that something failed`,
+    async () => {
+      const { computer } = await start({ key: `minimizes-${opens}` })
+      const own = {
+        window_id: 50,
+        title: app,
+      }
+      driver.write({
+        name: 'app',
+        text: app,
+      })
+      driver.windows({ windows: [opens ? PRIVATE : own] })
+      await computer.tool({
+        name: 'apps',
+        args: { launch: 'Rechner' },
+      })
+
+      if (opens) {
+        await computer.tool({
+          name: 'window',
+          args: { new: true },
+        })
+        driver.windows({ windows: [own] })
+      }
+
+      await computer.tool({ name: 'computer' })
+      driver.write({ name: 'hides' })
+      await expect(computer.act({ actions: [{ click: { name: 'Minimize window' } }] })).resolves.toMatchObject({
+        isError: false,
+        text: expect.stringContaining('Your window is minimized'),
+        pictures: 0,
+      })
+    },
+  )
+}
 
 test(
   'an app that has just one window and opens no other is chosen with it',

@@ -82,8 +82,7 @@ interface Use {
   }
   typedAddressWindow?: number
   addressBelowLongPage?: Row
-  // KEEP: Rows the driver's list left out, read from the window itself.
-  addedRows: Row[]
+  rowsFromWindow: Row[]
   whole: boolean
   wholeTerminal?: Row
   query?: string
@@ -199,8 +198,7 @@ export function createComputerService({
     to?: string
   }[] = []
   const ownWindows = new Map<string, Set<number>>()
-  // KEEP: What the owner of a task took over and gave back, so its agent goes on in that window.
-  const givenBack = new Map<string, number>()
+  const windowGivenBack = new Map<string, number>()
   let viewer: Promise<DriverLink> | undefined
   let viewing = 0
   let viewerRest: NodeJS.Timeout | undefined
@@ -313,7 +311,7 @@ export function createComputerService({
     whole: false,
     phase: 'works',
     allowed: [],
-    addedRows: [],
+    rowsFromWindow: [],
   })
 
   const letGo = ({ use }: { use: Use }) => {
@@ -636,7 +634,7 @@ export function createComputerService({
     const windows = await windowsOf(app)
     const known = [
       ...ownWindows.get(keyOf(use)) ?? [],
-      givenBack.get(keyOf(use)),
+      windowGivenBack.get(keyOf(use)),
     ]
     const own = known.findLast(window => windows.some(({ window_id: open }) => open === window))
 
@@ -697,7 +695,8 @@ export function createComputerService({
     }
   }
 
-  const choosesApp = ({ args }: { args: Record<string, unknown> }) => 'select' in args || 'launch' in args
+  const choosesApp = ({ args }: { args: Record<string, unknown> }) => args.select !== undefined
+    || args.launch !== undefined
 
   // KEEP: Names and numbers only, so an agent gets this also while its owner has a window of it.
   const listApps = async ({
@@ -1504,7 +1503,7 @@ export function createComputerService({
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
-    const added = use.rows.filter(row => use.addedRows.includes(row))
+    const added = use.rows.filter(row => use.rowsFromWindow.includes(row))
     const rows = confirmedByWindow({
       rows: use.rows.filter(row => !added.includes(row)),
       elements: await elementsOf({
@@ -1576,8 +1575,11 @@ export function createComputerService({
       query: BUTTON_ROLE,
     })
 
+    const shown = textOf({ result })
+    const namedLike = ({ text }: { text: string }) => names.some(name => text.includes(`${BUTTON_ROLE} "${name}"`))
+
     return buttons.map(rowTextAsDriverWritesIt)
-      .filter(text => names.some(name => text.includes(`${BUTTON_ROLE} "${name}"`)))
+      .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
   const callComputer = async ({
@@ -1823,7 +1825,7 @@ export function createComputerService({
 
     use.window = windowOf({ result }) ?? use.window
 
-    givenBack.delete(keyOf(use))
+    windowGivenBack.delete(keyOf(use))
 
     if (isOpenedByAgent({ use }) && use.window !== undefined) {
       keepAsOwn({
@@ -1836,11 +1838,11 @@ export function createComputerService({
       ...address ? [address] : [],
       ...windowButtons,
     ]
-    use.addedRows = readRows({ text: rowsAdded.join('\n') })
-    use.addressBelowLongPage = address ? use.addedRows[0] : undefined
+    use.rowsFromWindow = readRows({ text: rowsAdded.join('\n') })
+    use.addressBelowLongPage = address ? use.rowsFromWindow[0] : undefined
     use.rows = [
       ...readRows({ text }),
-      ...use.addedRows,
+      ...use.rowsFromWindow,
     ]
     use.wholeTerminal = undefined
     use.pageName = query ? use.pageName : pageIn(use)
@@ -1878,10 +1880,14 @@ export function createComputerService({
     }
 
     if (use.closed) {
-      const isUnsettled = use.rows.length === 0 && text.includes('Observe again before continuing')
+      const isWindowNews = use.rows.length === 0
+        && (text.includes('Observe again before continuing') || text.endsWith(TOLD.windowHidden))
       use.rows = []
 
-      return answer({ text: isUnsettled ? text : use.closed })
+      return isWindowNews ? answer({
+        text,
+        isError: result.isError === true,
+      }) : answer({ text: use.closed })
     }
 
     // KEEP: The picture can be one step behind the list and still show the start page.
@@ -2568,7 +2574,7 @@ export function createComputerService({
         computer: decided,
         meta,
       })
-      givenBack.set(
+      windowGivenBack.set(
         keyOf(place),
         ownersWindow,
       )
@@ -2614,7 +2620,7 @@ export function createComputerService({
           closeLink({ use })
           yeses.delete(keyOf(use))
           ownWindows.delete(keyOf(use))
-          givenBack.delete(keyOf(use))
+          windowGivenBack.delete(keyOf(use))
           uses.delete(keyOf(use))
         }
       }
