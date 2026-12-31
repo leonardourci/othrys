@@ -47,7 +47,7 @@ const SHOWN_OF_TERMINAL = 2_000
 
 interface AskedOfDriver extends Record<string, unknown> {
   view?: unknown
-  actions?: ({ type?: Record<string, unknown> } & Record<string, unknown>)[]
+  actions?: Record<string, unknown>[]
 }
 
 const OTHER_WINDOW_IN_FRONT = 'Another window of this app is in front on the Mac, and what you type would land there. Press “Open on the Mac” first'
@@ -114,7 +114,11 @@ const textOf = ({ result }: { result: ToolResult }) => result.content
   .filter(text => text !== undefined)
   .join('\n')
 
-const receiptOf = ({ text }: { text: string }) => text.split(/^(?:Windows:|Current view)/m)[0]!
+const receiptOf = ({ text }: { text: string }) => {
+  const [receipt = ''] = text.split(/^(?:Windows:|Current view)/m)
+
+  return receipt
+}
 
 const windowOf = ({ result }: { result: ToolResult }) => {
   const live = result._meta?.[LIVE] as { window?: unknown } | undefined
@@ -1090,11 +1094,13 @@ export function createComputerService({
     use,
     link,
     asked,
+    steps,
     rows,
   }: {
     use: Use
     link: DriverLink
     asked: AskedOfDriver
+    steps: Step[]
     rows: Row[]
   }): Promise<AskedOfDriver> => {
     const lookAtIt = async () => {
@@ -1142,16 +1148,38 @@ export function createComputerService({
       at = await lookAtIt()
     }
 
-    return at ? {
+    if (!at) {
+      return asked
+    }
+
+    const {
+      view,
+      row,
+    } = at
+
+    return {
       ...asked,
-      view: at.view,
-      actions: asked.actions?.map(action => action.type ? {
-        type: {
-          ...action.type,
-          row: at.row,
-        },
-      } : action),
-    } : asked
+      view,
+      actions: asked.actions?.map((
+        action,
+        index,
+      ) => {
+        const step = steps[index]
+
+        if (!step?.target) {
+          return action
+        }
+
+        const content = action[step.kind] as Record<string, unknown>
+
+        return {
+          [step.kind]: {
+            ...content,
+            row,
+          },
+        }
+      }),
+    }
   }
 
   // KEEP: Right after Enter a browser still shows the page before, or for a moment none.
@@ -1465,6 +1493,7 @@ export function createComputerService({
         use,
         link,
         asked,
+        steps,
         rows,
       }) : asked
 
@@ -1529,8 +1558,8 @@ export function createComputerService({
       steps,
       rows,
     }
-    const goesElsewhere = !shownAfter.isError && opensAddress(typed)
-    const seen = goesElsewhere ? await onceItCame({
+    const entersAddress = !shownAfter.isError && opensAddress(typed)
+    const seen = entersAddress ? await onceItCame({
       use,
       link,
       result: shownAfter,
