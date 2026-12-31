@@ -32,7 +32,7 @@ export async function tellOwner({
       await sayInChat({
         titanId,
         id: randomUUID(),
-        text: `${lines.join(' ')} Settings > Computer use shows both.`,
+        text: `${lines.join(' ')} You can change it in Settings > Computer use.`,
       })
     }
   }
