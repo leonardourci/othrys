@@ -1236,6 +1236,21 @@ test(
     await ideas.locator('.card').nth(15)
       .waitFor()
 
+    const showPhoneBoard = async () => {
+      await ideas.evaluate(row => row.closest('.titan-main')!.scrollIntoView({
+        inline: 'start',
+        block: 'nearest',
+        behavior: 'instant',
+      }))
+      await until({
+        what: 'the phone board pane to fill the viewport',
+        check: () => ideas.evaluate(row => {
+          const box = row.closest('.titan-main')!.getBoundingClientRect()
+          return Math.abs(box.left) <= 1 && Math.abs(box.right - innerWidth) <= 1
+        }),
+      })
+    }
+
     const capture = async ({ stage }: { stage: string }) => {
       for (const theme of [
         'light',
@@ -1264,7 +1279,7 @@ test(
             height: 1000,
           })
           if (width === 390) {
-            await ideas.locator('[data-column-heading]').scrollIntoViewIfNeeded()
+            await showPhoneBoard()
           }
 
           await page.screenshot({
@@ -1453,7 +1468,7 @@ test(
         })
 
         if (width === 390) {
-          await ideas.locator('[data-column-heading]').scrollIntoViewIfNeeded()
+          await showPhoneBoard()
           expect(await edge.isVisible()).toBe(false)
           expect(await height()).toBeGreaterThan(cardHeight + 32)
         }
