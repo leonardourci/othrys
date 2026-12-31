@@ -1,5 +1,6 @@
+import { ComposerUsageContext } from '#web-chat/composer-ui.tsx'
 import { ModelPicker, ModelMenu, ModelResults } from '#web-accounts/model-menu.tsx'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Button, type Option } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { MenuOption } from '#web-shared/ui/menu-option.tsx'
@@ -47,9 +48,11 @@ export const choiceIcon = ({ choice }: { choice: SettingChoice }) =>
 interface PickerPlace {
   folded: boolean
   ownLine: boolean
+  compact: boolean
 }
 
 const BUTTON_HEIGHTS_FOR_PICKERS_BESIDE_BUTTONS = 17
+const COMPACT_COMPOSER_WIDTH = 544
 
 const needsOwnLine = ({ bar }: { bar: HTMLElement }) => {
   const buttonHeight = parseFloat(getComputedStyle(bar).minHeight)
@@ -70,7 +73,24 @@ export function usePickerPlace({
   ] = useState<PickerPlace>({
     folded: false,
     ownLine: false,
+    compact: false,
   })
+
+  const restoreFocus = useRef(false)
+  const latest = useRef(place)
+
+  useLayoutEffect(
+    () => {
+      if (restoreFocus.current) {
+        room.current?.querySelector<HTMLButtonElement>('.agent-settings-menu button, .agent-pickers-row button')?.focus()
+        restoreFocus.current = false
+      }
+    },
+    [
+      place.folded,
+      room,
+    ],
+  )
 
   useLayoutEffect(
     () => {
@@ -82,21 +102,49 @@ export function usePickerPlace({
       }
 
       const bar = roomElement.closest<HTMLElement>('.composer-bar')
+      const composer = roomElement.closest<HTMLElement>('.composer')
 
       const fit = () => {
-        const ownLine = bar !== null && needsOwnLine({ bar })
+        const compact = composer !== null
+          && composer.getBoundingClientRect().width < COMPACT_COMPOSER_WIDTH
+        const ownLine = !compact && bar !== null && needsOwnLine({ bar })
         const space = ownLine ? bar.clientWidth : roomElement.clientWidth
         const next = {
           ownLine,
-          folded: rowElement.offsetWidth > space,
+          compact,
+          folded: compact || rowElement.offsetWidth > space,
         }
-        setPlace(now => now.folded === next.folded && now.ownLine === next.ownLine ? now : next)
+        const now = latest.current
+        const focusInside = roomElement.contains(document.activeElement)
+
+        if (now.folded && focusInside) {
+          next.folded = true
+        }
+
+        if (now.folded !== next.folded && focusInside) {
+          restoreFocus.current = true
+        }
+
+        const unchanged = now.folded === next.folded
+          && now.ownLine === next.ownLine && now.compact === next.compact
+
+        if (!unchanged) {
+          latest.current = next
+          setPlace(next)
+        }
       }
 
-      const fitUnlessOwnerIsInside = () => {
-        if (!roomElement.contains(document.activeElement)) {
-          fit()
-        }
+      fit()
+      const observer = new ResizeObserver(fit)
+      observer.observe(roomElement)
+      observer.observe(rowElement)
+
+      if (bar) {
+        observer.observe(bar)
+      }
+
+      if (composer) {
+        observer.observe(composer)
       }
 
       const leave = (event: FocusEvent) => {
@@ -107,10 +155,6 @@ export function usePickerPlace({
         }
       }
 
-      fitUnlessOwnerIsInside()
-      const observer = new ResizeObserver(fitUnlessOwnerIsInside)
-      observer.observe(roomElement)
-      observer.observe(rowElement)
       roomElement.addEventListener(
         'focusout',
         leave,
@@ -308,7 +352,9 @@ function SettingsMenu({
   choices,
   fast,
   close,
+  usage,
 }: {
+  usage?: ReactNode
   provider: Provider
   selection: Selection
   modelLabel: string
@@ -372,6 +418,7 @@ function SettingsMenu({
           onClick={() => open({ next: choice.field })}
         />
       ))}
+      {usage}
       {fast && (
         <SettingsMenuRow
           icon={fast.on ? 'fast-on' : 'fast'}
@@ -396,7 +443,9 @@ export function AgentSettingsMenu({
   fast,
   disabled,
   iconSize,
+  compact = false,
 }: {
+  compact?: boolean
   label: string
   selection: Selection
   modelLabel: string
@@ -406,6 +455,7 @@ export function AgentSettingsMenu({
   disabled: boolean
   iconSize: number
 }) {
+  const usage = useContext(ComposerUsageContext)
   const provider = providerFor({ harness: selection.agent.harness })
   const effort = choices.find(choice => choice.field === 'effort')
   const fastText = fast && `Fast ${fast.on ? 'on' : 'off'}`
@@ -422,18 +472,18 @@ export function AgentSettingsMenu({
       label={`${label}: ${summary}`}
       className="agent-settings-menu max-w-full min-w-0 flex-1 [&>.button]:w-full"
       chevronSize={ICON_SIZE.inline}
-      disabled={disabled}
+      disabled={disabled && !compact}
       trigger={(
         <>
           <Icon name={provider.icon} size={iconSize} />
-          <span className="min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={accountText} /></span>
-          {effort && (
+          {!compact && <span className="min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={accountText} /></span>}
+          {!compact && effort && (
             <Icon
               name={choiceIcon({ choice: effort })}
               size={iconSize}
             />
           )}
-          {effort && <span className="agent-settings-effort shrink-0 text-muted in-[.card]:hidden max-small-phone:hidden">{valueLabel({ choice: effort })}</span>}
+          {!compact && effort && <span className="agent-settings-effort shrink-0 text-muted in-[.card]:hidden max-small-phone:hidden">{valueLabel({ choice: effort })}</span>}
         </>
       )}
     >
@@ -445,6 +495,7 @@ export function AgentSettingsMenu({
           accountText={accountText}
           choices={choices}
           fast={fast}
+          usage={compact ? usage : undefined}
           close={close}
         />
       )}

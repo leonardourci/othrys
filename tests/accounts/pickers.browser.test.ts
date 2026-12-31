@@ -7,6 +7,7 @@ import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { loadTitan } from '#store/store.ts'
 import { createProject } from '../setup/projects.ts'
+import { openTitanAgentSetting } from '../setup/browser/agent-settings.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 
 let othrys: Othrys
@@ -167,10 +168,36 @@ test(
       titanId: titan.id,
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
-    await workspace.getByRole(
-      'button',
-      { name: /^Model: / },
-    ).click()
+    const providersList = page.getByRole(
+      'listbox',
+      { name: 'Providers' },
+    )
+    const settingsList = page.getByRole(
+      'listbox',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    )
+
+    const openModelStep = async () => {
+      await workspace.getByRole(
+        'button',
+        { name: /^(Model|Titan agent settings): / },
+      ).click()
+      await settingsList.or(providersList).waitFor()
+
+      if (await settingsList.isVisible()) {
+        await settingsList.getByRole(
+          'button',
+          { name: /^Model/ },
+        ).click()
+      }
+
+      await providersList.waitFor()
+    }
+
+    await openModelStep()
 
     const openModels = async () => {
       await page.getByRole(
@@ -275,7 +302,7 @@ test(
 
     const trigger = workspace.getByRole(
       'button',
-      { name: /^Model: / },
+      { name: /^(Model|Titan agent settings): / },
     )
     await trigger.click()
     await models.waitFor({ state: 'hidden' })
@@ -292,13 +319,10 @@ test(
     )
     await trigger.hover()
     await hint.waitFor()
-    expect(await hint.innerText()).toMatch(/^Model: /)
+    expect(await hint.innerText()).toMatch(/^(Model|Titan agent settings): /)
     expect(await trigger.getAttribute('aria-describedby')).toBe(await hint.getAttribute('id'))
     await trigger.click()
-    await page.getByRole(
-      'listbox',
-      { name: 'Providers' },
-    ).waitFor()
+    await settingsList.or(providersList).waitFor()
   },
 )
 
@@ -410,20 +434,31 @@ test(
         port: othrys.port(),
         titanId: titan.id,
       })
-      const workspace = page.locator('[data-titan-workspace][data-active=true]')
-      const effort = workspace.getByRole(
-        'combobox',
+      await openTitanAgentSetting({
+        page,
+        name: 'Effort',
+      })
+      const effort = page.getByRole(
+        'listbox',
         {
           name: 'Effort',
           exact: true,
         },
       )
-      await until({
-        what: 'Pi effort is available',
-        check: () => effort.isEnabled(),
-      })
-      expect(await effort.innerText()).toBe('No thinking')
-      await effort.click()
+      await effort.getByRole(
+        'option',
+        {
+          name: 'No thinking',
+          exact: true,
+        },
+      ).waitFor()
+      expect(await effort.getByRole(
+        'option',
+        {
+          name: 'No thinking',
+          exact: true,
+        },
+      ).getAttribute('aria-selected')).toBe('true')
       expect(await page.getByRole(
         'listbox',
         { name: 'Effort' },
@@ -442,7 +477,8 @@ test(
           name: 'low',
           exact: true,
         },
-      ).click()
+      ).getByRole('button')
+        .click()
       await until({
         what: 'Pi effort choice is saved',
         check: async () => loadTitan({ titanId: titan.id }).state.config?.titan.agent?.effort === 'low',
@@ -458,7 +494,10 @@ test(
           }),
         ],
       })
-      await effort.click()
+      await openTitanAgentSetting({
+        page,
+        name: 'Effort',
+      })
       expect(await page.getByRole(
         'listbox',
         { name: 'Effort' },
