@@ -1121,6 +1121,14 @@ test(
           page,
           card,
         })
+        await card.getByRole(
+          'separator',
+          {
+            name: 'Resize focused task card',
+            exact: true,
+          },
+        ).press('Home')
+        await expect.poll(async () => (await card.boundingBox())!.width).toBe(640)
       }
 
       if (shape.name === 'phone') {
