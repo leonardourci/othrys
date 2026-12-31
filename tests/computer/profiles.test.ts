@@ -9,7 +9,8 @@ const CHROME = 'Google Chrome'
 const BROWSER = 'Google/Chrome'
 const HOME = {
   window_id: 40,
-  title: 'Garden of Ana',
+  // KEEP: A page may end its title with the name of another profile.
+  title: 'Garden of Ana - Acme',
 }
 const WORK = {
   window_id: 41,
