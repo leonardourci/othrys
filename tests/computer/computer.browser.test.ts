@@ -439,13 +439,7 @@ test(
     try {
       const page = await open()
       await page.goto(`http://127.0.0.1:${othrys.port()}/settings/computer/`)
-      const only = page.getByRole(
-        'combobox',
-        { name: 'Profile of Vivaldi' },
-      )
-      await expect.poll(() => only.textContent()).toContain('Only one')
-      expect(await only.isDisabled()).toBe(true)
-
+      await page.getByText('One profile').waitFor()
       const choice = page.getByRole(
         'combobox',
         { name: 'Profile of Google Chrome' },

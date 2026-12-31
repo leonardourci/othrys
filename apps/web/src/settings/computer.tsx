@@ -287,38 +287,34 @@ export function BrowserProfile({
   return status?.browsers.map(({
     app,
     profiles,
-  }) => {
-    const [
-      first,
-      ...others
-    ] = profiles
-    const isOnly = !others.length
-
-    return (
-      <Line key={app} name={app}>
-        <Select
-          label={`Profile of ${app}`}
-          value={isOnly ? first.id : agentProfiles[app] ?? ''}
-          display={isOnly || agentProfiles[app] ? undefined : 'Choose'}
-          options={profiles.map(({
-            id,
-            name,
-          }) => ({
-            value: id,
-            label: name,
-          }))}
-          disabled={!connected || isOnly}
-          title={isOnly ? 'This browser has one profile' : undefined}
-          onChange={({ value }) => void save({
-            patch: {
-              agentProfiles: {
-                ...agentProfiles,
-                [app]: value,
+  }) => (
+    <Line key={app} name={app}>
+      {profiles.length === 1 ? <Chip look="empty">One profile</Chip> : (
+        // KEEP: At the right edge a menu that opens to the right would be cut off.
+        <div className="[&_.select-menu]:right-0 [&_.select-menu]:left-auto">
+          <Select
+            label={`Profile of ${app}`}
+            value={agentProfiles[app] ?? ''}
+            display={agentProfiles[app] ? undefined : 'Choose'}
+            options={profiles.map(({
+              id,
+              name,
+            }) => ({
+              value: id,
+              label: name,
+            }))}
+            disabled={!connected}
+            onChange={({ value }) => void save({
+              patch: {
+                agentProfiles: {
+                  ...agentProfiles,
+                  [app]: value,
+                },
               },
-            },
-          })}
-        />
-      </Line>
-    )
-  })
+            })}
+          />
+        </div>
+      )}
+    </Line>
+  ))
 }
