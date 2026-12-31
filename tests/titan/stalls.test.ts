@@ -2619,6 +2619,11 @@ test(
         .filter(session => session.env.OTHRYS_TASK === task.id)
         .every(session => session.answered === session.received.length),
     })
+    console.error('BEFORE ADVANCE', JSON.stringify({
+      card: loadTitan({ titanId: titan.id }).state.cards[task.id],
+      notes: loadTitan({ titanId: titan.id }).state.contextNotes,
+      heard: heard(),
+    }))
     vi.setSystemTime(Date.now() + 20 * MINUTE)
     await observeStallChecks({ titan })
     expect(
@@ -2628,6 +2633,11 @@ test(
         heard: heard(),
       }),
     ).toBe(count)
+    console.error('AFTER ADVANCE', JSON.stringify({
+      card: loadTitan({ titanId: titan.id }).state.cards[task.id],
+      notes: loadTitan({ titanId: titan.id }).state.contextNotes,
+      heard: heard(),
+    }))
     const repeated = alarms()
     // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
     await processAlarms({
