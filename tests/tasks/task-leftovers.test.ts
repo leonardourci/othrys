@@ -454,6 +454,15 @@ test(
         'remote.git',
       ],
     })
+    git({
+      cwd: temp,
+      args: [
+        'init',
+        '-q',
+        '--bare',
+        'claude-501/bash-edit-diff/0-0-b6522b6bc7fd85bb',
+      ],
+    })
     write({
       root: process.env.OTHRYS_HOME!,
       files: {
@@ -478,6 +487,7 @@ test(
       goes: [
         'baseline',
         'baseline/shop',
+        'claude-501',
         'pictures',
         'report.html',
         'run.log',
