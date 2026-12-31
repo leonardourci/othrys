@@ -30,8 +30,7 @@ const COMMAND_MS = 20_000
 // KEEP: macOS checks a new app before its first start.
 const START_MS = 60_000
 const START_POLL_MS = 100
-// KEEP: Reading a window stops here and leaves out what comes after. The driver's own second is too short for a list such as Activity Monitor's, which takes about five.
-const READING_MS = 10_000
+const WINDOW_READ_LIMIT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+$/
 const HOLDS_POLICY = /user policy: configured=true, active=true/
 
@@ -479,16 +478,22 @@ const settingsPath = () => join(
   'config.json',
 )
 
+const isObject = ({ value }: { value: unknown }) => typeof value === 'object'
+  && value !== null
+  && !Array.isArray(value)
+
 function driverSettings(): DriverSettings | undefined {
   if (!existsSync(settingsPath())) {
     return {}
   }
 
+  let parsed: unknown
+
   try {
-    return JSON.parse(readFileSync(
+    parsed = JSON.parse(readFileSync(
       settingsPath(),
       'utf8',
-    )) as DriverSettings
+    ))
   } catch (error) {
     if (error instanceof SyntaxError) {
       return undefined
@@ -496,9 +501,21 @@ function driverSettings(): DriverSettings | undefined {
 
     throw error
   }
+
+  if (!isObject({ value: parsed })) {
+    return undefined
+  }
+
+  const settings = parsed as DriverSettings
+
+  if (settings.get_window_state !== undefined && !isObject({ value: settings.get_window_state })) {
+    return undefined
+  }
+
+  return settings
 }
 
-// KEEP: The driver takes this only from its own settings, which it reads when it starts. A limit that is there is somebody's choice, and a file it cannot read stays as it is.
+// KEEP: The driver reads this limit only from its own settings, and only when it starts.
 function giveTimeToRead(): void {
   const settings = driverSettings()
 
@@ -518,7 +535,7 @@ function giveTimeToRead(): void {
         ...settings,
         get_window_state: {
           ...settings.get_window_state,
-          timeout_ms: READING_MS,
+          timeout_ms: WINDOW_READ_LIMIT_MS,
         },
       },
       undefined,

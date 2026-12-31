@@ -2427,6 +2427,9 @@ test(
     for (const saved of [
       '{"get_window_state":{"timeout_ms":3000}}',
       '{"half a file',
+      'null',
+      '[1,2]',
+      '{"get_window_state":"slow"}',
     ]) {
       await expect(settingsAfterStart({ saved })).resolves.toBe(saved)
     }
