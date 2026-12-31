@@ -165,9 +165,40 @@ export interface Element {
   value?: string
 }
 
+// KEEP: As the driver writes its rows, so both are read the same way, also with quotes or line breaks in a name.
+const lineOf = ({
+  element_index: number,
+  role,
+  title,
+  value,
+  description,
+  placeholder,
+}: Element) => [
+  `- [${number}] ${role}`,
+  title === undefined ? '' : ` "${title}"`,
+  value === undefined ? '' : ` = "${value}"`,
+  description === undefined || description === title ? '' : ` (${description})`,
+  placeholder === undefined ? '' : ` [placeholder="${placeholder}"]`,
+].join('')
+
+const firstLine = ({ text }: { text?: string }) => text?.split('\n')[0]
+
+// KEEP: A control without a name is told by its value. The value of a named one may change, as in a field.
+const isSameControl = ({
+  seen,
+  now,
+}: {
+  seen: Row
+  now: Row
+}) => seen.role === now.role && seen.label === now.label && (
+  seen.label !== undefined
+  || seen.value === undefined
+  || firstLine({ text: seen.value }) === firstLine({ text: now.value })
+)
+
 // KEEP: A look through a query, or one the driver cut, may show a line of a page's text and not the row whose number it bears.
-// So each row is told again by the window's own elements, which no text can add to.
-export function toldByWindow({
+// The driver presses what had that number when the agent looked, so a row counts only while the window still has the same control there.
+export function confirmedByWindow({
   rows,
   elements,
 }: {
@@ -179,22 +210,25 @@ export function toldByWindow({
     element,
   ]))
 
-  return rows.map(row => {
-    const element = row.row === undefined ? undefined : byNumber.get(row.row)
-
-    if (row.row === undefined) {
-      return row
+  return rows.map(seen => {
+    if (seen.row === undefined) {
+      return seen
     }
 
-    return element ? {
-      row: row.row,
-      role: element.role,
-      label: cleaned({ text: element.title })
-        ?? cleaned({ text: element.description })
-        ?? cleaned({ text: element.placeholder }),
-      value: cleaned({ text: element.value }),
+    const element = byNumber.get(seen.row)
+    const [now] = element ? readRows({ text: lineOf(element) }) : []
+    const isThere = now !== undefined && isSameControl({
+      seen,
+      now,
+    })
+
+    return isThere ? {
+      row: seen.row,
+      role: seen.role,
+      label: seen.label,
+      value: seen.label === undefined ? seen.value : now.value,
     } : {
-      ...row,
+      ...seen,
       doubtful: true,
     }
   })

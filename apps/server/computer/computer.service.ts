@@ -16,7 +16,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, namesControl, readRows, readSteps, toldByWindow, usesCaret, windowInFront, type Element, type Row, type Step } from './steps.ts'
+import { byRow, namesControl, readRows, readSteps, confirmedByWindow, usesCaret, windowInFront, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
 import { quoted, stepWords } from './words.ts'
@@ -580,7 +580,7 @@ export function createComputerService({
     return !front || front.pid === use.app?.pid && front.window !== use.window
   }
 
-  const rowsToldByWindow = async ({ use }: { use: Use }): Promise<Row[]> => {
+  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
     const { structuredContent } = await askViewer({
       name: 'get_window_state',
       args: {
@@ -592,7 +592,7 @@ export function createComputerService({
       },
     })
 
-    return toldByWindow({
+    return confirmedByWindow({
       rows: use.rows,
       elements: (structuredContent?.elements ?? []) as Element[],
     })
@@ -628,7 +628,7 @@ export function createComputerService({
     }
 
     const isPart = !use.whole && use.window !== undefined && steps.some(namesControl)
-    const rows = isPart ? await rowsToldByWindow({ use }) : use.rows
+    const rows = isPart ? await rowsStillThere({ use }) : use.rows
     const isOthrys = showsOthrys({
       app: use.app?.name,
       rows,
