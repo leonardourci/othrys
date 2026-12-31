@@ -72,6 +72,7 @@ const namesOf = ({
       '',
     ) ?? '',
 ].map(text => folded({ text }))
+  .filter(Boolean)
 
 // KEEP: Othrys finds the app itself. Told a name, the driver asks also a running app to open, and macOS then brings back every window its owner hid.
 export function appNamed({
@@ -118,7 +119,6 @@ export function windowsTitled({
   return windows.filter(({ title }) => folded({ text: title }).includes(asked))
 }
 
-// KEEP: What an app is called and how many windows it has, but a title only of the task's own.
 export function appsWithoutTitles({
   text,
   isTheirs,

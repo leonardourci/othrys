@@ -255,7 +255,6 @@ export function askComputer({
   return {
     ask,
     tool,
-    // KEEP: The window that is open, named by its title, as a task does that is about it.
     look: async ({
       titled = 'Casa Oliva',
       ...how

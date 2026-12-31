@@ -130,7 +130,6 @@ export function createComputerService({
     from: string
     to?: string
   }[] = []
-  // KEEP: The windows a task opened, over its turns.
   const ownWindows = new Map<string, Set<number>>()
   let viewer: Promise<DriverLink> | undefined
   let viewing = 0
@@ -384,8 +383,7 @@ export function createComputerService({
     return appsIn({ data: structuredContent })
   }
 
-  // KEEP: The app that has the keyboard, which is not always the one whose window lies on top.
-  const isInFront = async ({ pid }: { pid: number }): Promise<boolean> =>
+  const hasKeyboard = async ({ pid }: { pid: number }): Promise<boolean> =>
     (await appsNow()).some(app => app.active && app.pid === pid)
 
   // KEEP: Chrome makes windows that nobody sees before the one it opens, and throws them away again.
@@ -434,7 +432,7 @@ export function createComputerService({
       return TOLD.hiddenApp
     }
 
-    if (await isInFront({ pid })) {
+    if (await hasKeyboard({ pid })) {
       return TOLD.ownerWorksHere
     }
 
@@ -653,6 +651,12 @@ export function createComputerService({
         run: () => openWindow({ use }),
       })
 
+      if (problem === undefined) {
+        use.rows = []
+        use.whole = false
+        use.closed = undefined
+      }
+
       return answer({
         text: problem ?? `Window ${use.window} of ${app.name} is new and yours. Observe it with computer({}).`,
         isError: problem !== undefined,
@@ -838,7 +842,7 @@ export function createComputerService({
     before?: AppWindow[]
   }): Promise<boolean> => before !== undefined && use.app !== undefined
     && !before.some(({ window_id: known }) => known === window)
-    && !await isInFront(use.app)
+    && !await hasKeyboard(use.app)
 
   // KEEP: A browser opens small windows of its own, such as a list of suggestions, and the driver then shows those. The agent stays in its page.
   const inItsWindow = async ({

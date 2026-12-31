@@ -110,8 +110,10 @@ async function askUntilAllowed({ service }: { service: ComputerService }): Promi
     await delay(ASK_AGAIN_MS)
   }
 
-  // KEEP: A driver that ran while the Mac allowed it gets every window's title empty until it starts again.
-  await service.startAgain()
+  // KEEP: A driver that ran while the Mac allowed it gets every window's title empty until it starts again. The loop also ends when the owner switched every Titan off, and then nothing starts it.
+  if (computerOnSomewhere()) {
+    await service.startAgain()
+  }
 }
 
 export function setUpComputer({ mayAsk = true }: { mayAsk?: boolean } = {}): void {

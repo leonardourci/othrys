@@ -275,7 +275,6 @@ async function serveAgent() {
     })
   }
 
-  // KEEP: The front window at first. Then the one that opened, or the one that is left when its own closed.
   const windowToShow = ({ asked }) => {
     const now = windowsNow().filter(window => window.is_on_screen && window.layer === 0)
       .map(({ window_id: id }) => id)

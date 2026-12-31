@@ -1142,7 +1142,6 @@ test(
     expect(meanwhile.text).toContain('window 50')
     expect(meanwhile.text).not.toMatch(/Payroll|Opened by the owner/)
 
-    // KEEP: The driver says so while windows open. The agent's own is still there.
     driver.windows({
       windows: [
         {
