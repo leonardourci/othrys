@@ -54,20 +54,20 @@ export function ProjectTasks({
   ] = useState(0)
   useLayoutEffect(
     () => {
-      const card = panelRef.current?.querySelector<HTMLElement>('.card')
+      const panel = panelRef.current
 
-      if (!card) {
+      if (!panel) {
         return
       }
 
-      const measureMinimum = () => setMinimum(card.offsetHeight)
+      const measureMinimum = () => setMinimum(parseFloat(getComputedStyle(panel).minHeight) || 0)
       measureMinimum()
       const observer = new ResizeObserver(measureMinimum)
-      observer.observe(card)
+      observer.observe(panel)
 
       return () => observer.disconnect()
     },
-    [firstCardKey],
+    [hasCards],
   )
   const height = hasCards ? preview ?? saved : undefined
 
@@ -97,7 +97,7 @@ export function ProjectTasks({
   ] = useState(OFF_BOARD_AT_ONCE)
 
   return (
-    <div ref={panelRef} className="relative not-max-phone:has-[[data-task]]:mb-3" style={runtimeStyle({ projectListHeight: height === undefined ? undefined : `${height}px` })}>
+    <div ref={panelRef} className="relative not-max-phone:has-[[data-task]]:mb-3 not-max-phone:has-[[data-task]]:min-h-(--card-closed-height)" style={runtimeStyle({ projectListHeight: height === undefined ? undefined : `${height}px` })}>
       <div
         ref={scroll.ref}
         data-sort-surface={`tasks:${titanId}:${column}`}

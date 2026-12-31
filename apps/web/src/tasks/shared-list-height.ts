@@ -65,6 +65,24 @@ function listShare({ rows }: { rows: HTMLElement }): number {
   )
 }
 
+function holdsList({ node }: { node: Node }): boolean {
+  return node instanceof Element && (node.matches('.project-list') || node.querySelector('.project-list') !== null)
+}
+
+function changesLists({
+  record,
+  rows,
+}: {
+  record: MutationRecord
+  rows: HTMLElement
+}): boolean {
+  return record.target === rows
+    || [
+      ...record.addedNodes,
+      ...record.removedNodes,
+    ].some(node => holdsList({ node }))
+}
+
 export function shareFreeHeight({ rows }: { rows: HTMLElement }): () => void {
   let applied = 0
   let frame = 0
@@ -103,7 +121,14 @@ export function shareFreeHeight({ rows }: { rows: HTMLElement }): () => void {
     }
   }
 
-  const additions = new MutationObserver(() => {
+  const additions = new MutationObserver(records => {
+    if (!records.some(record => record.type === 'attributes' || changesLists({
+      record,
+      rows,
+    }))) {
+      return
+    }
+
     share()
     watch()
   })
