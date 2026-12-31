@@ -112,6 +112,8 @@ export const TOLD = {
   noTitle: 'No window of this app has these words in its title. Ask the owner which one they mean, or open one of your own.',
   manyTitles: 'More than one window of this app has these words in its title. Use more of them.',
   shortTitle: 'Use more words of the title.',
+  terminalEnd: ({ text }: { text: string }) => `The text of this terminal is longer than the list shows. It ends with:\n${text}`,
+  terminal: 'This terminal is one text, so its field has no row. Type a command with insert and press enter, in one call: [{"insert":"ls"},{"key":"enter"}].',
   windowGone: 'Your window is closed.',
   sizeOfAnother: 'Nothing was done. Othrys changes the size only of a window you opened. Open one of your own with window({"new":true}).',
   badSize: 'Write the size as two whole numbers, width and height, such as window({"size":[800,600]}).',

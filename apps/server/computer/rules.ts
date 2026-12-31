@@ -225,7 +225,7 @@ function pressOf({
 }
 
 // KEEP: A terminal is one text without a row number, so no step can press it first. What is typed can go nowhere else.
-function terminalText({ rows }: { rows: Row[] }): Row | undefined {
+export function terminalText({ rows }: { rows: Row[] }): Row | undefined {
   const [
     field,
     ...others
