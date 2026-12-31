@@ -222,14 +222,12 @@ const shownOf = ({
   0,
 )
 
-// The place behind a corner of a window in front where most of this one stays on the screen.
-export function spotInSight({
+export function spotBehindCorner({
   own,
   above,
   screens,
 }: Scene): Box | undefined {
-  // KEEP: No window goes above the menu bar, so at an upper corner the two begin at the same height.
-  // Right ones come first: past the edge of the screen a picture is black, and there it costs a scrollbar at most.
+  // KEEP: No window goes above the menu bar, so at an upper corner the two begin at the same height. Right corners come first on a tie: past the edge of the screen a picture is black, and there it costs a scrollbar at most.
   const spots = above.flatMap(box => [
     {
       corner: {

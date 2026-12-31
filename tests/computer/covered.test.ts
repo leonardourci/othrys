@@ -41,9 +41,9 @@ const NAMED = {
   bounds: OWN_PLACE,
 }
 
-// KEEP: The first folder of the path holds what stands in for the programs of this computer.
+const standInFolder = process.env.PATH!.split(':')[0]
 const osascript = join(
-  process.env.PATH!.split(':')[0],
+  standInFolder,
   'osascript',
 )
 const driver = fakeDriver()

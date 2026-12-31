@@ -7,7 +7,7 @@ import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
 import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
-import { isSeen, screensNow, spotInSight } from './covered.ts'
+import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
@@ -1574,7 +1574,7 @@ export function createComputerService({
       .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
-  // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough. Only a window the agent opened is ever moved.
+  // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough.
   const isInSight = async ({
     use,
     window,
@@ -1620,7 +1620,7 @@ export function createComputerService({
       return true
     }
 
-    const spot = spotInSight({
+    const spot = spotBehindCorner({
       ...scene,
       screens,
     })
