@@ -391,6 +391,10 @@ test(
     })
     await expect(quoteOwner({
       ...yes,
+      quote: 'except paying and deleting',
+    })).resolves.toMatchObject({ isError: true })
+    await expect(quoteOwner({
+      ...yes,
       quote: 'yes to everything',
     })).resolves.toMatchObject({ isError: false })
     expect(await use({ key: 'far' })).toMatchObject({
