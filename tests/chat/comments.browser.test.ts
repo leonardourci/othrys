@@ -361,7 +361,7 @@ for (const engine of [
           await comment.hover()
           await page.locator('.workspace-axis').evaluate(element => element.scrollTo({ left: 0, behavior: 'instant' }))
           await nextFrames({ page, count: 2 })
-          await page.mouse.down()
+          await press({ target: comment })
         }
 
         const note = workspace.getByRole(
@@ -378,10 +378,6 @@ for (const engine of [
           console.log(JSON.stringify(await page.evaluate(() => Reflect.get(window, 'commentEvents'))))
           console.log(await workspace.locator('.chat-viewport').first().innerHTML())
           throw error
-        }
-
-        if (!layout.touch) {
-          await page.mouse.up()
         }
 
         return
