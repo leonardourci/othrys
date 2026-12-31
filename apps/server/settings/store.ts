@@ -273,6 +273,7 @@ export function pageSettings(): PageSettings {
         reviewMinutes: titan.reviewMinutes,
         folders: [...titan.folders ?? []],
         ...titan.accounts ? { accounts: [...titan.accounts] } : {},
+        computer: titan.computer === true,
       },
     ])),
     projects: Object.fromEntries(Object.entries(document.projects).map(([

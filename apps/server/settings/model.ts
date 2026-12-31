@@ -60,6 +60,8 @@ export interface Settings extends SharedView {
   quotaWarningPercent: number
   voice: VoiceSettings
   machines: MachinesSettings
+  // The apps and sites agents that control windows leave alone.
+  neverOpen: string[]
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
   helper: HelperSetting
@@ -90,6 +92,7 @@ export type PageSettings = Settings & {
   titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'> & {
     folders: string[]
     accounts?: string[]
+    computer: boolean
   }>
   projects: Record<string, {
     folder?: string
@@ -104,6 +107,7 @@ export const SETTING_KEYS = [
   'agents',
   'voice',
   'machines',
+  'neverOpen',
   'doneAfterHours',
   'reviewMinutes',
   'helper',

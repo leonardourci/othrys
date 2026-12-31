@@ -1,3 +1,4 @@
+import { BANKS, PASSWORDS } from '#computer/model.ts'
 import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS } from '#voice/model.ts'
 import { LOG_MODES } from '#diagnostics/log-line.ts'
@@ -233,6 +234,14 @@ const RAW_GLOBAL_SCHEMA = {
         uniqueItems: true,
       },
     },
+  },
+  neverOpen: {
+    type: 'array',
+    description: 'Apps and sites that agents leave alone when they control windows on this computer. Write an app by its name and a site by its address.',
+    default: DEFAULT_SETTINGS.neverOpen,
+    items: text({ description: `An app, a site, ${PASSWORDS} for all password managers or ${BANKS} for the banks Othrys knows` }),
+    uniqueItems: true,
+    affects: ['the windows agents see and control, at their next step'],
   },
   theme: choice({
     description: 'System follows your computer’s light or dark setting.',
@@ -631,6 +640,14 @@ const RAW_TITAN_SCHEMA = {
     description: 'Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.',
     default: true,
   }),
+  computer: {
+    ...bool({
+      description: 'This Titan’s tasks may control windows on this computer. Paying, sending to people, deleting, creating accounts and accepting terms still need your own words. On a Mac only, for agents on Claude Code, Codex and those that take MCP servers by address.',
+      default: false,
+    }),
+    affects: ['the tools of agents that start from then on'],
+    requires: ['the driver and its two switches in the Mac’s System Settings, both through othrys computer --on'],
+  },
   memoryTokens: whole({
     description: 'The most estimated tokens of memory a session of this Titan starts with: the owner file and the Titan’s own file together. An inscribe pass over it must ask you before it can finish.',
     minimum: 1,
