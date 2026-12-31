@@ -62,12 +62,9 @@ interface Use {
   }
   window?: number
   rows: Row[]
-  // KEEP: What the browser calls the page it shows.
-  page?: string
-  // KEEP: The window whose address field still holds what the agent typed.
-  addressLeft?: number
-  // KEEP: The address field of a page that is too long for one list.
-  addressBelow?: Row
+  pageName?: string
+  typedAddressWindow?: number
+  addressBelowLongPage?: Row
   whole: boolean
   query?: string
   closed?: string
@@ -116,7 +113,6 @@ const textOf = ({ result }: { result: ToolResult }) => result.content
   .filter(text => text !== undefined)
   .join('\n')
 
-// KEEP: What became of the steps, which the driver says before it shows the window.
 const receiptOf = ({ text }: { text: string }) => text.split(/^(?:Windows:|Current view)/m)[0]!
 
 const windowOf = ({ result }: { result: ToolResult }) => {
@@ -1066,7 +1062,7 @@ export function createComputerService({
       })
       const view = page && viewOf({ result: page })
 
-      if (!view || !isLive({ use })) {
+      if (view === undefined || !isLive({ use })) {
         return latest
       }
 
@@ -1122,12 +1118,12 @@ export function createComputerService({
     let at: {
       view?: unknown
       row?: number
-    } | undefined = use.addressBelow ? await lookAtIt() : {
+    } | undefined = use.addressBelowLongPage ? await lookAtIt() : {
       view: asked.view,
       row: addressField({ rows })?.row,
     }
 
-    if (at && use.addressLeft === use.window) {
+    if (at && use.typedAddressWindow === use.window) {
       await link.tool({
         name: 'computer',
         args: {
@@ -1174,7 +1170,7 @@ export function createComputerService({
     const isThere = ({ result }: { result: ToolResult }) => {
       const page = pageIn({ rows: readRows({ text: textOf({ result }) }) })
 
-      return page !== undefined && page !== use.page
+      return page !== undefined && page !== use.pageName
     }
 
     const receipt = receiptOf({ text: textOf({ result }) })
@@ -1269,19 +1265,19 @@ export function createComputerService({
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
-    const { addressBelow } = use
+    const addressBelowLongPage = use.rows.find(row => row === use.addressBelowLongPage)
     const rows = confirmedByWindow({
-      rows: use.rows.filter(row => row !== addressBelow),
+      rows: use.rows.filter(row => row !== addressBelowLongPage),
       elements: await elementsOf({
         use,
         query: use.query,
       }),
     })
 
-    return addressBelow ? [
+    return addressBelowLongPage ? [
       ...rows,
       ...confirmedByWindow({
-        rows: [addressBelow],
+        rows: [addressBelowLongPage],
         elements: await elementsOf({
           use,
           query: ADDRESS_QUERY,
@@ -1428,7 +1424,7 @@ export function createComputerService({
     }
     const sendOnce = ({ asked }: { asked: AskedOfDriver }) => link.tool({
       name: 'computer',
-      args: { ...asked },
+      args: asked,
       stepped: ({ done }) => {
         const step = steps[done]
 
@@ -1442,7 +1438,7 @@ export function createComputerService({
     })
 
     const send = async () => {
-      const isApart = use.addressBelow !== undefined || use.addressLeft === use.window
+      const isApart = use.addressBelowLongPage !== undefined || use.typedAddressWindow === use.window
       const typesAddress = isApart && typesOnlyAddress({
         steps,
         rows,
@@ -1555,19 +1551,19 @@ export function createComputerService({
     }
 
     use.window = windowOf({ result }) ?? use.window
-    use.addressBelow = readRows({ text: address })[0]
+    use.addressBelowLongPage = readRows({ text: address })[0]
     use.rows = [
       ...readRows({ text }),
-      ...use.addressBelow ? [use.addressBelow] : [],
+      ...use.addressBelowLongPage ? [use.addressBelowLongPage] : [],
     ]
-    use.page = query ? use.page : pageIn(use)
+    use.pageName = query ? use.pageName : pageIn(use)
 
     if (steps.length) {
       const isLeft = leavesAddress({
         ...typed,
         isError: result.isError,
       })
-      use.addressLeft = isLeft ? use.window : undefined
+      use.typedAddressWindow = isLeft ? use.window : undefined
     }
 
     use.query = query

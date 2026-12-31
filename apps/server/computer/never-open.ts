@@ -9,6 +9,7 @@ const ADDRESS_NAMES = [
   'digite um endereço',
   'campo de busca inteligente',
 ]
+export const ADDRESS_QUERY = ADDRESS_NAMES.join('|')
 const BROWSER = /^(google chrome( beta| canary| dev)?|chromium|safari( technology preview)?|firefox( developer edition| nightly)?|microsoft edge|brave browser|arc|opera( gx)?|vivaldi|orion|zen|dia|comet|duckduckgo|tor browser|librewolf|waterfox|chatgpt atlas)$/i
 export const isBrowser = ({ app = '' }: { app?: string }) => BROWSER.test(app)
 
@@ -72,12 +73,7 @@ const within = ({
 export const hostOf = ({ text }: { text: string }) => HOST.exec(text.trim())?.[1]?.toLowerCase()
 
 // KEEP: What an agent looks for, with the address field beside it, so a narrow look still says which site it shows.
-export const withAddress = ({ query }: { query: string }) => [
-  query,
-  ...ADDRESS_NAMES,
-].join('|')
-
-export const ADDRESS_QUERY = ADDRESS_NAMES.join('|')
+export const withAddress = ({ query }: { query: string }) => `${query}|${ADDRESS_QUERY}`
 
 export const isAddressField = ({
   row,
