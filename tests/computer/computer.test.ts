@@ -1110,6 +1110,72 @@ test(
 )
 
 test(
+  'a task closes and sizes the window it opened, and no other',
+  async () => {
+    const { computer } = await start({ key: 'close-and-size' })
+    const window = ({ args }: { args: Record<string, unknown> }) => computer.tool({
+      name: 'window',
+      args,
+    })
+    const size = [
+      800,
+      600,
+    ]
+    const press = ({ name }: { name: string }) => computer.act({ actions: [{ click: { name } }] })
+    driver.windows({ windows: [PRIVATE] })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    await window({ args: { titled: 'Payroll' } })
+    await computer.tool({ name: 'computer' })
+    await expect(window({ args: { size } })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('only of a window you opened'),
+    })
+    await expect(press({ name: 'Close window' })).resolves.toMatchObject({ text: expect.stringContaining('needs the owner\'s own words') })
+    expect(driver.steps()).toEqual([])
+    expect(driver.hands()).toEqual([])
+
+    await window({ args: { new: true } })
+    await computer.tool({ name: 'computer' })
+
+    for (const wrong of [
+      [800],
+      [
+        0,
+        600,
+      ],
+      '800x600',
+    ]) {
+      await expect(window({ args: { size: wrong } })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('two whole numbers'),
+      })
+    }
+
+    await expect(window({ args: { size } })).resolves.toMatchObject({ isError: false })
+    expect(driver.hands().filter(({ name }) => name === 'set_window_frame')).toEqual([
+      expect.objectContaining({
+        pid: 1369,
+        window_id: 50,
+        x: 0,
+        y: 0,
+        width: 800,
+        height: 600,
+      }),
+    ])
+
+    await expect(press({ name: 'Make window full screen' })).resolves.toMatchObject({ text: expect.stringContaining('needs the owner\'s own words') })
+    await expect(press({ name: 'Minimize window' })).resolves.toMatchObject({ isError: false })
+    expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 5 } })
+    driver.write({ name: 'closes' })
+    await expect(press({ name: 'Close window' })).resolves.toMatchObject({ text: expect.stringContaining('Your window is closed') })
+    expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 3 } })
+  },
+)
+
+test(
   'an app that has just one window and opens no other is chosen with it',
   async () => {
     const { computer } = await start({ key: 'one-window' })

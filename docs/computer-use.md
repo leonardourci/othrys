@@ -16,13 +16,13 @@ The agent gets four tools from an MCP server named `computer`: `apps` and `compu
 
 Every call passes through Othrys, which checks it with fixed rules and no AI:
 
-- **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does.
+- **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does. A control without a name is refused and you are not asked about it, unless your yes already covers all the buttons.
 - **Your words count when they answer.** A short yes counts only in the task, after the agent asked. Older words, or words to Titan, count only when they speak of such a press. Each message allows a press once. "Later", "skip it" or "cancel that" is a no, also with a "please" or an "ok" in it.
 - **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, "yes to all up to payment" covers it until something is about paying, and "you can delete all of them" covers deleting and nothing else. Othrys reads that end from your words; when it cannot, the yes covers one press. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
 - **Passwords, codes and card numbers** are yours to type.
 - **Enter, Space and Delete** work in a text the agent is typing. Elsewhere they press or delete whatever the window has in focus, so the agent has to press the button itself. Enter is also free in a search and in the browser's address field, and yours in a chat, where it sends.
 - **Othrys's own page and app** count as a chat. What arrives from the page while an agent works in it never counts as your words, since the agent may have typed it.
-- **Never open** in Settings lists apps and sites that agents leave alone. It starts with password managers and banks. The driver hides those apps. A site is told by the address the browser window shows, and a browser window without a readable address stays closed while the list holds a site. In a new tab the agent gets only the address field.
+- **Never open** in Settings lists apps and sites that agents leave alone. It starts with password managers and banks. The driver hides those apps. A site is told by the address the browser window shows, and a browser window without a readable address stays closed while the list holds a site. In a new tab the agent gets only the address field and the buttons of the window.
 - Two tasks never act in the same window at once: the second waits. A task keeps its window while you decide.
 
 The rules read what the window lists. Cua writes that list as text, and a page can hold a line that looks like a row of it. In a full list such a line does not fit the numbers and is refused. When the agent asked for a part of the list, or the driver cut a long one, Othrys first checks each row it presses or types into against the window's own elements. The press goes out only when the same control still has that number; after a new message or one more line the agent has to look again. What stays open is what the agent reads: it can still take a line of a page for a control, and Othrys then refuses the press.
@@ -48,6 +48,8 @@ A window is the agent's when
 An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
 
 What a step opens belongs to the agent too, such as a link that opens a window. A window you open in the same app meanwhile does not.
+
+An agent closes, minimizes and sizes only a window it opened. Closing or minimizing one of yours, and making any window full screen, needs your own words.
 
 ## Watch, stop and take over
 

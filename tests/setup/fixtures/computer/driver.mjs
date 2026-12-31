@@ -21,6 +21,11 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
+const WINDOW_BUTTONS = [
+  ' - [3] AXButton',
+  ' - [4] AXButton [help="this button also has an action to zoom the window" actions=[press,zoomwindow]]',
+  ' - [5] AXButton',
+]
 const LONG_TEXT = 100
 const SHORTCUTS = [
   'find',
@@ -293,6 +298,7 @@ async function serveAgent() {
         '- [0] AXWindow "New Tab"',
         '- [1] AXTextField "Address and search bar" = "news.example"',
         '- [2] AXTextField "Name"',
+        ...WINDOW_BUTTONS,
       ].join('\n')
     }
 
@@ -482,6 +488,7 @@ async function serveAgent() {
     type_text: ownersHand({ name: 'type_text' }),
     press_key: ownersHand({ name: 'press_key' }),
     scroll: ownersHand({ name: 'scroll' }),
+    set_window_frame: ownersHand({ name: 'set_window_frame' }),
     list_windows: ({ given: { pid } }) => {
       const windows = windowsNow().filter(window => window.pid === pid)
 

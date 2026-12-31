@@ -63,6 +63,7 @@ const REFUSED = {
   key: 'presses whatever the window has in focus',
   caret: 'cannot tell where this text would go',
   front: 'need the window in front',
+  nameless: 'has no name',
   unreadable: 'Write each step as in the schema',
 }
 
@@ -169,7 +170,7 @@ test(
 )
 
 test(
-  'words that are the value of a control count, and a control without words asks',
+  'words that are the value of a control count, and a control without words is neither pressed nor asked about',
   async () => {
     await show({
       rows: [
@@ -192,7 +193,7 @@ test(
       8,
       9,
     ]) {
-      await expect(sent({ actions: [click({ row })] })).resolves.toBe('owners')
+      await expect(sent({ actions: [click({ row })] })).resolves.toBe('nameless')
     }
 
     await expect(sent({ actions: [click({ row: 10 })] })).resolves.toBe(SENT)
@@ -218,6 +219,74 @@ test(
       ],
     })).resolves.toBe('owners')
     await expect(sent({ actions: [click({ row: 3 })] })).resolves.toBe(SENT)
+  },
+)
+
+test(
+  'the three buttons of a window have names, and in a window that is not the agent’s they are the owner’s',
+  async () => {
+    const buttons = ({ first }: { first: number }) => [
+      ` - [${first}] AXButton`,
+      ` - [${first + 1}] AXButton [help="this button also has an action to zoom the window" actions=[press,zoomwindow]]`,
+      ` - [${first + 2}] AXButton`,
+    ]
+    const names = [
+      'Close window',
+      'Make window full screen',
+      'Minimize window',
+    ]
+
+    const { text } = await show({
+      rows: [
+        SHOP,
+        ...buttons({ first: 2 }),
+        ' - [5] AXStaticText = "My notes"',
+      ],
+    })
+
+    for (const [
+      index,
+      name,
+    ] of names.entries()) {
+      expect(text).toContain(` - [${index + 2}] AXButton "${name}"`)
+      const refused = await computer.act({ actions: [{ click: { name } }] })
+      expect(refused.text).toContain(`“${name}” needs the owner's own words`)
+    }
+
+    const fourInARow = await show({
+      rows: [
+        SHOP,
+        ...buttons({ first: 2 }),
+        ' - [5] AXButton',
+      ],
+    })
+    expect(fourInARow.text).not.toContain('Close window')
+    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe('nameless')
+
+    await show({
+      rows: [
+        SHOP,
+        ...buttons({ first: 2 }),
+        CUT,
+      ],
+    })
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify([
+        'AXCloseButton',
+        'AXFullScreenButton',
+        'AXToolbarButton',
+      ].map((
+        subrole,
+        index,
+      ) => ({
+        element_index: index + 2,
+        role: 'AXButton',
+        subrole,
+      }))),
+    })
+    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe('owners')
+    await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe('doubtful')
   },
 )
 
@@ -919,7 +988,7 @@ test(
 )
 
 test(
-  'a browser window without an address passes on its address field and nothing else',
+  'a browser window without an address passes on its address field, the window’s buttons and nothing else',
   async () => {
     for (const address of [
       '',
@@ -931,15 +1000,36 @@ test(
           `- [2] AXTextField "Address and search bar"${address}`,
           '- [3] AXStaticText = "Balance 1.234,56"',
           '- [4] AXButton "Next"',
+          ' - [5] AXButton',
+          ' - [6] AXButton',
+          ' - [7] AXButton',
         ],
       })
       expect(seen).toMatchObject({
         isError: false,
         text: expect.stringContaining('[2] AXTextField "Address and search bar"'),
       })
+      expect(seen.text).toContain('[5] AXButton "Close window"')
+      expect(seen.text).not.toContain('Next')
       expect(seen.text).not.toContain('Balance')
       expect(seen.pictures).toBe(0)
       await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe('unknown')
+      driver.write({
+        name: 'elements',
+        text: JSON.stringify([
+          {
+            element_index: 2,
+            role: 'AXTextField',
+            title: 'Address and search bar',
+          },
+          {
+            element_index: 5,
+            role: 'AXButton',
+            subrole: 'AXCloseButton',
+          },
+        ]),
+      })
+      await expect(sent({ actions: [click({ row: 5 })] })).resolves.toBe('owners')
       await expect(sent({
         actions: [
           type({

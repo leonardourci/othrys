@@ -17,10 +17,10 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, namesControl, readRows, readSteps, usesCaret, windowInFront, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
-import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
+import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
 import { quoted, stepWords } from './words.ts'
 
 const WAIT_FOR_WINDOW_MS = 45_000
@@ -350,6 +350,10 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
+  // KEEP: Opened by the agent or by its step, not named by it.
+  const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
+    && ownWindows.get(keyOf(use))?.has(use.window) === true
+
   const addOwn = ({
     use,
     window,
@@ -626,9 +630,56 @@ export function createComputerService({
     })
   }
 
+  const resize = async ({
+    use,
+    size,
+  }: {
+    use: Use
+    size: unknown
+  }): Promise<ToolResult> => {
+    const wanted = readSize({ size })
+    const own = isOwnWindow({ use }) && use.app
+      ? (await windowsOf(use.app)).find(({ window_id: window }) => window === use.window)
+      : undefined
+
+    if (!own || !wanted) {
+      return answer({ text: own ? TOLD.badSize : TOLD.sizeOfAnother })
+    }
+
+    if (isWithOwner({ use })) {
+      return answer({ text: TOLD.ownerHasIt })
+    }
+
+    const waited = await takeWindow({ use })
+
+    if (waited) {
+      return waited
+    }
+
+    const [
+      width,
+      height,
+    ] = wanted
+
+    return await askViewer({
+      name: 'set_window_frame',
+      args: {
+        pid: use.app?.pid,
+        window_id: use.window,
+        x: own.bounds.x,
+        y: own.bounds.y,
+        width,
+        height,
+      },
+    })
+  }
+
   const callWindow = async ({
     use,
-    args: { titled },
+    args: {
+      titled,
+      size,
+    },
   }: {
     use: Use
     args: Record<string, unknown>
@@ -644,6 +695,13 @@ export function createComputerService({
       phase: 'works',
       line: `Gets a window of ${app.name}`,
     })
+
+    if (size !== undefined) {
+      return await resize({
+        use,
+        size,
+      })
+    }
 
     if (typeof titled !== 'string') {
       const problem = await inTurn({
@@ -748,7 +806,7 @@ export function createComputerService({
     return namesNoPage(shown) ? TOLD.emptyAddress : undefined
   }
 
-  // KEEP: A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field and nothing else.
+  // KEEP: A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field, the buttons of the window and nothing else.
   const onlyItsAddress = ({
     use,
     text,
@@ -757,8 +815,11 @@ export function createComputerService({
     text: string
   }): ToolResult => {
     const field = addressField(use)
-    const line = text.split('\n').find(line => line.trimStart().startsWith(`- [${field?.row}] `))
-    use.rows = field ? [field] : []
+    const lines = text.split('\n')
+    use.rows = [
+      ...field ? [field] : [],
+      ...use.rows.filter(row => !row.doubtful && isWindowButton(row)),
+    ]
     use.whole = false
     use.closed = undefined
 
@@ -766,7 +827,7 @@ export function createComputerService({
       text: [
         TOLD.emptyAddress,
         SHOWN_WINDOW.exec(text)?.[0],
-        line,
+        ...use.rows.map(({ row }) => lines.find(line => line.trimStart().startsWith(`- [${row}] `))),
       ].join('\n'),
       isError: false,
     })
@@ -1040,6 +1101,7 @@ export function createComputerService({
       yes: yeses.get(keyOf(use)),
       whole: use.whole,
       isOthrys,
+      isOwnWindow: isOwnWindow({ use }),
     })
 
     if (refusal) {
@@ -1143,13 +1205,20 @@ export function createComputerService({
     }
 
     use.window = asksFor
-    const result = await inItsWindow({
+    const seen = await inItsWindow({
       use,
       link,
       result: shown,
       args: asked,
       before,
     })
+    const result = {
+      ...seen,
+      content: seen.content.map(part => part.text === undefined ? part : {
+        ...part,
+        text: withWindowButtons({ text: part.text }),
+      }),
+    }
 
     // KEEP: Its turn ended, or the owner's word came, while the driver worked: nobody checked this view.
     if (!isLive({ use })) {
