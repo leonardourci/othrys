@@ -47,7 +47,7 @@ const keepClosed = async ({ entries }: { entries: string[] }) => {
   })
 }
 
-const choose = async ({ profile }: { profile?: string }) => {
+const keepChoice = async ({ profile }: { profile?: string }) => {
   editSettings({
     change: ({ document }) => {
       document.global.agentProfiles = profile ? { [CHROME]: profile } : {}
@@ -61,6 +61,11 @@ const choose = async ({ profile }: { profile?: string }) => {
       return (agentProfiles as Record<string, string>)[CHROME] === profile
     },
   })
+}
+
+const choose = async ({ profile }: { profile: string }) => {
+  await keepChoice({ profile })
+  await select()
 }
 
 const showWindows = ({ windows }: { windows: (typeof HOME)[] }) => {
@@ -107,7 +112,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   agents.endTurns()
-  await choose({})
+  await keepChoice({})
   removeBrowser({ browser: BROWSER })
 })
 
@@ -368,6 +373,19 @@ test(
       pictures: 0,
       text: expect.stringContaining('not surely in the profile'),
     })
+  },
+)
+
+test(
+  'a changed choice counts at the next step, also in the window an agent is working in',
+  async () => {
+    await choose({ profile: 'Default' })
+    await openTitled(HOME)
+    const press = () => computer.act({ actions: [{ key: 'pagedown' }] })
+    await expect(press()).resolves.toMatchObject({ isError: false })
+    await keepChoice({ profile: 'Profile 1' })
+    await expect(press()).resolves.toMatchObject({ isError: true })
+    expect(driver.steps()).toHaveLength(1)
   },
 )
 

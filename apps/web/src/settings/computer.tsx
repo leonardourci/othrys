@@ -16,6 +16,7 @@ import type { Save } from './titan-settings.tsx'
 const KEY = 'computer-use'
 const LOOK_AGAIN_MS = 1_000
 const MEGABYTE = 1_000_000
+const MENU_OPENS_LEFTWARD = '[&_.select-menu]:right-0 [&_.select-menu]:left-auto'
 const GROUPS: Record<string, string> = {
   [PASSWORDS]: 'Password managers',
   [BANKS]: 'Banks',
@@ -290,8 +291,7 @@ function BrowserLine({
 
   return (
     <Line name={app}>
-      {/* KEEP: At the right edge a menu that opens to the right would be cut off. */}
-      <div className="[&_.select-menu]:right-0 [&_.select-menu]:left-auto">
+      <div className={MENU_OPENS_LEFTWARD}>
         <Select
           label={`Profile of ${app}`}
           value={agentProfiles[app] ?? ''}
