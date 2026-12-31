@@ -265,15 +265,17 @@ for (const engine of [
     },
   )
 
-  for (const layout of Array.from({ length: 60 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
+  for (const layout of Array.from({ length: 4 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, a comment quote unfolds without popups, and in the list of comments its top line leads to the passage`,
       async () => {
         const titan = await othrys.titan()
-        othrys.claude.plan({
+        const turn = othrys.claude.plan({
           titan: titan.id,
           text: 'Say something',
           reply: REPLY,
+          partial: REPLY,
+          hold: true,
         })
         await titan.chat({ text: 'Say something' })
         const page = await openTitan({
@@ -358,6 +360,9 @@ for (const engine of [
           await press({ target: comment })
         } else {
           await comment.hover()
+          turn.release()
+          await workspace.locator('[data-streaming=true]').waitFor({ state: 'detached' })
+          console.log('after completion', await page.evaluate(() => ({ selection: getSelection()?.toString(), actions: document.querySelector('.comment-pill')?.outerHTML })))
           await page.mouse.down()
         }
 
