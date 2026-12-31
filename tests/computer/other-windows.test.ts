@@ -335,13 +335,13 @@ test(
         PRIVATE.title,
         'Build of the site',
       ].map((
-        label,
+        title,
         at,
       ) => ({
         element_index: at + 1,
         role: 'AXRadioButton',
         subrole: 'AXTabButton',
-        label,
+        title,
       }))),
     })
 
