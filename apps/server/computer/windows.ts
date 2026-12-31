@@ -32,10 +32,7 @@ const APPS = z.array(z.object({
 const LISTED = z.array(z.object({
   app: z.string(),
   pid: z.number(),
-  windows: z.array(z.object({
-    window_id: z.number(),
-    title: z.string(),
-  })),
+  windows: z.array(z.object({ window_id: z.number() })),
 }))
 
 const SIZE = z.tuple([
@@ -130,6 +127,18 @@ export function windowsTitled({
   return windows.filter(({ title }) => folded({ text: title }).includes(asked))
 }
 
+function listedApps({ list }: { list: string }): z.infer<typeof LISTED> | undefined {
+  try {
+    return LISTED.parse(JSON.parse(list))
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof z.ZodError) {
+      return undefined
+    }
+
+    throw error
+  }
+}
+
 export function appsWithoutTitles({
   text,
   isTheirs,
@@ -147,7 +156,13 @@ export function appsWithoutTitles({
     return undefined
   }
 
-  const apps = LISTED.parse(JSON.parse(list)).map(({
+  const listed = listedApps({ list })
+
+  if (!listed) {
+    return undefined
+  }
+
+  const apps = listed.map(({
     app,
     pid,
     windows,
