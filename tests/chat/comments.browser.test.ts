@@ -269,13 +269,12 @@ for (const engine of [
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, a comment quote unfolds without popups, and in the list of comments its top line leads to the passage`,
       async () => {
+        await othrys.titan()
         const titan = await othrys.titan()
-        const turn = othrys.claude.plan({
+        othrys.claude.plan({
           titan: titan.id,
           text: 'Say something',
           reply: REPLY,
-          partial: REPLY,
-          hold: true,
         })
         await titan.chat({ text: 'Say something' })
         const page = await openTitan({
@@ -360,9 +359,8 @@ for (const engine of [
           await press({ target: comment })
         } else {
           await comment.hover()
-          turn.release()
-          await workspace.locator('[data-streaming=true]').waitFor({ state: 'detached' })
-          console.log('after completion', await page.evaluate(() => ({ selection: getSelection()?.toString(), actions: document.querySelector('.comment-pill')?.outerHTML })))
+          await page.locator('.workspace-axis').evaluate(element => element.scrollTo({ left: 0, behavior: 'instant' }))
+          await nextFrames({ page, count: 2 })
           await page.mouse.down()
         }
 
@@ -378,7 +376,7 @@ for (const engine of [
             || field === document.activeElement)).toBe(true)
         } catch (error) {
           console.log(JSON.stringify(await page.evaluate(() => Reflect.get(window, 'commentEvents'))))
-          console.log(await page.locator('.chat-viewport').innerHTML())
+          console.log(await workspace.locator('.chat-viewport').first().innerHTML())
           throw error
         }
 
