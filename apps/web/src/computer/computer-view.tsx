@@ -301,7 +301,6 @@ export function ComputerView({
   close,
 }: {
   title: string
-  // KEEP: Nothing once the agent let go of its window.
   use?: ComputerUse
   phone: boolean
   act: Act

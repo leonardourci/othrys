@@ -1097,7 +1097,6 @@ export function codexProvider({
           }),
         )
 
-        // ponytail: an MCP server of the same name in the owner's own Codex settings would mix with this one.
         if (mcpServer) {
           config[`mcp_servers.${mcpServer.name}`] = {
             url: mcpServer.url,

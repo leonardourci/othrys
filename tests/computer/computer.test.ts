@@ -196,6 +196,38 @@ test(
 )
 
 test(
+  'a Codex task reaches the same server by its address, with its own key in the environment',
+  async () => {
+    const { worker } = await titan.startTask({
+      key: 'codex-computer',
+      harness: 'codex',
+    })
+    const server = worker.config?.['mcp_servers.computer'] as {
+      url: string
+      bearer_token_env_var: string
+    } | undefined
+
+    expect(server?.bearer_token_env_var).toBe('OTHRYS_COMPUTER_KEY')
+    const heard = await fetch(
+      server!.url,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${worker.env.OTHRYS_COMPUTER_KEY}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'ping',
+        }),
+      },
+    )
+    expect(heard.status).toBe(200)
+  },
+)
+
+test(
   'the line names the window’s own labels, never what is typed',
   async () => {
     const { computer } = await start({ key: 'line' })

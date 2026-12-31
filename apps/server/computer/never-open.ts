@@ -12,8 +12,7 @@ const ADDRESS_NAMES = [
 const BROWSER = /^(google chrome( beta| canary| dev)?|chromium|safari( technology preview)?|firefox( developer edition| nightly)?|microsoft edge|brave browser|arc|opera|vivaldi|orion|zen|dia|comet|duckduckgo)$/i
 const HOST = /^(?:[a-z][a-z+.-]*:\/\/)?(?:[^@/\s]*@)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[/:?#]|$)/i
 
-// ponytail: the banks people here use, plus any address with the word in it; the owner adds what is missing.
-const BANK_SITES = [
+const KNOWN_BANK_SITES = [
   'nubank.com.br',
   'itau.com.br',
   'bradesco.com.br',
@@ -125,7 +124,7 @@ export function isClosedSite({
   entries: string[]
 }): boolean {
   const bank = entries.includes(BANKS)
-    && (BANK_WORD.test(host) || BANK_SITES.some(site => within({
+    && (BANK_WORD.test(host) || KNOWN_BANK_SITES.some(site => within({
       host,
       site,
     })))

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { pictureSource } from './addresses.ts'
 
 const BETWEEN_PICTURES_MS = 400
+const NO_PICTURE = 404
 
 export type Seen = {
   address: string
@@ -105,9 +106,11 @@ async function look({
     },
   )
 
-  return response.ok
-    ? { address: URL.createObjectURL(await response.blob()) }
-    : await response.json() as Seen
+  if (response.ok) {
+    return { address: URL.createObjectURL(await response.blob()) }
+  }
+
+  return response.status === NO_PICTURE ? await response.json() as Seen : { missing: 'none' }
 }
 
 // KEEP: The newest picture only: it takes the place of the last one, which is let go at once, and nothing stands in for a missing one.

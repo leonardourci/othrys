@@ -4,7 +4,6 @@ import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 
-// KEEP: The same id is said once.
 export const sayInChat = ({
   titanId,
   id,
