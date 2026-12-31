@@ -199,7 +199,7 @@ export function createComputerService({
   const restDriver = () => {
     clearTimeout(driverRest)
 
-    if ([...uses.values()].some(({ link }) => link) || viewer) {
+    if (closed || [...uses.values()].some(({ link }) => link) || viewer) {
       return
     }
 
