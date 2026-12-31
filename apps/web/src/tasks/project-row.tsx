@@ -47,7 +47,11 @@ export function ProjectRows({
     ],
   )
   useLayoutEffect(
-    () => shareFreeHeight({ rows: element.current! }),
+    () => {
+      const rows = element.current
+
+      return rows ? shareFreeHeight({ rows }) : undefined
+    },
     [],
   )
 
