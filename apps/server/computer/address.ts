@@ -3,6 +3,11 @@ import { rowOf, type Row, type Step } from './steps.ts'
 
 const STOPPED_FOR_WINDOW = /^Stopped before action (\d+): window changed/m
 const LOCAL_ADDRESS = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:[/?#]\S*)?$/i
+const WRITES_TEXT = new Set([
+  'type',
+  'insert',
+  'set',
+])
 const TYPES_ON = new Set([
   'insert',
   'key',
@@ -53,7 +58,7 @@ export const withScheme = ({
     kind,
     value = '',
   } = steps[index]!
-  const isTypedThere = isInAddress({
+  const isTypedThere = WRITES_TEXT.has(kind) && isInAddress({
     steps: steps.slice(
       0,
       index + 1,

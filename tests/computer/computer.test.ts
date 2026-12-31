@@ -2094,6 +2094,12 @@ test(
     })).resolves.toEqual({ insert: 'http://localhost:8123' })
     await expect(sent({
       actions: [
+        { click: { name: 'Address and search bar' } },
+        { expect: 'localhost:8123' },
+      ],
+    })).resolves.toEqual({ expect: 'localhost:8123' })
+    await expect(sent({
+      actions: [
         {
           type: {
             name: 'Name',
