@@ -128,7 +128,7 @@ test(
         await create({
           titan,
           key: `${name}-${index}`,
-          title: index >= 14 ? `Job ${index}` : LONG_TITLE,
+          title: index <= 2 || index >= 13 ? `Job ${index}` : LONG_TITLE,
           extra: [
             '--project',
             folder,
@@ -211,7 +211,7 @@ test(
       check: async () => {
         const phone = await measure()
 
-        return phone.heights[0]! < phone.heights[2]!
+        return phone.heights[0]! < phone.heights[3]!
           && phone.tops[0] !== phone.tops[1]
       },
     })
@@ -267,6 +267,7 @@ test(
         await create({
           titan,
           key: `${name}-${index}`,
+          title: LONG_TITLE,
           extra: [
             '--project',
             folder,
