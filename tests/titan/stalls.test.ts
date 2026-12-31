@@ -2521,9 +2521,9 @@ test(
       titan,
       main,
     } = await watchedTitan()
-    vi.setSystemTime(Date.now())
-    onTestFinished(() => {
-      vi.useRealTimers()
+    useFakeClock({
+      now: '2026-01-05T10:00:00Z',
+      dateOnly: true,
     })
     const {
       key,
@@ -2541,6 +2541,11 @@ test(
     })
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) checks:`
+    const pendingSince = (await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 0 failed, 1 total',
+    })).pendingChecksSince
     vi.setSystemTime(Date.now() + 19 * MINUTE)
     await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
@@ -2553,23 +2558,41 @@ test(
         comments: 1,
       }),
     )
-    await refreshPullRequest({
+    const refreshed = await refreshPullRequest({
       titan,
       key,
       checks: '0 passed, 0 failed, 1 total',
       comments: 1,
     })
+    expect(refreshed.pendingChecksSince).toBe(pendingSince)
+    await until({
+      what: 'the worker to finish reading the review comment',
+      check: () => {
+        const worker = othrys.claude.sessions.find(session => session.env.OTHRYS_TASK === task.id
+          && session.received.some(text => text.includes('new review comment')))
+
+        return worker && worker.answered === worker.received.length
+      },
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI approval until 90',
+    })
     await othrys.restart({ restored: titan })
     const titanSessions = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
     const heard = () => titanSessions().flatMap(session => session.received)
-    const finishAlert = () => until({
-      what: 'Titan to finish handling its pending-check alert',
-      check: () => {
-        const current = titanSessions().at(-1)
 
-        return Boolean(current && current.answered === current.received.length)
-      },
+    const wakeItems = ({ kind }: { kind: string }) => {
+      const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
+
+      return notes.filter(note => note.task === task.id && note.wake?.kind === kind)
+    }
+
+    const finishAlert = () => until({
+      what: 'both pending-check deliveries to be durably recorded',
+      check: () => wakeItems({ kind: 'checks' }).some(note => note.deliveries === 2),
     })
     vi.setSystemTime(Date.now() + 2 * MINUTE)
     await until({
@@ -2583,11 +2606,24 @@ test(
     })
     await finishAlert()
     const count = alarms()
+
+    const pendingItems = () => wakeItems({ kind: 'checks' })
+    expect(wakeItems({ kind: 'stopped' })).toHaveLength(0)
+    expect(pendingItems()).toHaveLength(1)
+    const pendingId = pendingItems()[0]?.id
+    expect(pendingId).toBeDefined()
+    expect(pendingItems()[0]?.deliveries).toBe(2)
+    await othrys.restart({ restored: titan })
     await observeStallChecks({ titan })
     expect(alarms()).toBe(count)
     vi.setSystemTime(Date.now() + 20 * MINUTE)
     await observeStallChecks({ titan })
     expect(alarms()).toBe(count)
+    expect(pendingItems()).toHaveLength(1)
+    expect(pendingItems()[0]).toMatchObject({
+      id: pendingId,
+      deliveries: 2,
+    })
     const repeated = alarms()
     // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
     await processAlarms({
