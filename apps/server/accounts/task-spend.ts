@@ -6,6 +6,7 @@ import type { UsageReading } from '#agents/provider.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { readTranscript } from '#agents/transcript-read.ts'
 import { memoryOnlySession } from '#workers/session-attachments.ts'
+import type { TaskUses } from './spend-ledger.ts'
 
 export interface TaskSpend {
   worker?: number
@@ -15,6 +16,7 @@ export interface TaskSpend {
   sharedTitan: boolean
   cost?: number
   costNotRecorded: number
+  uses?: TaskUses
 }
 
 export const SPEND_EVENTS: TitanEvent['type'][] = [
@@ -192,7 +194,13 @@ export function spendInputs({
 
 // One pass over the sessions for every task at once: each transcript is attributed row by row,
 // a row to the task its session was assigned to at that moment, or to the tasks a Titan report names.
-export function spendFor({ inputs }: { inputs: SpendInputs }): Record<string, TaskSpend> {
+export function spendFor({
+  inputs,
+  uses = {},
+}: {
+  inputs: SpendInputs
+  uses?: Record<string, TaskUses>
+}): Record<string, TaskSpend> {
   const result: Record<string, TaskSpend> = Object.fromEntries(inputs.tasks.map(task => [
     task,
     {
@@ -328,6 +336,10 @@ export function spendFor({ inputs }: { inputs: SpendInputs }): Record<string, Ta
   ] of Object.entries(result)) {
     if (spend.worker !== undefined || spend.titan !== undefined) {
       spend.total = (spend.worker ?? 0) + (spend.titan ?? 0)
+    }
+
+    if (uses[task]) {
+      spend.uses = uses[task]
     }
 
     const latestCostBySession = inputs.latestCostByTaskAndSession.get(task)

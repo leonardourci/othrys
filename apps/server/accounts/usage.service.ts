@@ -14,6 +14,7 @@ import { shortHome } from '#store/paths.ts'
 import { accountView, type AccountUsage, type AccountView } from './account-view.ts'
 import { USAGE_MS, type AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
+import { turnUses } from './turn-uses.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { memoryOnlySession } from '#workers/session-attachments.ts'
@@ -730,11 +731,13 @@ const TURN_ENDS = new Set([
 
 export function spendJob({
   event,
+  state,
   session,
   titan,
   card,
 }: {
   event: TitanEvent
+  state: TitanState
   session: AgentSession
   titan: string
   card?: Card
@@ -755,11 +758,48 @@ export function spendJob({
     ...(session.agent.account ? { account: session.agent.account } : {}),
     transcriptPath,
     turnEnd: true,
+    turn: {
+      startedAt: session.turnStartedAt,
+      endedAt: event.at,
+      uses: turnUses({
+        state,
+        session,
+        card,
+      }),
+    },
   }
 }
 
 export { queueSpend } from './spend-ledger.ts'
 export { PERIODS, spentUsage } from './spent.ts'
+
+function lastTurn({
+  state,
+  session,
+  card,
+}: {
+  state: TitanState
+  session: AgentSession
+  card?: Card
+}): SpendJob['turn'] {
+  const working = (session.sessionActivity ?? session.activity) === 'working'
+
+  if (working) {
+    return {
+      endedAt: session.turnStartedAt,
+      uses: [],
+    }
+  }
+
+  return {
+    startedAt: session.turnStartedAt,
+    uses: turnUses({
+      state,
+      session,
+      card,
+    }),
+  }
+}
 
 export function catchUpSpend({
   titan,
@@ -790,6 +830,11 @@ export function catchUpSpend({
         provider: session.agent.provider,
         ...(session.agent.account ? { account: session.agent.account } : {}),
         transcriptPath,
+        turn: lastTurn({
+          state,
+          session,
+          card: task,
+        }),
       },
     ]
   })

@@ -10,6 +10,7 @@ import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { answerQuota, forgetQuota, missingQuotaTool, oldQuotaTool } from '../setup/quota.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { outputTokens, queueTranscript } from '../setup/transcripts.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -1346,6 +1347,48 @@ test(
       { name: 'Read accounts again' },
     ).click()
     await claude.getByText(/^Checks again \S+ at \d/).waitFor()
+  },
+)
+
+test(
+  'the usage window lists what drawings and computer use spent, also when that is nothing, and which Titan spent it',
+  async () => {
+    const titan = await app.titan()
+    queueTranscript({
+      titan: titan.id,
+      turn: {
+        startedAt: new Date(0).toISOString(),
+        uses: ['drawing'],
+      },
+      records: [outputTokens({ output: 1200 })],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const listed = usage.locator('.usage-spent-cut').filter({
+      has: page.locator(
+        'summary',
+        { hasText: /^Drawings and computer use$/ },
+      ),
+    })
+    const drawings = listed.locator('.usage-spent-item').filter({ hasText: 'Drawings' })
+    await drawings.getByText('1.2k').first()
+      .waitFor()
+    await listed.locator('.usage-spent-item > summary').filter({ hasText: /^Computer use0$/ })
+      .waitFor()
+    await drawings.getByText('Drawings').click()
+    await drawings.getByText('Titans').waitFor()
   },
 )
 

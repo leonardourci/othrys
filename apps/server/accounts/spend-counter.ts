@@ -1,6 +1,7 @@
 import { log } from '#diagnostics/diagnostics.ts'
 import type { UsageReading } from '#agents/provider.ts'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
+import { onSpendSaved, usesByTask } from './spend-ledger.ts'
 import { spendFor, sessionReadings, type SpendInputs, type TaskSpend } from './task-spend.ts'
 
 const COUNT_EVERY_MS = 2000
@@ -9,7 +10,10 @@ if (!isMainThread) {
   parentPort!.on(
     'message',
     (inputs: SpendInputs) => parentPort!.postMessage({
-      spend: spendFor({ inputs }),
+      spend: spendFor({
+        inputs,
+        uses: usesByTask(),
+      }),
       readings: sessionReadings({ inputs }),
     }),
   )
@@ -122,10 +126,13 @@ export function spendCounter({
     }
   }
 
+  const stopFollowing = onSpendSaved({ saved: count })
+
   return {
     count,
     close: async () => {
       closed = true
+      stopFollowing()
       clearTimeout(next)
       await worker?.terminate()
       worker = undefined

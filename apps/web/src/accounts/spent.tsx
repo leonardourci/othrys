@@ -3,7 +3,7 @@ import { tokens } from './usage.tsx'
 import { Bar } from './plan-windows.tsx'
 import type { HelperSpent } from './helper-spent.tsx'
 
-type Cut = 'titans' | 'projects' | 'accounts'
+type Cut = 'titans' | 'projects' | 'accounts' | 'uses'
 
 interface SpentEntry {
   name: string
@@ -25,7 +25,13 @@ const TITLES: Record<Cut, string> = {
   titans: 'Titans',
   projects: 'Projects',
   accounts: 'Accounts',
+  uses: 'Drawings and computer use',
 }
+
+const OPEN_CUTS: Cut[] = [
+  'titans',
+  'uses',
+]
 
 const labelOf = ({ entry }: { entry: SpentEntry }) => {
   if (entry.name === '$titan') {
@@ -40,7 +46,9 @@ const labelOf = ({ entry }: { entry: SpentEntry }) => {
 }
 
 function Item({ item }: { item: SpentItem & { share: number } }) {
-  const inner = Object.entries(item.within) as [Cut, SpentEntry[]][]
+  const inner = (Object.entries(item.within) as [Cut, SpentEntry[]][]).filter(([
+    , entries,
+  ]) => entries.length)
 
   return (
     <Disclosure
@@ -91,12 +99,12 @@ export function SpentLists({ spent }: { spent: Spent }) {
     <>
       {(Object.keys(TITLES) as Cut[]).map(cut => {
         const items = spent[cut]
-        const biggest = items[0]?.tokens ?? 1
+        const biggest = items[0]?.tokens || 1
 
         return (
           <Disclosure
             key={cut}
-            open={cut === 'titans'}
+            open={OPEN_CUTS.includes(cut)}
             title={<b>{TITLES[cut]}</b>}
             className="usage-spent-cut"
             leading
