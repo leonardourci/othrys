@@ -85,27 +85,19 @@ function SetUpLines({
 
 export function ComputerUseSettings({
   titans,
+  command,
   commandFor,
   connected,
   notify,
 }: {
   titans: TitanSummary[]
+  command: Command
   commandFor({ id }: { id: string }): Command
   connected: boolean
   notify({ text }: { text: string }): void
 }) {
   const settings = usePageTitans()
   const on = titans.filter(({ id }) => settings[id]?.computer)
-  const ask = async ({
-    id,
-    args,
-  }: {
-    id: string
-    args: string[]
-  }) => await commandFor({ id })({
-    name: 'computer',
-    args,
-  }) as unknown as ComputerStatus
   const {
     value: status,
     error,
@@ -114,11 +106,12 @@ export function ComputerUseSettings({
   } = useCachedList<ComputerStatus>({
     key: KEY,
     connected,
-    open: titans.length > 0,
-    fetch: () => ask({
-      id: titans[0].id,
+    open: true,
+    // KEEP: Any Titan knows it, and this page's own is the one that is connected.
+    fetch: async () => await command({
+      name: 'computer',
       args: [],
-    }),
+    }) as unknown as ComputerStatus,
   })
   const underWay = status?.state === 'downloading' || status?.state === 'asking'
   // KEEP: It was switched on since, here or in a terminal, and the state from before knows nothing of what the Mac allows.
@@ -154,8 +147,8 @@ export function ComputerUseSettings({
     try {
       receiveValue({
         key: KEY,
-        value: await ask({
-          id,
+        value: await commandFor({ id })({
+          name: 'computer',
           args: [value ? '--on' : '--off'],
         }),
       })
