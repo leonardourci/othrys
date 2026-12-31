@@ -1124,6 +1124,7 @@ test(
       }
 
       if (shape.name === 'phone') {
+        await page.locator(`[data-column] [data-card="${task.id}"]`).click()
         await card.getByRole(
           'tab',
           {
