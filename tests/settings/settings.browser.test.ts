@@ -9,6 +9,7 @@ import { logsDir } from '#diagnostics/diagnostics.ts'
 import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { openTitanAgentSetting } from '../setup/browser/agent-settings.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { fakeTailscale } from '../setup/tailscale.ts'
 
@@ -120,11 +121,10 @@ test(
     })
 
     const open = async () => {
-      await page.locator('[data-titan-workspace][data-active=true]').getByRole(
-        'button',
-        { name: /^Model: Claude Code/ },
-      )
-        .click()
+      await openTitanAgentSetting({
+        page,
+        name: 'Model',
+      })
       await page.getByRole(
         'option',
         { name: 'Claude Code' },
@@ -1365,11 +1365,10 @@ test(
         exact: true,
       },
     ).click()
-    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
-      'button',
-      { name: /^Model: / },
-    )
-      .click()
+    await openTitanAgentSetting({
+      page,
+      name: 'Model',
+    })
     const providers = page.getByRole(
       'listbox',
       {
