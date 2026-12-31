@@ -1,4 +1,5 @@
 import { newsIsOver } from './card-feed.ts'
+import { isUpdate } from './context-notes.ts'
 import { isNotice, staleNotice } from './notices.ts'
 import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
@@ -96,6 +97,13 @@ export function observeWakeEvent({
     const card = state.cards[event.cardId]
 
     if (card && taskDone({card})) {
+      for (const note of state.contextNotes ?? []) {
+        if (note.task === card.id && note.presented && isUpdate({ note })) {
+          state.processedUpdates ??= {}
+          state.processedUpdates[`record:${note.id}`] = true
+        }
+      }
+
       state.contextNotes = state.contextNotes?.filter(note => note.recorded
         || note.task !== card.id)
     }
