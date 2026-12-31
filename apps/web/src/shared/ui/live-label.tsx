@@ -87,7 +87,6 @@ export function LiveLabel<Value>({
     ],
   )
 
-  // A label can change inside a hidden chat tab; measure it again when the tab becomes visible.
   useLayoutEffect(
     () => {
       const element = item.current
@@ -98,8 +97,10 @@ export function LiveLabel<Value>({
         return
       }
 
-      const measure = () => {
-        if (!element.getClientRects().length) {
+      const measureWhenVisible = () => {
+        const hiddenInTab = !element.getClientRects().length
+
+        if (hiddenInTab) {
           return
         }
 
@@ -107,16 +108,16 @@ export function LiveLabel<Value>({
           'max-w-none!',
           'w-max!',
         )
-        // Rounded up: a width short by a fraction of a pixel would end the label in an ellipsis.
-        setWidth(Math.ceil(element.getBoundingClientRect().width))
+        const naturalWidthRoundedUp = Math.ceil(element.getBoundingClientRect().width)
+        setWidth(naturalWidthRoundedUp)
         element.classList.remove(
           'max-w-none!',
           'w-max!',
         )
       }
 
-      measure()
-      const observer = new ResizeObserver(measure)
+      measureWhenVisible()
+      const observer = new ResizeObserver(measureWhenVisible)
       observer.observe(element)
 
       return () => observer.disconnect()
