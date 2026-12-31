@@ -1,4 +1,5 @@
 import { WORKERS_MEMORY_TOKENS } from '#memory/names.ts'
+import { DEFAULT_NEVER_OPEN } from '#computer/model.ts'
 import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE } from '#voice/model.ts'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ...pickView({ view: DEFAULT_VIEW }),
   voice: DEFAULT_VOICE,
   machines: DEFAULT_MACHINES,
+  neverOpen: DEFAULT_NEVER_OPEN,
   agents: {},
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,

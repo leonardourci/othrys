@@ -17,6 +17,7 @@ import type { MemoryFile } from '#memory/files.ts'
 import { receiveHypnos } from '#web-hypnos/resource.ts'
 import { receiveDispatch } from '#web-accounts/dispatch-resource.ts'
 import { receiveModelNames } from '#web-accounts/model-names.ts'
+import { receiveComputer } from '#web-computer/uses.ts'
 import { receiveHotMachines } from '#web-machines/hot-machines.ts'
 import { receiveAccounts } from '#web-accounts/use-account-readings.ts'
 import { readSavedCommands,saveCommands } from '#web-chat/outbox.ts'
@@ -916,6 +917,7 @@ export function createTitanConnection() {
         memory = home.memory
         receiveAccounts({ accounts: home.accounts })
         receiveHotMachines({ addresses: home.hotMachines })
+        receiveComputer({ uses: home.computer })
         receiveNotifications({ notifications: home.notifications })
         receiveModelNames({ names: home.modelNames })
         receiveDispatch({ home })

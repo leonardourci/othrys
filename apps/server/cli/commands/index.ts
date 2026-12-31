@@ -9,6 +9,7 @@ import { dispatchCommand } from './dispatch.ts'
 import { usageCommand } from './usage.ts'
 import { checkUpgradeCommand } from './check-upgrade.ts'
 import { cleanCommand } from './clean.ts'
+import { computerCommand } from './computer.ts'
 import { drawingCommand } from './drawing.ts'
 import { deslopCommand } from './deslop.ts'
 import { githubCommand } from './github.ts'
@@ -25,6 +26,7 @@ export const COMMANDS: Command[] = [
   resume,
   checkUpgradeCommand,
   cleanCommand,
+  computerCommand,
   drawingCommand,
   drawingsCommand,
   githubCommand,

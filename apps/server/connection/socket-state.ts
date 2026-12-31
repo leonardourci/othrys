@@ -1,3 +1,4 @@
+import type { ComputerUse } from '#computer/model.ts'
 import type { HypnosPageState } from '#hypnos/page.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
 import type { TitanSummary } from './server-titans.ts'
@@ -36,6 +37,7 @@ export interface HomePage {
   dispatch: PageDispatchDocument
   modelNames: ModelNames
   hotMachines: string[]
+  computer: Record<string, ComputerUse>
   scopes: Record<string, TitanPage>
 }
 

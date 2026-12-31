@@ -1,0 +1,258 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import type { ComputerStatus } from '#computer/control.ts'
+import { BANKS, PASSWORDS } from '#computer/model.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
+import type { Settings } from '#settings/model.ts'
+import { titanTitle } from '#web-app/view.ts'
+import type { Command } from '#web-connection/connection.ts'
+import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
+import { AddMenu } from '#web-shared/ui/add-menu.tsx'
+import { Chip, ChipButton } from '#web-shared/ui/chip.tsx'
+import { Switch } from '#web-shared/ui/controls.tsx'
+import { NameChips } from '#web-shared/ui/name-chips.tsx'
+import { usePageTitans } from './shared-settings.ts'
+import type { Save } from './titan-settings.tsx'
+
+const KEY = 'computer-use'
+const LOOK_AGAIN_MS = 1_000
+const MEGABYTE = 1_000_000
+const GROUPS: Record<string, string> = {
+  [PASSWORDS]: 'Password managers',
+  [BANKS]: 'Banks',
+}
+
+const inMegabytes = ({ bytes }: { bytes: number }) => Math.round(bytes / MEGABYTE)
+
+const Line = ({
+  name,
+  children,
+}: {
+  name: string
+  children: ReactNode
+}) => (
+  <div className="flex min-h-11 w-full items-center justify-between gap-3 border-t border-subtle first:border-t-0">
+    <span className="min-w-0 truncate text-ui">{name}</span>
+    {children}
+  </div>
+)
+
+function SetUpLines({
+  status: {
+    state,
+    driver,
+    permissions,
+  },
+  disabled,
+  setUp,
+}: {
+  status: ComputerStatus
+  disabled: boolean
+  setUp(): void
+}) {
+  const size = inMegabytes({ bytes: driver.bytes })
+  const installed = state !== 'missing' && state !== 'downloading'
+  const steps = [
+    {
+      name: `Cua Driver ${driver.version}`,
+      done: installed,
+      action: 'Set up',
+      busy: state === 'downloading' ? `${inMegabytes({ bytes: driver.downloaded ?? 0 })} of ${size} MB` : undefined,
+    },
+    {
+      name: 'Accessibility',
+      done: installed && permissions?.accessibility,
+      action: 'Allow',
+      busy: state === 'asking' ? 'Waiting on the Mac' : undefined,
+    },
+    {
+      name: 'Screen recording',
+      done: installed && permissions?.screenRecording,
+      action: 'Allow',
+      busy: state === 'asking' ? 'Waiting on the Mac' : undefined,
+    },
+  ]
+  const next = steps.find(({ done }) => !done)
+
+  return steps.map(step => (
+    <Line key={step.name} name={step.name}>
+      {step.done && <Chip icon="check" look="selected">Ready</Chip>}
+      {step === next && (step.busy
+        ? <Chip icon="waiting">{step.busy}</Chip>
+        : <ChipButton look="primary" disabled={disabled} onClick={setUp}>{step.action}</ChipButton>)}
+    </Line>
+  ))
+}
+
+export function ComputerUseSettings({
+  titans,
+  commandFor,
+  connected,
+  notify,
+}: {
+  titans: TitanSummary[]
+  commandFor({ id }: { id: string }): Command
+  connected: boolean
+  notify({ text }: { text: string }): void
+}) {
+  const settings = usePageTitans()
+  const on = titans.filter(({ id }) => settings[id]?.computer)
+  const ask = async ({
+    id,
+    args,
+  }: {
+    id: string
+    args: string[]
+  }) => await commandFor({ id })({
+    name: 'computer',
+    args,
+  }) as unknown as ComputerStatus
+  const {
+    value: status,
+    error,
+    reloading,
+    reload,
+  } = useCachedList<ComputerStatus>({
+    key: KEY,
+    connected,
+    open: titans.length > 0,
+    fetch: () => ask({
+      id: titans[0].id,
+      args: [],
+    }),
+  })
+  const underWay = status?.state === 'downloading' || status?.state === 'asking'
+
+  useEffect(
+    () => {
+      if (!underWay || reloading) {
+        return
+      }
+
+      const timer = setTimeout(
+        reload,
+        LOOK_AGAIN_MS,
+      )
+
+      return () => clearTimeout(timer)
+    },
+    [
+      underWay,
+      reloading,
+    ],
+  )
+
+  const change = async ({
+    id,
+    value,
+  }: {
+    id: string
+    value: boolean
+  }) => {
+    try {
+      receiveValue({
+        key: KEY,
+        value: await ask({
+          id,
+          args: [value ? '--on' : '--off'],
+        }),
+      })
+    } catch (failure) {
+      notify({ text: failure instanceof Error ? failure.message : String(failure) })
+    }
+  }
+
+  return (
+    <div role="group" aria-label="Computer use">
+      {titans.map(titan => (
+        <Line key={titan.id} name={titanTitle(titan)}>
+          <Switch
+            label={titanTitle(titan)}
+            quiet
+            checked={settings[titan.id]?.computer ?? false}
+            disabled={!connected}
+            blocked={status?.state === 'unsupported' ? 'Only on a Mac for now' : undefined}
+            onChange={({ value }) => change({
+              id: titan.id,
+              value,
+            })}
+          />
+        </Line>
+      ))}
+      {status && on.length > 0 && status.state !== 'unsupported' && (
+        <SetUpLines
+          status={status}
+          disabled={!connected}
+          setUp={() => void change({
+            id: on[0].id,
+            value: true,
+          })}
+        />
+      )}
+      {(status?.failure ?? error) && <p role="alert" className="m-0 text-meta text-red">{status?.failure ?? error}</p>}
+    </div>
+  )
+}
+
+export function NeverOpen({
+  settings,
+  save,
+  connected,
+}: {
+  settings: Settings
+  save: Save
+  connected: boolean
+}) {
+  const [
+    query,
+    setQuery,
+  ] = useState('')
+  const { neverOpen } = settings
+  const typed = query.trim()
+  const change = ({ names }: { names: string[] }) => void save({ patch: { neverOpen: names } })
+  const labelOf = ({ name }: { name: string }) => GROUPS[name] ?? name
+  const groups = Object.keys(GROUPS).filter(group =>
+    !neverOpen.includes(group) && labelOf({ name: group }).toLowerCase()
+      .includes(typed.toLowerCase()))
+  const choices = [
+    ...groups,
+    ...typed ? [typed] : [],
+  ]
+
+  return (
+    <NameChips
+      label="Never open"
+      names={neverOpen}
+      labelOf={labelOf}
+      icon="lock"
+      remove={({ name }) => change({ names: neverOpen.filter(entry => entry !== name) })}
+    >
+      <AddMenu
+        label="Add an app or a site"
+        field="App or site"
+        icon="lock"
+        placeholder="App or site"
+        items={choices.map(name => {
+          const listed = neverOpen.includes(name)
+
+          return {
+            key: name,
+            title: labelOf({ name }),
+            detail: listed ? 'here' : '',
+            icons: ['lock'],
+            disabled: listed,
+          }
+        })}
+        query={query}
+        empty=""
+        disabled={!connected}
+        change={({ query }) => setQuery(query)}
+        add={({ key }) => change({
+          names: [
+            ...neverOpen,
+            key,
+          ],
+        })}
+      />
+    </NameChips>
+  )
+}

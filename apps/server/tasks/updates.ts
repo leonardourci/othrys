@@ -1,5 +1,6 @@
 import type { TitanEvent } from '#store/model.ts'
 import { PROVIDERS, type Harness } from '#agents/providers.ts'
+import { COMPUTER_SERVER } from '#computer/model.ts'
 import { localAgentName, ownerActor } from '#titan/actors.ts'
 import type { RepliedEvent, WorkerCode, WorkerLine } from './model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
@@ -202,6 +203,15 @@ const noted = ({ data }: { data: Record<string, unknown> }): Row | undefined => 
     return {
       kind: 'ask',
       state: 'You asked',
+      note: text,
+      ...at,
+    }
+  }
+
+  if (data.source === COMPUTER_SERVER) {
+    return {
+      kind: 'ask',
+      state: 'Computer',
       note: text,
       ...at,
     }

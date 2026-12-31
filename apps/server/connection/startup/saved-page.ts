@@ -44,6 +44,7 @@ export async function readSavedHome(): Promise<{
     dispatch: pageDocument(),
     modelNames: modelNames(),
     hotMachines: [],
+    computer: {},
     scopes: {},
   }
   const titans = new Map<string, SavedTitan>()

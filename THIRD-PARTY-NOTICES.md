@@ -15,4 +15,6 @@ Othrys is licensed under [Apache-2.0](LICENSE). It bundles the following third-p
 | Tabler interface icons | Tabler | [MIT License](apps/web/public/licenses/tabler-icons.txt) |
 | Claude Code and Codex marks | [Simple Icons](https://simpleicons.org/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
+Othrys downloads [Cua Driver](https://github.com/trycua/cua) by Cua AI, Inc. when you switch on computer use. It is under the [MIT License](https://github.com/trycua/cua/blob/main/LICENSE.md), and `tests/setup/fixtures/computer/recorded.json` holds a recording of its answers.
+
 The Claude Code and Codex marks identify Anthropic and OpenAI. Trademarks belong to their respective owners.

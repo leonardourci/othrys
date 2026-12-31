@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titanImageFile } from '#chat/image-files.ts'
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageExtension, imageLine } from '#chat/images.ts'
+import { isComputerPicture, isOwnerInput, serveComputerPicture, takeOwnerInput } from '#computer/pictures.ts'
 import { listFolders } from '#projects/folders.ts'
 import { othrysHome, privateDir } from '#store/storage.ts'
 import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
@@ -132,6 +133,31 @@ export function createServerRoutes({
       )
     }
 
+    if (req.method === 'POST' && isOwnerInput({ path })) {
+      if (!authorized({
+        given: req.headers.authorization?.replace(
+          /^Bearer /,
+          '',
+        ) ?? null,
+      })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return takeOwnerInput({
+        req,
+        res,
+        titanId,
+        path,
+      })
+    }
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return reply({
         res,
@@ -200,6 +226,25 @@ export function createServerRoutes({
         },
       )
         .end(served.body)
+    }
+
+    if (isComputerPicture({ path })) {
+      if (!authorized({ given: new URLSearchParams(search).get('token') })) {
+        return reply({
+          res,
+          status: 401,
+          body: {
+            error: 'missing or wrong token',
+            code: 'UNAUTHORIZED',
+          },
+        })
+      }
+
+      return serveComputerPicture({
+        res,
+        titanId,
+        path,
+      })
     }
 
     const drawing = drawingPlace({

@@ -35,6 +35,7 @@ export interface TitanSettings {
   helperTurnMinutes: number
   reviewMinutes: number
   deslop?: boolean
+  computer?: boolean
   memoryTokens?: number
 }
 

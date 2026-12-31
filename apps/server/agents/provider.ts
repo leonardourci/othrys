@@ -213,6 +213,12 @@ export interface ToolHook {
   }[]
 }
 
+export interface McpServer {
+  name: string
+  url: string
+  keyVariable: string
+}
+
 export interface CommandAgent {
   label: string
   command: string[]
@@ -357,6 +363,7 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     capabilities,
     toolScope,
     toolHooks,
+    mcpServer,
     commandAgent,
     allow,
     main,
@@ -368,6 +375,7 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     capabilities?: string[]
     toolScope?: 'routine' | 'titan'
     toolHooks?: ToolHook[]
+    mcpServer?: McpServer
     commandAgent?: CommandAgent
     main?: MainAnswers
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.

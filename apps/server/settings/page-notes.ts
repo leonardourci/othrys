@@ -35,6 +35,21 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'voice',
     keywords: 'microphone speech audio transcription Cohere download language',
   },
+  computerUse: {
+    title: 'Computer use',
+    section: 'computer',
+    icon: 'press',
+    widget: 'computer-use',
+    widgetDescription: 'Tasks of these Titans control windows on this Mac, behind the ones you work in. Fixed rules make them ask before they pay, send, delete, create an account or accept terms. That stops mistakes, not every trick. Othrys keeps no pictures; those an agent looks at stay in its session history.',
+    keywords: 'computer control mouse keyboard windows apps screen cua driver accessibility recording install set up agents click type',
+  },
+  neverOpen: {
+    title: 'Never open',
+    section: 'computer',
+    icon: 'hand',
+    widget: 'never-open',
+    keywords: 'computer block apps sites password bank private close',
+  },
   theme: {
     title: 'Theme',
     section: 'appearance',
@@ -305,6 +320,11 @@ export const SETTINGS_SECTIONS = [
     label: 'Voice',
     icon: 'mic',
     note: 'Speak into any composer. Transcription runs on your chosen server.',
+  },
+  {
+    id: 'computer',
+    label: 'Computer use',
+    icon: 'press',
   },
   {
     id: 'appearance',

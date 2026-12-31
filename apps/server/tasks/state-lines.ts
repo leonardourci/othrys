@@ -1,3 +1,4 @@
+import { runningComputer } from '#computer/running.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { NativeHome } from '#store/native-home.ts'
@@ -75,6 +76,10 @@ async function saveStateLine({
       from: fact.at,
     })
   } else if (fact.from === RUNNING && previousAt !== undefined) {
+    runningComputer.service?.turnEnded({
+      titanId: titan,
+      task: scope,
+    })
     tellTurn({
       titan,
       task: scope,

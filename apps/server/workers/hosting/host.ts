@@ -57,6 +57,8 @@ import { liveTask } from '#tasks/select.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
+import { driverGuard } from '#computer/driver-guard.ts'
+import { computerFor } from '#computer/running.ts'
 import { titanFileGuard } from '#titan/file-guard.ts'
 import { taskLimit } from '#titan/limit.ts'
 import { readSettingsFile } from '#settings/file.ts'
@@ -854,6 +856,10 @@ export function createHost({
           }
 
           const { open } = inRunner ?? inServer
+          const computer = computerFor({
+            titanId,
+            task: taskId,
+          })
 
           return await open({
             provider: known,
@@ -861,7 +867,10 @@ export function createHost({
               ...options,
               capabilities,
               env: toolEnvironment({
-                env: options.env,
+                env: {
+                  ...options.env,
+                  ...computer?.env,
+                },
                 tools: capabilities,
                 titanId,
                 task: taskId,
@@ -872,7 +881,11 @@ export function createHost({
                   tools: capabilities,
                 }),
               ].filter(Boolean).join('\n\n'),
-              toolHooks: titanFileGuard({ titanId }),
+              toolHooks: [
+                ...titanFileGuard({ titanId }),
+                ...driverGuard(),
+              ],
+              mcpServer: computer?.server,
               commandAgent: known === PROVIDERS.agent.provider
                 ? commandAgentOf({ env: options.env })
                 : undefined,

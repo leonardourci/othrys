@@ -22,6 +22,11 @@
       "note": "Speak into any composer. Transcription runs on your chosen server."
     },
     {
+      "id": "computer",
+      "label": "Computer use",
+      "icon": "press"
+    },
+    {
       "id": "appearance",
       "label": "Appearance",
       "icon": "theme"
@@ -96,13 +101,43 @@
         ]
       }
     },
+    "computerUse": {
+      "type": "object",
+      "description": "Tasks of these Titans control windows on this Mac, behind the ones you work in. Fixed rules make them ask before they pay, send, delete, create an account or accept terms. That stops mistakes, not every trick. Othrys keeps no pictures; those an agent looks at stay in its session history.",
+      "title": "Computer use",
+      "x-page": {
+        "section": "computer",
+        "order": 2,
+        "icon": "press",
+        "widget": "computer-use",
+        "keywords": [
+          "computer",
+          "control",
+          "mouse",
+          "keyboard",
+          "windows",
+          "apps",
+          "screen",
+          "cua",
+          "driver",
+          "accessibility",
+          "recording",
+          "install",
+          "set",
+          "up",
+          "agents",
+          "click",
+          "type"
+        ]
+      }
+    },
     "resetWidths": {
       "type": "object",
       "description": "Restore the default widths of the chat and the project rows in every Titan.",
       "title": "Reset widths",
       "x-page": {
         "section": "layout",
-        "order": 7,
+        "order": 9,
         "icon": "reset",
         "widget": "reset-widths",
         "keywords": [
@@ -118,7 +153,7 @@
       "title": "Models",
       "x-page": {
         "section": "models",
-        "order": 13,
+        "order": 15,
         "icon": "model",
         "widget": "models",
         "keywords": [
@@ -170,7 +205,7 @@
       "title": "Notifications on this device",
       "x-page": {
         "section": "access",
-        "order": 18,
+        "order": 20,
         "icon": "bell",
         "widget": "notifications",
         "keywords": [
@@ -195,7 +230,7 @@
       "title": "Remote access",
       "x-page": {
         "section": "access",
-        "order": 19,
+        "order": 21,
         "icon": "world",
         "widget": "remote-access",
         "keywords": [
@@ -218,7 +253,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 21,
+        "order": 23,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -339,6 +374,40 @@
             }
           }
         },
+        "neverOpen": {
+          "type": "array",
+          "description": "Apps and sites that agents leave alone when they control windows on this computer. Write an app by its name and a site by its address.",
+          "default": [
+            "passwords",
+            "banks"
+          ],
+          "items": {
+            "type": "string",
+            "description": "An app, a site, passwords for all password managers or banks for the banks Othrys knows",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "affects": [
+            "the windows agents see and control, at their next step"
+          ],
+          "title": "Never open",
+          "x-page": {
+            "section": "computer",
+            "order": 3,
+            "icon": "hand",
+            "widget": "never-open",
+            "keywords": [
+              "computer",
+              "block",
+              "apps",
+              "sites",
+              "password",
+              "bank",
+              "private",
+              "close"
+            ]
+          }
+        },
         "theme": {
           "type": "string",
           "description": "System follows your computer’s light or dark setting.",
@@ -351,7 +420,7 @@
           "title": "Theme",
           "x-page": {
             "section": "appearance",
-            "order": 2,
+            "order": 4,
             "icon": "theme",
             "widget": "theme",
             "keywords": [
@@ -371,7 +440,7 @@
           "title": "Interface text size",
           "x-page": {
             "section": "appearance",
-            "order": 3,
+            "order": 5,
             "icon": "text-size",
             "widget": "text-size",
             "keywords": [
@@ -393,7 +462,7 @@
           "title": "Chat text size",
           "x-page": {
             "section": "appearance",
-            "order": 4,
+            "order": 6,
             "icon": "comment",
             "widget": "chat-text-size",
             "keywords": [
@@ -415,7 +484,7 @@
           "title": "Code text size",
           "x-page": {
             "section": "appearance",
-            "order": 5,
+            "order": 7,
             "icon": "tool",
             "widget": "code-text-size",
             "keywords": [
@@ -440,7 +509,7 @@
           "title": "Focus mode",
           "x-page": {
             "section": "cards",
-            "order": 8,
+            "order": 10,
             "icon": "focus",
             "widget": "focus-mode",
             "keywords": [
@@ -460,7 +529,7 @@
           "title": "Tool call details",
           "x-page": {
             "section": "cards",
-            "order": 9,
+            "order": 11,
             "icon": "tool",
             "widget": "tool-details",
             "keywords": [
@@ -480,7 +549,7 @@
           "title": "Thinking details",
           "x-page": {
             "section": "cards",
-            "order": 10,
+            "order": 12,
             "icon": "thinking",
             "widget": "thinking-details",
             "keywords": [
@@ -497,7 +566,7 @@
           "title": "Default chat width",
           "x-page": {
             "section": "layout",
-            "order": 6,
+            "order": 8,
             "icon": "chat-width",
             "widget": "titan-width",
             "keywords": [
@@ -653,7 +722,7 @@
           ],
           "x-page": {
             "section": "cards",
-            "order": 11,
+            "order": 13,
             "icon": "done",
             "widget": "done-cards",
             "keywords": [
@@ -681,7 +750,7 @@
           "title": "Enter while an agent works",
           "x-page": {
             "section": "cards",
-            "order": 27,
+            "order": 29,
             "icon": "send",
             "keywords": [
               "keyboard",
@@ -703,7 +772,7 @@
           "title": "Quota warning",
           "x-page": {
             "section": "models",
-            "order": 14,
+            "order": 16,
             "icon": "warning",
             "keywords": [
               "account",
@@ -752,7 +821,7 @@
           "title": "Logging",
           "x-page": {
             "section": "debugging",
-            "order": 15,
+            "order": 17,
             "icon": "logs",
             "widget": "log-level",
             "keywords": [
@@ -775,7 +844,7 @@
           "title": "Keep logs for",
           "x-page": {
             "section": "debugging",
-            "order": 16,
+            "order": 18,
             "icon": "log-days",
             "widget": "log-days",
             "keywords": [
@@ -796,7 +865,7 @@
           "title": "Log size limit",
           "x-page": {
             "section": "debugging",
-            "order": 17,
+            "order": 19,
             "icon": "log-size",
             "widget": "log-size",
             "keywords": [
@@ -822,7 +891,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 20,
+            "order": 22,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -860,7 +929,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 22,
+            "order": 24,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -876,7 +945,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 23,
+            "order": 25,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -896,7 +965,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 24,
+            "order": 26,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -912,7 +981,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 27,
             "icon": "about",
             "keywords": [
               "mac",
@@ -933,7 +1002,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 26,
+            "order": 28,
             "icon": "upgrade",
             "keywords": [
               "update"
@@ -1202,7 +1271,7 @@
             "title": "Recheck interval",
             "x-page": {
               "section": "titans",
-              "order": 12,
+              "order": 14,
               "icon": "reminder",
               "widget": "review-minutes",
               "keywords": [
@@ -1219,6 +1288,17 @@
             "type": "boolean",
             "description": "Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.",
             "default": true
+          },
+          "computer": {
+            "type": "boolean",
+            "description": "This Titan’s tasks may control windows on this computer. Paying, sending to people, deleting, creating accounts and accepting terms still need your own words. On a Mac only, for agents on Claude Code, Codex and those that take MCP servers by address.",
+            "default": false,
+            "affects": [
+              "the tools of agents that start from then on"
+            ],
+            "requires": [
+              "the driver and its two switches in the Mac’s System Settings, both through othrys computer --on"
+            ]
           },
           "memoryTokens": {
             "type": "integer",

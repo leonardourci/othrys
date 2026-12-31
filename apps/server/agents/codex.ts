@@ -45,6 +45,7 @@ const VIEW_ITEMS = [
   'contextCompaction',
 ]
 const REQUEST_TIMEOUT_MS = 30_000
+const MCP_TOOL_TIMEOUT_SECONDS = 180
 // Opening a thread first starts every configured MCP server and plugin, which can take minutes.
 const OPEN_TIMEOUT_MS = 300_000
 const TOOL_LABELS: Record<string, string> = {
@@ -1038,6 +1039,7 @@ export function codexProvider({
       instructions,
       outputSchema,
       toolScope,
+      mcpServer,
       main,
       spawned,
     }) {
@@ -1094,6 +1096,14 @@ export function codexProvider({
             toolScope,
           }),
         )
+
+        if (mcpServer) {
+          config[`mcp_servers.${mcpServer.name}`] = {
+            url: mcpServer.url,
+            bearer_token_env_var: mcpServer.keyVariable,
+            tool_timeout_sec: MCP_TOOL_TIMEOUT_SECONDS,
+          }
+        }
 
         const result = await rpc.request({
           method: agent ? 'thread/resume' : 'thread/start',
