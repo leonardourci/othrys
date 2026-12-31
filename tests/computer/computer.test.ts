@@ -1240,7 +1240,6 @@ test(
     await expect(computer.look()).resolves.toMatchObject(hidden)
     await expect(computer.act({ actions: [type] })).resolves.toMatchObject(hidden)
 
-    // KEEP: The address is only typed.
     startPage({ address: ' = "news.example"' })
 
     for (const args of [

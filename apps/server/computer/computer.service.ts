@@ -859,13 +859,14 @@ export function createComputerService({
     const { startPage } = use
     const page = pageRowIn(use)
     const before = startPage?.page
-    const isSamePage = page === undefined || before !== undefined && page.label === before.label
+    const isSamePage = page === undefined || (before !== undefined && page.label === before.label)
     const isStillThere = startPage !== undefined && startPage.window === use.window && isSamePage
-
-    return isStillThere || addressField(use) !== undefined && namesNoPage({
+    const namesNoPageYet = addressField(use) !== undefined && namesNoPage({
       app: use.app?.name,
       rows: use.rows,
     })
+
+    return isStillThere || namesNoPageYet
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
@@ -909,8 +910,9 @@ export function createComputerService({
     const lines = text.split('\n')
     const page = pageRowIn(use)
 
-    // KEEP: On a page the agent has seen, only its address is missing.
-    if (use.window !== undefined && (page === undefined || page.label !== use.seenPage)) {
+    const isPageSeen = page !== undefined && page.label === use.seenPage
+
+    if (use.window !== undefined && !isPageSeen) {
       use.startPage = {
         window: use.window,
         page,
@@ -1718,10 +1720,11 @@ export function createComputerService({
       use.wholeTerminal = listed
     }
 
-    const added = [
-      address,
-      isFirstPage && TOLD.pictureNext,
-    ].filter(part => typeof part === 'string' && part !== '') as string[]
+    const added = address ? [address] : []
+
+    if (isFirstPage) {
+      added.push(TOLD.pictureNext)
+    }
 
     if (tree !== undefined && use.wholeTerminal?.value) {
       added.push(TOLD.terminalEnd({ text: use.wholeTerminal.value.slice(-SHOWN_OF_TERMINAL) }))
