@@ -1100,6 +1100,7 @@ test(
     })
     await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe(SENT)
     await expect(sent({ actions: go })).resolves.toBe(SENT)
+    expect(driver.steps().map(({ kind }) => kind)).not.toContain('set')
     await expect(sent({
       actions: go.slice(
         0,
