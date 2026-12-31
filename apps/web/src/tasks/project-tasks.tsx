@@ -52,12 +52,14 @@ export function ProjectTasks({
     minimum,
     setMinimum,
   ] = useState(0)
+
   const readMinimum = ({ panel }: { panel: HTMLElement }) => {
     const floor = parseFloat(getComputedStyle(panel).minHeight) || 0
     setMinimum(floor)
 
     return floor
   }
+
   useLayoutEffect(
     () => {
       const panel = panelRef.current
