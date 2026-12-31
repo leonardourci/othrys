@@ -75,7 +75,7 @@ const foundWithTheirParents = ({
       for (let above = found; depth && above >= 0; above -= 1) {
         const [
           , indent,
-        ] = /^(\s*)- /.exec(lines[above]) ?? []
+        ] = /^(\s*)- (?:\[\d+\] )?AX/.exec(lines[above]) ?? []
 
         if (indent !== undefined && indent.length < depth) {
           kept.add(above)
