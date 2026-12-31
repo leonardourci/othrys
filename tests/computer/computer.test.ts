@@ -692,6 +692,29 @@ test(
 )
 
 test(
+  'an agent that stops its own computer is not told the command is outside its own',
+  async () => {
+    const {
+      worker,
+      computer,
+    } = await start({ key: 'self-stop' })
+    await computer.look()
+    const { notices = [] } = await titan.as({ session: worker }).run({
+      args: [
+        'computer',
+        '--task',
+        'self-stop',
+        '--do',
+        'stop',
+      ],
+    })
+
+    expect(notices).not.toContainEqual(expect.objectContaining({ reason: expect.stringContaining('outside the worker') }))
+    expect(await use({ key: 'self-stop' })).toMatchObject({ phase: 'stopped' })
+  },
+)
+
+test(
   'a Stop while a call still starts holds, and so does one before the task used the computer',
   async () => {
     const { computer } = await start({ key: 'early' })
