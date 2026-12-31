@@ -6,6 +6,9 @@
 // Rows below one that begins with “⚠️ PARTIAL TREE” the driver did not even read: only a look with a query finds and presses them.
 // elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
 // windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own.
+// returns names a window that macOS brings back a few reads of the list later.
+// While a new window opens by Cmd+N, alongside names another that comes with it, tabbed makes it a tab that hides the ones before, and visited lets the owner switch to the app, which entered notes.
+// refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
 // tree is what the window holds without any text cut short.
@@ -27,6 +30,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
 const LOOKS_BEFORE = 2
+const READS_BEFORE = 3
 const NOT_READ = '⚠️ PARTIAL TREE'
 const WINDOW_BUTTONS = [
   ' - [3] AXButton',
@@ -200,6 +204,7 @@ async function serveAgent() {
   let view = 0
   let looksBefore
   let readsAll = false
+  let readsBefore = READS_BEFORE
   let fields = {}
   const say = ({ message }) => process.stdout.write(`${JSON.stringify({
     jsonrpc: '2.0',
@@ -494,10 +499,32 @@ async function serveAgent() {
     const isNewWindow = name === 'press_key' && given.key === 'n' && given.modifiers?.includes('cmd')
 
     if (isNewWindow) {
+      const before = windowsNow().map(({ window_id: id }) => id)
       openWindow({
         title: 'New Tab',
         isBrowserWindow: true,
       })
+      const alongside = read({ name: 'alongside' })
+
+      if (alongside !== undefined) {
+        openWindow({ title: alongside })
+      }
+
+      if (read({ name: 'tabbed' }) !== undefined) {
+        keepWindows({
+          windows: windowsNow().map(window => before.includes(window.window_id) ? {
+            ...window,
+            is_on_screen: false,
+          } : window),
+        })
+      }
+
+      if (read({ name: 'visited' }) !== undefined) {
+        note({
+          name: 'entered',
+          line: 'here',
+        })
+      }
     }
 
     const { text = '' } = given
@@ -524,6 +551,14 @@ async function serveAgent() {
     scroll: ownersHand({ name: 'scroll' }),
     set_window_frame: ownersHand({ name: 'set_window_frame' }),
     list_windows: ({ given: { pid } }) => {
+      const returns = read({ name: 'returns' })
+      readsBefore = returns === undefined ? READS_BEFORE : readsBefore - 1
+
+      if (readsBefore === 0) {
+        rmSync(at({ name: 'returns' }))
+        openWindow({ title: returns })
+      }
+
       const windows = windowsNow().filter(window => window.pid === pid)
 
       return {
@@ -539,7 +574,7 @@ async function serveAgent() {
             name: appName(),
             pid: 1369,
             running: true,
-            active: isWorkedIn(),
+            active: isWorkedIn() || read({ name: 'entered' }) !== undefined,
             bundle_id: 'com.example.browser',
             launch_path: `/Applications/${appName()}.app`,
           },
@@ -704,6 +739,31 @@ async function serveAgent() {
         })
       }
 
+      if (!actions.length && read({ name: 'interrupted' }) !== undefined) {
+        rmSync(at({ name: 'interrupted' }))
+        const { window_id: other } = windowsNow()[0]
+
+        return answer({
+          texts: [`Window ${other} (read only). Use {} if further input is needed.`],
+          picture: true,
+        })
+      }
+
+      const refuses = read({ name: 'refuses' })
+
+      if (actions.length && refuses !== undefined) {
+        rmSync(at({ name: 'refuses' }))
+
+        return answer({
+          texts: [
+            `0/${actions.length} OK, ${actions.length - 1} unattempted. Check effects before retrying.`,
+            `1. ${Object.keys(actions[0])[0]} error: ${refuses}`,
+            seen(how),
+          ],
+          isError: true,
+        })
+      }
+
       const before = known
       const listNow = () => JSON.stringify(Object.fromEntries(windowsNow().map(({
         window_id: id,
@@ -808,7 +868,7 @@ async function serveAgent() {
       const windowsChanged = JSON.stringify(before) !== JSON.stringify(known)
       const popsUp = Boolean(stopped) || read({ name: 'popup' }) !== undefined && how.window === undefined
 
-      return answer({
+      const told = answer({
         texts: [
           ...actions.length ? [stopped || recorded.sent] : [],
           ...windowsChanged ? [`Windows: ${listNow()}`] : [],
@@ -823,6 +883,11 @@ async function serveAgent() {
         isError: Boolean(stopped),
         picture: true,
       })
+
+      return {
+        ...told,
+        ...JSON.parse(read({ name: 'aside' }) ?? '{}'),
+      }
     },
     bring_to_front: ({ given: { window_id: window } }) => {
       writeFileSync(

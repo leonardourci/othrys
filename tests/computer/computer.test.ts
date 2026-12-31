@@ -1071,14 +1071,20 @@ test(
       isError: true,
       text: expect.stringContaining('hidden'),
     })
+    const open = () => computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
     driver.windows({ windows: [PRIVATE] })
     driver.write({ name: 'sister' })
-    await expect(launch({ name: 'google chrome' })).resolves.toMatchObject({ text: expect.stringContaining('would take their keyboard') })
+    await launch({ name: 'google chrome' })
+    await expect(open()).resolves.toMatchObject({ text: expect.stringContaining('would take their keyboard') })
     expect(driver.hands()).toEqual([])
     driver.clear()
     driver.windows({ windows: [PRIVATE] })
 
-    await expect(launch({ name: 'Google Chrome' })).resolves.toMatchObject({ text: expect.stringContaining('Observe your window') })
+    await launch({ name: 'Google Chrome' })
+    await expect(open()).resolves.toMatchObject({ isError: false })
     const own = await computer.tool({ name: 'computer' })
     expect(own).toMatchObject({
       isError: false,
@@ -1092,12 +1098,9 @@ test(
       args: { select: 1369 },
     })
     await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining('New Tab') })
-    expect((await computer.tool({ name: 'apps' })).text).toContain('"yours":[{"window_id":50,"title":"New Tab"}]')
+    expect((await computer.tool({ name: 'apps' })).text).toContain('"yours":[50]')
 
-    const secondWindow = await computer.tool({
-      name: 'window',
-      args: { new: true },
-    })
+    const secondWindow = await open()
     expect(secondWindow).toMatchObject({
       isError: false,
       text: expect.stringContaining('is new and yours'),
@@ -1210,7 +1213,7 @@ test(
 )
 
 test(
-  'a window the driver shows by itself is passed on only when the agent’s own step opened it',
+  'an agent stays in its window whatever the driver shows, and hears when it is closed',
   async () => {
     const { computer } = await start({ key: 'shown-by-itself' })
     const tab = { actions: [{ key: 'tab' }] }
@@ -1218,6 +1221,10 @@ test(
     await computer.tool({
       name: 'apps',
       args: { launch: 'Google Chrome' },
+    })
+    await computer.tool({
+      name: 'window',
+      args: { new: true },
     })
     await computer.tool({ name: 'computer' })
     driver.windows({
@@ -1269,50 +1276,16 @@ test(
       text: expect.stringContaining('window 50'),
     })
 
-    driver.write({ name: 'sister' })
-    await computer.tool({ name: 'computer' })
-    driver.write({
-      name: 'opens',
-      text: 'Opened by the owner as well',
-    })
-    const working = await computer.act({
-      actions: [
-        {
-          type: {
-            name: 'Name',
-            value: 'Ada',
-          },
-        },
-      ],
-    })
-    expect(working.text).toContain('window 50')
-    expect(working.text).not.toContain('Opened by the owner')
-    driver.write({
-      name: 'front',
-      text: '31',
-    })
-
-    driver.write({
-      name: 'opens',
-      text: 'A page of the task',
-    })
-    const opened = await computer.act(tab)
-    expect(opened.text).toContain('window 81')
-    expect(opened.text).not.toMatch(/Payroll|Opened by the owner/)
-
     driver.windows({
       windows: [
         PRIVATE,
         {
-          window_id: 81,
-          title: 'A page of the task',
+          window_id: 50,
+          title: 'New Tab',
         },
       ],
     })
-    await computer.tool({
-      name: 'computer',
-      args: { window: 81 },
-    })
+    await computer.tool({ name: 'computer' })
     driver.write({ name: 'closes' })
     const closed = await computer.act(tab)
     expect(closed).toMatchObject({
