@@ -165,6 +165,7 @@ export interface Element {
   value?: string
 }
 
+// KEEP: The driver leaves out the hint of a field that holds a text.
 const rowTextAsDriverWritesIt = ({
   element_index: number,
   role,
@@ -177,7 +178,7 @@ const rowTextAsDriverWritesIt = ({
   title === undefined ? '' : ` "${title}"`,
   value === undefined ? '' : ` = "${value}"`,
   description === undefined || description === title ? '' : ` (${description})`,
-  placeholder === undefined ? '' : ` [placeholder="${placeholder}"]`,
+  placeholder === undefined || value?.trim() ? '' : ` [placeholder="${placeholder}"]`,
 ].join('')
 
 const firstLine = ({ text }: { text?: string }) => text?.split('\n')[0]
