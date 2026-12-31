@@ -193,6 +193,8 @@ export function createComputerService({
     to?: string
   }[] = []
   const ownWindows = new Map<string, Set<number>>()
+  // KEEP: What the owner of a task took over and gave back, so its agent goes on in that window.
+  const givenBack = new Map<string, number>()
   let viewer: Promise<DriverLink> | undefined
   let viewing = 0
   let viewerRest: NodeJS.Timeout | undefined
@@ -417,7 +419,8 @@ export function createComputerService({
   const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
-  const addOwn = ({
+  // KEEP: The one it used last stands last, so selecting the app again leads back to it.
+  const keepAsOwn = ({
     use,
     window,
   }: {
@@ -425,6 +428,7 @@ export function createComputerService({
     window: number
   }) => {
     const own = ownWindows.get(keyOf(use)) ?? new Set()
+    own.delete(window)
     own.add(window)
     ownWindows.set(
       keyOf(use),
@@ -557,7 +561,7 @@ export function createComputerService({
       return TOLD.notSureWhose
     }
 
-    addOwn({
+    keepAsOwn({
       use,
       window,
     })
@@ -581,19 +585,23 @@ export function createComputerService({
     }
 
     const windows = await windowsOf(app)
-    const own = windows.findLast(({ window_id: window }) => ownWindows.get(keyOf(use))?.has(window))
+    const known = [
+      ...ownWindows.get(keyOf(use)) ?? [],
+      givenBack.get(keyOf(use)),
+    ]
+    const own = known.findLast(window => windows.some(({ window_id: open }) => open === window))
 
-    if (own || opensWindows({ app: app.name })) {
-      use.window = own?.window_id
+    if (own !== undefined || opensWindows({ app: app.name })) {
+      use.window = own
 
-      return own ? undefined : TOLD.noWindow
+      return own === undefined ? TOLD.noWindow : undefined
     }
 
     const shown = await shownWindows(app)
     use.window = shown.length === 1 ? shown[0] : undefined
 
     if (use.window !== undefined && isFresh) {
-      addOwn({
+      keepAsOwn({
         use,
         window: use.window,
       })
@@ -1661,6 +1669,16 @@ export function createComputerService({
     }
 
     use.window = windowOf({ result }) ?? use.window
+
+    givenBack.delete(keyOf(use))
+
+    if (use.window !== undefined && isOwnWindow({ use })) {
+      keepAsOwn({
+        use,
+        window: use.window,
+      })
+    }
+
     use.addressBelowLongPage = readRows({ text: address })[0]
     use.rows = [
       ...readRows({ text }),
@@ -2354,6 +2372,10 @@ export function createComputerService({
         computer: decided,
         meta,
       })
+      givenBack.set(
+        keyOf(place),
+        ownersWindow,
+      )
       const use = uses.get(keyOf(place))
 
       if (use) {
@@ -2396,6 +2418,7 @@ export function createComputerService({
           closeLink({ use })
           yeses.delete(keyOf(use))
           ownWindows.delete(keyOf(use))
+          givenBack.delete(keyOf(use))
           uses.delete(keyOf(use))
         }
       }

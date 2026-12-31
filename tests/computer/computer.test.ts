@@ -1553,6 +1553,68 @@ test(
 )
 
 test(
+  'an agent that selects its app again goes on in the window it used last, or in the one its owner gave back',
+  async () => {
+    const { computer } = await start({ key: 'goes-on' })
+    const call = ({
+      name,
+      args,
+    }: {
+      name: string
+      args?: Record<string, unknown>
+    }) => computer.tool({
+      name,
+      args,
+    })
+
+    const selectAndLook = async () => {
+      await call({
+        name: 'apps',
+        args: { select: 1369 },
+      })
+
+      return await call({ name: 'computer' })
+    }
+
+    driver.windows({ windows: [PRIVATE] })
+    await selectAndLook()
+
+    for (const window of [
+      50,
+      62,
+    ]) {
+      await call({
+        name: 'window',
+        args: { new: true },
+      })
+      await expect(call({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining(`window ${window}`) })
+    }
+
+    await call({
+      name: 'computer',
+      args: { window: 50 },
+    })
+    await expect(selectAndLook()).resolves.toMatchObject({ text: expect.stringContaining('window 50') })
+
+    await call({
+      name: 'window',
+      args: { titled: PRIVATE.title },
+    })
+    await call({ name: 'computer' })
+    await ownerPresses({
+      key: 'goes-on',
+      action: 'take-over',
+    })
+    await ownerPresses({
+      key: 'goes-on',
+      action: 'give-back',
+    })
+    await expect(selectAndLook()).resolves.toMatchObject({ text: expect.stringContaining(`window ${PRIVATE.window_id}`) })
+    await expect(selectAndLook()).resolves.toMatchObject({ text: expect.stringContaining('window 50') })
+  },
+)
+
+test(
   'the owner gets the window from every task that looked at it or works in it',
   async () => {
     const mine = await start({ key: 'only-looked' })
