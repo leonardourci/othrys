@@ -266,7 +266,7 @@ for (const engine of [
     },
   )
 
-  for (const layout of Array.from({ length: 12 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
+  for (const layout of Array.from({ length: 4 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, a comment quote unfolds without popups, and in the list of comments its top line leads to the passage`,
       async () => {
@@ -357,6 +357,8 @@ for (const engine of [
           await press({ target: comment })
         } else {
           await comment.hover()
+          await page.getByRole('tooltip').waitFor()
+          console.log('PRESS', await comment.evaluate(element => ({ box: element.getBoundingClientRect().toJSON(), text: document.elementFromPoint(element.getBoundingClientRect().x + element.clientWidth / 2, element.getBoundingClientRect().y + element.clientHeight / 2)?.outerHTML })))
           await page.mouse.down()
         }
 
@@ -380,6 +382,7 @@ for (const engine of [
           await page.mouse.up()
         }
 
+        console.log(JSON.stringify(events))
         return
 
         const commentQuote = workspace.getByRole(
