@@ -45,8 +45,8 @@ const VIEW_ITEMS = [
   'contextCompaction',
 ]
 const REQUEST_TIMEOUT_MS = 30_000
-// Opening a thread first starts every configured MCP server and plugin, which can take minutes.
 const MCP_TOOL_TIMEOUT_SECONDS = 180
+// Opening a thread first starts every configured MCP server and plugin, which can take minutes.
 const OPEN_TIMEOUT_MS = 300_000
 const TOOL_LABELS: Record<string, string> = {
   commandExecution: 'Shell',

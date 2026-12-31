@@ -213,7 +213,6 @@ export interface ToolHook {
   }[]
 }
 
-// An MCP server Othrys itself answers; the agent takes the key from its environment, so it stays out of command lines.
 export interface McpServer {
   name: string
   url: string
