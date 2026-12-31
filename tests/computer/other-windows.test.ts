@@ -183,6 +183,7 @@ test(
         VIEW,
         '- [0] AXWindow "New Tab"',
         '  - [1] AXStaticText = "The news"',
+        '  - [5] AXTextField "Address and search bar" = "news.example"',
         '- [2] AXMenuBar [actions=[cancel]]',
         ' - [3] AXMenuBarItem "Window"',
         `  - [4] AXMenuItem "Draft\nPartial accessibility context ${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
