@@ -174,21 +174,3 @@ export function UsageRing({
     </Tooltip>
   )
 }
-
-export function UsageDetails({
-  card,
-  command,
-  connected,
-}: {
-  card?: Card
-  command: Command
-  connected: boolean
-}) {
-  const reading = useUsageRefresh({
-    card,
-    command,
-    connected,
-  })
-
-  return <Usage usage={card?.usage} {...reading} />
-}

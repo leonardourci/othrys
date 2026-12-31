@@ -29,7 +29,7 @@ import { useComposerSources } from '#web-chat/composer-sources.tsx'
 import { useChatThread } from '#web-chat/chat-thread.ts'
 import { Running } from '#web-chat/running-indicator.tsx'
 import { Composer } from '#web-chat/composer.tsx'
-import { UsageDetails, UsageRing } from '#web-accounts/usage-ring.tsx'
+import { UsageRing } from '#web-accounts/usage-ring.tsx'
 import { useChatDrafts, useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { useOthrysLookup } from '#web-chat/othrys-action.ts'
 import { quoteInto } from '#web-chat/chat.ts'
@@ -376,7 +376,6 @@ export function TaskChat({
         drafts={drafts}
         thread={live ?? null}
         settings={answeringTitan ? undefined : settings}
-        usageDetails={<UsageDetails card={card} command={command} connected={connected} />}
         meter={!answeringTitan && card.agent && (
           <UsageRing
             card={card}

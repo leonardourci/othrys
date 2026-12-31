@@ -333,7 +333,6 @@ export function AgentPickers({
       className={PICKERS_CLASS}
       aria-label={label}
       ref={room}
-      data-compact={(folded && place.compact) || undefined}
       data-folded={folded || undefined}
       data-own-line={place.ownLine || undefined}
     >
@@ -348,7 +347,6 @@ export function AgentPickers({
           fast={fast}
           disabled={locked}
           iconSize={ICON_SIZE.toolbar}
-          compact={place.compact}
         />
       )}
       {alert}
