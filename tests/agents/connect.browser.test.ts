@@ -178,12 +178,10 @@ async function wholeComposer({
   width: number
 }) {
   const pickers = workspace.locator('.composer .titan-agent-pickers')
-  const name = pickers.locator('.account-model-label > span').filter({ visible: true })
-  const isWhole = () => name.evaluate(({
-    clientWidth,
-    scrollWidth,
-  }) => clientWidth > 0 && scrollWidth <= clientWidth)
-  await expect.poll(isWhole).toBe(true)
+  await workspace.locator('.composer .titan-agent-pickers[data-compact]').waitFor()
+  expect(await pickers.locator('.account-model-label').filter({ visible: true })
+    .count()).toBe(0)
+  expect(await workspace.locator('.composer .usage-ring').isVisible()).toBe(false)
 
   const boxOf = async ({ control }: { control: Locator }) => {
     const box = await control.boundingBox()
@@ -214,20 +212,12 @@ async function wholeComposer({
     workspace.locator('.composer-send'),
   ].map(control => boxOf({ control })))
 
-  const usage = await boxOf({ control: workspace.locator('.composer .usage-ring') })
-  const [
-    attachment,
-    stop,
-  ] = buttons
-  const roomLeft = usage.x - attachment!.x - attachment!.width
-  const roomRight = stop!.x - usage.x - usage.width
-  expect(roomLeft).toBeGreaterThan(roomRight)
-
   buttons.forEach((
     button,
     index,
   ) => {
-    expect(button.y).toBeGreaterThanOrEqual(settings.y + settings.height)
+    const centerGap = button.y + button.height / 2 - settings.y - settings.height / 2
+    expect(Math.abs(centerGap)).toBeLessThan(2)
 
     if (index > 0) {
       const left = buttons[index - 1]!
@@ -927,7 +917,7 @@ test(
     await workspace.locator('.composer-stop').waitFor()
     await workspace.getByRole(
       'button',
-      { name: /^Model:.*Codex.*GPT-6.1-Sol/ },
+      { name: /^(Model|Titan agent settings):.*Codex.*GPT-6.1-Sol/ },
     ).waitFor()
 
     for (const width of [
@@ -944,12 +934,9 @@ test(
         width,
       })
       expect(await workspace.getByRole(
-        'combobox',
-        {
-          name: 'Effort',
-          exact: true,
-        },
-      ).innerText()).toMatch(/medium/i)
+        'button',
+        { name: /^Titan agent settings:/ },
+      ).getAttribute('aria-label')).toMatch(/medium/i)
     }
 
     await page.setViewportSize({

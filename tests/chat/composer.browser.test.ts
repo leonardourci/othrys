@@ -1,7 +1,7 @@
 // Runs for: apps/server/messages, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat
 // Holds: each chat's composer shows the focus shortcut with the platform's label until it has focus or typed text, keeps it beside chips alone, keeps it in a narrow window and shows none on a touch screen. The caret is drawn right after the last letter typed past chips, wide and at phone size. Arrows, Shift+arrows, Backspace, Delete and a chip's × treat each chip as one unit, and an @ or / right after a chip opens its picker. The message keeps every chip's Markdown through copy, paste, cut, Undo, Redo and new lines; Undo reselects a cut, closes the @ picker, takes back a whole uploaded image, and takes back only a mention added from the menu even after an edit the browser announced but never made; a word still in composition enables Send. In Chromium and WebKit, wide and at phone size, Enter starts a new line on a touch screen and only Send sends, while a physical keyboard sends on Enter and starts a new line on Shift+Enter. Mention and skill lists open upward from the composer top in Chromium and WebKit, on desktop and touch screens, including the fixed-origin offset captured with the iPhone keyboard open; plain text opens no picker, and a tap or click still picks.
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { settingsPath } from '#settings/file.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -1050,6 +1050,177 @@ test(
 
         await list.waitFor({ state: 'detached' })
         expect(await composer.locator('[contenteditable=false]').count()).toBe(1)
+      }
+    }
+  },
+)
+
+test(
+  'each composer collapses by its own width and keeps model, account, effort and usage reachable',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'compact-controls',
+      harness: 'claude',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+      'Task compact-controls',
+      { exact: true },
+    )
+      .click()
+    const screenshots = join(
+      process.env.OTHRYS_HOME!,
+      'screenshots',
+    )
+    mkdirSync(
+      screenshots,
+      { recursive: true },
+    )
+    const chats = [
+      page.locator('[data-titan-workspace][data-active=true] .titan-chat'),
+      page.getByRole(
+        'region',
+        { name: 'Worker chat for Task compact-controls' },
+      ),
+    ]
+
+    for (const theme of [
+      'light',
+      'dark',
+    ]) {
+      await page.evaluate(
+        theme => {
+          document.documentElement.setAttribute(
+            'data-theme',
+            theme,
+          )
+          document.documentElement.style.setProperty(
+            '--text-chat',
+            '22px',
+          )
+        },
+        theme,
+      )
+
+      for (const chat of chats) {
+        const composer = chat.locator('.composer')
+        await composer.waitFor()
+
+        for (const width of [
+          360,
+          800,
+          360,
+        ]) {
+          await composer.evaluate(
+            (
+              element,
+              width,
+            ) => {
+              element.style.width = `${width}px`
+              element.style.maxWidth = 'none'
+            },
+            width,
+          )
+          await nextFrames({
+            page,
+            count: 2,
+          })
+          await composer.screenshot({
+            path: join(
+              screenshots,
+              `controls-${theme}-${chats.indexOf(chat)}-${width}.png`,
+            ),
+          })
+          const compact = width === 360
+          const pickers = composer.locator('.titan-agent-pickers')
+          await expect.poll(() => pickers.getAttribute('data-compact')).toBe(compact ? 'true' : null)
+          expect(await composer.locator('.usage-ring').isVisible()).toBe(!compact)
+          const labels = pickers.locator('.account-model-label').filter({ visible: true })
+          expect(await labels.count()).toBe(compact ? 0 : 1)
+
+          if (!compact) {
+            continue
+          }
+
+          const trigger = pickers.getByRole(
+            'button',
+            { name: /^(Titan agent settings|Worker agent):/ },
+          )
+          expect(await trigger.innerText()).toBe('')
+          expect(await trigger.locator('svg').count()).toBe(2)
+          await trigger.click()
+          const menu = page.getByRole(
+            'listbox',
+            {
+              name: 'Settings',
+              exact: true,
+            },
+          )
+          await menu.getByText(
+            'Plan limits',
+            { exact: true },
+          ).waitFor()
+          await menu.getByRole(
+            'button',
+            { name: /^Effort/ },
+          ).click()
+          const effort = page.getByRole(
+            'listbox',
+            {
+              name: 'Effort',
+              exact: true,
+            },
+          )
+          await effort.getByRole('option').first()
+            .waitFor()
+          await page.getByRole(
+            'button',
+            {
+              name: 'Back',
+              exact: true,
+            },
+          ).click()
+          await menu.getByRole(
+            'button',
+            { name: /^Model/ },
+          ).click()
+          await page.getByRole(
+            'listbox',
+            {
+              name: 'Providers',
+              exact: true,
+            },
+          ).getByRole(
+            'button',
+            { name: /Claude/ },
+          )
+            .click()
+          await page.getByRole(
+            'listbox',
+            {
+              name: 'Claude Code accounts',
+              exact: true,
+            },
+          ).getByRole('option')
+            .first()
+            .getByRole('button')
+            .click()
+          await page.getByRole(
+            'listbox',
+            {
+              name: 'Models',
+              exact: true,
+            },
+          ).getByRole('option')
+            .first()
+            .waitFor()
+          await page.keyboard.press('Escape')
+        }
       }
     }
   },
