@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress } from './address.ts'
+import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
@@ -956,13 +956,14 @@ export function createComputerService({
     const { startPage } = use
     const page = pageRowIn(use)
     const before = startPage?.page
-    const isSamePage = page === undefined || before !== undefined && page.label === before.label
+    const isSamePage = page === undefined || (before !== undefined && page.label === before.label)
     const isStillThere = startPage !== undefined && startPage.window === use.window && isSamePage
-
-    return isStillThere || addressField(use) !== undefined && namesNoPage({
+    const namesNoPageYet = addressField(use) !== undefined && namesNoPage({
       app: use.app?.name,
       rows: use.rows,
     })
+
+    return isStillThere || namesNoPageYet
   }
 
   // KEEP: A window an agent named, or opened before its owner chose, may be in another profile.
@@ -1027,8 +1028,9 @@ export function createComputerService({
     const lines = text.split('\n')
     const page = pageRowIn(use)
 
-    // KEEP: On a page the agent has seen, only its address is missing.
-    if (use.window !== undefined && (page === undefined || page.label !== use.seenPage)) {
+    const isPageSeen = page !== undefined && page.label === use.seenPage
+
+    if (use.window !== undefined && !isPageSeen) {
       use.startPage = {
         window: use.window,
         page,
@@ -1680,8 +1682,12 @@ export function createComputerService({
     })
     const link = await linkOf({ use })
     const actions = Array.isArray(args.actions) ? {
-      actions: byRow({
-        actions: args.actions,
+      actions: withScheme({
+        actions: byRow({
+          actions: args.actions,
+          steps,
+          rows,
+        }),
         steps,
         rows,
       }) as AskedOfDriver['actions'],
@@ -1907,10 +1913,11 @@ export function createComputerService({
       use.wholeTerminal = listed
     }
 
-    const added = [
-      ...rowsAdded,
-      ...isFirstPage ? [TOLD.pictureNext] : [],
-    ]
+    const added = [...rowsAdded]
+
+    if (isFirstPage) {
+      added.push(TOLD.pictureNext)
+    }
 
     if (tree !== undefined && use.wholeTerminal?.value) {
       added.push(TOLD.terminalEnd({ text: use.wholeTerminal.value.slice(-SHOWN_OF_TERMINAL) }))

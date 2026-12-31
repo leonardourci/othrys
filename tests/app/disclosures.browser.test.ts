@@ -155,17 +155,38 @@ test(
     await popoverPanel.waitFor()
     await page.keyboard.press('Escape')
 
-    const select = workspace.getByRole(
-      'combobox',
+    await page.getByRole(
+      'button',
       {
-        name: 'Effort',
+        name: 'Settings',
         exact: true,
       },
-    ).first()
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Models',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).click()
+    const select = page.getByRole(
+      'combobox',
+      {
+        name: 'Account provider',
+        exact: true,
+      },
+    )
     const choices = page.getByRole(
       'listbox',
       {
-        name: 'Effort',
+        name: 'Account provider',
         exact: true,
       },
     )

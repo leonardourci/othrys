@@ -39,7 +39,7 @@ function contentHeight({ list }: { list: Element }): number {
 }
 
 function listShare({ rows }: { rows: HTMLElement }): number {
-  const lists = [...rows.querySelectorAll('.project-list')]
+  const lists = [...rows.querySelectorAll('.project-list')].filter(list => getComputedStyle(list).maxHeight !== 'none')
 
   if (!lists.length) {
     return 0
@@ -63,6 +63,24 @@ function listShare({ rows }: { rows: HTMLElement }): number {
     0,
     Math.floor(share),
   )
+}
+
+function holdsList({ node }: { node: Node }): boolean {
+  return node instanceof Element && (node.matches('.project-list') || node.querySelector('.project-list') !== null)
+}
+
+function changesLists({
+  record,
+  rows,
+}: {
+  record: MutationRecord
+  rows: HTMLElement
+}): boolean {
+  return record.target === rows
+    || [
+      ...record.addedNodes,
+      ...record.removedNodes,
+    ].some(node => holdsList({ node }))
 }
 
 export function shareFreeHeight({ rows }: { rows: HTMLElement }): () => void {
@@ -103,12 +121,30 @@ export function shareFreeHeight({ rows }: { rows: HTMLElement }): () => void {
     }
   }
 
-  const additions = new MutationObserver(watch)
+  const additions = new MutationObserver(records => {
+    if (!records.some(record => record.type === 'attributes' || changesLists({
+      record,
+      rows,
+    }))) {
+      return
+    }
+
+    share()
+    watch()
+  })
   share()
   watch()
   additions.observe(
     rows,
-    { childList: true },
+    {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        'data-list-sized',
+        'hidden',
+      ],
+    },
   )
 
   return () => {

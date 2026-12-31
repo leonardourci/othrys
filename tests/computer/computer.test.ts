@@ -1353,7 +1353,6 @@ test(
     await expect(computer.look()).resolves.toMatchObject(hidden)
     await expect(computer.act({ actions: [type] })).resolves.toMatchObject(hidden)
 
-    // KEEP: The address is only typed.
     startPage({ address: ' = "news.example"' })
 
     for (const args of [
@@ -1383,7 +1382,7 @@ test(
       ],
     })).resolves.toMatchObject({
       ...hidden,
-      text: expect.stringContaining('News of today'),
+      text: expect.stringMatching(/News of today[\s\S]*next look/),
     })
     await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
       text: expect.stringContaining('News of today'),
@@ -1396,52 +1395,56 @@ test(
   'with no site kept closed the start page stays hidden too, and a page whose address was cleared comes back with it',
   async () => {
     await keepClosed({ entries: [] })
-    const { computer } = await start({ key: 'cleared-address' })
-    const look = () => computer.tool({ name: 'computer' })
-    const shows = ({
-      page,
-      address = '',
-    }: {
-      page?: string
-      address?: string
-    }) => driver.write({
-      name: 'window',
-      text: [
-        'Current view 0 · window 31',
-        `- [5] AXTextField "Address and search bar"${address}`,
-        ...page ? [`- [10] AXWebArea "${page}"`] : [],
-        '- [11] AXStaticText = "Favourite of the owner"',
-      ].join('\n'),
-    })
-    const news = {
-      page: 'News of today',
-      address: ' = "news.example"',
-    }
-    const hidden = {
-      text: expect.not.stringContaining('Favourite'),
-      pictures: 0,
-    }
-    const seen = {
-      text: expect.stringContaining('News of today'),
-      pictures: 1,
-    }
 
-    shows({})
-    await expect(computer.look()).resolves.toMatchObject(hidden)
-    shows(news)
-    await look()
-    await expect(look()).resolves.toMatchObject(seen)
+    try {
+      const { computer } = await start({ key: 'cleared-address' })
+      const look = () => computer.tool({ name: 'computer' })
+      const shows = ({
+        page,
+        address = '',
+      }: {
+        page?: string
+        address?: string
+      }) => driver.write({
+        name: 'window',
+        text: [
+          'Current view 0 · window 31',
+          `- [5] AXTextField "Address and search bar"${address}`,
+          ...page ? [`- [10] AXWebArea "${page}"`] : [],
+          '- [11] AXStaticText = "Favourite of the owner"',
+        ].join('\n'),
+      })
+      const news = {
+        page: 'News of today',
+        address: ' = "news.example"',
+      }
+      const hidden = {
+        text: expect.not.stringContaining('Favourite'),
+        pictures: 0,
+      }
+      const seen = {
+        text: expect.stringContaining('News of today'),
+        pictures: 1,
+      }
 
-    shows({ page: news.page })
-    await expect(look()).resolves.toMatchObject(hidden)
-    shows(news)
-    await expect(look()).resolves.toMatchObject(seen)
-    await keepClosed({
-      entries: [
-        'passwords',
-        'banks',
-      ],
-    })
+      shows({})
+      await expect(computer.look()).resolves.toMatchObject(hidden)
+      shows(news)
+      await look()
+      await expect(look()).resolves.toMatchObject(seen)
+
+      shows({ page: news.page })
+      await expect(look()).resolves.toMatchObject(hidden)
+      shows(news)
+      await expect(look()).resolves.toMatchObject(seen)
+    } finally {
+      await keepClosed({
+        entries: [
+          'passwords',
+          'banks',
+        ],
+      })
+    }
   },
 )
 
@@ -2370,6 +2373,88 @@ test(
     })
     expect(typed.text).toContain('Sent = outcome unconfirmed')
     await expect(computer.act({ actions: [{ click: { name: 'Reload' } }] })).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'an address on this computer is written out in the address field, so the browser does not search for it',
+  async () => {
+    const { computer } = await start({ key: 'local-address' })
+
+    const sent = async ({ actions }: { actions: unknown[] }) => {
+      await computer.act({ actions })
+
+      return driver.steps().at(-1)?.action
+    }
+
+    await computer.look()
+
+    for (const [
+      typed,
+      opened,
+    ] of [
+        [
+          'localhost:8123/form?a=1',
+          'http://localhost:8123/form?a=1',
+        ],
+        [
+          '127.0.0.1',
+          'http://127.0.0.1',
+        ],
+        [
+          'http://localhost:8123',
+          'http://localhost:8123',
+        ],
+        [
+          'localhost does not open',
+          'localhost does not open',
+        ],
+        [
+          'news.example',
+          'news.example',
+        ],
+      ]) {
+      const type = {
+        type: {
+          name: 'Address and search bar',
+          value: typed,
+        },
+      }
+      await expect(sent({ actions: [type] })).resolves.toEqual({
+        type: {
+          row: 5,
+          value: opened,
+        },
+      })
+    }
+
+    await expect(sent({
+      actions: [
+        { click: { name: 'Address and search bar' } },
+        { insert: 'localhost:8123' },
+      ],
+    })).resolves.toEqual({ insert: 'http://localhost:8123' })
+    await expect(sent({
+      actions: [
+        { click: { name: 'Address and search bar' } },
+        { expect: 'localhost:8123' },
+      ],
+    })).resolves.toEqual({ expect: 'localhost:8123' })
+    await expect(sent({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: 'localhost',
+          },
+        },
+      ],
+    })).resolves.toEqual({
+      type: {
+        row: 14,
+        value: 'localhost',
+      },
+    })
   },
 )
 
