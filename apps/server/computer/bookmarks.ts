@@ -31,7 +31,7 @@ interface Place {
   height: number
 }
 
-export interface BookmarksBar {
+interface BookmarksBar {
   rows: Element[]
   place?: Place
 }
@@ -129,16 +129,17 @@ export function withoutBar({
       element: known,
     })
   })
+  const isBarRow = ({ line }: { line: string }) => rows.some(element => hasMoved
+    ? isSame({
+      line,
+      element,
+    })
+    : element.element_index === numberOf({ line }))
   let isInBar = false
 
   return lines.filter(line => {
     if (ROW.test(line)) {
-      isInBar = line.includes(`id=${SAFARI_BOOKMARK}`) || rows.some(element => hasMoved
-        ? isSame({
-          line,
-          element,
-        })
-        : element.element_index === numberOf({ line }))
+      isInBar = line.includes(`id=${SAFARI_BOOKMARK}`) || isBarRow({ line })
     }
 
     return !isInBar
@@ -173,7 +174,6 @@ export async function paintedOver({
     ],
     input: picture,
     timeout: PAINT_MS,
-    cacheMs: 0,
   })
 
   return status === 0 && stdout.trim() ? stdout.trim() : undefined

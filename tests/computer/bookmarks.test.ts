@@ -313,6 +313,27 @@ test(
 )
 
 test(
+  'the picture is painted over also when the driver cut the list before the bar',
+  async () => {
+    await shows({
+      ...SAFARI,
+      rows: [
+        SAFARI.rows[0],
+        SAFARI.rows[1],
+        'Partial accessibility context: the list was cut',
+        ...SAFARI.rows.slice(3),
+      ],
+    })
+    const seen = await look()
+    expect(seen).toMatchObject({
+      isError: false,
+      picture: PAINTED,
+    })
+    expect(seen.text).not.toContain(MARK)
+  },
+)
+
+test(
   'a bookmark goes by its name when the page changed the numbers of the rows since the look',
   async () => {
     await shows({
