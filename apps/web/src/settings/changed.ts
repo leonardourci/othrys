@@ -22,6 +22,7 @@ const NON_VIEW_KEYS = [
   'logDays',
   'logMaxMB',
   'allowedHosts',
+  'neverOpen',
   'upgradeChannel',
   'desktopRefreshOnUpgrade',
   'desktopUpdates',
