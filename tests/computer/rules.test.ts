@@ -956,8 +956,13 @@ test(
       ],
     })
     await expect(sent({ actions: command })).resolves.toBe('secret')
+  },
+)
 
-    // KEEP: Only its text was read whole. What the window lists is still a part.
+test(
+  'a press by row in a terminal with more text than one list shows is checked against the window',
+  async () => {
+    await lookAtLongTerminal({ lines: ['ada@mac ~ %'] })
     driver.write({
       name: 'elements',
       text: JSON.stringify([

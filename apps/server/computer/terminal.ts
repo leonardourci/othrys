@@ -1,5 +1,5 @@
 import { isText } from './rules.ts'
-import { isRow, readRows, valueOf, type Row } from './steps.ts'
+import { isRow, quotedValueOf, readRows, type Row } from './steps.ts'
 
 const FIELD = /^\s*- AXTextArea /
 
@@ -34,6 +34,6 @@ export function readTerminal({ text }: { text: string }): Row | undefined {
   return holdsOtherText ? undefined : {
     role: 'AXTextArea',
     label: first?.label,
-    value: valueOf({ text: field }),
+    value: quotedValueOf({ text: field }),
   }
 }

@@ -68,8 +68,7 @@ interface Use {
   typedAddressWindow?: number
   addressBelowLongPage?: Row
   whole: boolean
-  // KEEP: The text of a terminal, read to its end, also when the list of its window was cut.
-  terminal?: Row
+  wholeTerminal?: Row
   query?: string
   closed?: string
   phase: ComputerUse['phase']
@@ -134,7 +133,7 @@ const windowOf = ({ result }: { result: ToolResult }) => {
 const forgetView = ({ use }: { use: Use }) => {
   use.rows = []
   use.whole = false
-  use.terminal = undefined
+  use.wholeTerminal = undefined
   use.closed = undefined
 }
 
@@ -252,7 +251,7 @@ export function createComputerService({
     const { link } = use
     use.link = undefined
     use.rows = []
-    use.terminal = undefined
+    use.wholeTerminal = undefined
     void link?.then(
       ({ close }) => close(),
       () => undefined,
@@ -1426,7 +1425,7 @@ export function createComputerService({
       allowed: use.allowed,
       yes: yeses.get(keyOf(use)),
       whole: use.whole,
-      terminal: use.terminal,
+      terminal: use.wholeTerminal,
       isOthrys,
       isOwnWindow: isOwnWindow({ use }),
     })
@@ -1603,7 +1602,7 @@ export function createComputerService({
       turns.free({ by: keyOf(use) })
       use.window = undefined
       use.rows = []
-      use.terminal = undefined
+      use.wholeTerminal = undefined
 
       return result
     }
@@ -1614,7 +1613,7 @@ export function createComputerService({
       ...readRows({ text }),
       ...use.addressBelowLongPage ? [use.addressBelowLongPage] : [],
     ]
-    use.terminal = undefined
+    use.wholeTerminal = undefined
     use.pageName = query ? use.pageName : pageIn(use)
 
     if (steps.length) {
@@ -1658,18 +1657,18 @@ export function createComputerService({
     }
 
     if (tree !== undefined) {
-      use.terminal = readTerminal({ text: tree })
+      use.wholeTerminal = readTerminal({ text: tree })
     } else if (use.whole) {
-      use.terminal = listed
+      use.wholeTerminal = listed
     }
 
     const added = address ? [address] : []
 
-    if (tree !== undefined && use.terminal?.value) {
-      added.push(TOLD.terminalEnd({ text: use.terminal.value.slice(-SHOWN_OF_TERMINAL) }))
+    if (tree !== undefined && use.wholeTerminal?.value) {
+      added.push(TOLD.terminalEnd({ text: use.wholeTerminal.value.slice(-SHOWN_OF_TERMINAL) }))
     }
 
-    if (use.terminal) {
+    if (use.wholeTerminal) {
       added.push(TOLD.terminal)
     }
 
