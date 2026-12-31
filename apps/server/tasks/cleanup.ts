@@ -323,7 +323,13 @@ export function createTaskCleanup({
         return
       }
 
-      if (!idle) {
+      const folder = taskRuntimeDir({ task })
+      const mark = idle ? undefined : await cleanupMark({
+        folder,
+        doneAt: since,
+      })
+
+      if (!idle && mark !== 'left out') {
         await dropOlderDrawings({
           titanId,
           task,
@@ -331,7 +337,6 @@ export function createTaskCleanup({
         })
       }
 
-      const folder = taskRuntimeDir({ task })
       const entry = lstatSync(
         folder,
         { throwIfNoEntry: false },
@@ -339,10 +344,7 @@ export function createTaskCleanup({
 
       const alreadyCleaned = idle
         ? !copy || removedPackages({ copy: copy.path })?.idleSince === since
-        : await cleanupMark({
-          folder,
-          doneAt: since,
-        }) !== undefined
+        : mark !== undefined
 
       if (!entry?.isDirectory() || alreadyCleaned) {
         cleaned.set(

@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks
-// Holds: which packages and builds leave a finished task's folder and what stays, that open and reopened tasks and those with a running program or an open file are left alone, that a cleaned task is cleaned again only after it is finished again, or once when the cleanup learned to remove more, and that packages which change between the two checks, or are aside when the server is killed, are put back.
+// Holds: which packages and builds leave a finished task's folder and what stays, that a task marked as left out keeps its packages and drawing versions, that open and reopened tasks and those with a running program or an open file are left alone, that a cleaned task is cleaned again only after it is finished again, or once when the cleanup learned to remove more, and that packages which change between the two checks, or are aside when the server is killed, are put back.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -768,7 +768,7 @@ test(
 )
 
 test(
-  'a closed task that was marked to be left out keeps its packages, also after the cleanup learned to remove more',
+  'a closed task that was marked to be left out keeps its packages and every version of its drawings, also after the cleanup learned to remove more',
   async () => {
     await cleanAfter({ hours: 1000 })
     const titan = await othrys.titan()
@@ -776,6 +776,30 @@ test(
       titan,
       key: 'left-out',
     })
+    const page = join(
+      titan.folder({ name: 'left-out-page' }),
+      'index.html',
+    )
+
+    const show = ({ body }: { body: string }) => {
+      writeFileSync(
+        page,
+        `<!doctype html><title>Page</title>${body}`,
+      )
+
+      return titan.owner({
+        args: [
+          'drawing',
+          '--task',
+          task.id,
+          '--page',
+          page,
+        ],
+      })
+    }
+
+    const first = await show({ body: '<h1>First</h1>' })
+    await show({ body: '<h1>Second</h1>' })
     await finish({
       titan,
       key: 'left-out',
@@ -813,6 +837,7 @@ test(
     expect(existsSync(beside.packages)).toBe(false)
     expect(existsSync(task.packages)).toBe(true)
     expect(await cleanupLines({ task: task.id })).toEqual([])
+    expect(await (await fetch(first.address)).text()).toContain('<h1>First</h1>')
   },
 )
 
