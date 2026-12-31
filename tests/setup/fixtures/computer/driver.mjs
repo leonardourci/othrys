@@ -5,7 +5,7 @@
 // Rows below a line that begins with “Partial accessibility context” were cut off the list: only the window's elements have them.
 // Rows below one that begins with “⚠️ PARTIAL TREE” the driver did not even read: only a look with a query finds and presses them.
 // elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
-// windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own, quits ends the app with it and hides minimizes it.
+// windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own, quits ends the app with it and hides minimizes it. fades closes it slowly: a few reads of the list still have it, and it shows no more than its title.
 // returns names a window that macOS brings back a few reads of the list later.
 // While a new window opens by Cmd+N, alongside names another that comes with it, tabbed makes it a tab that hides the ones before, and visited lets the owner switch to the app, which entered notes.
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
@@ -342,7 +342,22 @@ async function serveAgent() {
     return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
   }
 
+  const fade = ({ ...fading }) => writeFileSync(
+    at({ name: 'fading' }),
+    JSON.stringify(fading),
+  )
+
+  const fadingNow = () => {
+    const fading = read({ name: 'fading' })
+
+    return fading === undefined ? undefined : JSON.parse(fading)
+  }
+
   const listed = ({ window = shownWindow } = {}) => {
+    if (window !== undefined && window === fadingNow()?.window) {
+      return `Current view 0 · window ${window}\n- [0] AXWindow "New Tab"`
+    }
+
     if (window !== undefined && window !== 31) {
       return read({ name: `window-${window}` }) ?? [
         `Current view 0 · window ${window}`,
@@ -610,6 +625,18 @@ async function serveAgent() {
         return answer({
           texts: ['no such process'],
           isError: true,
+        })
+      }
+
+      const fading = fadingNow()
+
+      if (fading?.reads === 0) {
+        rmSync(at({ name: 'fading' }))
+        keepWindows({ windows: windowsNow().filter(({ window_id: id }) => id !== fading.window) })
+      } else if (fading) {
+        fade({
+          window: fading.window,
+          reads: fading.reads - 1,
         })
       }
 
@@ -938,6 +965,14 @@ async function serveAgent() {
               ...window,
               is_on_screen: window.is_on_screen && window.window_id !== shownWindow,
             })),
+          })
+        }
+
+        if (read({ name: 'fades' }) !== undefined) {
+          rmSync(at({ name: 'fades' }))
+          fade({
+            window: shownWindow,
+            reads: READS_BEFORE,
           })
         }
 

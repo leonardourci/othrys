@@ -40,6 +40,7 @@ const TAB_ROLE = 'AXRadioButton'
 const TAB_SUBROLE = 'AXTabButton'
 const BUTTON_ROLE = 'AXButton'
 const WINDOW_OPENS_MS = 4_000
+const WINDOW_CLOSES_MS = 1_500
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
 const WINDOWS_SETTLE_WITHIN_MS = 6_000
@@ -1045,6 +1046,21 @@ export function createComputerService({
     return own.is_on_screen ? UNSETTLED : TOLD.windowHidden
   }
 
+  // KEEP: While a browser window closes it is still listed and shown for a moment, already without its address.
+  const isClosing = async ({ use }: { use: Use }): Promise<boolean> => {
+    const deadline = Date.now() + WINDOW_CLOSES_MS
+
+    while (await whereItWent({ use }) !== TOLD.windowGone) {
+      if (Date.now() > deadline) {
+        return false
+      }
+
+      await delay(WINDOW_POLL_MS)
+    }
+
+    return true
+  }
+
   const inItsPage = async ({
     use,
     link,
@@ -1122,8 +1138,18 @@ export function createComputerService({
       }
     }
 
+    const told = await whereItWent({ use })
+
+    if (told === UNSETTLED) {
+      return answer({
+        text: `${receipt}${told}`,
+        isError: result.isError,
+      })
+    }
+
+    // KEEP: With its own window gone the driver shows one that was there before, so nothing came up.
     return answer({
-      text: `${receipt}${await whereItWent({ use })}`,
+      text: `${result.isError ? receiptOf({ text }) : ''}${told}`,
       isError: result.isError,
     })
   }
@@ -1720,13 +1746,23 @@ export function createComputerService({
       use,
       result: seen,
     }) ?? ''
-    const result = {
+    const named = {
       ...seen,
       content: seen.content.map(part => part.text === undefined ? part : {
         ...part,
         text: withWindowButtons({ text: part.text }),
       }),
     }
+    const mayBeClosing = steps.length > 0
+      && !textOf({ result: named }).endsWith(TOLD.windowGone)
+      && hidesAddress({
+        app: use.app?.name,
+        rows: readRows({ text: `${textOf({ result: named })}\n${address}` }),
+      })
+    const result = mayBeClosing && await isClosing({ use }) ? answer({
+      text: TOLD.windowGone,
+      isError: seen.isError === true,
+    }) : named
 
     const windowButtons = typeof args.query === 'string' ? await namelessWindowButtonsFor({
       use,

@@ -1303,6 +1303,43 @@ for (const {
   )
 }
 
+for (const {
+  how,
+  file,
+} of [
+    {
+      how: 'at once',
+      file: 'closes',
+    },
+    {
+      how: 'slowly',
+      file: 'fades',
+    },
+  ]) {
+  test(
+    `an agent that closes one of several browser windows hears just that when it goes ${how}`,
+    async () => {
+      const { computer } = await start({ key: `closes-one-${file}` })
+      driver.windows({ windows: [PRIVATE] })
+      await computer.tool({
+        name: 'apps',
+        args: { select: 1369 },
+      })
+      await computer.tool({
+        name: 'window',
+        args: { new: true },
+      })
+      await computer.tool({ name: 'computer' })
+      driver.write({ name: file })
+      await expect(computer.act({ actions: [{ click: { name: 'Close window' } }] })).resolves.toMatchObject({
+        isError: false,
+        text: 'Your window is closed.',
+        pictures: 0,
+      })
+    },
+  )
+}
+
 test(
   'an app that has just one window and opens no other is chosen with it',
   async () => {
