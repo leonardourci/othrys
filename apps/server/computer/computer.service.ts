@@ -1284,17 +1284,26 @@ export function createComputerService({
     }
 
     const terminal = terminalText(use)
-    const end = terminal && !use.whole && !query ? await wholeTerminal({ use }) : undefined
+    const fullText = terminal && !use.whole && !query ? await wholeTerminal({ use }) : undefined
 
-    if (end !== undefined) {
+    if (fullText !== undefined) {
       use.rows = use.rows.map(row => row === terminal ? {
         ...row,
-        value: end,
+        value: fullText,
       } : row)
       use.whole = true
     }
 
     const takesCommands = use.whole && terminal !== undefined
+    const added: string[] = []
+
+    if (fullText) {
+      added.push(TOLD.terminalEnd({ text: fullText.slice(-SHOWN_OF_TERMINAL) }))
+    }
+
+    if (takesCommands) {
+      added.push(TOLD.terminal)
+    }
 
     return {
       ...result,
@@ -1303,10 +1312,10 @@ export function createComputerService({
           ...part,
           text: withoutOthers({ text: part.text }),
         }),
-        ...[
-          end && TOLD.terminalEnd({ text: end.slice(-SHOWN_OF_TERMINAL) }),
-          takesCommands && TOLD.terminal,
-        ].flatMap(text => text ? answer({ text }).content : []),
+        ...added.map(text => ({
+          type: 'text',
+          text,
+        })),
       ],
     }
   }
