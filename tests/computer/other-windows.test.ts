@@ -158,6 +158,45 @@ test(
 )
 
 test(
+  'a refused key does not say which window has the keyboard, also when its title holds a line break',
+  async () => {
+    await inOwnWindow()
+    driver.write({
+      name: 'refuses',
+      text: 'focus_failed: window_id 40 "Payroll\nof Acme" of the same app holds focus',
+    })
+    const refused = await act({ actions: [{ key: 'tab' }] })
+    expect(refused).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('1. key error: focus_failed'),
+    })
+  },
+)
+
+test(
+  'an open Window menu at the end of a cut list leaves the note that the list was cut',
+  async () => {
+    await inOwnWindow()
+    driver.write({
+      name: `window-${OWN}`,
+      text: [
+        VIEW,
+        '- [0] AXWindow "New Tab"',
+        '  - [1] AXStaticText = "The news"',
+        '- [2] AXMenuBar [actions=[cancel]]',
+        ' - [3] AXMenuBarItem "Window"',
+        `  - [4] AXMenuItem "Draft\nPartial accessibility context ${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        'Partial accessibility context. Use query to find omitted controls by text.',
+      ].join('\n'),
+    })
+    const { text } = await look()
+    expect(text).toContain('The news')
+    expect(text).toContain('Partial accessibility context')
+    expect(text).not.toMatch(/AXMenu/)
+  },
+)
+
+test(
   'an open Window menu stays out of a whole list and of a narrowed one',
   async () => {
     await inOwnWindow()
@@ -296,13 +335,13 @@ test(
         PRIVATE.title,
         'Build of the site',
       ].map((
-        label,
+        title,
         at,
       ) => ({
         element_index: at + 1,
         role: 'AXRadioButton',
         subrole: 'AXTabButton',
-        label,
+        title,
       }))),
     })
 

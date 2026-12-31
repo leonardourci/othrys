@@ -19,7 +19,7 @@ import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
-import { ofItsWindow } from './passed-on.ts'
+import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
@@ -36,7 +36,6 @@ const PAGE_HEARS_MS = 2_000
 const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
-const CUT_LIST = 'Partial accessibility context'
 const TAB_ROLE = 'AXRadioButton'
 const TAB_SUBROLE = 'AXTabButton'
 const WINDOW_OPENS_MS = 4_000
