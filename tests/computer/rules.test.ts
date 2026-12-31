@@ -443,6 +443,139 @@ test(
 )
 
 test(
+  'a row of such a look counts only while the window still has the same control there',
+  async () => {
+    const CUT = 'Partial accessibility context. Use query to find omitted controls by text.'
+    const chat = ({ news = [] }: { news?: string[] } = {}) => [
+      SHOP,
+      '- [2] AXStaticText = "hello"',
+      ...news,
+      `- [${3 + news.length}] AXButton "Send"`,
+      `- [${4 + news.length}] AXButton "Next"`,
+      CUT,
+    ]
+    const changeTo = ({ rows }: { rows: string[] }) => driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        ...rows,
+      ].join('\n'),
+    })
+
+    for (const query of [
+      'send|next',
+      undefined,
+    ]) {
+      await show({
+        rows: chat(),
+        query,
+      })
+      await expect(sent({ actions: [click({ row: 3 })] })).resolves.toBe('owners')
+      changeTo({ rows: chat({ news: ['- [3] AXStaticText = "a new message"'] }) })
+      await expect(sent({ actions: [click({ row: 3 })] })).resolves.toBe('doubtful')
+      await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe('doubtful')
+      await computer.tool({
+        name: 'computer',
+        args: { query },
+      })
+      await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe('owners')
+      await expect(sent({ actions: [click({ row: 5 })] })).resolves.toBe(SENT)
+    }
+
+    const list = ({
+      story,
+      name,
+      open,
+      login,
+    }: Record<'story' | 'name' | 'open' | 'login', string>) => [
+      SHOP,
+      `- [2] AXStaticText = "${story}"`,
+      `- [3] AXTextField "Name" = "${name}"`,
+      `- [4] ${open} "Open"`,
+      `- [5] AXTextField "Login" = "${login}"`,
+      CUT,
+    ]
+    await show({
+      rows: list({
+        story: 'Delete account',
+        name: 'Ada',
+        open: 'AXButton',
+        login: 'ada',
+      }),
+    })
+    changeTo({
+      rows: list({
+        story: 'Our story',
+        name: 'Grace',
+        open: 'AXStaticText',
+        login: '••••••',
+      }),
+    })
+    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe('doubtful')
+    await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe('doubtful')
+    await expect(sent({ actions: [type({ row: 5 })] })).resolves.toBe('secret')
+    await expect(sent({ actions: [type({ row: 3 })] })).resolves.toBe(SENT)
+  },
+)
+
+test(
+  'a control is the same however its name is written',
+  async () => {
+    const controls: ({ row: string } & Partial<Record<'title' | 'description' | 'placeholder' | 'value', string>>)[] = [
+      {
+        row: 'AXButton "Say "hi" (now)"',
+        title: 'Say "hi" (now)',
+      },
+      {
+        row: 'AXButton "Two\nlines"',
+        title: 'Two\nlines',
+      },
+      {
+        row: 'AXButton (Next page)',
+        description: 'Next page',
+      },
+      {
+        row: 'AXComboBox [id=search placeholder="Search"]',
+        placeholder: 'Search',
+      },
+      {
+        row: 'AXComboBox = "piano" [id=search]',
+        placeholder: 'Search',
+        value: 'piano',
+      },
+    ]
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify(controls.map((
+        {
+          row,
+          ...facts
+        },
+        index,
+      ) => ({
+        element_index: index + 2,
+        role: row.split(' ')[0],
+        ...facts,
+      }))),
+    })
+
+    for (const index of controls.keys()) {
+      await show({
+        rows: [
+          SHOP,
+          ...controls.map((
+            { row },
+            number,
+          ) => `- [${number + 2}] ${row}`),
+          'Partial accessibility context. Use query to find omitted controls by text.',
+        ],
+      })
+      await expect(sent({ actions: [click({ row: index + 2 })] })).resolves.toBe(SENT)
+    }
+  },
+)
+
+test(
   'Enter is free in a search and in the browser’s address field, and in no other field of one line',
   async () => {
     const fields = {
@@ -694,8 +827,8 @@ test(
       const { text } = await show(look)
       expect(text).toContain('Open photo')
       expect(text).not.toContain('Send')
-      await expect(sent({ actions: [click({ row: 9 })] })).resolves.toBe('owners')
-      await expect(sent({ actions: [photo] })).resolves.toBe('unknown')
+      await expect(sent({ actions: [click({ row: 9 })] })).resolves.toBe('doubtful')
+      await expect(sent({ actions: [photo] })).resolves.toBe('doubtful')
       await expect(sent({ actions: [{ click: { name: 'Next' } }] })).resolves.toBe(SENT)
     }
 

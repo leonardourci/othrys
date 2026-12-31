@@ -3,6 +3,7 @@
 // In $COMPUTER_FIXTURE it notes each start in starts.jsonl and each step that reached a window in steps.jsonl.
 // While the file hold exists there, a step waits. A long text goes letter by letter into typed, as on a real Mac.
 // Rows below a line that begins with “Partial accessibility context” were cut off the list: only the window's elements have them.
+// elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
@@ -230,6 +231,12 @@ async function serveAgent() {
 
   // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
   const elements = () => {
+    const given = read({ name: 'elements' })
+
+    if (given !== undefined) {
+      return JSON.parse(given)
+    }
+
     const found = []
     let insideText = false
 
