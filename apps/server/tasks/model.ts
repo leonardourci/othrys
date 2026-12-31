@@ -79,6 +79,13 @@ export interface ReminderRepeat {
   until: 'worker-started' | 'task-done'
 }
 
+// What the owner decided about this task and the computer.
+export interface ComputerDecision {
+  stopped?: true
+  // Since when their words may allow a press.
+  wordsFrom?: string
+}
+
 export interface OwnerAsk {
   text: string
   at: string
@@ -182,6 +189,7 @@ export interface Card {
   doneAt?: string
   keepDone?: boolean
   pinned?: true
+  computer?: ComputerDecision
   expired?: boolean
   // Set once a push gives an explicit title; an auto title never replaces it.
   titleSet?: boolean
@@ -247,6 +255,7 @@ export interface PushFields {
   parentId?: string | null
   rank?: number | null
   pinned?: true | null
+  computer?: ComputerDecision | null
   hidden?: boolean
   activity?: string | null
   agent?: AgentRef

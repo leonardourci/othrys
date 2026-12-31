@@ -129,6 +129,7 @@ export function applyCardEvent({
       autoTitle,
       project,
       pinned,
+      computer,
       ...rest
     } = fields
     Object.assign(
@@ -146,6 +147,12 @@ export function applyCardEvent({
       delete card.pinned
     } else if (pinned !== undefined) {
       card.pinned = pinned
+    }
+
+    if (computer === null) {
+      delete card.computer
+    } else if (computer !== undefined) {
+      card.computer = computer
     }
 
     if (settings === null) {
