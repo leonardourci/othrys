@@ -1,3 +1,4 @@
+import { COMPUTER_SERVER } from '#computer/model.ts'
 import { harnessOf } from '#agents/providers.ts'
 import { piEntry } from '#agents/pi-transcript.ts'
 import { readTranscript } from '#agents/transcript-read.ts'
@@ -174,8 +175,6 @@ const ROWS = {
   pi: piRow,
   agent: () => undefined,
 }
-
-const COMPUTER_SERVER = 'computer'
 
 function claudeControlsComputer({ record }: { record: Record<string, unknown> }): boolean {
   const { content } = object({ value: record.message })
