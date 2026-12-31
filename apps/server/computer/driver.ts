@@ -49,6 +49,7 @@ const ALLOWED_TOOLS = [
   'screen_lock',
   'scroll',
   'set_value',
+  'set_window_frame',
   'start_session',
   'type_text',
 ]

@@ -20,7 +20,7 @@ import { checkSteps, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
-import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
+import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
 import { quoted, stepWords } from './words.ts'
 
 const WAIT_FOR_WINDOW_MS = 45_000
@@ -630,9 +630,56 @@ export function createComputerService({
     })
   }
 
+  const resize = async ({
+    use,
+    size,
+  }: {
+    use: Use
+    size: unknown
+  }): Promise<ToolResult> => {
+    const wanted = readSize({ size })
+    const own = isOwnWindow({ use }) && use.app
+      ? (await windowsOf(use.app)).find(({ window_id: window }) => window === use.window)
+      : undefined
+
+    if (!own || !wanted) {
+      return answer({ text: own ? TOLD.badSize : TOLD.sizeOfAnother })
+    }
+
+    if (isWithOwner({ use })) {
+      return answer({ text: TOLD.ownerHasIt })
+    }
+
+    const waited = await takeWindow({ use })
+
+    if (waited) {
+      return waited
+    }
+
+    const [
+      width,
+      height,
+    ] = wanted
+
+    return await askViewer({
+      name: 'set_window_frame',
+      args: {
+        pid: use.app?.pid,
+        window_id: use.window,
+        x: own.bounds.x,
+        y: own.bounds.y,
+        width,
+        height,
+      },
+    })
+  }
+
   const callWindow = async ({
     use,
-    args: { titled },
+    args: {
+      titled,
+      size,
+    },
   }: {
     use: Use
     args: Record<string, unknown>
@@ -648,6 +695,13 @@ export function createComputerService({
       phase: 'works',
       line: `Gets a window of ${app.name}`,
     })
+
+    if (size !== undefined) {
+      return await resize({
+        use,
+        size,
+      })
+    }
 
     if (typeof titled !== 'string') {
       const problem = await inTurn({

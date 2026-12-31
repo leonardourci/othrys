@@ -18,7 +18,7 @@ You control windows on the owner's computer, and they may be working in others.
 
 export const WINDOW_TOOL = {
   name: 'window',
-  description: 'Get a window of the selected app: a new one of your own, or the open one your task is about. Of all others Othrys tells you nothing.',
+  description: 'Get a window of the selected app: a new one of your own, or the open one your task is about. Of all others Othrys tells you nothing. Or give the one you opened another size.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,
@@ -30,6 +30,13 @@ export const WINDOW_TOOL = {
       titled: {
         type: 'string',
         description: 'Words of its title, only when your task is about a window that is open.',
+      },
+      size: {
+        type: 'array',
+        items: { type: 'integer' },
+        minItems: 2,
+        maxItems: 2,
+        description: 'Width and height in points for the window you opened, such as [800, 600].',
       },
     },
   },
@@ -106,6 +113,8 @@ export const TOLD = {
   manyTitles: 'More than one window of this app has these words in its title. Use more of them.',
   shortTitle: 'Use more words of the title.',
   windowGone: 'Your window is closed.',
+  sizeOfAnother: 'Nothing was done. Othrys changes the size only of a window you opened. Open one of your own with window({"new":true}).',
+  badSize: 'Write the size as two whole numbers, width and height, such as window({"size":[800,600]}).',
   unreadableApps: 'The list of apps could not be read, so nothing of it was passed on.',
   stopped: 'The owner stopped your control of this computer. Nothing was sent. Do not go on in another way; say what is left and end your turn.',
   unreadable: 'Nothing was sent. Write each step as in the schema, with a control as {"row":N}, {"name":"…"} or {"point":[x,y]}.',

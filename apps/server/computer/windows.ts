@@ -15,6 +15,8 @@ const WINDOWS = z.array(z.object({
   is_on_screen: z.boolean().default(true),
   layer: z.number().default(0),
   bounds: z.object({
+    x: z.number(),
+    y: z.number(),
     width: z.number(),
     height: z.number(),
   }),
@@ -35,6 +37,13 @@ const LISTED = z.array(z.object({
     title: z.string(),
   })),
 }))
+
+const SIZE = z.tuple([
+  z.number().int()
+    .positive(),
+  z.number().int()
+    .positive(),
+])
 
 export type AppWindow = z.infer<typeof WINDOWS>[number]
 export type KnownApp = z.infer<typeof APPS>[number]
@@ -98,6 +107,8 @@ export function appNamed({
     close: close.map(app => app.name),
   }
 }
+
+export const readSize = ({ size }: { size: unknown }) => SIZE.safeParse(size).data
 
 export function windowsTitled({
   windows,

@@ -49,6 +49,8 @@ An app that is running is never opened again, since macOS would then bring back 
 
 What a step opens belongs to the agent too, such as a link that opens a window. A window you open in the same app meanwhile does not.
 
+An agent closes, minimizes and sizes only a window it opened. Closing one of yours, and making any window full screen, needs your own words.
+
 ## Watch, stop and take over
 
 A card shows what its agent does with the computer. Press that line to watch. You see the newest picture of the window, one line in words and which task has which window.
