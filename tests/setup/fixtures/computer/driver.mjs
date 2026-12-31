@@ -78,6 +78,19 @@ if (command === 'mcp' && !args.includes('--direct') && !holdsPolicy()) {
 
 if (command === 'serve') {
   const policy = process.env.CUA_DRIVER_POLICY_FILE
+  const {
+    password_managers: hidesPasswords,
+    exclude_bundle_ids: hidden,
+  } = JSON.parse(readFileSync(
+    policy,
+    'utf8',
+  )).excluded_apps
+
+  if (!hidesPasswords && !hidden.length) {
+    console.error('invalid policy: excluded_apps must enable password_managers or specify exclusions')
+    process.exit(1)
+  }
+
   note({
     name: 'starts.jsonl',
     line: {

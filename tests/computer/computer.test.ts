@@ -907,6 +907,20 @@ test(
         return !hidesPasswords && hidden.includes('WhatsApp')
       },
     })
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.neverOpen = []
+      },
+    })
+    await until({
+      what: 'the driver to start with an empty list',
+      check: async () => {
+        const { isError } = await computer.look()
+
+        return !isError && !driver.starts().at(-1)!.policy.excluded_apps.exclude_bundle_ids.includes('WhatsApp')
+      },
+    })
   },
 )
 

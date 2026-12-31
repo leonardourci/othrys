@@ -2,8 +2,9 @@ import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentSession } from './agents.ts'
-import { until, type Othrys, type Titan } from './othrys.ts'
+import type { Othrys, Titan } from './othrys.ts'
 import { editSettings } from './settings-file.ts'
+import { until } from './until.ts'
 
 interface Server {
   url: string
