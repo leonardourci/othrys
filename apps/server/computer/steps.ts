@@ -1,0 +1,311 @@
+export interface Row {
+  row?: number
+  role: string
+  label?: string
+  value?: string
+  // Its number does not fit the order of the list, so a text in the window may have written it.
+  doubtful?: true
+}
+
+export type Target = { row: number } | { name: string } | { point: [number, number] }
+
+export interface Step {
+  kind: string
+  target?: Target
+  value?: string
+}
+
+const KEYS = new Set([
+  'enter',
+  'tab',
+  'escape',
+  'space',
+  'backspace',
+  'delete',
+  'home',
+  'end',
+  'pageup',
+  'pagedown',
+  'up',
+  'down',
+  'left',
+  'right',
+])
+// The driver takes these two beside the names of its schema.
+const OTHER_NAMES: Record<string, string> = {
+  return: 'enter',
+  esc: 'escape',
+}
+
+const ROW = /^\s*- (?:\[(\d+)\] )?(\S+)(.*)$/
+// Each part ends where the next one starts, since a page's own words may hold quotes and brackets.
+const NAME = /^ "(.*?)(?:"(?= = "| \(| \[|$)|$)/
+const VALUE = /^(?: "(?:.*?)")? = "(.*?)(?:"(?= \(| \[|$)|$)/
+// Behind a text of many lines, on its last one.
+const VALUE_END = /"(?: \([^"]*\))?(?: \[.*\])?$/
+const DESCRIPTION = / \((.*?)\)(?= \[|$)/
+const PLACEHOLDER = / \[.*?placeholder="(.*?)"/
+const INVISIBLE_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const TARGETED = new Set([
+  'click',
+  'double_click',
+  'right_click',
+  'set',
+  'type',
+])
+const PRESSES = new Set([
+  'click',
+  'double_click',
+  'right_click',
+])
+
+const cleaned = ({ text }: { text?: string }) => text?.replaceAll(
+  INVISIBLE_MARKS,
+  '',
+).trim() || undefined
+
+// The longest run of rising numbers is the driver's own list.
+function risingNumbers({ numbers }: { numbers: number[] }): Set<number> {
+  const lengths: number[] = []
+
+  for (const [
+    index,
+    number,
+  ] of numbers.entries()) {
+    const before = lengths.filter((
+      _,
+      earlier,
+    ) => numbers[earlier]! < number)
+    lengths[index] = 1 + Math.max(
+      0,
+      ...before,
+    )
+  }
+
+  const kept = new Set<number>()
+  let wanted = Math.max(
+    0,
+    ...lengths,
+  )
+  let limit = Number.POSITIVE_INFINITY
+
+  for (let index = numbers.length - 1; index >= 0; index--) {
+    if (lengths[index] === wanted && numbers[index]! < limit) {
+      kept.add(index)
+      limit = numbers[index]!
+      wanted--
+    }
+  }
+
+  return kept
+}
+
+// The driver numbers its controls from top to bottom and copies a window's texts as they are, line breaks included.
+// A text with a line such as `- [57] AXButton "Open photo"` therefore reads like a row, but does not fit the order or is there twice.
+function markDoubtful({ rows }: { rows: Row[] }): Row[] {
+  const numbered = rows.filter(({ row }) => row !== undefined)
+  const numbers = numbered.map(({ row }) => row!)
+  const rising = risingNumbers({ numbers })
+  const doubtful = new Set(numbered.filter((
+    { row },
+    index,
+  ) => !rising.has(index) || numbers.indexOf(row!) !== numbers.lastIndexOf(row!)))
+
+  return rows.map(row => doubtful.has(row) ? {
+    ...row,
+    doubtful: true,
+  } : row)
+}
+
+// The driver lists a window's controls one per line, such as `- [2] AXButton (Delete) [id=Delete actions=[press]]`.
+export function readRows({ text }: { text: string }): Row[] {
+  const rows: Row[] = []
+
+  for (const line of text.split('\n')) {
+    const [
+      , row,
+      role,
+      rest = '',
+    ] = ROW.exec(line) ?? []
+    const last = rows.at(-1)
+
+    if (role) {
+      rows.push({
+        row: row === undefined ? undefined : Number(row),
+        role,
+        label: cleaned({ text: NAME.exec(rest)?.[1] })
+          ?? cleaned({ text: DESCRIPTION.exec(rest)?.[1] })
+          ?? cleaned({ text: PLACEHOLDER.exec(rest)?.[1] }),
+        value: cleaned({ text: VALUE.exec(rest)?.[1] }),
+      })
+    } else if (last?.value !== undefined) {
+      last.value += `\n${line.replace(
+        VALUE_END,
+        '',
+      )}`
+    }
+  }
+
+  return markDoubtful({ rows })
+}
+
+function readTarget({ value }: { value: unknown }): Target | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+
+  const {
+    row,
+    name,
+    point,
+  } = value as Record<string, unknown>
+  const given = [
+    row,
+    name,
+    point,
+  ].filter(part => part !== undefined)
+
+  if (given.length !== 1) {
+    return undefined
+  }
+
+  if (typeof row === 'number') {
+    return { row }
+  }
+
+  if (typeof name === 'string') {
+    return { name }
+  }
+
+  const [
+    x,
+    y,
+    ...more
+  ]: unknown[
+  ] = Array.isArray(point) ? point : []
+
+  return typeof x === 'number' && typeof y === 'number' && !more.length ? {
+    point: [
+      x,
+      y,
+    ],
+  } : undefined
+}
+
+function readStep({ value }: { value: unknown }): Step | undefined {
+  const [
+    entry,
+    ...others
+  ] = typeof value === 'object' && value !== null ? Object.entries(value) : []
+
+  if (!entry || others.length) {
+    return undefined
+  }
+
+  const [
+    kind,
+    content,
+  ] = entry
+
+  if (kind === 'key') {
+    const key = String(content).toLowerCase()
+    const name = OTHER_NAMES[key] ?? key
+
+    return KEYS.has(name) ? {
+      kind,
+      value: name,
+    } : undefined
+  }
+
+  if (!TARGETED.has(kind)) {
+    return {
+      kind,
+      value: typeof content === 'string' ? content : undefined,
+    }
+  }
+
+  const target = readTarget({ value: content })
+  const text = (content as { value?: unknown } | null)?.value
+  const complete = PRESSES.has(kind) || typeof text === 'string'
+
+  return target && complete ? {
+    kind,
+    target,
+    value: typeof text === 'string' ? text : undefined,
+  } : undefined
+}
+
+// KEEP: The driver also takes shorter spellings its schema does not show. A step Othrys cannot read is refused, so none passes unseen.
+export function readSteps({ actions }: { actions: unknown }): Step[] | undefined {
+  if (!Array.isArray(actions)) {
+    return actions === undefined ? [] : undefined
+  }
+
+  const steps = actions.map(value => readStep({ value }))
+
+  return steps.every(step => step !== undefined) ? steps : undefined
+}
+
+// The one row a step means. A name counts only when a single control has exactly that label: the driver would also take one that merely starts a word with it.
+export function rowOf({
+  target,
+  rows,
+}: {
+  target?: Target
+  rows: Row[]
+}): Row | undefined {
+  if (!target || 'point' in target) {
+    return undefined
+  }
+
+  if ('row' in target) {
+    return rows.find(({ row }) => row === target.row)
+  }
+
+  const name = target.name.trim().toLowerCase()
+  const [
+    named,
+    ...others
+  ] = rows.filter(({
+    row,
+    label,
+  }) => row !== undefined && label?.toLowerCase() === name)
+
+  return others.length ? undefined : named
+}
+
+// The same steps with each name replaced by the row Othrys checked, so the driver looks nothing up again.
+export const byRow = ({
+  actions,
+  steps,
+  rows,
+}: {
+  actions: unknown[]
+  steps: Step[]
+  rows: Row[]
+}) => actions.map((
+  action,
+  index,
+) => {
+  const {
+    kind,
+    target,
+  } = steps[index]!
+
+  if (!target || !('name' in target)) {
+    return action
+  }
+
+  const content = (action as Record<string, Record<string, unknown>>)[kind]!
+
+  return {
+    [kind]: {
+      ...content,
+      name: undefined,
+      row: rowOf({
+        target,
+        rows,
+      })?.row,
+    },
+  }
+})
