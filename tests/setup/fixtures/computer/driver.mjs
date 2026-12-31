@@ -12,6 +12,7 @@
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // suggests names a field that opens a list of suggestions, for which the driver stops, and visits lets the owner open a window at that moment.
+// shifts is what the window lists once a field was set.
 // arrives is what the window lists a few looks after Enter, as a page that loads.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
@@ -737,6 +738,16 @@ async function serveAgent() {
         action,
       ] of actions.entries()) {
         await act({ action })
+
+        const shifts = read({ name: 'shifts' })
+
+        if (action.set && shifts !== undefined) {
+          rmSync(at({ name: 'shifts' }))
+          writeFileSync(
+            at({ name: 'window' }),
+            shifts,
+          )
+        }
 
         if (action.key === 'enter' && read({ name: 'arrives' }) !== undefined) {
           looksBefore = LOOKS_BEFORE

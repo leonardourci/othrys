@@ -142,6 +142,7 @@ export function fakeDriver() {
         'opens',
         'permissions.json',
         'popup',
+        'shifts',
         'sister',
         'slow',
         'steps.jsonl',

@@ -2053,62 +2053,128 @@ test(
   'an address takes the place of what was typed before, past the list of suggestions, and the page that comes is shown',
   async () => {
     const { computer } = await start({ key: 'address' })
-    const go = ({ value }: { value: string }) => [
-      {
-        type: {
-          name: 'Address and search bar',
-          value,
-        },
-      },
-      { key: 'enter' },
-    ]
-    await computer.look()
-    driver.write({
-      name: 'suggests',
-      text: 'Address and search bar',
-    })
-    driver.write({
-      name: 'arrives',
-      text: [
-        'Current view 0 · window 31',
-        '- [5] AXTextField "Address and search bar" = "news.example"',
-        '- [10] AXWebArea "News of today"',
-      ].join('\n'),
-    })
-    const there = await computer.act({ actions: go({ value: 'news.example' }) })
-    expect(there).toMatchObject({
-      isError: false,
-      text: expect.stringContaining('News of today'),
-    })
-    expect(there.text).not.toContain('Stopped before')
-    const typed = ({ value }: { value: string }) => ({
+    const address = 'Address and search bar'
+    const listed = ({
+      row,
+      page,
+    }: {
+      row: number
+      page: string
+    }) => [
+      'Current view 0 · window 31',
+      `- [${row}] AXTextField "${address}" = "news.example"`,
+      `- [10] AXWebArea "${page}"`,
+    ].join('\n')
+    const type = ({ value }: { value: string }) => ({
       type: {
-        row: 5,
+        name: address,
+        value,
+      },
+    })
+    const typedAt = ({
+      row,
+      value,
+    }: {
+      row: number
+      value: string
+    }) => ({
+      type: {
+        row,
         value,
       },
     })
     const enter = { key: 'enter' }
-    const actions = () => driver.steps().map(({ action }) => action)
-    expect(actions()).toEqual([
-      typed({ value: 'news.example' }),
+
+    const goes = async ({
+      page,
+      row = 5,
+      actions,
+    }: {
+      page: string
+      row?: number
+      actions: unknown[]
+    }) => {
+      const before = driver.steps().length
+      driver.write({
+        name: 'arrives',
+        text: listed({
+          row,
+          page,
+        }),
+      })
+      const there = await computer.act({ actions })
+      expect(there).toMatchObject({
+        isError: false,
+        text: expect.stringContaining(page),
+      })
+      expect(there.text).not.toContain('Stopped before')
+
+      return driver.steps().slice(before)
+        .map(({ action }) => action)
+    }
+
+    await computer.look()
+    driver.write({
+      name: 'suggests',
+      text: address,
+    })
+    await expect(goes({
+      page: 'News of today',
+      actions: [
+        type({ value: 'news.example' }),
+        enter,
+      ],
+    })).resolves.toEqual([
+      typedAt({
+        row: 5,
+        value: 'news.example',
+      }),
       enter,
     ])
 
-    const [left] = go({ value: 'left behind' })
-    await computer.act({ actions: [left] })
-    await computer.act({ actions: go({ value: 'shop.example' }) })
-    await computer.act({ actions: go({ value: 'news.example' }) })
-    expect(actions().slice(2)).toEqual([
-      typed({ value: 'left behind' }),
+    // KEEP: The rows of a window can have other numbers once its field is empty.
+    await computer.act({ actions: [type({ value: 'left behind' })] })
+    driver.write({
+      name: 'shifts',
+      text: listed({
+        row: 7,
+        page: 'News of today',
+      }),
+    })
+    await expect(goes({
+      page: 'A shop',
+      row: 7,
+      actions: [
+        { click: { name: address } },
+        type({ value: 'shop.example' }),
+        enter,
+      ],
+    })).resolves.toEqual([
       {
         set: {
           row: 5,
           value: '',
         },
       },
-      typed({ value: 'shop.example' }),
+      { click: { row: 7 } },
+      typedAt({
+        row: 7,
+        value: 'shop.example',
+      }),
       enter,
-      typed({ value: 'news.example' }),
+    ])
+    await expect(goes({
+      page: 'Another day',
+      row: 7,
+      actions: [
+        type({ value: 'news.example' }),
+        enter,
+      ],
+    })).resolves.toEqual([
+      typedAt({
+        row: 7,
+        value: 'news.example',
+      }),
       enter,
     ])
   },
