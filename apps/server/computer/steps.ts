@@ -67,6 +67,33 @@ const PRESSES = new Set([
   'right_click',
 ])
 
+// KEEP: macOS gives the three buttons of a window no name. They stand together right below the window, in this order.
+export const FULL_SCREEN = 'Make window full screen'
+const WINDOW_BUTTONS: Record<string, string> = {
+  AXCloseButton: 'Close window',
+  AXFullScreenButton: FULL_SCREEN,
+  AXMinimizeButton: 'Minimize window',
+}
+const WINDOW_BUTTON_NAMES = Object.values(WINDOW_BUTTONS)
+const NAMELESS_BUTTONS = /^ - \[\d+\] AXButton(?: \[.*)?(?:\n - \[\d+\] AXButton(?: \[.*)?)*$/gm
+
+export const isWindowButton = ({ label = '' }: { label?: string }) => WINDOW_BUTTON_NAMES.includes(label)
+
+export const withWindowButtons = ({ text }: { text: string }): string => text.replace(
+  NAMELESS_BUTTONS,
+  found => {
+    const rows = found.split('\n')
+
+    return rows.length === WINDOW_BUTTON_NAMES.length ? rows.map((
+      row,
+      index,
+    ) => row.replace(
+      'AXButton',
+      `AXButton "${WINDOW_BUTTON_NAMES[index]}"`,
+    )).join('\n') : found
+  },
+)
+
 const cleaned = ({ text }: { text?: string }) => text?.replaceAll(
   INVISIBLE_MARKS,
   '',
@@ -159,6 +186,7 @@ export function readRows({ text }: { text: string }): Row[] {
 export interface Element {
   element_index: number
   role: string
+  subrole?: string
   title?: string
   description?: string
   placeholder?: string
@@ -169,7 +197,8 @@ export interface Element {
 const rowTextAsDriverWritesIt = ({
   element_index: number,
   role,
-  title,
+  subrole = '',
+  title = WINDOW_BUTTONS[subrole],
   value,
   description,
   placeholder,

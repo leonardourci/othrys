@@ -17,7 +17,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, namesControl, readRows, readSteps, usesCaret, windowInFront, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
 import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
@@ -349,6 +349,10 @@ export function createComputerService({
 
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
+
+  // KEEP: Opened by the agent or by its step, not named by it.
+  const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
+    && ownWindows.get(keyOf(use))?.has(use.window) === true
 
   const addOwn = ({
     use,
@@ -748,7 +752,7 @@ export function createComputerService({
     return namesNoPage(shown) ? TOLD.emptyAddress : undefined
   }
 
-  // KEEP: A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field and nothing else.
+  // KEEP: A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field, the buttons of the window and nothing else.
   const onlyItsAddress = ({
     use,
     text,
@@ -757,8 +761,11 @@ export function createComputerService({
     text: string
   }): ToolResult => {
     const field = addressField(use)
-    const line = text.split('\n').find(line => line.trimStart().startsWith(`- [${field?.row}] `))
-    use.rows = field ? [field] : []
+    const lines = text.split('\n')
+    use.rows = [
+      ...field ? [field] : [],
+      ...use.rows.filter(row => !row.doubtful && isWindowButton(row)),
+    ]
     use.whole = false
     use.closed = undefined
 
@@ -766,7 +773,7 @@ export function createComputerService({
       text: [
         TOLD.emptyAddress,
         SHOWN_WINDOW.exec(text)?.[0],
-        line,
+        ...use.rows.map(({ row }) => lines.find(line => line.trimStart().startsWith(`- [${row}] `))),
       ].join('\n'),
       isError: false,
     })
@@ -1040,6 +1047,7 @@ export function createComputerService({
       yes: yeses.get(keyOf(use)),
       whole: use.whole,
       isOthrys,
+      isOwnWindow: isOwnWindow({ use }),
     })
 
     if (refusal) {
@@ -1143,13 +1151,20 @@ export function createComputerService({
     }
 
     use.window = asksFor
-    const result = await inItsWindow({
+    const seen = await inItsWindow({
       use,
       link,
       result: shown,
       args: asked,
       before,
     })
+    const result = {
+      ...seen,
+      content: seen.content.map(part => part.text === undefined ? part : {
+        ...part,
+        text: withWindowButtons({ text: part.text }),
+      }),
+    }
 
     // KEEP: Its turn ended, or the owner's word came, while the driver worked: nobody checked this view.
     if (!isLive({ use })) {

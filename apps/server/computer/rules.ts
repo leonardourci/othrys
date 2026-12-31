@@ -1,9 +1,9 @@
 import { OWNER_KINDS, type OwnerKind, type WideYes } from './model.ts'
 import { addressOf, hidesAddress, isAddressField } from './never-open.ts'
-import { rowOf, type Row, type Step } from './steps.ts'
+import { FULL_SCREEN, isWindowButton, rowOf, type Row, type Step } from './steps.ts'
 
 export type Refusal = {
-  reason: 'owner-words' | 'press-once' | 'owner-secret' | 'unknown-control' | 'doubtful-row' | 'button-instead' | 'caret-first' | 'needs-front'
+  reason: 'owner-words' | 'press-once' | 'owner-secret' | 'unknown-control' | 'doubtful-row' | 'button-instead' | 'caret-first' | 'needs-front' | 'nameless'
   label?: string
 }
 
@@ -204,14 +204,24 @@ const searches = ({ field }: { field: Row }) => SEARCH_ROLE.test(field.role)
   || isAddressField(field)
   || SEARCHES.test(folded({ text: field.label }))
 
-function pressOf({ control }: { control: Row }): string | undefined {
+// KEEP: A window that is not the agent's may hold unsaved work, and a full screen takes the owner's away.
+function pressOf({
+  control,
+  isOwnWindow,
+}: {
+  control: Row
+  isOwnWindow: boolean
+}): string | undefined {
   const label = wordsOf(control)
 
   if (label === undefined) {
     return NAMELESS
   }
 
-  return kindsOf({ label }).length ? label : undefined
+  const mayUseButton = isOwnWindow && label !== FULL_SCREEN
+  const isOwners = isWindowButton({ label }) ? !mayUseButton : kindsOf({ label }).length > 0
+
+  return isOwners ? label : undefined
 }
 
 // KEEP: A terminal is one text without a row number, so no step can press it first. What is typed can go nowhere else.
@@ -234,6 +244,7 @@ export function checkSteps({
   yes,
   whole,
   isOthrys,
+  isOwnWindow,
 }: {
   steps: Step[]
   rows: Row[]
@@ -242,6 +253,7 @@ export function checkSteps({
   yes?: WideYes
   whole: boolean
   isOthrys: boolean
+  isOwnWindow: boolean
 }): {
   refusal?: Refusal
   said: OnePress[]
@@ -338,7 +350,16 @@ export function checkSteps({
       onlyWide: twice,
     })
 
-    return isFree ? undefined : {
+    if (isFree) {
+      return undefined
+    }
+
+    // KEEP: Nobody can say yes to a control without a name.
+    if (label === NAMELESS) {
+      return { reason: 'nameless' }
+    }
+
+    return {
       reason: twice ? 'press-once' : 'owner-words',
       label,
     }
@@ -416,10 +437,14 @@ export function checkSteps({
         role: control.role,
         label: value,
       },
+      isOwnWindow,
     })
 
     return press({
-      label: pressOf({ control }) ?? chosen,
+      label: pressOf({
+        control,
+        isOwnWindow,
+      }) ?? chosen,
       twice,
     })
   }
