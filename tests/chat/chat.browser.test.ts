@@ -1200,6 +1200,11 @@ test(
 
           await expect.poll(() => line.innerText()).toContain(title)
           expect.soft(await line.locator('.working-dots i').count()).toBe(3)
+          expect(await line.locator('.working-time').evaluate(element => {
+            const style = getComputedStyle(element)
+
+            return style.borderTopWidth === '0px' && style.backgroundColor === 'rgba(0, 0, 0, 0)'
+          })).toBe(true)
           const visibleTitle = line.locator('.action-bubble .live-label-item:not([data-leaving]) .action-words').last()
           await expect.poll(
             () => visibleTitle.evaluate(element => element.getBoundingClientRect().width),
