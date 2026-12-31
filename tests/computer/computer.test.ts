@@ -699,7 +699,7 @@ test(
       computer,
     } = await start({ key: 'self-stop' })
     await computer.look()
-    const { notices = [] } = await titan.as({ session: worker }).run({
+    await titan.as({ session: worker }).run({
       args: [
         'computer',
         '--task',
@@ -709,7 +709,14 @@ test(
       ],
     })
 
-    expect(notices).not.toContainEqual(expect.objectContaining({ reason: expect.stringContaining('outside the worker') }))
+    const { id } = await titan.task({ key: 'self-stop' })
+    const stops = readEvents({
+      titanId: titan.id,
+      cardId: id,
+      types: ['task.edited'],
+    }).filter(event => event.type === 'task.edited' && event.data.computer?.stopped)
+    expect(stops).toHaveLength(1)
+    expect(JSON.stringify(stops)).not.toContain('outside the worker')
     expect(await use({ key: 'self-stop' })).toMatchObject({ phase: 'stopped' })
     await ownerPresses({
       key: 'self-stop',
