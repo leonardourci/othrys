@@ -7,6 +7,7 @@
 // windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
+// tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
@@ -746,8 +747,12 @@ async function serveAgent() {
         pid,
         window_id: window,
         tree_format: format,
+        full_output: isWhole,
       },
-    }) => format === 'elements' ? {
+    }) => isWhole ? {
+      ...answer({ texts: ['(tree is in structuredContent.tree_markdown)'] }),
+      structuredContent: { tree_markdown: read({ name: 'tree' }) },
+    } : format === 'elements' ? {
       ...answer({ texts: ['(tree is in structuredContent.elements)'] }),
       structuredContent: { elements: elements() },
     } : read({ name: 'locked' }) === undefined ? {

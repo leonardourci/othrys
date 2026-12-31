@@ -868,6 +868,46 @@ test(
 )
 
 test(
+  'a terminal with more text than one list shows its end, takes a command and hides no password prompt',
+  async () => {
+    const seq = ({ end }: { end: string }) => {
+      driver.write({
+        name: 'tree',
+        text: [
+          '- [0] AXWindow "ada — -zsh"',
+          '  - AXTextArea = "ada@mac ~ % cat list.md',
+          '- milk',
+          '- [2] eggs',
+          `${end}" (shell)`,
+          ' - [1] AXButton "Split pane"',
+        ].join('\n'),
+      })
+
+      return show({
+        app: 'Terminal',
+        rows: [
+          '- [0] AXWindow "ada — -zsh"',
+          '  - AXTextArea = "ada@mac ~ % cat list.md…',
+          CUT,
+        ],
+      })
+    }
+
+    const command = [
+      { insert: 'ls' },
+      ENTER,
+    ]
+    const { text } = await seq({ end: 'bread\nada@mac ~ %' })
+    expect(text).toContain('It ends with:\nada@mac ~ % cat list.md\n- milk\n- [2] eggs\nbread\nada@mac ~ %')
+    expect(text).toContain('Type a command with insert')
+    await expect(sent({ actions: command })).resolves.toBe(SENT)
+
+    await seq({ end: 'Password:' })
+    await expect(sent({ actions: command })).resolves.toBe('secret')
+  },
+)
+
+test(
   'a look through a query, or one that was cut, is checked against the window itself',
   async () => {
     const chat = ({ row }: { row: number }) => [
