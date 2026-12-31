@@ -16,7 +16,7 @@ import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
-import { checkSteps, type OnePress, type Refusal } from './rules.ts'
+import { checkSteps, terminalText, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
@@ -1266,12 +1266,17 @@ export function createComputerService({
       return answer({ text: isUnsettled ? withoutOthers({ text }) : use.closed })
     }
 
+    const takesCommands = use.whole && terminalText({ rows: use.rows }) !== undefined
+
     return {
       ...result,
-      content: result.content.map(part => part.text === undefined ? part : {
-        ...part,
-        text: withoutOthers({ text: part.text }),
-      }),
+      content: [
+        ...result.content.map(part => part.text === undefined ? part : {
+          ...part,
+          text: withoutOthers({ text: part.text }),
+        }),
+        ...takesCommands ? answer({ text: TOLD.terminal }).content : [],
+      ],
     }
   }
 

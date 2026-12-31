@@ -847,7 +847,8 @@ test(
         ' - [1] AXButton',
       ],
     })
-    await terminal({ text: 'Last login: today\nada@mac ~ %' })
+    const { text: seen } = await terminal({ text: 'Last login: today\nada@mac ~ %' })
+    expect(seen).toContain('Type a command with insert')
     await expect(sent({
       actions: [
         { insert: 'ls' },
@@ -858,6 +859,11 @@ test(
     await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
     await terminal({ text: 'ada@mac ~ % gh auth login\nPaste your authentication token:' })
     await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
+    const page = await show({
+      app: 'Google Chrome',
+      rows: [SHOP],
+    })
+    expect(page.text).not.toContain('Type a command')
   },
 )
 
