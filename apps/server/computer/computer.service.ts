@@ -9,8 +9,9 @@ import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolRes
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
-import { addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, withAddress } from './never-open.ts'
-import { neverOpenEntries } from './settings.ts'
+import { addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
+import { ownAddresses } from './running.ts'
+import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
@@ -26,6 +27,7 @@ const OWNERS_TURN_MS = 30 * 60_000
 const DRIVER_REST_MS = 60_000
 const VIEWER_REST_MS = 3_000
 const PICTURE_SIDE = 1400
+const PAGE_HEARS_MS = 2_000
 const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
@@ -120,6 +122,11 @@ export function createComputerService({
   const inTurn = oneAtATime()
   const inCalls = oneAtATime()
   let starting: Promise<void> | undefined
+  // KEEP: When an agent worked in a page of Othrys. What arrived from the page meanwhile may be its own words, not the owner's.
+  const typedInOthrys: {
+    from: string
+    to?: string
+  }[] = []
   let viewer: Promise<DriverLink> | undefined
   let viewing = 0
   let viewerRest: NodeJS.Timeout | undefined
@@ -616,6 +623,11 @@ export function createComputerService({
 
     const isPart = !use.whole && use.window !== undefined && steps.some(namesControl)
     const rows = isPart ? await rowsToldByWindow({ use }) : use.rows
+    const isOthrys = showsOthrys({
+      app: use.app?.name,
+      rows,
+      addresses: ownAddresses,
+    })
     const {
       refusal,
       said,
@@ -626,6 +638,7 @@ export function createComputerService({
       allowed: use.allowed,
       yes: yeses.get(keyOf(use)),
       whole: use.whole,
+      isOthrys,
     })
 
     if (refusal) {
@@ -696,7 +709,18 @@ export function createComputerService({
         throw new LinkClosed()
       }
 
-      return await send()
+      if (!isOthrys) {
+        return await send()
+      }
+
+      const typing: (typeof typedInOthrys)[number] = { from: new Date().toISOString() }
+      typedInOthrys.push(typing)
+
+      try {
+        return await send()
+      } finally {
+        typing.to = new Date(Date.now() + PAGE_HEARS_MS).toISOString()
+      }
     }
 
     const shown = steps.length && use.app ? await inTurn({
@@ -778,6 +802,10 @@ export function createComputerService({
       wide,
       asked: use.asks?.label === press ? use.asks.at : undefined,
       from: decisionFor(use).wordsFrom,
+      typedByAgent: ({ at }) => typedInOthrys.some(({
+        from,
+        to,
+      }) => at >= from && (to === undefined || at <= to)),
     })
 
     if (!message) {

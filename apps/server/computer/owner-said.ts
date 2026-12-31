@@ -191,6 +191,7 @@ export function ownerSaid({
   wide,
   asked,
   from = '',
+  typedByAgent,
 }: {
   titanId: string
   task: string
@@ -199,6 +200,7 @@ export function ownerSaid({
   wide: boolean
   asked?: string
   from?: string
+  typedByAgent({ at }: { at: string }): boolean
 }): Message | undefined {
   const { state } = loadTitan({ titanId })
   const card = state.cards[task]
@@ -236,7 +238,7 @@ export function ownerSaid({
       words,
     })
 
-    if (at < from || !isThere || DENIES.test(passage)) {
+    if (at < from || !isThere || DENIES.test(passage) || typedByAgent({ at })) {
       return false
     }
 

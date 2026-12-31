@@ -142,10 +142,13 @@ const holdsSecret = ({ row }: { row: Row }) => row.role === 'AXSecureTextField' 
 const isChat = ({
   app,
   rows,
+  isOthrys,
 }: {
   app?: string
   rows: Row[]
-}) => CHAT_APP.test(folded({ text: app }))
+  isOthrys: boolean
+}) => isOthrys
+  || CHAT_APP.test(folded({ text: app }))
   || CHAT_SITE.test(addressOf({ rows }) ?? '')
   || hidesAddress({
     app,
@@ -229,14 +232,16 @@ export function checkSteps({
   app,
   allowed,
   yes,
-  whole = true,
+  whole,
+  isOthrys,
 }: {
   steps: Step[]
   rows: Row[]
   app?: string
   allowed: OnePress[]
   yes?: WideYes
-  whole?: boolean
+  whole: boolean
+  isOthrys: boolean
 }): {
   refusal?: Refusal
   said: OnePress[]
@@ -288,6 +293,7 @@ export function checkSteps({
     const sends = isChat({
       app,
       rows,
+      isOthrys,
     })
 
     const isLineBreak = caret && MANY_LINES.test(caret.role) && !sends

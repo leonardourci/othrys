@@ -14,7 +14,7 @@ import { createComputerService } from '#computer/computer.service.ts'
 import { keepDriverCurrent } from '#computer/control.ts'
 import { computerRoute } from '#computer/relay.ts'
 import { tellOwner } from '#computer/tell-owner.ts'
-import { COMPUTER_PATH, computerUses, runningComputer } from '#computer/running.ts'
+import { COMPUTER_PATH, computerUses, ownAddresses, runningComputer } from '#computer/running.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -611,13 +611,22 @@ export async function startServer({
   const hosts = new Set<string>()
   const origins = new Set<string>()
   let allowedHosts = readSettings().settings.allowedHosts
-  const allowed = ({ req }: { req: IncomingMessage }) => allowedRequest({
-    host: req.headers.host,
-    origin: req.headers.origin,
-    hosts,
-    origins,
-    allowedHosts,
-  })
+
+  const allowed = ({ req }: { req: IncomingMessage }) => {
+    const isAllowed = allowedRequest({
+      host: req.headers.host,
+      origin: req.headers.origin,
+      hosts,
+      origins,
+      allowedHosts,
+    })
+
+    if (isAllowed && req.headers.host) {
+      ownAddresses.add(req.headers.host.toLowerCase())
+    }
+
+    return isAllowed
+  }
 
   const request = async ({
     req,

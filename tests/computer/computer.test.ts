@@ -568,6 +568,50 @@ test(
   },
 )
 
+test(
+  'what arrives while an agent works in a page of Othrys may be its own, so it is no word of the owner',
+  async () => {
+    const { computer } = await start({ key: 'in-othrys' })
+    await ownerWrites({
+      key: 'in-othrys',
+      text: 'You can confirm the booking for Friday',
+    })
+    driver.write({
+      name: 'address',
+      text: `127.0.0.1:${othrys.port()}/titan/${titan.id}`,
+    })
+    await computer.look()
+    driver.write({ name: 'hold' })
+    const typing = computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: 'You can confirm the booking now',
+          },
+        },
+      ],
+    })
+    await until({
+      what: 'the agent to type',
+      check: async () => (await use({ key: 'in-othrys' }))?.line === 'Types in “Name”',
+    })
+    await ownerWrites({
+      key: 'in-othrys',
+      text: 'You can confirm the booking now',
+    })
+    driver.clear()
+    await typing
+    await computer.look()
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
+    await expect(quoteOwner({
+      computer,
+      quote: 'confirm the booking now',
+    })).resolves.toMatchObject({ isError: true })
+    await expect(quoteOwner({
+      computer,
+      quote: 'confirm the booking for Friday',
+    })).resolves.toMatchObject({ isError: false })
   },
 )
 

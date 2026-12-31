@@ -9,6 +9,9 @@ import { computerOn } from './settings.ts'
 
 export const COMPUTER_PATH = /^\/api\/computer\/([^/]+)\/([^/]+)$/
 
+// KEEP: Every address this Othrys was reached at, so a window that shows it is known.
+export const ownAddresses = new Set<string>()
+
 export const runningComputer = {
   service: undefined as ComputerService | undefined,
   url: undefined as string | undefined,

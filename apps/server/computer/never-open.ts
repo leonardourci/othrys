@@ -108,6 +108,28 @@ export function addressOf({ rows }: { rows: Row[] }): string | undefined {
   return value === undefined ? undefined : hostOf({ text: value })
 }
 
+const OTHRYS_APP = /^othrys$/i
+
+// KEEP: A page of this Othrys, told by the addresses it was reached at. What is typed there is said in the owner's name.
+export const showsOthrys = ({
+  app = '',
+  rows,
+  addresses,
+}: {
+  app?: string
+  rows: Row[]
+  addresses: Set<string>
+}) => {
+  const [address = ''] = (addressField({ rows })?.value ?? '').trim().replace(
+    /^[a-z][a-z+.-]*:\/\//i,
+    '',
+  )
+    .toLowerCase()
+    .split(/[/?#]/)
+
+  return OTHRYS_APP.test(app) || addresses.has(address)
+}
+
 export const holdsSites = ({ entries }: { entries: string[] }) =>
   entries.some(entry => entry === BANKS || isSite({ entry }))
 
