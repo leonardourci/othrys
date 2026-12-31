@@ -1,7 +1,7 @@
 // Runs for: apps/server/messages, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat
-// Holds: each chat's composer shows the focus shortcut with the platform's label until it has focus or typed text, keeps it beside chips alone, keeps it in a narrow window and shows none on a touch screen. The caret is drawn right after the last letter typed past chips, wide and at phone size. Arrows, Shift+arrows, Backspace, Delete and a chip's × treat each chip as one unit, and an @ or / right after a chip opens its picker. The message keeps every chip's Markdown through copy, paste, cut, Undo, Redo and new lines; Undo reselects a cut, closes the @ picker, takes back a whole uploaded image, and takes back only a mention added from the menu even after an edit the browser announced but never made; a word still in composition enables Send. In Chromium and WebKit, wide and at phone size, Enter starts a new line on a touch screen and only Send sends, while a physical keyboard sends on Enter and starts a new line on Shift+Enter. Mention and skill lists open upward from the composer top in Chromium and WebKit, on desktop and touch screens, including the fixed-origin offset captured with the iPhone keyboard open; plain text opens no picker, and a tap or click still picks.
+// Holds: each chat's composer shows the focus shortcut with the platform's label until it has focus or typed text, keeps it beside chips alone, keeps it in a narrow window and shows none on a touch screen. The caret is drawn right after the last letter typed past chips, wide and at phone size. Arrows, Shift+arrows, Backspace, Delete and a chip's × treat each chip as one unit, and an @ or / right after a chip opens its picker. The message keeps every chip's Markdown through copy, paste, cut, Undo, Redo and new lines; Undo reselects a cut, closes the @ picker, takes back a whole uploaded image, and takes back only a mention added from the menu even after an edit the browser announced but never made; a word still in composition enables Send. In Chromium and WebKit, wide and at phone size, Enter starts a new line on a touch screen and only Send sends, while a physical keyboard sends on Enter and starts a new line on Shift+Enter. Mention and skill lists open upward from the composer top in Chromium and WebKit, on desktop and touch screens, including the fixed-origin offset captured with the iPhone keyboard open; plain text opens no picker, and a tap or click still picks. Each composer folds its model, account, effort and usage into one settings menu below 544 pixels of its own width, also inside a wide window and after resizing back, and keeps all of them reachable.
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { settingsPath } from '#settings/file.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -1073,14 +1073,6 @@ test(
       { exact: true },
     )
       .click()
-    const screenshots = join(
-      process.env.OTHRYS_HOME!,
-      'screenshots',
-    )
-    mkdirSync(
-      screenshots,
-      { recursive: true },
-    )
     const chats = [
       page.locator('[data-titan-workspace][data-active=true] .titan-chat'),
       page.getByRole(
@@ -1129,12 +1121,6 @@ test(
           await nextFrames({
             page,
             count: 2,
-          })
-          await composer.screenshot({
-            path: join(
-              screenshots,
-              `controls-${theme}-${chats.indexOf(chat)}-${width}.png`,
-            ),
           })
           const compact = width === 360
           const pickers = composer.locator('.titan-agent-pickers')

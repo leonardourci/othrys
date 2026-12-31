@@ -1,7 +1,7 @@
 import { createContext, type ComponentProps, type ReactNode } from 'react'
+import { Button } from '#web-shared/ui/controls.tsx'
 
 export const ComposerUsageContext = createContext<ReactNode>(null)
-import { Button } from '#web-shared/ui/controls.tsx'
 
 export function ComposerFrame({
   className = '',
