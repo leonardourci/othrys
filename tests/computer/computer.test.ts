@@ -5,8 +5,6 @@ import { readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-// eslint-disable-next-line othrys/test-determinism -- see the one use.
-import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { installDriver } from '#computer/driver.ts'
@@ -19,7 +17,11 @@ import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
 const LONG = 'a long text that a person can stop. '.repeat(100)
-const REST_OF_A_CONNECTION_MS = 3_500
+// KEEP: Longer than a connection that nobody uses stays open, at five milliseconds a letter.
+const LONG_BY_HAND = LONG.slice(
+  0,
+  900,
+)
 const CONFIRM = { click: { name: 'Confirm booking' } }
 const driver = fakeDriver()
 let othrys: Othrys
@@ -1463,32 +1465,29 @@ test(
       key: 'long-hands',
       action: 'take-over',
     })
-    driver.write({ name: 'hold' })
     const long = ownersHand({
       key: 'long-hands',
-      input: { text: LONG },
+      input: { text: LONG_BY_HAND },
     })
     await until({
-      what: 'the long text to be on its way',
-      check: () => driver.read({ name: 'asked' }) === 'type_text',
+      what: 'the first letters',
+      check: () => driver.read({ name: 'typed' }).length > 5,
     })
     const late = ownersHand({
       key: 'long-hands',
       input: { text: 'too late' },
     })
-
-    await delay(REST_OF_A_CONNECTION_MS)
     await ownerPresses({
       key: 'long-hands',
       action: 'give-back',
     })
-    driver.clear()
     await expect(long).resolves.toEqual({
       status: 200,
       refused: undefined,
     })
     await expect(late).resolves.toMatchObject({ status: 409 })
-    expect(driver.hands()).toMatchObject([{ text: LONG }])
+    expect(driver.read({ name: 'typed' })).toBe(LONG_BY_HAND)
+    expect(driver.hands()).toMatchObject([{ text: LONG_BY_HAND }])
   },
 )
 

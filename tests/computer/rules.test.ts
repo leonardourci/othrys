@@ -828,7 +828,7 @@ test(
     await expect(sent({ actions: [{ shortcut: 'constructor' }] })).resolves.toContain('unsupported shortcut')
     await expect(computer.look({ wait_ms: 'soon' })).resolves.toMatchObject({
       isError: true,
-      text: 'The driver did not take this call: invalid type: string, expected u64',
+      text: 'The driver did not take this call: Invalid program, nothing sent: invalid type: string "soon", expected u64',
     })
   },
 )

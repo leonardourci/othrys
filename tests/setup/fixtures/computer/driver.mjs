@@ -6,7 +6,7 @@
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
-// While slow exists there, it waits before it says what the Mac allows. In asked it notes that question, or which hand of the owner it was given.
+// While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
 // Like the real one it takes a view once, filters by query, and presses a control when a word of its label starts with the name.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -310,6 +310,16 @@ async function serveAgent() {
     return (exact ?? near)?.label
   }
 
+  const typeByLetter = async ({ text }) => {
+    for (const letter of text) {
+      appendFileSync(
+        at({ name: 'typed' }),
+        letter,
+      )
+      await delay(POLL_MS)
+    }
+  }
+
   const act = async ({ action }) => {
     while (existsSync(at({ name: 'hold' }))) {
       await delay(POLL_MS)
@@ -323,13 +333,7 @@ async function serveAgent() {
     const label = labelAt(target)
 
     if (text.length > LONG_TEXT) {
-      for (const letter of text) {
-        appendFileSync(
-          at({ name: 'typed' }),
-          letter,
-        )
-        await delay(POLL_MS)
-      }
+      await typeByLetter({ text })
     } else if (kind === 'type' && label) {
       fields = {
         ...fields,
@@ -349,13 +353,10 @@ async function serveAgent() {
   }
 
   const ownersHand = ({ name }) => async ({ given }) => {
-    writeFileSync(
-      at({ name: 'asked' }),
-      name,
-    )
+    const { text = '' } = given
 
-    while (existsSync(at({ name: 'hold' }))) {
-      await delay(POLL_MS)
+    if (text.length > LONG_TEXT) {
+      await typeByLetter({ text })
     }
 
     note({
@@ -429,7 +430,7 @@ async function serveAgent() {
       }
 
       if (!Number.isInteger(how.wait_ms ?? 0)) {
-        throw new Error('invalid type: string, expected u64')
+        throw new Error(`Invalid program, nothing sent: invalid type: string "${how.wait_ms}", expected u64`)
       }
 
       if (actions.some(({ shortcut = 'find' }) => !SHORTCUTS.includes(shortcut))) {
