@@ -41,13 +41,17 @@ An agent sees a window only when it is the agent's. Of all others Othrys tells i
 
 A window is the agent's when
 
-- it opened it. In a browser, a terminal, Finder and TextEdit an agent opens a window of its own behind yours, and keeps it over its turns;
+- it opened it with the tool `window`. In a browser, a terminal, Finder and TextEdit that one comes up behind yours, and the agent keeps it over its turns;
 - its task is about an open window and it named that one by words of its title;
 - the app has only that one and opens no second, such as Calculator or Activity Monitor.
 
 An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
 
-What a step opens belongs to the agent too, such as a link that opens a window. A window you open in the same app meanwhile does not.
+Selecting or launching an app opens no window. The agent opens its own with the tool `window`, and Othrys counts it as the agent's only when nobody can doubt it: exactly one window came up, none of yours went away, and you do not work in that app. A window that a step brings up, such as one a link opens, is nobody's until the agent names it by its title.
+
+In a tab bar of macOS, as Terminal, Finder and TextEdit have it, each tab is a window of its own and the bar shows the names of all. So of a window you named that shares its tab bar with others the agent gets nothing, until you move it out with Window → Move Tab to New Window. The tabs of a browser window belong to that window, and an agent whose task is about one sees their titles.
+
+What the driver says passes one place before an agent gets it. There the driver's list of windows, the menu bar with its Window menu, the name of the window that has the keyboard and a picture without a view of the agent's own window are taken out.
 
 An agent closes, minimizes and sizes only a window it opened. Closing or minimizing one of yours, and making any window full screen, needs your own words.
 

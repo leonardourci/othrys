@@ -6,8 +6,12 @@
 // Rows below one that begins with “⚠️ PARTIAL TREE” the driver did not even read: only a look with a query finds and presses them.
 // elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
 // windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own.
+// returns names a window that macOS brings back a few reads of the list later.
+// While a new window opens by Cmd+N, alongside names another that comes with it, tabbed makes it a tab that hides the ones before, and visited lets the owner switch to the app, which entered notes.
+// refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
+// scrambled is a list of apps that nobody can read.
 // tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
@@ -18,7 +22,7 @@
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
 // While opening exists there, a driver that shows its window for the two switches is not up yet.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
-// Like the real one it takes a view once, filters by query, and presses a control when a word of its label starts with the name.
+// Like the real one it takes a view once, filters by query (keeping the rows that a found one belongs to), and presses a control when a word of its label starts with the name.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, connect } from 'node:net'
 import { join } from 'node:path'
@@ -27,6 +31,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
 const LOOKS_BEFORE = 2
+const READS_BEFORE = 3
 const NOT_READ = '⚠️ PARTIAL TREE'
 const WINDOW_BUTTONS = [
   ' - [3] AXButton',
@@ -52,6 +57,40 @@ const at = ({ name }) => join(
   process.env.COMPUTER_FIXTURE,
   name,
 )
+
+const foundWithTheirParents = ({
+  lines,
+  terms,
+}) => {
+  const kept = new Set()
+
+  for (const [
+    found,
+    line,
+  ] of lines.entries()) {
+    if (terms.some(term => line.toLowerCase().includes(term))) {
+      kept.add(found)
+      let depth = Infinity
+
+      for (let above = found; depth && above >= 0; above -= 1) {
+        const [
+          , indent,
+        ] = /^(\s*)- (?:\[\d+\] )?AX/.exec(lines[above]) ?? []
+
+        if (indent !== undefined && indent.length < depth) {
+          kept.add(above)
+          depth = indent.length
+        }
+      }
+    }
+  }
+
+  return lines.filter((
+    _,
+    index,
+  ) => kept.has(index))
+}
+
 const read = ({ name }) => existsSync(at({ name })) ? readFileSync(
   at({ name }),
   'utf8',
@@ -200,6 +239,7 @@ async function serveAgent() {
   let view = 0
   let looksBefore
   let readsAll = false
+  let readsBefore = READS_BEFORE
   let fields = {}
   const say = ({ message }) => process.stdout.write(`${JSON.stringify({
     jsonrpc: '2.0',
@@ -405,15 +445,18 @@ async function serveAgent() {
       .slice(1)
     const cut = lines.findIndex(line => line.startsWith('Partial accessibility context'))
     readsAll = Boolean(terms)
-    const rows = lines.slice(
+    const whole = lines.slice(
       0,
-      cut === -1 || terms ? undefined : cut + 1,
+      cut === -1 ? undefined : cut + 1,
     )
-      .filter(row => !imageOnly && (!terms || terms.some(term => row.toLowerCase().includes(term))))
+    const rows = terms ? foundWithTheirParents({
+      lines,
+      terms,
+    }) : whole
 
     return [
       `Current view ${++view} · window ${shownWindow}`,
-      ...rows,
+      ...imageOnly ? [] : rows,
     ].join('\n')
   }
 
@@ -494,10 +537,32 @@ async function serveAgent() {
     const isNewWindow = name === 'press_key' && given.key === 'n' && given.modifiers?.includes('cmd')
 
     if (isNewWindow) {
+      const before = windowsNow().map(({ window_id: id }) => id)
       openWindow({
         title: 'New Tab',
         isBrowserWindow: true,
       })
+      const alongside = read({ name: 'alongside' })
+
+      if (alongside !== undefined) {
+        openWindow({ title: alongside })
+      }
+
+      if (read({ name: 'tabbed' }) !== undefined) {
+        keepWindows({
+          windows: windowsNow().map(window => before.includes(window.window_id) ? {
+            ...window,
+            is_on_screen: false,
+          } : window),
+        })
+      }
+
+      if (read({ name: 'visited' }) !== undefined) {
+        note({
+          name: 'entered',
+          line: 'here',
+        })
+      }
     }
 
     const { text = '' } = given
@@ -524,6 +589,14 @@ async function serveAgent() {
     scroll: ownersHand({ name: 'scroll' }),
     set_window_frame: ownersHand({ name: 'set_window_frame' }),
     list_windows: ({ given: { pid } }) => {
+      const returns = read({ name: 'returns' })
+      readsBefore = returns === undefined ? READS_BEFORE : readsBefore - 1
+
+      if (readsBefore === 0) {
+        rmSync(at({ name: 'returns' }))
+        openWindow({ title: returns })
+      }
+
       const windows = windowsNow().filter(window => window.pid === pid)
 
       return {
@@ -539,7 +612,7 @@ async function serveAgent() {
             name: appName(),
             pid: 1369,
             running: true,
-            active: isWorkedIn(),
+            active: isWorkedIn() || read({ name: 'entered' }) !== undefined,
             bundle_id: 'com.example.browser',
             launch_path: `/Applications/${appName()}.app`,
           },
@@ -627,7 +700,7 @@ async function serveAgent() {
       ]
       const list = recorded.apps.replace(
         /frontmost first: .*\. Selected/,
-        () => `frontmost first: ${JSON.stringify(apps)}. Selected`,
+        () => `frontmost first: ${read({ name: 'scrambled' }) ?? JSON.stringify(apps)}. Selected`,
       )
 
       return answer({ texts: [pid === undefined ? list : selected] })
@@ -700,6 +773,31 @@ async function serveAgent() {
 
         return answer({
           texts: [unsettled],
+          isError: true,
+        })
+      }
+
+      if (!actions.length && read({ name: 'interrupted' }) !== undefined) {
+        rmSync(at({ name: 'interrupted' }))
+        const { window_id: other } = windowsNow()[0]
+
+        return answer({
+          texts: [`Window ${other} (read only). Use {} if further input is needed.`],
+          picture: true,
+        })
+      }
+
+      const refuses = read({ name: 'refuses' })
+
+      if (actions.length && refuses !== undefined) {
+        rmSync(at({ name: 'refuses' }))
+
+        return answer({
+          texts: [
+            `0/${actions.length} OK, ${actions.length - 1} unattempted. Check effects before retrying.`,
+            `1. ${Object.keys(actions[0])[0]} error: ${refuses}`,
+            seen(how),
+          ],
           isError: true,
         })
       }
@@ -808,7 +906,7 @@ async function serveAgent() {
       const windowsChanged = JSON.stringify(before) !== JSON.stringify(known)
       const popsUp = Boolean(stopped) || read({ name: 'popup' }) !== undefined && how.window === undefined
 
-      return answer({
+      const told = answer({
         texts: [
           ...actions.length ? [stopped || recorded.sent] : [],
           ...windowsChanged ? [`Windows: ${listNow()}`] : [],
@@ -823,6 +921,11 @@ async function serveAgent() {
         isError: Boolean(stopped),
         picture: true,
       })
+
+      return {
+        ...told,
+        ...JSON.parse(read({ name: 'aside' }) ?? '{}'),
+      }
     },
     bring_to_front: ({ given: { window_id: window } }) => {
       writeFileSync(

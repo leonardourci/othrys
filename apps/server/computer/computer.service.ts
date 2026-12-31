@@ -11,7 +11,7 @@ import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolRes
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
-import { ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
+import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
@@ -19,10 +19,11 @@ import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
-import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
+import { appNamed, appsIn, appsWithoutTitles, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
 import { quoted, stepWords } from './words.ts'
 
 const WAIT_FOR_WINDOW_MS = 45_000
@@ -35,9 +36,13 @@ const PAGE_HEARS_MS = 2_000
 const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
-const CUT_LIST = 'Partial accessibility context'
+const TAB_ROLE = 'AXRadioButton'
+const TAB_SUBROLE = 'AXTabButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
+const WINDOWS_SETTLED_MS = 600
+const WINDOWS_SETTLE_WITHIN_MS = 6_000
+const WITHOUT_EARLIER_PICTURES = { replay: undefined }
 const WINDOW_GONE = 'window outside authorized app'
 const UNSETTLED = 'Windows are still changing. Observe again before continuing.'
 const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
@@ -142,6 +147,22 @@ const viewOf = ({ result }: { result: ToolResult }) => {
 
   return view === undefined ? undefined : Number(view)
 }
+
+const askForItsWindow = async ({
+  link,
+  args,
+  stepped,
+}: {
+  link: DriverLink
+  args: AskedOfDriver
+  stepped?({ done }: { done: number }): void
+}): Promise<ToolResult> => ofItsWindow({
+  result: await link.tool({
+    name: 'computer',
+    args,
+    stepped,
+  }),
+})
 
 export type ComputerService = ReturnType<typeof createComputerService>
 
@@ -385,8 +406,7 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
-  // KEEP: Opened by the agent or by its step, not named by it.
-  const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
+  const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
   const addOwn = ({
@@ -425,57 +445,43 @@ export function createComputerService({
   const hasKeyboard = async ({ pid }: { pid: number }): Promise<boolean> =>
     (await appsNow()).some(app => app.active && app.pid === pid)
 
-  // KEEP: Chrome makes windows that nobody sees before the one it opens, and throws them away again.
-  const openedSince = async ({
-    pid,
-    before,
-  }: {
-    pid: number
-    before: AppWindow[]
-  }): Promise<number | undefined> => {
-    const known = new Set(before.map(({ window_id: window }) => window))
-    const deadline = Date.now() + WINDOW_OPENS_MS
+  // KEEP: A browser makes windows nobody sees before the one it opens, and an app that just started brings the ones of before back one by one. So the list counts once it stays the same for a while.
+  const shownWindows = async ({ pid }: { pid: number }): Promise<number[]> => {
+    const read = async () => (await windowsOf({ pid }))
+      .filter(({ is_on_screen: isShown }) => isShown)
+      .map(({ window_id: window }) => window)
+      .sort((
+        a,
+        b,
+      ) => a - b)
+    const deadline = Date.now() + WINDOWS_SETTLE_WITHIN_MS
+    let shown = await read()
+    let since = Date.now()
 
-    while (Date.now() < deadline) {
-      const [
-        opened,
-        ...others
-      ] = (await windowsOf({ pid })).filter(({
-        window_id: window,
-        is_on_screen: isShown,
-      }) => isShown && !known.has(window))
-
-      if (opened) {
-        return others.length ? undefined : opened.window_id
-      }
-
+    while (Date.now() - since < WINDOWS_SETTLED_MS && Date.now() < deadline) {
       await delay(WINDOW_POLL_MS)
+      const now = await read()
+
+      if (!isDeepStrictEqual(
+        now,
+        shown,
+      )) {
+        shown = now
+        since = Date.now()
+      }
     }
 
-    return undefined
+    return shown
   }
 
-  // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
-  const openWindow = async ({ use }: { use: Use }): Promise<string | undefined> => {
-    const { app } = use
-
-    if (!app || !opensWindows({ app: app.name })) {
-      return TOLD.opensNone
-    }
-
-    const { pid } = app
-    const before = await windowsOf({ pid })
-    const shown = before.filter(({ is_on_screen: isShown }) => isShown)
-
-    if (!shown.length) {
-      return TOLD.hiddenApp
-    }
-
-    if (await hasKeyboard({ pid })) {
-      return TOLD.ownerWorksHere
-    }
-
-    for (const { window_id: window } of shown) {
+  const pressForWindow = async ({
+    pid,
+    shown,
+  }: {
+    pid: number
+    shown: number[]
+  }): Promise<void> => {
+    for (const window of shown) {
       const { isError } = await askViewer({
         name: 'press_key',
         args: {
@@ -490,17 +496,57 @@ export function createComputerService({
       })
 
       if (!isError) {
-        break
+        return
       }
     }
+  }
 
-    const window = await openedSince({
+  // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
+  const openWindow = async ({ use }: { use: Use }): Promise<string | undefined> => {
+    const { app } = use
+
+    if (!app || !opensWindows({ app: app.name })) {
+      return TOLD.opensNone
+    }
+
+    const { pid } = app
+    const before = await shownWindows({ pid })
+
+    if (!before.length) {
+      return TOLD.hiddenApp
+    }
+
+    if (await hasKeyboard({ pid })) {
+      return TOLD.ownerWorksHere
+    }
+
+    await pressForWindow({
       pid,
-      before,
+      shown: before,
     })
+    const deadline = Date.now() + WINDOW_OPENS_MS
+    let after = await shownWindows({ pid })
+
+    while (after.every(window => before.includes(window)) && Date.now() < deadline) {
+      after = await shownWindows({ pid })
+    }
+
+    const [
+      window,
+      ...others
+    ] = after.filter(window => !before.includes(window))
 
     if (window === undefined) {
       return TOLD.didNotOpen
+    }
+
+    // KEEP: A window that hides another one opened as its tab, and a tab bar names every window in it.
+    if (before.some(known => !after.includes(known))) {
+      return TOLD.openedAsTab
+    }
+
+    if (others.length || await hasKeyboard({ pid })) {
+      return TOLD.notSureWhose
     }
 
     addOwn({
@@ -516,11 +562,9 @@ export function createComputerService({
   const windowToStartWith = async ({
     use,
     isFresh,
-    wantsOwn,
   }: {
     use: Use
     isFresh: boolean
-    wantsOwn: boolean
   }): Promise<string | undefined> => {
     const { app } = use
 
@@ -530,26 +574,24 @@ export function createComputerService({
 
     const windows = await windowsOf(app)
     const own = windows.findLast(({ window_id: window }) => ownWindows.get(keyOf(use))?.has(window))
-    const shown = windows.filter(({ is_on_screen: isShown }) => isShown)
-    const canOpenOwn = opensWindows({ app: app.name })
-    const [only] = shown.length === 1 && !canOpenOwn ? shown : []
-    use.window = (own ?? only)?.window_id
 
-    if (only && isFresh) {
+    if (own || opensWindows({ app: app.name })) {
+      use.window = own?.window_id
+
+      return own ? undefined : TOLD.noWindow
+    }
+
+    const shown = await shownWindows(app)
+    use.window = shown.length === 1 ? shown[0] : undefined
+
+    if (use.window !== undefined && isFresh) {
       addOwn({
         use,
-        window: only.window_id,
+        window: use.window,
       })
     }
 
-    if (use.window !== undefined) {
-      return undefined
-    }
-
-    return wantsOwn && canOpenOwn ? await inTurn({
-      key: app.pid,
-      run: () => openWindow({ use }),
-    }) : TOLD.noWindow
+    return use.window === undefined ? TOLD.noWindow : undefined
   }
 
   // KEEP: A running app is only selected. Asked to open again it would bring back the windows its owner hid.
@@ -632,7 +674,7 @@ export function createComputerService({
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      return result
+      return ofItsWindow({ result })
     }
 
     turns.free({ by: keyOf(use) })
@@ -654,7 +696,6 @@ export function createComputerService({
     const missing = await windowToStartWith({
       use,
       isFresh,
-      wantsOwn: asked.launch !== undefined,
     })
 
     return answer({
@@ -671,7 +712,7 @@ export function createComputerService({
     size: unknown
   }): Promise<ToolResult> => {
     const wanted = readSize({ size })
-    const own = isOwnWindow({ use }) && use.app
+    const own = isOpenedByAgent({ use }) && use.app
       ? (await windowsOf(use.app)).find(({ window_id: window }) => window === use.window)
       : undefined
 
@@ -694,16 +735,18 @@ export function createComputerService({
       height,
     ] = wanted
 
-    return await askViewer({
-      name: 'set_window_frame',
-      args: {
-        pid: use.app?.pid,
-        window_id: use.window,
-        x: own.bounds.x,
-        y: own.bounds.y,
-        width,
-        height,
-      },
+    return ofItsWindow({
+      result: await askViewer({
+        name: 'set_window_frame',
+        args: {
+          pid: use.app?.pid,
+          window_id: use.window,
+          x: own.bounds.x,
+          y: own.bounds.y,
+          width,
+          height,
+        },
+      }),
     })
   }
 
@@ -924,19 +967,6 @@ export function createComputerService({
   const isStillOpen = async ({ use }: { use: Use }): Promise<boolean> => use.app !== undefined
     && (await windowsOf(use.app)).some(({ window_id: window }) => window === use.window)
 
-  // KEEP: The driver shows a window that opened, and after one closed the one that is left. A window counts as the agent's when its own steps opened it, and not while the owner works in that app.
-  const isOpenedByIt = async ({
-    use,
-    window,
-    before,
-  }: {
-    use: Use
-    window: number
-    before?: AppWindow[]
-  }): Promise<boolean> => before !== undefined && use.app !== undefined
-    && !before.some(({ window_id: known }) => known === window)
-    && !await hasKeyboard(use.app)
-
   const inItsPage = async ({
     use,
     link,
@@ -948,8 +978,8 @@ export function createComputerService({
     args?: Record<string, unknown>
     receipt?: string
   }): Promise<ToolResult | undefined> => {
-    const page = await link.tool({
-      name: 'computer',
+    const page = await askForItsWindow({
+      link,
       args: {
         window: use.window,
         ...query === undefined ? {} : { query },
@@ -965,19 +995,17 @@ export function createComputerService({
     }
   }
 
-  // KEEP: A browser opens small windows of its own, such as a list of suggestions, and the driver then shows those. The agent stays in its page.
+  // KEEP: The driver shows whatever window came up last. Whose it is nobody can tell, so the agent stays in its own and names another one by its title.
   const inItsWindow = async ({
     use,
     link,
     result,
     args,
-    before,
   }: {
     use: Use
     link: DriverLink
     result: ToolResult
     args: Record<string, unknown>
-    before?: AppWindow[]
   }): Promise<ToolResult> => {
     const text = textOf({ result })
     const window = windowOf({ result })
@@ -990,26 +1018,12 @@ export function createComputerService({
       return result
     }
 
-    const isSmall = hidesAddress({
-      app: use.app?.name,
-      rows: readRows({ text }),
-    })
-    const isOpened = !isSmall && await isOpenedByIt({
-      use,
-      window,
-      before,
-    })
-
-    if (isOpened) {
-      addOwn({
-        use,
-        window,
-      })
-
-      return result
-    }
-
-    const receipt = receiptOf({ text })
+    const isTitled = use.app !== undefined && (await windowsOf(use.app))
+      .some(({
+        window_id: shown,
+        title,
+      }) => shown === window && title)
+    const receipt = `${receiptOf({ text })}${isTitled ? TOLD.anotherCame : ''}`
     const page = await inItsPage({
       use,
       link,
@@ -1075,8 +1089,8 @@ export function createComputerService({
         return latest
       }
 
-      latest = await link.tool({
-        name: 'computer',
+      latest = await askForItsWindow({
+        link,
         args: {
           ...asked,
           view,
@@ -1135,8 +1149,8 @@ export function createComputerService({
     }
 
     if (at && use.typedAddressWindow === use.window) {
-      await link.tool({
-        name: 'computer',
+      await askForItsWindow({
+        link,
         args: {
           view: at.view,
           actions: [
@@ -1313,6 +1327,22 @@ export function createComputerService({
     return (structuredContent?.elements ?? []) as Element[]
   }
 
+  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all, also in the picture. The tabs of a browser belong to its one window.
+  const sharesTabBar = async ({ use }: { use: Use }): Promise<boolean> => {
+    const listsNoTab = use.whole && !use.rows.some(({ role }) => role === TAB_ROLE)
+
+    if (!use.app || isBrowser({ app: use.app.name }) || listsNoTab) {
+      return false
+    }
+
+    const buttons = await elementsOf({
+      use,
+      query: TAB_ROLE,
+    })
+
+    return buttons.filter(({ subrole }) => subrole === TAB_SUBROLE).length > 1
+  }
+
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
     const addressBelowLongPage = use.rows.find(row => row === use.addressBelowLongPage)
     const rows = confirmedByWindow({
@@ -1427,7 +1457,7 @@ export function createComputerService({
       whole: use.whole,
       terminal: use.wholeTerminal,
       isOthrys,
-      isOwnWindow: isOwnWindow({ use }),
+      isOwnWindow: isOpenedByAgent({ use }),
     })
 
     if (refusal) {
@@ -1472,12 +1502,13 @@ export function createComputerService({
     const lookedAt = isLook ? { window: asksFor } : {}
     const asked: AskedOfDriver = {
       ...args,
+      ...WITHOUT_EARLIER_PICTURES,
       ...lookedAt,
       ...query ? { query } : {},
       ...actions,
     }
-    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => link.tool({
-      name: 'computer',
+    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => askForItsWindow({
+      link,
       args: asked,
       stepped: ({ done }) => {
         const step = steps[done]
@@ -1540,15 +1571,10 @@ export function createComputerService({
       }
     }
 
-    let before: AppWindow[] | undefined
     const { app } = use
     const shown = steps.length && app ? await inTurn({
       key: app.pid,
-      run: async () => {
-        before = await windowsOf(app)
-
-        return await sendInTurn()
-      },
+      run: sendInTurn,
     }) : await send()
 
     if (!shown) {
@@ -1561,7 +1587,6 @@ export function createComputerService({
       link,
       result: shown,
       args: asked,
-      before,
     })
     const typed = {
       steps,
@@ -1591,10 +1616,6 @@ export function createComputerService({
       throw new LinkClosed()
     }
 
-    const withoutOthers = ({ text }: { text: string }) => onlyTheirWindows({
-      text,
-      isTheirs: isTheirs({ use }),
-    })
     const text = textOf({ result })
 
     if (text.endsWith(TOLD.windowGone)) {
@@ -1628,6 +1649,10 @@ export function createComputerService({
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
 
+    if (!use.closed && args.stop !== true && await sharesTabBar({ use })) {
+      use.closed = TOLD.sharesTabBar
+    }
+
     if (args.stop === true) {
       turns.free({ by: keyOf(use) })
       use.app = undefined
@@ -1646,7 +1671,7 @@ export function createComputerService({
       const isUnsettled = use.rows.length === 0 && text.includes('Observe again before continuing')
       use.rows = []
 
-      return answer({ text: isUnsettled ? withoutOthers({ text }) : use.closed })
+      return answer({ text: isUnsettled ? text : use.closed })
     }
 
     const listed = query ? undefined : readTerminal({ text })
@@ -1675,10 +1700,7 @@ export function createComputerService({
     return {
       ...result,
       content: [
-        ...result.content.map(part => part.text === undefined ? part : {
-          ...part,
-          text: withoutOthers({ text: part.text }),
-        }),
+        ...result.content,
         ...added.map(text => ({
           type: 'text',
           text,
@@ -1967,7 +1989,11 @@ export function createComputerService({
         ms: performance.now() - started,
       })
 
-      return result
+      // KEEP: Fields beside the content, such as structuredContent, may hold windows too, and some agents show them.
+      return {
+        content: result.content,
+        isError: result.isError,
+      }
     } catch (error) {
       if (error instanceof LinkClosed) {
         return answer({ text: heldBecause(use) ?? TOLD.lost })
