@@ -1204,6 +1204,7 @@ test(
           expect.soft(await visibleTitle.evaluate(
             element => element.getBoundingClientRect().width,
           )).toBeGreaterThan(0)
+          await line.scrollIntoViewIfNeeded()
           await page.screenshot({
             path: join(
               pictures,
