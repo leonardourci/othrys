@@ -83,7 +83,13 @@ export function trueActor({
 
   const signsAsOwner = OWNER_ACTORS.includes(actor ?? '')
 
-  return signsAsOwner && isAgent({ env }) ? env.OTHRYS_ACTOR ?? `worker:${env.OTHRYS_TASK}` : actor
+  if (!signsAsOwner || !isAgent({ env })) {
+    return actor
+  }
+
+  const named = env.OTHRYS_ACTOR !== undefined && !OWNER_ACTORS.includes(env.OTHRYS_ACTOR)
+
+  return named ? env.OTHRYS_ACTOR : `worker:${env.OTHRYS_TASK}`
 }
 
 export const requestCwd = (): string => current.getStore()?.cwd ?? process.cwd()
