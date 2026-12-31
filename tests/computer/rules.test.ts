@@ -998,9 +998,17 @@ test(
         '- [1] AXStaticText = "Balance 1.234,56"',
         '- [2] AXButton "Next"',
         CUT,
+        '⚠️ PARTIAL TREE: the budget ran out',
         `- [90] AXTextField "smart search field" = "${address}"`,
       ],
     })
+    const go = [
+      type({
+        row: 90,
+        value: 'news.example',
+      }),
+      ENTER,
+    ]
     const seen = await page({ address: 'news.example/long' })
     expect(seen).toMatchObject({
       isError: false,
@@ -1008,15 +1016,20 @@ test(
       pictures: 1,
     })
     await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe(SENT)
+    await expect(sent({ actions: go })).resolves.toBe(SENT)
     await expect(sent({
-      actions: [
-        type({
-          row: 90,
-          value: 'news.example',
-        }),
-        ENTER,
-      ],
+      actions: go.slice(
+        0,
+        1,
+      ),
     })).resolves.toBe(SENT)
+    await expect(sent({ actions: go })).resolves.toBe(SENT)
+    expect(driver.steps().slice(-3)
+      .map(({ kind }) => kind)).toEqual([
+      'set',
+      'type',
+      'key',
+    ])
 
     const closed = await page({ address: 'app.nubank.com.br/conta' })
     expect(closed).toMatchObject({

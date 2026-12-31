@@ -66,6 +66,8 @@ interface Use {
   page?: string
   // KEEP: The window whose address field still holds what the agent typed.
   addressLeft?: number
+  // KEEP: The address field of a page that is too long for one list.
+  addressBelow?: Row
   whole: boolean
   query?: string
   closed?: string
@@ -1085,8 +1087,9 @@ export function createComputerService({
     return latest
   }
 
-  // KEEP: What is typed there is added to what the agent left, while a call of its own empties the field in every browser tried. The rows may have other numbers after it.
-  const overWhatWasLeft = async ({
+  // KEEP: What is typed there is added to what the agent left, while a call of its own empties the field in every browser tried.
+  // The driver knows only the rows of its last look, so the field below a long page needs one of its own.
+  const inFrontOfAddress = async ({
     use,
     link,
     asked,
@@ -1097,50 +1100,61 @@ export function createComputerService({
     asked: AskedOfDriver
     rows: Row[]
   }): Promise<AskedOfDriver> => {
-    await link.tool({
-      name: 'computer',
-      args: {
-        view: asked.view,
-        actions: [
-          {
-            set: {
-              row: addressField({ rows })?.row,
-              value: '',
-            },
-          },
-        ],
-      },
-    })
-    const page = await inItsPage({
-      use,
-      link,
-    })
+    const lookAtIt = async () => {
+      const result = await inItsPage({
+        use,
+        link,
+        args: { query: ADDRESS_QUERY },
+      })
 
-    if (!page) {
-      return asked
+      if (!result) {
+        return undefined
+      }
+
+      const row = addressField({ rows: readRows({ text: textOf({ result }) }) })?.row
+
+      return row === undefined ? undefined : {
+        view: viewOf({ result }),
+        row,
+      }
     }
 
-    const address = await addressCutOff({
-      use,
-      result: page,
-    }) ?? ''
-    const field = addressField({
-      rows: [
-        ...readRows({ text: textOf({ result: page }) }),
-        ...readRows({ text: address }),
-      ],
-    })
+    let at: {
+      view?: unknown
+      row?: number
+    } | undefined = use.addressBelow ? await lookAtIt() : {
+      view: asked.view,
+      row: addressField({ rows })?.row,
+    }
 
-    return {
+    if (at && use.addressLeft === use.window) {
+      await link.tool({
+        name: 'computer',
+        args: {
+          view: at.view,
+          actions: [
+            {
+              set: {
+                row: at.row,
+                value: '',
+              },
+            },
+          ],
+        },
+      })
+      at = await lookAtIt()
+    }
+
+    return at ? {
       ...asked,
-      view: viewOf({ result: page }),
-      actions: asked.actions?.map(action => action.type && field ? {
+      view: at.view,
+      actions: asked.actions?.map(action => action.type ? {
         type: {
           ...action.type,
-          row: field.row,
+          row: at.row,
         },
       } : action),
-    }
+    } : asked
   }
 
   // KEEP: Right after Enter a browser still shows the page before, or for a moment none.
@@ -1254,13 +1268,27 @@ export function createComputerService({
     return (structuredContent?.elements ?? []) as Element[]
   }
 
-  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => confirmedByWindow({
-    rows: use.rows,
-    elements: await elementsOf({
-      use,
-      query: use.query,
-    }),
-  })
+  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
+    const { addressBelow } = use
+    const rows = confirmedByWindow({
+      rows: use.rows.filter(row => row !== addressBelow),
+      elements: await elementsOf({
+        use,
+        query: use.query,
+      }),
+    })
+
+    return addressBelow ? [
+      ...rows,
+      ...confirmedByWindow({
+        rows: [addressBelow],
+        elements: await elementsOf({
+          use,
+          query: ADDRESS_QUERY,
+        }),
+      }),
+    ] : rows
+  }
 
   // KEEP: Safari lists its address after the page, so a long page cuts it off.
   const addressCutOff = async ({
@@ -1414,11 +1442,12 @@ export function createComputerService({
     })
 
     const send = async () => {
-      const mustEmpty = use.addressLeft === use.window && typesOnlyAddress({
+      const isApart = use.addressBelow !== undefined || use.addressLeft === use.window
+      const typesAddress = isApart && typesOnlyAddress({
         steps,
         rows,
       })
-      const sent = mustEmpty ? await overWhatWasLeft({
+      const sent = typesAddress ? await inFrontOfAddress({
         use,
         link,
         asked,
@@ -1526,9 +1555,10 @@ export function createComputerService({
     }
 
     use.window = windowOf({ result }) ?? use.window
+    use.addressBelow = readRows({ text: address })[0]
     use.rows = [
       ...readRows({ text }),
-      ...readRows({ text: address }),
+      ...use.addressBelow ? [use.addressBelow] : [],
     ]
     use.page = query ? use.page : pageIn(use)
 
