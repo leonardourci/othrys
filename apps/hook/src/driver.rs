@@ -29,7 +29,7 @@ pub fn check(payload: &[u8]) -> Outcome {
 fn starts_driver(command: &str) -> bool {
     command
         .split(['\n', ';', '|', '&', '(', '`'])
-        .any(|part| part_starts_driver(part))
+        .any(part_starts_driver)
 }
 
 fn part_starts_driver(part: &str) -> bool {
