@@ -6,18 +6,19 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
+import { leavesAddress, opensAddress, pageIn, stoppedInAddress, typesOnlyAddress } from './address.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
-import { addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
+import { ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
@@ -40,7 +41,15 @@ const WINDOW_POLL_MS = 150
 const WINDOW_GONE = 'window outside authorized app'
 const UNSETTLED = 'Windows are still changing. Observe again before continuing.'
 const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
+const SHOWN_VIEW = /^Current view (\d+)/m
+const PAGE_COMES_MS = 4_000
+const PAGE_POLL_MS = 300
 const SHOWN_OF_TERMINAL = 2_000
+
+interface AskedOfDriver extends Record<string, unknown> {
+  view?: unknown
+  actions?: Record<string, unknown>[]
+}
 
 const OTHER_WINDOW_IN_FRONT = 'Another window of this app is in front on the Mac, and what you type would land there. Press “Open on the Mac” first'
 
@@ -55,6 +64,9 @@ interface Use {
   }
   window?: number
   rows: Row[]
+  pageName?: string
+  typedAddressWindow?: number
+  addressBelowLongPage?: Row
   whole: boolean
   // KEEP: The text of a terminal, read to its end, also when the list of its window was cut.
   terminal?: Row
@@ -105,6 +117,12 @@ const textOf = ({ result }: { result: ToolResult }) => result.content
   .filter(text => text !== undefined)
   .join('\n')
 
+const receiptOf = ({ text }: { text: string }) => {
+  const [receipt = ''] = text.split(/^(?:Windows:|Current view)/m)
+
+  return receipt
+}
+
 const windowOf = ({ result }: { result: ToolResult }) => {
   const live = result._meta?.[LIVE] as { window?: unknown } | undefined
 
@@ -118,6 +136,12 @@ const forgetView = ({ use }: { use: Use }) => {
   use.whole = false
   use.terminal = undefined
   use.closed = undefined
+}
+
+const viewOf = ({ result }: { result: ToolResult }) => {
+  const view = SHOWN_VIEW.exec(textOf({ result }))?.[1]
+
+  return view === undefined ? undefined : Number(view)
 }
 
 export type ComputerService = ReturnType<typeof createComputerService>
@@ -816,9 +840,11 @@ export function createComputerService({
   const onlyItsAddress = ({
     use,
     text,
+    isError,
   }: {
     use: Use
     text: string
+    isError: boolean
   }): ToolResult => {
     const field = addressField(use)
     const lines = text.split('\n')
@@ -831,11 +857,12 @@ export function createComputerService({
 
     return answer({
       text: [
+        receiptOf({ text }),
         TOLD.emptyAddress,
         SHOWN_WINDOW.exec(text)?.[0],
         ...use.rows.map(({ row }) => lines.find(line => line.trimStart().startsWith(`- [${row}] `))),
-      ].join('\n'),
-      isError: false,
+      ].filter(Boolean).join('\n'),
+      isError,
     })
   }
 
@@ -911,6 +938,34 @@ export function createComputerService({
     && !before.some(({ window_id: known }) => known === window)
     && !await hasKeyboard(use.app)
 
+  const inItsPage = async ({
+    use,
+    link,
+    args: { query } = {},
+    receipt = '',
+  }: {
+    use: Use
+    link: DriverLink
+    args?: Record<string, unknown>
+    receipt?: string
+  }): Promise<ToolResult | undefined> => {
+    const page = await link.tool({
+      name: 'computer',
+      args: {
+        window: use.window,
+        ...query === undefined ? {} : { query },
+      },
+    })
+
+    return page.isError || windowOf({ result: page }) !== use.window ? undefined : {
+      ...page,
+      content: [
+        ...answer({ text: receipt }).content,
+        ...page.content,
+      ],
+    }
+  }
+
   // KEEP: A browser opens small windows of its own, such as a list of suggestions, and the driver then shows those. The agent stays in its page.
   const inItsWindow = async ({
     use,
@@ -955,26 +1010,18 @@ export function createComputerService({
       return result
     }
 
-    const page = await link.tool({
-      name: 'computer',
-      args: {
-        window: use.window,
-        ...args.query === undefined ? {} : { query: args.query },
-      },
+    const receipt = receiptOf({ text })
+    const page = await inItsPage({
+      use,
+      link,
+      args,
+      receipt,
     })
-    const [receipt = ''] = text.split(/^(?:Windows:|Current view)/m)
 
-    if (!page.isError && windowOf({ result: page }) === use.window) {
+    if (page) {
       return {
         ...page,
         isError: result.isError,
-        content: [
-          {
-            type: 'text',
-            text: receipt,
-          },
-          ...page.content,
-        ],
       }
     }
 
@@ -982,6 +1029,204 @@ export function createComputerService({
       text: `${receipt}${await isStillOpen({ use }) ? UNSETTLED : TOLD.windowGone}`,
       isError: result.isError,
     })
+  }
+
+  // KEEP: Goes on by itself only while everything left is typed into the address field, and not once the owner works in that app: then its keys go to them.
+  const typeOn = async ({
+    use,
+    link,
+    result,
+    asked,
+    steps,
+    rows,
+  }: {
+    use: Use
+    link: DriverLink
+    result: ToolResult
+    asked: AskedOfDriver
+    steps: Step[]
+    rows: Row[]
+  }): Promise<ToolResult> => {
+    const doneIn = ({
+      result,
+      from,
+    }: {
+      result: ToolResult
+      from: number
+    }) => stoppedInAddress({
+      text: textOf({ result }),
+      steps,
+      rows,
+      from,
+    })
+    let latest = result
+    let done = doneIn({
+      result,
+      from: 0,
+    })
+
+    while (done !== undefined && use.app && !await hasKeyboard(use.app)) {
+      const page = await inItsPage({
+        use,
+        link,
+      })
+      const view = page && viewOf({ result: page })
+
+      if (view === undefined || !isLive({ use })) {
+        return latest
+      }
+
+      latest = await link.tool({
+        name: 'computer',
+        args: {
+          ...asked,
+          view,
+          actions: asked.actions?.slice(done),
+        },
+      })
+      done = doneIn({
+        result: latest,
+        from: done,
+      })
+    }
+
+    return latest
+  }
+
+  // KEEP: What is typed there is added to what the agent left, while a call of its own empties the field in every browser tried.
+  // The driver knows only the rows of its last look, so the field below a long page needs one of its own.
+  const inFrontOfAddress = async ({
+    use,
+    link,
+    asked,
+    steps,
+    rows,
+  }: {
+    use: Use
+    link: DriverLink
+    asked: AskedOfDriver
+    steps: Step[]
+    rows: Row[]
+  }): Promise<AskedOfDriver> => {
+    const lookAtIt = async () => {
+      const result = await inItsPage({
+        use,
+        link,
+        args: { query: ADDRESS_QUERY },
+      })
+
+      if (!result) {
+        return undefined
+      }
+
+      const row = addressField({ rows: readRows({ text: textOf({ result }) }) })?.row
+
+      return row === undefined ? undefined : {
+        view: viewOf({ result }),
+        row,
+      }
+    }
+
+    let at: {
+      view?: unknown
+      row?: number
+    } | undefined = use.addressBelowLongPage ? await lookAtIt() : {
+      view: asked.view,
+      row: addressField({ rows })?.row,
+    }
+
+    if (at && use.typedAddressWindow === use.window) {
+      await link.tool({
+        name: 'computer',
+        args: {
+          view: at.view,
+          actions: [
+            {
+              set: {
+                row: at.row,
+                value: '',
+              },
+            },
+          ],
+        },
+      })
+      at = await lookAtIt()
+    }
+
+    if (!at) {
+      return asked
+    }
+
+    const {
+      view,
+      row,
+    } = at
+
+    return {
+      ...asked,
+      view,
+      actions: asked.actions?.map((
+        action,
+        index,
+      ) => {
+        const step = steps[index]
+
+        if (!step?.target) {
+          return action
+        }
+
+        const content = action[step.kind] as Record<string, unknown>
+
+        return {
+          [step.kind]: {
+            ...content,
+            row,
+          },
+        }
+      }),
+    }
+  }
+
+  // KEEP: Right after Enter a browser still shows the page before, or for a moment none.
+  const onceItCame = async ({
+    use,
+    link,
+    result,
+    args,
+  }: {
+    use: Use
+    link: DriverLink
+    result: ToolResult
+    args: Record<string, unknown>
+  }): Promise<ToolResult> => {
+    const deadline = Date.now() + PAGE_COMES_MS
+
+    const isThere = ({ result }: { result: ToolResult }) => {
+      const page = pageIn({ rows: readRows({ text: textOf({ result }) }) })
+
+      return page !== undefined && page !== use.pageName
+    }
+
+    const receipt = receiptOf({ text: textOf({ result }) })
+    let latest = result
+
+    while (!isThere({ result: latest }) && isLive({ use }) && Date.now() < deadline) {
+      await delay(PAGE_POLL_MS)
+      const page = await inItsPage({
+        use,
+        link,
+        args,
+        receipt,
+      })
+
+      if (!page) {
+        return latest
+      }
+
+      latest = page
+    }
+
+    return latest
   }
 
   const refuse = async ({
@@ -1046,22 +1291,77 @@ export function createComputerService({
     return typeof tree === 'string' ? tree : undefined
   }
 
-  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
+  const elementsOf = async ({
+    use,
+    window = use.window,
+    query,
+  }: {
+    use: Use
+    window?: number
+    query?: string
+  }): Promise<Element[]> => {
     const { structuredContent } = await askViewer({
       name: 'get_window_state',
       args: {
         pid: use.app?.pid,
-        window_id: use.window,
+        window_id: window,
         include_screenshot: false,
         tree_format: 'elements',
-        ...use.query ? { query: use.query } : {},
+        ...query ? { query } : {},
       },
     })
 
-    return confirmedByWindow({
-      rows: use.rows,
-      elements: (structuredContent?.elements ?? []) as Element[],
+    return (structuredContent?.elements ?? []) as Element[]
+  }
+
+  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
+    const addressBelowLongPage = use.rows.find(row => row === use.addressBelowLongPage)
+    const rows = confirmedByWindow({
+      rows: use.rows.filter(row => row !== addressBelowLongPage),
+      elements: await elementsOf({
+        use,
+        query: use.query,
+      }),
     })
+
+    return addressBelowLongPage ? [
+      ...rows,
+      ...confirmedByWindow({
+        rows: [addressBelowLongPage],
+        elements: await elementsOf({
+          use,
+          query: ADDRESS_QUERY,
+        }),
+      }),
+    ] : rows
+  }
+
+  // KEEP: Safari lists its address after the page, so a long page cuts it off.
+  const addressCutOff = async ({
+    use,
+    result,
+  }: {
+    use: Use
+    result: ToolResult
+  }): Promise<string | undefined> => {
+    const text = textOf({ result })
+    const isCutOff = text.includes(CUT_LIST) && hidesAddress({
+      app: use.app?.name,
+      rows: readRows({ text }),
+    })
+
+    if (!isCutOff) {
+      return undefined
+    }
+
+    const elements = await elementsOf({
+      use,
+      window: windowOf({ result }),
+      query: ADDRESS_QUERY,
+    })
+
+    return elements.map(rowTextAsDriverWritesIt)
+      .find(text => addressField({ rows: readRows({ text }) }))
   }
 
   const callComputer = async ({
@@ -1086,6 +1386,10 @@ export function createComputerService({
 
       if (!isTheirs({ use })({ window: asksFor })) {
         return answer({ text: TOLD.notYours })
+      }
+
+      if (steps.length && asksFor !== use.window) {
+        return answer({ text: TOLD.lookFirst })
       }
     }
 
@@ -1162,18 +1466,18 @@ export function createComputerService({
         actions: args.actions,
         steps,
         rows,
-      }),
+      }) as AskedOfDriver['actions'],
     } : {}
     // KEEP: Unasked the driver shows the app's front window, which may be anybody's.
     const isLook = !steps.length && args.stop !== true && asksFor !== undefined
     const lookedAt = isLook ? { window: asksFor } : {}
-    const asked = {
+    const asked: AskedOfDriver = {
       ...args,
       ...lookedAt,
       ...query ? { query } : {},
       ...actions,
     }
-    const send = () => link.tool({
+    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => link.tool({
       name: 'computer',
       args: asked,
       stepped: ({ done }) => {
@@ -1187,6 +1491,31 @@ export function createComputerService({
         }
       },
     })
+
+    const send = async () => {
+      const hasTypedAddress = use.typedAddressWindow === use.window
+      const needsOwnLook = use.addressBelowLongPage !== undefined || hasTypedAddress
+      const typesAddress = needsOwnLook && typesOnlyAddress({
+        steps,
+        rows,
+      })
+      const sent = typesAddress ? await inFrontOfAddress({
+        use,
+        link,
+        asked,
+        steps,
+        rows,
+      }) : asked
+
+      return await typeOn({
+        use,
+        link,
+        result: await sendOnce({ asked: sent }),
+        asked: sent,
+        steps,
+        rows,
+      })
+    }
 
     const sendInTurn = async (): Promise<ToolResult | undefined> => {
       if (steps.some(usesCaret) && await keysGoElsewhere({ use })) {
@@ -1228,13 +1557,28 @@ export function createComputerService({
     }
 
     use.window = asksFor
-    const seen = await inItsWindow({
+    const shownAfter = await inItsWindow({
       use,
       link,
       result: shown,
       args: asked,
       before,
     })
+    const typed = {
+      steps,
+      rows,
+    }
+    const entersAddress = !shownAfter.isError && opensAddress(typed)
+    const seen = entersAddress ? await onceItCame({
+      use,
+      link,
+      result: shownAfter,
+      args: asked,
+    }) : shownAfter
+    const address = await addressCutOff({
+      use,
+      result: seen,
+    }) ?? ''
     const result = {
       ...seen,
       content: seen.content.map(part => part.text === undefined ? part : {
@@ -1265,8 +1609,22 @@ export function createComputerService({
     }
 
     use.window = windowOf({ result }) ?? use.window
-    use.rows = readRows({ text })
+    use.addressBelowLongPage = readRows({ text: address })[0]
+    use.rows = [
+      ...readRows({ text }),
+      ...use.addressBelowLongPage ? [use.addressBelowLongPage] : [],
+    ]
     use.terminal = undefined
+    use.pageName = query ? use.pageName : pageIn(use)
+
+    if (steps.length) {
+      const isLeft = leavesAddress({
+        ...typed,
+        isError: result.isError,
+      })
+      use.typedAddressWindow = isLeft ? use.window : undefined
+    }
+
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
@@ -1280,7 +1638,8 @@ export function createComputerService({
     if (use.closed === TOLD.emptyAddress) {
       return onlyItsAddress({
         use,
-        text,
+        text: `${text}\n${address}`,
+        isError: result.isError === true,
       })
     }
 
@@ -1304,7 +1663,7 @@ export function createComputerService({
       use.terminal = listed
     }
 
-    const added: string[] = []
+    const added = address ? [address] : []
 
     if (tree !== undefined && use.terminal?.value) {
       added.push(TOLD.terminalEnd({ text: use.terminal.value.slice(-SHOWN_OF_TERMINAL) }))

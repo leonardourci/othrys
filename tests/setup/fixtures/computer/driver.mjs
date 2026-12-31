@@ -3,6 +3,7 @@
 // In $COMPUTER_FIXTURE it notes each start in starts.jsonl and each step that reached a window in steps.jsonl.
 // While the file hold exists there, a step waits. A long text goes letter by letter into typed, as on a real Mac.
 // Rows below a line that begins with “Partial accessibility context” were cut off the list: only the window's elements have them.
+// Rows below one that begins with “⚠️ PARTIAL TREE” the driver did not even read: only a look with a query finds and presses them.
 // elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
 // windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own.
 // unsettled is what the next look answers while windows open or close.
@@ -10,6 +11,9 @@
 // tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
+// suggests names a field that opens a list of suggestions, for which the driver stops, and visits lets the owner open a window at that moment.
+// shifts is what the window lists once a field was set.
+// arrives is what the window lists a few looks after Enter, as a page that loads.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
 // While opening exists there, a driver that shows its window for the two switches is not up yet.
@@ -22,6 +26,8 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
+const LOOKS_BEFORE = 2
+const NOT_READ = '⚠️ PARTIAL TREE'
 const WINDOW_BUTTONS = [
   ' - [3] AXButton',
   ' - [4] AXButton [help="this button also has an action to zoom the window" actions=[press,zoomwindow]]',
@@ -192,6 +198,8 @@ async function serveAgent() {
   let shownWindow
   let known
   let view = 0
+  let looksBefore
+  let readsAll = false
   let fields = {}
   const say = ({ message }) => process.stdout.write(`${JSON.stringify({
     jsonrpc: '2.0',
@@ -328,7 +336,7 @@ async function serveAgent() {
   }
 
   // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
-  const elements = () => {
+  const elements = ({ query } = {}) => {
     const given = read({ name: 'elements' })
 
     if (given !== undefined) {
@@ -338,8 +346,14 @@ async function serveAgent() {
     const found = []
     let insideText = false
 
-    for (const line of listed().split('\n')
-      .slice(1)) {
+    const lines = listed().split('\n')
+      .slice(1)
+    const end = lines.findIndex(line => line.startsWith(NOT_READ))
+
+    for (const line of query || end === -1 ? lines : lines.slice(
+      0,
+      end,
+    )) {
       const [
         , number,
         role,
@@ -368,13 +382,32 @@ async function serveAgent() {
     query,
     image_only: imageOnly,
   } = {}) => {
+    // KEEP: As a real browser does it: the page before, then for a moment none, then the new one.
+    const arrives = read({ name: 'arrives' })
+    const loads = {
+      1: arrives?.replace(
+        /^.*AXWebArea.*$/m,
+        '- [10] AXWebArea',
+      ),
+      0: arrives,
+    }[looksBefore]
+
+    if (loads !== undefined) {
+      writeFileSync(
+        at({ name: 'window' }),
+        loads,
+      )
+    }
+
+    looksBefore = looksBefore ? looksBefore - 1 : undefined
     const terms = query?.toLowerCase().split('|')
     const lines = listed().split('\n')
       .slice(1)
     const cut = lines.findIndex(line => line.startsWith('Partial accessibility context'))
+    readsAll = Boolean(terms)
     const rows = lines.slice(
       0,
-      cut === -1 ? undefined : cut + 1,
+      cut === -1 || terms ? undefined : cut + 1,
     )
       .filter(row => !imageOnly && (!terms || terms.some(term => row.toLowerCase().includes(term))))
 
@@ -634,6 +667,23 @@ async function serveAgent() {
         })
       }
 
+      const readRows = elements({ query: readsAll }).map(({ element_index: row }) => row)
+      const pressesUnread = listed().includes(NOT_READ) && actions.some(action => {
+        const { row } = Object.values(action)[0]
+
+        return row !== undefined && !readRows.includes(row)
+      })
+
+      if (pressesUnread) {
+        return answer({
+          texts: [
+            'No actions sent.\nunknown row in this view',
+            seen(how),
+          ],
+          isError: true,
+        })
+      }
+
       const isOpen = windowsNow().some(({ window_id: id }) => id === how.window)
 
       if (how.window !== undefined && !isOpen) {
@@ -681,11 +731,50 @@ async function serveAgent() {
         })
       }
 
+      let stopped = ''
+
       for (const [
         index,
         action,
       ] of actions.entries()) {
         await act({ action })
+
+        const shifts = read({ name: 'shifts' })
+
+        if (action.set && shifts !== undefined) {
+          rmSync(at({ name: 'shifts' }))
+          writeFileSync(
+            at({ name: 'window' }),
+            shifts,
+          )
+        }
+
+        if (action.key === 'enter' && read({ name: 'arrives' }) !== undefined) {
+          looksBefore = LOOKS_BEFORE
+        }
+
+        const suggests = read({ name: 'suggests' })
+        const field = action.click ?? action.type ?? {}
+        const opensList = suggests !== undefined && labelAt(field) === suggests
+
+        if (opensList && index + 1 < actions.length) {
+          rmSync(at({ name: 'suggests' }))
+
+          if (read({ name: 'visits' }) !== undefined) {
+            note({
+              name: 'sister',
+              line: 'here',
+            })
+          }
+
+          stopped = [
+            `${index + 1}/${actions.length} OK, ${actions.length - index - 1} unattempted. Check effects before retrying.`,
+            `Stopped before action ${index + 2}: window changed.`,
+          ].join('\n')
+
+          break
+        }
+
         say({
           message: {
             method: 'notifications/progress',
@@ -717,11 +806,11 @@ async function serveAgent() {
       }
 
       const windowsChanged = JSON.stringify(before) !== JSON.stringify(known)
-      const popsUp = read({ name: 'popup' }) !== undefined && how.window === undefined
+      const popsUp = Boolean(stopped) || read({ name: 'popup' }) !== undefined && how.window === undefined
 
       return answer({
         texts: [
-          ...actions.length ? [recorded.sent] : [],
+          ...actions.length ? [stopped || recorded.sent] : [],
           ...windowsChanged ? [`Windows: ${listNow()}`] : [],
           popsUp ? `Windows: {"31":{"title":"Casa Oliva"},"90":{"title":""}}\nCurrent view ${++view} · window 90\n- [0] AXWindow\n - [1] AXList "Autofill"` : seen(how),
         ],
@@ -731,6 +820,7 @@ async function serveAgent() {
             window: shownWindow,
           },
         },
+        isError: Boolean(stopped),
         picture: true,
       })
     },
@@ -748,13 +838,14 @@ async function serveAgent() {
         window_id: window,
         tree_format: format,
         full_output: isWhole,
+        query,
       },
     }) => isWhole ? {
       ...answer({ texts: ['(tree is in structuredContent.tree_markdown)'] }),
       structuredContent: { tree_markdown: read({ name: 'tree' }) },
     } : format === 'elements' ? {
       ...answer({ texts: ['(tree is in structuredContent.elements)'] }),
-      structuredContent: { elements: elements() },
+      structuredContent: { elements: elements({ query }) },
     } : read({ name: 'locked' }) === undefined ? {
       content: [
         {

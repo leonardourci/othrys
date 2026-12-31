@@ -208,7 +208,7 @@ export interface Element {
 }
 
 // KEEP: The driver leaves out the hint of a field that holds a text.
-const rowTextAsDriverWritesIt = ({
+export const rowTextAsDriverWritesIt = ({
   element_index: number,
   role,
   subrole = '',
