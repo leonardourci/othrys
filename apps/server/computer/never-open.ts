@@ -9,7 +9,7 @@ const ADDRESS_NAMES = [
   'digite um endereço',
   'campo de busca inteligente',
 ]
-const BROWSER = /^(google chrome( beta| canary| dev)?|chromium|safari( technology preview)?|firefox( developer edition| nightly)?|microsoft edge|brave browser|arc|opera|vivaldi|orion|zen|dia|comet|duckduckgo)$/i
+const BROWSER = /^(google chrome( beta| canary| dev)?|chromium|safari( technology preview)?|firefox( developer edition| nightly)?|microsoft edge|brave browser|arc|opera( gx)?|vivaldi|orion|zen|dia|comet|duckduckgo|tor browser|librewolf|waterfox|chatgpt atlas)$/i
 const HOST = /^(?:[a-z][a-z+.-]*:\/\/)?(?:[^@/\s]*@)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[/:?#]|$)/i
 
 const KNOWN_BANK_SITES = [
@@ -40,6 +40,12 @@ const KNOWN_BANK_SITES = [
   'barclays.co.uk',
   'schwab.com',
   'fidelity.com',
+  'sicredi.com.br',
+  'sicoob.com.br',
+  'neon.com.br',
+  'binance.com',
+  'coinbase.com',
+  'kraken.com',
 ]
 const BANK_WORD = /bank|banco/
 const BANK_APPS = [
@@ -69,12 +75,14 @@ export const withAddress = ({ query }: { query: string }) => [
   ...ADDRESS_NAMES,
 ].join('|')
 
-export const addressField = ({ rows }: { rows: Row[] }) => rows.find(({
+export const isAddressField = ({
   row,
   label,
   doubtful,
-}) => row !== undefined && !doubtful && label !== undefined
-  && ADDRESS_NAMES.some(name => label.toLowerCase().includes(name)))
+}: Row) => row !== undefined && !doubtful && label !== undefined
+  && ADDRESS_NAMES.some(name => label.toLowerCase().includes(name))
+
+export const addressField = ({ rows }: { rows: Row[] }) => rows.find(isAddressField)
 
 export const hidesAddress = ({
   app = '',

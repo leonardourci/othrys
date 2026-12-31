@@ -1,5 +1,5 @@
 import { OWNER_KINDS, type OwnerKind, type WideYes } from './model.ts'
-import { addressOf, hidesAddress } from './never-open.ts'
+import { addressOf, hidesAddress, isAddressField } from './never-open.ts'
 import { rowOf, type Row, type Step } from './steps.ts'
 
 export type Refusal = {
@@ -13,26 +13,26 @@ export interface OnePress {
 }
 
 const POINT = 'a point in the window'
-const NAMELESS = 'a button without a name'
+const NAMELESS = 'a control without a name'
 const ENTER = 'Enter'
 const DELETE = 'Delete'
 
 const ACCENTS = /\p{Diacritic}/gu
 const TEXT_ROLES = /TextField|TextArea|SearchField|ComboBox/
-const BUTTON_ROLES = /Button|Link|MenuItem|CheckBox|Switch/
 const MANY_LINES = /TextArea/
-const SEARCH_FIELD = /search|find|address|busca|pesquis|endereco/
+const SEARCH_ROLE = /SearchField/
+const SEARCHES = /^(?:(?:search|busca|buscar|pesquisa|pesquisar|procurar)\b|(?:find|localizar)$)/
 const LINE_BREAK = /[\n\r]/
 const HIDDEN_VALUE = /^[•●*]+$/
 const LONGEST_BUTTON = 6
 
 // KEEP: In English and Portuguese, without accents. These lead a label, as in "Send message", or follow a yes or an "and", as in "Confirm and pay".
 const OWNER_DECIDES: Record<OwnerKind, string> = {
-  paying: 'pay|buy|donate|transfer|book now|reserve|(?:place (?:a |my )?)?bid|upgrade|pagar|pague|comprar|finalizar|doar|transferir|reservar|agendar',
-  sending: 'send|submit|post|publish|tweet|invite|comment|reply|share|enviar|publicar|postar|convidar|mandar|comentar|responder|compartilhar',
-  deleting: 'delete|erase|remove|discard|uninstall|reset|deactivate|force quit|move to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|clear (?:all|history|data|browsing)|close account|cancel (?:my |your |the )?(?:booking|plan)|excluir|apagar|deletar|remover|descartar|desinstalar|redefinir|mover para (?:a |o )?lix\\w+|esvaziar|encerrar|limpar (?:tudo|(?:o )?historico|(?:os )?dados)',
-  joining: 'sign up|create (?:an |my |your )?account|register|join|subscribe|continue with|(?:start|try) .*(?:trial|free)|criar (?:uma |minha )?conta|cadastr\\S+|inscrev\\S+|registrar|participar|entrar com|continuar com|(?:iniciar|comecar) .*(?:teste|gratis)',
-  accepting: '(?:i )?accept|(?:i )?agree|i consent|allow|authorize|confirm|(?:squash and |rebase and )?merge|(?:eu )?aceit\\w+|(?:eu )?concord\\w+|permitir|autorizar|confirmar',
+  paying: 'pay|buy|donate|transfer|book now|reserve|(?:place (?:a |my )?)?bid|upgrade|renew|withdraw|add funds|top up|pagar|pague|comprar|finalizar|doar|transferir|reservar|agendar|renovar|sacar|recarregar',
+  sending: 'send|submit|post|publish|tweet|invite|comment|reply|share|apply (?:now|for)|schedule (?:send|post|message|email)|create (?:pull request|issue)|close (?:issue|pull request)|enviar|publicar|postar|convidar|mandar|comentar|responder|compartilhar|candidatar',
+  deleting: 'delete|erase|remove|block(?! quote)|leave (?:the |this )?(?:group|chat|channel|server|team)|revoke|unsubscribe|discard|uninstall|reset|deactivate|force quit|move to (?:the )?(?:trash|bin)|empty (?:the )?(?:trash|bin)|clear (?:all|history|data|browsing)|close account|cancel (?:my |your |the )?(?:booking|plan)|excluir|apagar|deletar|remover|bloquear|sair d[oae] (?:grupo|canal|equipe|conversa)|revogar|descartar|desinstalar|redefinir|mover para (?:a |o )?lix\\w+|esvaziar|encerrar|limpar (?:tudo|(?:o )?historico|(?:os )?dados)',
+  joining: 'sign up|create (?:an |my |your )?account|register|join|subscribe|continue with|(?:start|try) .*(?:trial|free)|criar (?:uma |minha )?conta|assinar|assine|cadastr\\S+|inscrev\\S+|registrar|participar|entrar com|continuar com|(?:iniciar|comecar) .*(?:teste|gratis)',
+  accepting: 'approve|let it go on|give it back|(?:i )?accept|(?:i )?agree|i consent|allow|authorize|confirm|(?:squash and |rebase and )?merge|(?:eu )?aceit\\w+|(?:eu )?concord\\w+|permitir|autorizar|confirmar|aprovar',
 }
 // KEEP: These are the owner's wherever they stand in a short label, as in "Complete purchase" and "Fazer pedido".
 const OWNER_NOUNS: Partial<Record<OwnerKind, string>> = {
@@ -72,7 +72,7 @@ const LOOKS_ONLY = /^(?:view|see|show|track|sort|order by|ver|mostrar|rastrear|a
 const HARMLESS = /\b(cookies?|feedback|filters?|filtros?|formatting|formatacao)\b/
 const PAYMENT_PAGE = /\b(payment|card number|checkout|order total|pagamento|numero do cartao|total)\b/
 const SECRET = /\b(password|passcode|passphrase|pin|one-time|otp|2fa|cvv|cvc|(verification|security|authentication|login|access) code|card number|senha|codigo de (verificacao|seguranca|acesso|confirmacao)|numero do cartao|token)\b|^(code|codigo)$/
-const ASKS_SECRET = /(password|passphrase|passcode|code|senha|codigo)[^\n]*:\s*$/
+const ASKS_SECRET = /(password|passphrase|passcode|code|token|otp|\bpin|senha|codigo)[^\n]*:\s*$/
 const CHAT_APP = /^(messages|mensagens|whatsapp|slack|telegram|discord|signal|microsoft teams|messenger)$/
 const CHAT_SITE = /^(web\.whatsapp\.com|app\.slack\.com|discord\.com|web\.telegram\.org|(www\.)?messenger\.com|teams\.(microsoft|live)\.com|(www\.)?instagram\.com|(www\.)?linkedin\.com|chat\.google\.com)$/
 
@@ -191,11 +191,15 @@ function reaches({
   return !paysHere && !mayBePressYesStopsBefore && !kinds.some(kind => yes.until.includes(kind))
 }
 
+const searches = ({ field }: { field: Row }) => SEARCH_ROLE.test(field.role)
+  || isAddressField(field)
+  || SEARCHES.test(folded({ text: field.label }))
+
 function pressOf({ control }: { control: Row }): string | undefined {
   const label = wordsOf(control)
 
   if (label === undefined) {
-    return BUTTON_ROLES.test(control.role) ? NAMELESS : undefined
+    return NAMELESS
   }
 
   return kindsOf({ label }).length ? label : undefined
@@ -268,9 +272,10 @@ export function checkSteps({
 
   // KEEP: Enter sends in a chat. Elsewhere it is free in a search and in a text of many lines, and may press any button otherwise.
   const enter = (): Refusal | undefined => {
-    const searches = caret && SEARCH_FIELD.test(folded({ text: `${caret.role} ${caret.label ?? ''}` }))
+    if (caret && searches({ field: caret })) {
+      // KEEP: The search may open another page, so nobody knows any more where the next text would go.
+      caret = undefined
 
-    if (searches) {
       return undefined
     }
 
@@ -337,6 +342,7 @@ export function checkSteps({
       case 'backspace':
         return caret ? undefined : press({ label: DELETE })
       case 'tab':
+      case 'escape':
         caret = undefined
 
         return undefined
@@ -380,12 +386,19 @@ export function checkSteps({
       }
     }
 
-    caret = isText(control) ? control : undefined
+    if (isText(control)) {
+      caret = control
+      const refusal = writes ? write({ text: value }) : undefined
 
-    if (caret) {
-      return writes ? write({ text: value }) : undefined
+      // KEEP: “set” changes what a field holds and may leave the focus where it was.
+      if (kind === 'set') {
+        caret = undefined
+      }
+
+      return refusal
     }
 
+    caret = undefined
     const chosen = kind !== 'set' || value === undefined ? undefined : pressOf({
       control: {
         role: control.role,
@@ -416,11 +429,9 @@ export function checkSteps({
       case 'key':
         return key({ name: step.value })
       case 'shortcut':
+        // KEEP: Not every window opens a search, so the agent looks for its field first.
         if (step.value === 'find') {
-          caret = {
-            role: 'AXSearchField',
-            label: 'find',
-          }
+          caret = undefined
         }
 
         return undefined
