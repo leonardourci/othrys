@@ -7,9 +7,9 @@ import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR } from '#titan/actors.ts'
 import { connectDriver, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
-import { OWNER_KINDS, type ComputerPicture, type ComputerUse, type WideYes } from './model.ts'
+import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
-import { addressOf, hidesAddress, holdsSites, hostOf, isClosedSite, withAddress } from './never-open.ts'
+import { addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, withAddress } from './never-open.ts'
 import { neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -367,10 +367,44 @@ export function createComputerService({
       return TOLD.closedSite
     }
 
-    return holdsSites({ entries }) && hidesAddress({
+    const shown = {
       app: use.app?.name,
       rows: use.rows,
-    }) ? TOLD.hiddenAddress : undefined
+    }
+
+    if (!holdsSites({ entries })) {
+      return undefined
+    }
+
+    if (hidesAddress(shown)) {
+      return TOLD.hiddenAddress
+    }
+
+    return namesNoPage(shown) ? TOLD.emptyAddress : undefined
+  }
+
+  // A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field and nothing else.
+  const onlyItsAddress = ({
+    use,
+    text,
+  }: {
+    use: Use
+    text: string
+  }): ToolResult => {
+    const field = addressField(use)
+    const line = text.split('\n').find(line => line.trimStart().startsWith(`- [${field?.row}] `))
+    use.rows = field ? [field] : []
+    use.whole = false
+    use.closed = undefined
+
+    return answer({
+      text: [
+        TOLD.emptyAddress,
+        SHOWN_WINDOW.exec(text)?.[0],
+        line,
+      ].join('\n'),
+      isError: false,
+    })
   }
 
   const goesToClosedSite = ({ steps }: { steps: Step[] }) => steps.some(({ value = '' }) => {
@@ -643,6 +677,13 @@ export function createComputerService({
       use.window = undefined
     }
 
+    if (use.closed === TOLD.emptyAddress) {
+      return onlyItsAddress({
+        use,
+        text,
+      })
+    }
+
     if (use.closed) {
       const isUnsettled = use.rows.length === 0 && text.includes(UNSETTLED)
       const windows = WINDOW_LIST.exec(text)?.[0]
@@ -663,7 +704,6 @@ export function createComputerService({
       press,
       quote,
       all,
-      until,
     },
   }: {
     use: Use
@@ -688,17 +728,19 @@ export function createComputerService({
       return answer({ text: wide ? TOLD.oneOnly : TOLD.noQuote })
     }
 
-    const end = OWNER_KINDS.find(kind => kind === until)
+    const reach = reachOf(message)
 
-    if (wide && reachOf(message) === 'until' && !end) {
-      return answer({ text: TOLD.sayWhere })
+    if (wide && typeof reach === 'string') {
+      return answer({ text: TOLD.unclear })
     }
 
-    if (wide) {
+    const until = wide && typeof reach !== 'string' ? reach.until : undefined
+
+    if (until) {
       yeses.set(
         keyOf(use),
         {
-          until: end,
+          until,
           quote,
         },
       )
@@ -712,11 +754,11 @@ export function createComputerService({
       ]
     }
 
-    const reach = end ? `every press up to ${end}` : 'every press'
+    const covers = until?.length ? `every press up to ${until.join(' and ')}` : 'every press'
     await keepDecision({
       titanId: use.titanId,
       task: use.task,
-      text: `You said ${quoted({ label: quote })}: allowed ${wide ? reach : `${quoted({ label: press })} once`}`,
+      text: `You said ${quoted({ label: quote })}: allowed ${wide ? covers : `${quoted({ label: press })} once`}`,
       noteId: wide ? undefined : pressId({
         task: use.task,
         message: message.id,

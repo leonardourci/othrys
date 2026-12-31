@@ -2,7 +2,8 @@ import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
 import { noteId } from '#tasks/notes.ts'
 import { localAgentName, ownerActor } from '#titan/actors.ts'
-import { speaksOf } from './rules.ts'
+import type { OwnerKind } from './model.ts'
+import { kindsSaid, speaksOf } from './rules.ts'
 
 const FEWEST_WORDS = 3
 
@@ -14,7 +15,7 @@ const OF_THIS_TASK = 'buttons?|press|presses|steps?|of|the buttons|the steps|the
 // Worded as a permission: "yes to all the buttons", never the "all" of "yes, merge all the PRs".
 const YES_TO_ALL = new RegExp(`\\b(?:${YES})\\b(?: \\w+){0,3}? (?:${EVERYTHING})(?: (?:${OF_THIS_TASK}|${END}|${EXCEPT})\\b|$)`)
 const UP_TO_KIND = new RegExp(`\\b(?:${END}) (?:\\w+ ){0,2}?(?:payments?|pay|paying|checkout|send|sending|delet\\w+|pagamento|pagar|envi\\w+|exclu\\w+)\\b`)
-const ENDS_SOMEWHERE = new RegExp(`\\b(?:${END}|${EXCEPT})\\b`)
+const ENDS_SOMEWHERE = new RegExp(`\\b(?:${END}|${EXCEPT})\\b(.*)`)
 // An answer that says so. Any other sentence after the question may be about something else.
 const AGREES = new RegExp(`\\b(?:${YES}|please|fine|do (?:it|that|so)|press it|go (?:on|for)|manda|vai|isso|faz|faca|aperta|beleza|bora|confirmo)\\b`)
 const DENIES = /\b(?:no|nope|not|never|stop|wait|dont|do not|nao|nunca|pare|espera|espere)\b(?! (?:problem|worries|problema))/
@@ -44,17 +45,23 @@ const holds = ({
   words: string
 }) => ` ${text} `.includes(` ${words} `)
 
-// How far words go that permit something: one press, all of them, or all up to a kind.
-export function reachOf({ text }: { text: string }): 'press' | 'all' | 'until' {
+// How far words go that permit something: one press, or every press up to the kinds they name. Unclear when they end somewhere else.
+export function reachOf({ text }: { text: string }): 'press' | 'unclear' | { until: OwnerKind[] } {
   const passages = text.split(SENTENCE_END).map(passage => plain({ text: passage }))
-    .filter(passage => !DENIES.test(passage))
-  const ends = passages.some(passage => UP_TO_KIND.test(passage))
+  const permits = passages.filter(passage => !DENIES.test(passage))
 
-  if (!ends && !passages.some(passage => YES_TO_ALL.test(passage))) {
+  if (!permits.some(passage => YES_TO_ALL.test(passage) || UP_TO_KIND.test(passage))) {
     return 'press'
   }
 
-  return ends || passages.some(passage => ENDS_SOMEWHERE.test(passage)) ? 'until' : 'all'
+  const ends = permits.flatMap(passage => ENDS_SOMEWHERE.exec(passage)?.[1] ?? [])
+  const refused = passages.filter(passage => DENIES.test(passage))
+  const until = [
+    ...ends,
+    ...refused,
+  ].map(sentence => kindsSaid({ sentence }))
+
+  return until.some(kinds => !kinds.length) ? 'unclear' : { until: [...new Set(until.flat())] }
 }
 
 interface Message {

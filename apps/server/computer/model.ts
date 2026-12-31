@@ -10,7 +10,6 @@ export const DEFAULT_NEVER_OPEN = [
   BANKS,
 ]
 
-// What the owner decides on, by kind, so that a yes can end before one of them.
 export const OWNER_KINDS = [
   'paying',
   'sending',
@@ -21,9 +20,9 @@ export const OWNER_KINDS = [
 
 export type OwnerKind = (typeof OWNER_KINDS)[number]
 
-// A yes to every press of a task, or to every press but one kind.
 export interface WideYes {
-  until?: OwnerKind
+  // The kinds it stops before; none when it covers every press.
+  until: OwnerKind[]
   quote: string
 }
 

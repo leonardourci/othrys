@@ -19,7 +19,6 @@ interface Named {
 
 let greeting: Promise<Greeting> | undefined
 
-// Reads what the installed version says of itself. It needs no permission of the Mac and leaves nothing running.
 async function readGreeting(): Promise<Greeting> {
   await writePolicy({ neverOpen: neverOpenEntries() })
   const link = await connectDriver({ alone: true })

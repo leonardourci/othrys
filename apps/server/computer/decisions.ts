@@ -28,7 +28,6 @@ export function isOver({ ...place }: Place): boolean {
   return !card || taskDone({ card })
 }
 
-// Keeps what the owner decided about a task and the computer on the task itself, with a line in its Activity.
 export const keepDecision = ({
   titanId,
   task,

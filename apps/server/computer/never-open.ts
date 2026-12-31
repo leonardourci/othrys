@@ -71,7 +71,7 @@ export const withAddress = ({ query }: { query: string }) => [
   ...ADDRESS_NAMES,
 ].join('|')
 
-const addressField = ({ rows }: { rows: Row[] }) => rows.find(({
+export const addressField = ({ rows }: { rows: Row[] }) => rows.find(({
   row,
   label,
   doubtful,
@@ -85,6 +85,17 @@ export const hidesAddress = ({
   app?: string
   rows: Row[]
 }) => BROWSER.test(app) && !addressField({ rows })
+
+// An address, a local one or a page of the browser itself, not a word somebody is typing.
+const PAGE_ADDRESS = /^[a-z][a-z+.-]*:|^localhost\b|^[^\s/]+(?:\.[^\s/]+|:\d+)/i
+
+export const namesNoPage = ({
+  app = '',
+  rows,
+}: {
+  app?: string
+  rows: Row[]
+}) => BROWSER.test(app) && !PAGE_ADDRESS.test(addressField({ rows })?.value ?? '')
 
 export function addressOf({ rows }: { rows: Row[] }): string | undefined {
   const value = addressField({ rows })?.value

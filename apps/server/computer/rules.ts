@@ -3,7 +3,7 @@ import { addressOf, hidesAddress } from './never-open.ts'
 import { rowOf, type Row, type Step } from './steps.ts'
 
 export type Refusal = {
-  reason: 'owner-words' | 'owner-secret' | 'unknown-control' | 'doubtful-row' | 'button-instead' | 'caret-first' | 'needs-front'
+  reason: 'owner-words' | 'press-once' | 'owner-secret' | 'unknown-control' | 'doubtful-row' | 'button-instead' | 'caret-first' | 'needs-front'
   label?: string
 }
 
@@ -119,13 +119,16 @@ const KINDS_WITHOUT_LABEL: Record<string, OwnerKind[]> = {
 const kindsFor = ({ label }: { label: string }) => KINDS_WITHOUT_LABEL[label] ?? kindsOf({ label })
 
 // Whether the owner's sentence is about this kind of press. A word such as “conversation” says nothing about deleting it.
+export const kindsSaid = ({ sentence }: { sentence: string }) =>
+  OWNER_KINDS.filter(kind => SAID[kind].test(folded({ text: sentence })))
+
 export const speaksOf = ({
   sentence,
   label,
 }: {
   sentence: string
   label: string
-}) => kindsFor({ label }).some(kind => SAID[kind].test(folded({ text: sentence })))
+}) => kindsFor({ label }).some(kind => kindsSaid({ sentence }).includes(kind))
 
 const holdsSecret = ({ row }: { row: Row }) => row.role === 'AXSecureTextField' || isText(row) && (
   HIDDEN_VALUE.test(row.value ?? '')
@@ -158,23 +161,25 @@ function reaches({
   rows: Row[]
   whole: boolean
 }): boolean {
-  if (!yes.until) {
+  if (!yes.until.length) {
     return true
   }
 
   const kinds = kindsFor({ label })
   const saysLittle = kinds.every(kind => kind === 'accepting')
 
-  if (yes.until === 'paying' && saysLittle && !whole) {
+  const stopsBeforePaying = yes.until.includes('paying')
+
+  if (stopsBeforePaying && saysLittle && !whole) {
     return false
   }
 
-  const paysHere = yes.until === 'paying' && rows.some(({
+  const paysHere = stopsBeforePaying && rows.some(({
     label = '',
     value = '',
   }) => PAYMENT_PAGE.test(folded({ text: `${label} ${value}` })))
 
-  return !paysHere && !kinds.includes(yes.until)
+  return !paysHere && !kinds.some(kind => yes.until.includes(kind))
 }
 
 // The words of a press the owner decides on, or nothing when it is free.
@@ -224,8 +229,15 @@ export function checkSteps({
   // The text field that steps of this call put the caret into.
   let caret: Row | undefined
 
-  const covered = ({ label }: { label: string }) => {
-    const once = allowed.find(press => press.label === label && !said.includes(press))
+  const covered = ({
+    label,
+    twice = false,
+  }: {
+    label: string
+    twice?: boolean
+  }) => {
+    const left = twice ? [] : allowed.filter(press => !said.includes(press))
+    const once = left.find(press => press.label === label)
     const reached = yes && reaches({
       yes,
       label,
@@ -286,11 +298,21 @@ export function checkSteps({
     return LINE_BREAK.test(text) ? enter() : undefined
   }
 
-  const press = ({ label }: { label?: string }): Refusal | undefined => {
-    const isFree = label === undefined || covered({ label })
+  // A double click presses twice, and a yes to one press covers one.
+  const press = ({
+    label,
+    twice = false,
+  }: {
+    label?: string
+    twice?: boolean
+  }): Refusal | undefined => {
+    const isFree = label === undefined || covered({
+      label,
+      twice,
+    })
 
     return isFree ? undefined : {
-      reason: 'owner-words',
+      reason: twice ? 'press-once' : 'owner-words',
       label,
     }
   }
@@ -321,11 +343,15 @@ export function checkSteps({
     },
   }: { step: Step }): Refusal | undefined => {
     const writes = kind === 'type' || kind === 'set'
+    const twice = kind === 'double_click'
 
     if (target && 'point' in target) {
       caret = undefined
 
-      return writes ? { reason: 'unknown-control' } : press({ label: POINT })
+      return writes ? { reason: 'unknown-control' } : press({
+        label: POINT,
+        twice,
+      })
     }
 
     const control = rowOf({
@@ -357,7 +383,10 @@ export function checkSteps({
       },
     })
 
-    return press({ label: pressOf({ control }) ?? chosen })
+    return press({
+      label: pressOf({ control }) ?? chosen,
+      twice,
+    })
   }
 
   const check = ({ step }: { step: Step }): Refusal | undefined => {

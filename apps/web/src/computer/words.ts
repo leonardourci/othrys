@@ -11,7 +11,7 @@ const KINDS = {
 }
 
 export const yesWords = ({ yes }: { yes: NonNullable<ComputerUse['yes']> }) =>
-  yes.until ? `Your yes: all up to ${KINDS[yes.until]}` : 'Your yes: all'
+  yes.until.length ? `Your yes: all up to ${yes.until.map(kind => KINDS[kind]).join(' and ')}` : 'Your yes: all'
 
 export function inWords({ use }: { use: ComputerUse }): string {
   switch (use.phase) {

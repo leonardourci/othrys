@@ -1,4 +1,3 @@
-import { OWNER_KINDS } from './model.ts'
 import type { Refusal } from './rules.ts'
 import type { ToolResult } from './driver-link.ts'
 
@@ -40,11 +39,6 @@ export const OWNER_SAID_TOOL = {
         type: 'boolean',
         description: 'Only when their words cover more than this press, such as “yes to all the buttons”.',
       },
-      until: {
-        type: 'string',
-        enum: OWNER_KINDS,
-        description: 'With all: the kind of press their words stop before, such as paying for “yes to all up to payment”.',
-      },
     },
   },
 }
@@ -67,6 +61,7 @@ export const answer = ({
 
 const REFUSED: Record<Refusal['reason'], ({ label }: { label?: string }) => string> = {
   'owner-words': ({ label }) => `“${label}” needs the owner's own words. If they already said it, quote them with owner_said({"press":${JSON.stringify(label)},"quote":"…"}) and send the steps again. If not, ask them and end your turn. Steps before it can go in a call of their own.`,
+  'press-once': ({ label }) => `A double click presses “${label}” twice. Press it once, with click.`,
   'owner-secret': ({ label }) => `${label ? `“${label}”` : 'This field'} is the owner's to fill in. Ask them to type it in the window, then go on.`,
   'unknown-control': () => 'The last view lists no such control, or more than one with that name. Look for it with query and name its row.',
   'doubtful-row': () => 'A text in the window looks like a row of the list, so Othrys cannot tell which control this number means. Ask the owner to press it.',
@@ -87,6 +82,7 @@ export const TOLD = {
   longQuery: 'Nothing was done. Use a shorter query, of at most 120 characters.',
   restarting: 'Othrys is restarting. Nothing was sent. Try again in a moment.',
   otherWindow: 'Nothing was sent. Another window of this app is in front, and typed keys would land there, where the owner may be working. Fill fields with type or set by their row and press the button itself, or try again later.',
+  emptyAddress: 'This browser window names no page yet, so Othrys passed on only its address field. Type an address there and press enter, in one call.',
   yourTurn: 'Nothing was sent. The window was in use and is yours now, but it may have changed. Look again, then act.',
   inUse: 'Nothing was sent. Another task is using this window. Do other work and try again later.',
   ownerHasIt: 'Nothing was sent. The owner took this window over and may be typing something private. Do other work or end your turn; they give it back.',
@@ -97,5 +93,5 @@ export const TOLD = {
   allowed: 'The owner’s words are there. You may press it once.',
   allowedAll: 'The owner’s words are there and cover the presses that follow in this task.',
   oneOnly: 'Othrys found no yes to more than one press in this task with these words. Quote them without "all", or ask the owner how far their yes goes.',
-  sayWhere: 'These words end somewhere. Add "until" with the kind of press they stop before.',
+  unclear: 'Othrys cannot tell where these words end. Quote them for one press, or ask the owner what their yes stops before.',
 }
