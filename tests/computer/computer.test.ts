@@ -1279,6 +1279,31 @@ test(
 )
 
 test(
+  'a start page whose page row has no name stays hidden when an address is only typed',
+  async () => {
+    const { computer } = await start({ key: 'nameless-start-page' })
+    const startPage = ({ address = '' }: { address?: string }) => driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        '- [3] AXLink "Favourite of the owner"',
+        `- [5] AXTextField "Address and search bar"${address}`,
+        '- [10] AXWebArea',
+      ].join('\n'),
+    })
+    const hidden = {
+      text: expect.not.stringContaining('Favourite'),
+      pictures: 0,
+    }
+
+    startPage({})
+    await expect(computer.look()).resolves.toMatchObject(hidden)
+    startPage({ address: ' = "news.example"' })
+    await expect(computer.look()).resolves.toMatchObject(hidden)
+  },
+)
+
+test(
   'with no site kept closed the start page stays hidden too, and a page whose address was cleared comes back with it',
   async () => {
     await keepClosed({ entries: [] })

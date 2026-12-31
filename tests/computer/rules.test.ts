@@ -1242,13 +1242,13 @@ test(
       })
     }
 
-    // KEEP: The other tests use the same window, so it leaves its start page.
-    await show({
+    const leaveStartPage = () => show({
       rows: [
         SHOP,
         '- AXWebArea "Shop"',
       ],
     })
+    await leaveStartPage()
   },
 )
 
