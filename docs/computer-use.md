@@ -17,14 +17,17 @@ The agent gets three tools from an MCP server named `computer`: `apps` and `comp
 Every call passes through Othrys, which checks it with fixed rules and no AI:
 
 - **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does.
-- **Your words count when they answer.** A short yes counts only in the task, after the agent asked. Older words, or words to Titan, count only when they speak of such a press. Each message allows a press once.
-- **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, and "yes to all up to payment" covers it until something is about paying. Othrys reads that end from your words; when it cannot, the yes covers one press. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
+- **Your words count when they answer.** A short yes counts only in the task, after the agent asked. Older words, or words to Titan, count only when they speak of such a press. Each message allows a press once. "Later", "skip it" or "cancel that" is a no, also with a "please" or an "ok" in it.
+- **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, "yes to all up to payment" covers it until something is about paying, and "you can delete all of them" covers deleting and nothing else. Othrys reads that end from your words; when it cannot, the yes covers one press. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
 - **Passwords, codes and card numbers** are yours to type.
-- **Enter, Space and Delete** work in a text the agent is typing. Elsewhere they press or delete whatever the window has in focus, so the agent has to press the button itself.
+- **Enter, Space and Delete** work in a text the agent is typing. Elsewhere they press or delete whatever the window has in focus, so the agent has to press the button itself. Enter is also free in a search and in the browser's address field, and yours in a chat, where it sends.
+- **Othrys's own page and app** count as a chat. What arrives from the page while an agent works in it never counts as your words, since the agent may have typed it.
 - **Never open** in Settings lists apps and sites that agents leave alone. It starts with password managers and banks. The driver hides those apps. A site is told by the address the browser window shows, and a browser window without a readable address stays closed while the list holds a site. In a new tab the agent gets only the address field.
 - Two tasks never act in the same window at once: the second waits. A task keeps its window while you decide.
 
-The rules read what the window lists, in English and Portuguese. They stop mistakes, not every trick. Other languages are not covered, and an agent that sets out to go around them could do so with its shell.
+The rules read what the window lists. Cua writes that list as text, and a page can hold a line that looks like a row of it. In a full list such a line does not fit the numbers and is refused. When the agent asked for a part of the list, or the driver cut a long one, Othrys checks each row it presses or types into against the window's own elements first. What stays open is what the agent reads: it can still take such a line for a control, and Othrys then answers with what is really there.
+
+The rules know English and Portuguese. They stop mistakes, not every trick. Other languages are not covered, and an agent that sets out to go around them could do so with its shell. A terminal window is your own shell: text and Enter are free there, and an `othrys` command typed into it counts as yours. Put Terminal on the never-open list if no agent should have it.
 
 An agent's window stays behind yours. macOS gives menus, hovering and the scroll wheel only to the window in front, so an agent moves through a page with the keys and presses what the window lists.
 
@@ -37,7 +40,7 @@ A hook in Claude Code also refuses a command that calls `cua-driver` directly.
 A card shows what its agent does with the computer. Press that line to watch. You see the newest picture of the window, one line in words and which task has which window.
 
 - **Stop** ends the agent's connection at once, also in the middle of a text. It stays stopped, also after a restart, until you press "Let it go on". A yes from before a Stop no longer counts.
-- **Take over** gives you the window. You press and type in the picture, or bring the real window up with "Open on the Mac". Neither this agent nor another one sees the window until you give it back.
+- **Take over** gives you the window. You press and type in the picture, or bring the real window up with "Open on the Mac". While another window of the same app is in front, macOS would give that one your keys, so Othrys asks you to bring yours up first. Neither this agent nor another one sees the window until you give it back, also after a restart of Othrys.
 
 `othrys computer` prints the same state, and `othrys computer --task <task> --do stop` stops a task from a terminal.
 
