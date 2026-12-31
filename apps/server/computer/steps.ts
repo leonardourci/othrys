@@ -40,6 +40,7 @@ const ROW = /^\s*- (?:\[(\d+)\] )?(AX\w+)(.*)$/
 // KEEP: Each part ends where the next one starts, since a page's own words may hold quotes and brackets.
 const NAME = /^ "(.*?)(?:"(?= = "| \(| \[|$)|$)/
 const VALUE = /^(?: "(?:.*?)")? = "(.*?)(?:"(?= \(| \[|$)|$)/
+const VALUE_START = /^.*? = "/
 // KEEP: Behind a text of many lines, on its last one.
 const VALUE_END = /"(?: \([^"]*\))?(?: \[.*\])?$/
 const DESCRIPTION = / \((.*?)\)(?= \[|$)/
@@ -182,6 +183,18 @@ export function readRows({ text }: { text: string }): Row[] {
 
   return markDoubtful({ rows })
 }
+
+export const isRow = ({ line }: { line: string }) => ROW.test(line)
+
+export const quotedValueOf = ({ text }: { text: string }) => VALUE_START.test(text) ? cleaned({
+  text: text.replace(
+    VALUE_START,
+    '',
+  ).replace(
+    VALUE_END,
+    '',
+  ),
+}) : undefined
 
 export interface Element {
   element_index: number

@@ -83,7 +83,7 @@ const folded = ({ text = '' }: { text?: string }) => text.normalize('NFD').repla
   .trim()
   .toLowerCase()
 
-const isText = ({ role }: Row) => TEXT_ROLES.test(role)
+export const isText = ({ role }: Row) => TEXT_ROLES.test(role)
 
 const wordsOf = ({
   label,
@@ -224,17 +224,6 @@ function pressOf({
   return isOwners ? label : undefined
 }
 
-// KEEP: A terminal is one text without a row number, so no step can press it first. What is typed can go nowhere else.
-export function terminalText({ rows }: { rows: Row[] }): Row | undefined {
-  const [
-    field,
-    ...others
-  ] = rows.filter(isText)
-  const isTerminal = field?.row === undefined && MANY_LINES.test(field?.role ?? '') && !others.length
-
-  return isTerminal ? field : undefined
-}
-
 // KEEP: This reads labels, so it stops a mistake, not an intent.
 export function checkSteps({
   steps,
@@ -243,6 +232,7 @@ export function checkSteps({
   allowed,
   yes,
   whole,
+  terminal,
   isOthrys,
   isOwnWindow,
 }: {
@@ -252,6 +242,7 @@ export function checkSteps({
   allowed: OnePress[]
   yes?: WideYes
   whole: boolean
+  terminal?: Row
   isOthrys: boolean
   isOwnWindow: boolean
 }): {
@@ -321,7 +312,7 @@ export function checkSteps({
   }
 
   const write = ({ text = '' }: { text?: string }): Refusal | undefined => {
-    caret ??= whole ? terminalText({ rows }) : undefined
+    caret ??= terminal
 
     if (!caret) {
       return { reason: 'caret-first' }
