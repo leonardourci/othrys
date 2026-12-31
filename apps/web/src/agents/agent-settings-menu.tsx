@@ -147,7 +147,14 @@ export function usePickerPlace({
         observer.observe(composer)
       }
 
-      const leave = () => queueMicrotask(fit)
+      const leave = (event: FocusEvent) => {
+        const target = event.relatedTarget
+
+        if (!(target instanceof Node) || !roomElement.contains(target)) {
+          fit()
+        }
+      }
+
       roomElement.addEventListener(
         'focusout',
         leave,
