@@ -1,16 +1,20 @@
 // Runs for: apps/server/accounts, apps/server/routine-helper, apps/web/src/accounts
-// Holds: `usage` as the page and a worker read it: each account with what is left, its plan windows and a signed-out login; opening it again reads no account until `--refresh`; the spend ledger counts each finished turn once across a restart, rebuilds itself from the transcripts, and counts a Claude message repeated across a restart once at its largest; `usage --period week` lists what each Titan spent, split by account; the routine helper's lines total by account and model with cost only where reported, and show as a Routine helper project under their Titan.
+// Holds: `usage` as the page and a worker read it: each account with what is left, its plan windows and a signed-out login; opening it again reads no account until `--refresh`; the spend ledger counts each finished turn once across a restart, rebuilds itself from the transcripts, and counts a Claude message repeated across a restart once at its largest; `usage --period week` lists what each Titan spent, split by account; the routine helper's lines total by account and model with cost only where reported, and show as a Routine helper project under their Titan; a whole turn that takes a comment on a drawing, puts up a version or controls the computer is marked as that, also when Othrys starts again in the middle of it.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { transcriptPath } from '#agents/claude.ts'
 import { periodStart } from '#accounts/spent.ts'
-import { queueSpend } from '#accounts/usage.service.ts'
+import { catchUpSpend, queueSpend } from '#accounts/usage.service.ts'
+import { drawingSection } from '#chat/comment-message.ts'
 import { loadTitan } from '#store/store.ts'
 import { agentCli, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { openHomePage } from '../setup/home-page.ts'
+import { openPage } from '../setup/page-socket.ts'
+import { appendRecords, outputTokens, queueTranscript } from '../setup/transcripts.ts'
 import { loginClis } from '../setup/login-clis.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -336,11 +340,24 @@ const ledger = () => {
         harness: string
         account?: string
         helper?: boolean
+        uses?: string[]
         model: string
         cost?: number
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
         transcript: string
       })) : []
+}
+
+// The ledger takes jobs in order, so the line of a job queued now shows that those before it are done.
+async function ledgerCaughtUp() {
+  const marker = queueTranscript({
+    titan: 'ledger-marker',
+    records: [outputTokens({ output: 1 })],
+  })
+  await until({
+    what: 'the ledger to finish what was queued before',
+    check: () => ledger().some(line => line.transcript === marker),
+  })
 }
 
 const spent = ({ task }: { task: string }) => ledger().filter(line => line.task === task)
@@ -967,38 +984,7 @@ test(
         return session && (session.sessionActivity ?? session.activity) !== 'working'
       },
     })
-    // The ledger takes jobs in order, so a line from a job queued now shows the turn-end read is done.
-    const marker = join(
-      mkdtempSync(join(
-        tmpdir(),
-        'ledger-marker-',
-      )),
-      'marker.jsonl',
-    )
-    writeFileSync(
-      marker,
-      `${assistant({
-        id: 'msg_marker',
-        usage: {
-          input_tokens: 1,
-          output_tokens: 1,
-        },
-      })}\n`,
-    )
-    queueSpend({
-      jobs: [
-        {
-          titan: 'ledger-marker',
-          session: marker,
-          provider: 'claude-code',
-          transcriptPath: marker,
-        },
-      ],
-    })
-    await until({
-      what: 'the ledger to finish what was queued before',
-      check: () => ledger().some(line => line.titan === 'ledger-marker'),
-    })
+    await ledgerCaughtUp()
     const late = assistant({
       id: 'msg_late',
       usage: {
@@ -1068,37 +1054,7 @@ test(
     })
 
     await othrys.restart()
-    const marker = join(
-      mkdtempSync(join(
-        tmpdir(),
-        'ledger-marker-',
-      )),
-      'marker.jsonl',
-    )
-    writeFileSync(
-      marker,
-      `${assistant({
-        id: 'msg_marker',
-        usage: {
-          input_tokens: 1,
-          output_tokens: 1,
-        },
-      })}\n`,
-    )
-    queueSpend({
-      jobs: [
-        {
-          titan: 'ledger-marker',
-          session: marker,
-          provider: 'claude-code',
-          transcriptPath: marker,
-        },
-      ],
-    })
-    await until({
-      what: 'the ledger to finish the startup catch-up',
-      check: () => ledger().some(line => line.transcript === marker),
-    })
+    await ledgerCaughtUp()
     expect(spent({ task })).toMatchObject({
       input: 2,
       output: 3,
@@ -1238,6 +1194,327 @@ test(
       0.5,
       undefined,
     ])
+  },
+)
+
+async function workerTurns({ key }: { key: string }) {
+  const titan = await othrys.titan()
+  const { worker } = await titan.startTask({ key })
+  const task = (await titan.task({ key })).id as string
+  const page = join(
+    titan.folder({ name: `${key}-pages` }),
+    'sketch.html',
+  )
+  writeFileSync(
+    page,
+    '<!doctype html><title>Sketch</title><p id="b">B</p>',
+  )
+
+  const working = () => loadTitan({ titanId: titan.id }).state.cards[task]?.sessionActivity === 'working'
+  await until({
+    what: 'the launch turn to end',
+    check: () => !working(),
+  })
+
+  const spend = ({
+    output,
+    content = [],
+  }: {
+    output: number
+    content?: unknown[]
+  }) => appendRecords({
+    session: worker,
+    records: [
+      {
+        type: 'assistant',
+        content,
+        message: {
+          model: 'claude-test',
+          usage: { output_tokens: output },
+        },
+      },
+    ],
+  })
+
+  const turn = async ({
+    text,
+    work,
+  }: {
+    text: string
+    work(): Promise<void>
+  }) => {
+    const plan = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text: heard }) => heard.includes(text),
+      hold: true,
+    })
+    onTestFinished(() => plan.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        key,
+        '--text',
+        text,
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: `the turn of "${text}" to begin`,
+      check: () => working() && worker.received.some(heard => heard.includes(text)),
+    })
+    await work()
+    plan.release()
+  }
+
+  return {
+    titan,
+    worker,
+    task,
+    spend,
+    turn,
+    draw: () => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        page,
+      ],
+    }),
+    usesOf: ({ output }: { output: number }) => until({
+      what: `the turn that spent ${output} in the ledger`,
+      check: () => ledger().find(line => line.task === task && line.tokens.output === output),
+    }).then(line => line.uses),
+  }
+}
+
+test(
+  'the whole turn that puts up a drawing, takes a comment on one or controls the computer is marked as that, its neighbours are not, and the usage window and the card add them up',
+  async () => {
+    const {
+      titan,
+      worker,
+      task,
+      spend,
+      turn,
+      draw,
+      usesOf,
+    } = await workerTurns({ key: 'marked' })
+
+    await turn({
+      text: 'Read the plan',
+      work: () => spend({ output: 1 }),
+    })
+    expect(await usesOf({ output: 1 })).toBeUndefined()
+
+    await turn({
+      text: 'Draw the page',
+      work: async () => {
+        await spend({ output: 20 })
+        const subagents = join(
+          transcriptPath({
+            cwd: worker.cwd,
+            session: worker.id,
+            folder: worker.env.CLAUDE_CONFIG_DIR,
+          }).replace(
+            /\.jsonl$/,
+            '',
+          ),
+          'subagents',
+        )
+        mkdirSync(
+          subagents,
+          { recursive: true },
+        )
+        writeFileSync(
+          join(
+            subagents,
+            'agent-a1.jsonl',
+          ),
+          `${JSON.stringify(outputTokens({ output: 3 }))}\n`,
+        )
+        await draw()
+      },
+    })
+    expect(await usesOf({ output: 20 })).toEqual(['drawing'])
+    expect(await usesOf({ output: 3 })).toEqual(['drawing'])
+
+    await turn({
+      text: drawingSection({
+        title: 'Sketch',
+        version: 1,
+        places: [{ selector: '#b' }],
+      }),
+      work: () => spend({ output: 300 }),
+    })
+    expect(await usesOf({ output: 300 })).toEqual(['drawing'])
+
+    await turn({
+      text: 'Open the calendar',
+      work: () => spend({
+        output: 4000,
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_calendar',
+            name: 'mcp__computer__run_steps',
+            input: {},
+          },
+        ],
+      }),
+    })
+    expect(await usesOf({ output: 4000 })).toEqual(['computer'])
+
+    await turn({
+      text: 'Say what you did',
+      work: () => spend({ output: 50_000 }),
+    })
+    expect(await usesOf({ output: 50_000 })).toBeUndefined()
+
+    let shown: unknown
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      cards: [task],
+      receive: ({ message }) => {
+        if (message.type === 'latest') {
+          shown = message.spend?.[task]?.uses ?? shown
+        }
+      },
+    })
+    onTestFinished(() => page.close())
+    await until({
+      what: 'the card to show both',
+      check: () => isDeepStrictEqual(
+        shown,
+        {
+          drawing: 323,
+          computer: 4000,
+        },
+      ),
+    })
+    const { spent: listed } = await page.send({
+      name: 'usage',
+      args: [
+        '--kept',
+        '--period',
+        'month',
+      ],
+    }) as unknown as {
+      spent: Record<string, {
+        name: string
+        within: Record<string, unknown>
+      }[]>
+    }
+    expect(listed.titans!.find(({ name }) => name === titan.id)?.within.uses).toEqual([
+      {
+        name: 'computer',
+        label: 'Computer use',
+        tokens: 4000,
+      },
+      {
+        name: 'drawing',
+        label: 'Drawings',
+        tokens: 323,
+      },
+    ])
+    expect(listed.uses!.find(({ name }) => name === 'drawing')?.within.titans).toContainEqual(expect.objectContaining({
+      name: titan.id,
+      tokens: 323,
+    }))
+  },
+)
+
+test(
+  'a turn at work while Othrys starts again is counted whole when it ends',
+  async () => {
+    const {
+      titan,
+      task,
+      spend,
+      turn,
+      draw,
+      usesOf,
+    } = await workerTurns({ key: 'marked-late' })
+
+    await turn({
+      text: 'Draw it slowly',
+      work: async () => {
+        await spend({ output: 7 })
+        catchUpSpend({
+          titan: titan.id,
+          state: loadTitan({ titanId: titan.id }).state,
+        })
+        await ledgerCaughtUp()
+        expect(spent({ task }).output).toBe(0)
+        await draw()
+        await spend({ output: 8 })
+      },
+    })
+    expect(await usesOf({ output: 15 })).toEqual(['drawing'])
+  },
+)
+
+test(
+  'a Codex turn is marked when it called the computer server, in today\'s sessions and in older ones',
+  async () => {
+    const startedAt = '2026-01-05T10:00:00Z'
+    const item = ({ server }: { server: string }) => ({
+      type: 'item_completed',
+      item: {
+        type: 'McpToolCall',
+        id: 'call',
+        server,
+        tool: 'run_steps',
+        arguments: {},
+        status: 'completed',
+      },
+    })
+    const count = ({ call }: { call: unknown }) => queueTranscript({
+      titan: 'codex-computer',
+      provider: 'codex',
+      turn: {
+        startedAt,
+        uses: [],
+      },
+      records: [
+        {
+          type: 'event_msg',
+          payload: call,
+        },
+        {
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: { total_token_usage: { output_tokens: 5 } },
+          },
+        },
+      ].map(record => ({
+        timestamp: '2026-01-05T10:00:01Z',
+        ...record,
+      })),
+    })
+    const today = count({ call: item({ server: 'computer' }) })
+    const older = count({
+      call: {
+        type: 'mcp_tool_call_end',
+        call_id: 'call',
+        invocation: {
+          server: 'computer',
+          tool: 'run_steps',
+          arguments: {},
+        },
+      },
+    })
+    const another = count({ call: item({ server: 'docs' }) })
+    await ledgerCaughtUp()
+
+    const usesIn = ({ transcript }: { transcript: string }) => ledger()
+      .filter(line => line.transcript === transcript)
+      .map(line => line.uses)
+    expect(usesIn({ transcript: today })).toEqual([['computer']])
+    expect(usesIn({ transcript: older })).toEqual([['computer']])
+    expect(usesIn({ transcript: another })).toEqual([undefined])
   },
 )
 

@@ -5,7 +5,9 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, writeDurably } from '#store/storage.ts'
 import { harnessOf } from '#agents/providers.ts'
-import { readSpend, type SpendCursor, type SpendRow, type Tokens } from './spend-read.ts'
+import { readTranscript } from '#agents/transcript-read.ts'
+import { readSpend, sumTokens, type SpendCursor, type SpendRead, type SpendRow, type Tokens } from './spend-read.ts'
+import type { TurnUse } from './turn-uses.ts'
 
 export interface SpendJob {
   titan: string
@@ -16,6 +18,12 @@ export interface SpendJob {
   account?: string
   transcriptPath: string
   turnEnd?: true
+  // The session's last turn: what it was for, and its end when the next one may already have begun.
+  turn?: {
+    startedAt?: string
+    endedAt?: string
+    uses: TurnUse[]
+  }
   helper?: true
   cost?: number
 }
@@ -32,6 +40,7 @@ export interface SpendLine {
   tokens: Tokens
   transcript: string
   helper?: true
+  uses?: TurnUse[]
   cost?: number
   cursor?: SpendCursor
 }
@@ -58,18 +67,23 @@ const fileOf = ({ at }: { at: string }) => join(
   )}.jsonl`,
 )
 
-export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
+function ledgerFiles({ from = '' }: { from?: string } = {}): string[] {
   if (!existsSync(folder())) {
     return []
   }
 
   return readdirSync(folder()).filter(name => LEDGER.test(name) && name >= `spend-${from}`)
     .sort()
-    .flatMap(name => readFileSync(
-      join(
-        folder(),
-        name,
-      ),
+    .map(name => join(
+      folder(),
+      name,
+    ))
+}
+
+export function readLedger({ from }: { from?: string } = {}): SpendLine[] {
+  return ledgerFiles({ from })
+    .flatMap(path => readFileSync(
+      path,
       'utf8',
     ).split('\n')
       .flatMap(line => {
@@ -79,6 +93,66 @@ export function readLedger({ from = '' }: { from?: string } = {}): SpendLine[] {
           return []
         }
       }))
+}
+
+export type TaskUses = Partial<Record<TurnUse, number>>
+
+// The ledger only grows, so each file is read on from where the last read stopped.
+const marked = new Map<string, {
+  identity: string
+  pos: number
+  lines: SpendLine[]
+}>()
+
+function markedLines({ path }: { path: string }): SpendLine[] {
+  const known = marked.get(path)
+  const tail = readTranscript({
+    cursor: {
+      source: path,
+      identity: known?.identity ?? '',
+      pos: known?.pos ?? 0,
+    },
+  })
+
+  if (!tail) {
+    return []
+  }
+
+  const added = tail.lines.map(({ record }) => record as SpendLine).filter(line => line.uses)
+  const before = known && !tail.reset ? known.lines : []
+  const lines = [
+    ...before,
+    ...added,
+  ]
+  marked.set(
+    path,
+    {
+      identity: tail.identity,
+      pos: tail.end,
+      lines,
+    },
+  )
+
+  return lines
+}
+
+export function usesByTask(): Record<string, TaskUses> {
+  const tasks: Record<string, TaskUses> = {}
+
+  for (const line of ledgerFiles().flatMap(path => markedLines({ path }))) {
+    if (!line.task) {
+      continue
+    }
+
+    const spent = tasks[line.task] ?? {}
+    tasks[line.task] = spent
+
+    for (const use of line.uses ?? []) {
+      spent[use] = (spent[use] ?? 0) + sumTokens({ tokens: line.tokens })
+    }
+  }
+
+  return tasks
 }
 
 // ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
@@ -166,6 +240,18 @@ function append({
   })
 }
 
+function usesAt({
+  job: { turn },
+  at,
+}: {
+  job: SpendJob
+  at: string
+}): TurnUse[] {
+  const inTurn = turn?.startedAt !== undefined && Date.parse(at) >= Date.parse(turn.startedAt)
+
+  return inTurn ? turn.uses : []
+}
+
 function linesOf({
   job,
   rows,
@@ -181,7 +267,11 @@ function linesOf({
 
   for (const row of rows) {
     const at = row.at && Number.isFinite(Date.parse(row.at)) ? row.at : now
-    const key = `${dayOf({ at: new Date(at) })}\n${row.model}`
+    const uses = usesAt({
+      job,
+      at,
+    })
+    const key = `${dayOf({ at: new Date(at) })}\n${row.model}\n${uses.join()}`
     const line = groups.get(key) ?? {
       at,
       titan: job.titan,
@@ -199,6 +289,7 @@ function linesOf({
       },
       transcript: job.transcriptPath,
       ...job.helper ? { helper: true as const } : {},
+      ...uses.length ? { uses } : {},
     }
     line.at = at > line.at ? at : line.at
 
@@ -314,23 +405,13 @@ const subagentKey = ({
   path: string
 }) => `${session}/${basename(path)}`
 
-function countFile({
+function saveRead({
   job,
-  cursor,
+  read,
 }: {
   job: SpendJob
-  cursor?: SpendCursor
-}): SpendCursor | undefined {
-  const read = readSpend({
-    provider: job.provider,
-    path: job.transcriptPath,
-    cursor,
-  })
-
-  if (!read?.rows.length) {
-    return undefined
-  }
-
+  read: SpendRead
+}): void {
   const lines = linesOf({
     job,
     rows: read.rows,
@@ -364,8 +445,56 @@ function countFile({
     job.transcriptPath,
     read.cursor,
   )
+}
 
-  return read.cursor
+function readSubagents({ job }: { job: SpendJob }) {
+  const saved = savedCursors()
+
+  return subagentFiles({ job }).map(path => {
+    const key = subagentKey({
+      session: job.session,
+      path,
+    })
+    const copiedSubagentCursor = saved.bySubagent.get(key)
+
+    return {
+      key,
+      path,
+      read: readSpend({
+        provider: job.provider,
+        path,
+        cursor: saved.byTranscript.get(path) ?? (copiedSubagentCursor && {
+          ...copiedSubagentCursor,
+          identity: '',
+        }),
+        until: job.turn?.endedAt,
+      }),
+    }
+  })
+}
+
+function withComputerUse({
+  turn,
+  reads,
+}: {
+  turn: SpendJob['turn']
+  reads: (SpendRead | undefined)[]
+}): SpendJob['turn'] {
+  if (!turn?.startedAt || turn.uses.includes('computer')) {
+    return turn
+  }
+
+  const startedAt = Date.parse(turn.startedAt)
+  const controlled = reads.flatMap(read => read?.computerAt ?? [])
+    .some(at => Date.parse(at) >= startedAt)
+
+  return controlled ? {
+    ...turn,
+    uses: [
+      ...turn.uses,
+      'computer',
+    ],
+  } : turn
 }
 
 function countSpend({
@@ -386,49 +515,65 @@ function countSpend({
     }
 
     const copiedTranscriptCursor = saved.bySession.get(job.session)
-    const main = countFile({
-      job,
+    const main = readSpend({
+      provider: job.provider,
+      path: job.transcriptPath,
       cursor: saved.byTranscript.get(job.transcriptPath) ?? (copiedTranscriptCursor && {
         ...copiedTranscriptCursor,
         identity: '',
       }),
+      until: job.turn?.endedAt,
     })
+    const subagents = readSubagents({ job })
+    const turn = withComputerUse({
+      turn: job.turn,
+      reads: [
+        main,
+        ...subagents.map(({ read }) => read),
+      ],
+    })
+    late.turn = turn
 
-    if (main) {
+    if (main?.rows.length) {
+      saveRead({
+        job: {
+          ...job,
+          turn,
+        },
+        read: main,
+      })
       counted = true
       // The next write may already belong to the next turn, which reports its own cost.
       delete late.cost
       saved.bySession.set(
         job.session,
-        main,
+        main.cursor,
       )
     }
 
-    for (const path of subagentFiles({ job })) {
-      const key = subagentKey({
-        session: job.session,
-        path,
-      })
-      const copiedSubagentCursor = saved.bySubagent.get(key)
-      const subagent = countFile({
+    for (const {
+      key,
+      path,
+      read,
+    } of subagents) {
+      if (!read?.rows.length) {
+        continue
+      }
+
+      saveRead({
         job: {
           ...job,
+          turn,
           transcriptPath: path,
           cost: undefined,
         },
-        cursor: saved.byTranscript.get(path) ?? (copiedSubagentCursor && {
-          ...copiedSubagentCursor,
-          identity: '',
-        }),
+        read,
       })
-
-      if (subagent) {
-        counted = true
-        saved.bySubagent.set(
-          key,
-          subagent,
-        )
-      }
+      counted = true
+      saved.bySubagent.set(
+        key,
+        read.cursor,
+      )
     }
   }
 
@@ -468,6 +613,16 @@ function countLogged({
   }
 }
 
+const savedListeners = new Set<() => void>()
+
+export function onSpendSaved({ saved }: { saved(): void }): () => void {
+  savedListeners.add(saved)
+
+  return () => {
+    savedListeners.delete(saved)
+  }
+}
+
 let worker: Worker | undefined
 let busy = false
 const queued: SpendJob[] = []
@@ -491,6 +646,10 @@ function next() {
     () => {
       busy = false
       next()
+
+      for (const saved of savedListeners) {
+        saved()
+      }
     },
   )
     .on(

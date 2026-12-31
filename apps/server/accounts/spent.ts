@@ -2,6 +2,8 @@ import { readSettingsFile } from '#settings/file.ts'
 import { accountLabel } from './account-choice.ts'
 import { fullModelName } from './model-catalog.ts'
 import { readLedger, type SpendLine } from './spend-ledger.ts'
+import { sumTokens } from './spend-read.ts'
+import { TURN_USES, type TurnUse } from './turn-uses.ts'
 
 export const PERIODS = [
   'today',
@@ -13,7 +15,12 @@ export type Period = (typeof PERIODS)[number]
 const TITAN_TURNS = '$titan'
 const HELPER = '$helper'
 
-type Cut = 'titans' | 'projects' | 'accounts'
+const USE_LABELS: Record<TurnUse, string> = {
+  drawing: 'Drawings',
+  computer: 'Computer use',
+}
+
+type Cut = 'titans' | 'projects' | 'accounts' | 'uses'
 
 interface SpentItem {
   name: string
@@ -47,30 +54,33 @@ export function periodStart({
   return start
 }
 
-const keyOf = ({
+const keysOf = ({
   cut,
   line,
 }: {
   cut: Cut
   line: SpendLine
-}) => {
+}): string[] => {
+  if (cut === 'uses') {
+    return line.uses ?? []
+  }
+
   if (cut === 'titans') {
-    return line.titan
+    return [line.titan]
   }
 
   if (cut === 'projects') {
     if (line.helper) {
-      return HELPER
+      return [HELPER]
     }
 
-    return line.project ?? (line.task ? '' : TITAN_TURNS)
+    return [line.project ?? (line.task ? '' : TITAN_TURNS)]
   }
 
-  return line.account ?? ''
+  return [line.account ?? '']
 }
 
-const total = ({ line }: { line: SpendLine }) =>
-  line.tokens.input + line.tokens.output + line.tokens.cacheRead + line.tokens.cacheWrite
+const total = ({ line }: { line: SpendLine }) => sumTokens({ tokens: line.tokens })
 
 const cachedOf = ({ lines }: { lines: SpendLine[] }) => lines.reduce(
   (
@@ -84,6 +94,7 @@ const CUTS: Cut[] = [
   'titans',
   'projects',
   'accounts',
+  'uses',
 ]
 
 export function spentUsage({
@@ -121,6 +132,10 @@ export function spentUsage({
       })
     }
 
+    if (cut === 'uses') {
+      return USE_LABELS[name as TurnUse]
+    }
+
     return cut === 'titans' ? titans[name]?.name ?? name : name
   }
 
@@ -130,22 +145,27 @@ export function spentUsage({
   ) => b.tokens - a.tokens)
 
   const cutBy = ({ cut }: { cut: Cut }): SpentItem[] => {
-    const groups = new Map<string, SpendLine[]>()
+    const alwaysListed = cut === 'uses' ? TURN_USES : []
+    const groups = new Map<string, SpendLine[]>(alwaysListed.map(name => [
+      name,
+      [],
+    ]))
 
     for (const line of lines) {
-      const name = keyOf({
+      for (const name of keysOf({
         cut,
         line,
-      })
-      const group = groups.get(name)
+      })) {
+        const group = groups.get(name)
 
-      if (group) {
-        group.push(line)
-      } else {
-        groups.set(
-          name,
-          [line],
-        )
+        if (group) {
+          group.push(line)
+        } else {
+          groups.set(
+            name,
+            [line],
+          )
+        }
       }
     }
 
@@ -171,14 +191,15 @@ export function spentUsage({
           const inner = new Map<string, number>()
 
           for (const line of group) {
-            const key = keyOf({
+            for (const key of keysOf({
               cut: other,
               line,
-            })
-            inner.set(
-              key,
-              (inner.get(key) ?? 0) + total({ line }),
-            )
+            })) {
+              inner.set(
+                key,
+                (inner.get(key) ?? 0) + total({ line }),
+              )
+            }
           }
 
           return [
