@@ -81,6 +81,7 @@ export function applyDrawing({
       {
         ...version,
         at: event.at,
+        by: event.actor,
       },
     ],
   }
