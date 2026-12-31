@@ -978,6 +978,14 @@ test(
       titan,
       on: true,
     })
+    await titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ titanWidth: 900 }),
+      ],
+    })
     const title = 'Review the composer status line'
     const { worker } = await titan.startTask({ key: 'composer-row' })
     const task = await titan.task({ key: 'composer-row' })
@@ -1115,7 +1123,7 @@ test(
             exact: true,
           },
         ).click()
-        await page.locator(`[data-floating-card="${task.id}"]`).waitFor({ state: 'detached' })
+        await page.locator(`[data-floating-card="${task.id}"]:not(:modal)`).waitFor()
       }
 
       await page.setViewportSize({
@@ -1140,7 +1148,6 @@ test(
       }
 
       if (shape.name === 'phone') {
-        await page.locator(`[data-column] [data-card="${task.id}"]`).click()
         await card.getByRole(
           'tab',
           {
@@ -1220,6 +1227,9 @@ test(
                 centers: boxes.map(box => box.y + box.height / 2),
                 inside: boxes.every(box => box.x >= row.x - 1 && box.right <= row.right + 1),
                 titleFits: words.scrollWidth <= words.clientWidth + 1,
+                titleWidth: words.clientWidth,
+                titleNaturalWidth: words.scrollWidth,
+                width: row.width,
               }
             },
             title,
@@ -1230,7 +1240,10 @@ test(
           expect.soft(geometry.inside).toBe(true)
 
           if (shape.name === 'desktop' && index === 0) {
-            expect.soft(geometry.titleFits).toBe(true)
+            expect.soft(
+              geometry.titleFits,
+              JSON.stringify(geometry),
+            ).toBe(true)
           }
 
           await line.locator('.chat-running-status').evaluate(element => {
