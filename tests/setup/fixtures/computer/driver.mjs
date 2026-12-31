@@ -11,6 +11,7 @@
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
+// scrambled is a list of apps that nobody can read.
 // tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
@@ -700,7 +701,7 @@ async function serveAgent() {
       ]
       const list = recorded.apps.replace(
         /frontmost first: .*\. Selected/,
-        () => `frontmost first: ${JSON.stringify(apps)}. Selected`,
+        () => `frontmost first: ${read({ name: 'scrambled' }) ?? JSON.stringify(apps)}. Selected`,
       )
 
       return answer({ texts: [pid === undefined ? list : selected] })
