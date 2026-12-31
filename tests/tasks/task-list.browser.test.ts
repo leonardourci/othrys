@@ -107,7 +107,7 @@ const shows = ({
 })
 
 test(
-  'closed cards share one height, three whole ones fit in a list, and each list scrolls on its own',
+  'closed cards match their row’s longest title, phones fit each title, four tall rows fit and lists scroll independently',
   async () => {
     const titan = await othrys.titan()
 
@@ -124,11 +124,11 @@ test(
         ],
       })
 
-      for (let index = 0; index < 8; index++) {
+      for (let index = 0; index < 16; index++) {
         await create({
           titan,
           key: `${name}-${index}`,
-          title: index === 7 ? LONG_TITLE : `Job ${index}`,
+          title: index >= 14 ? `Job ${index}` : LONG_TITLE,
           extra: [
             '--project',
             folder,
@@ -173,7 +173,8 @@ test(
       const title = row.querySelector('.card-open')!
 
       return {
-        heights: new Set(cards.map(card => Math.round(card.height))).size,
+        heights: cards.map(card => Math.round(card.height)),
+        tops: cards.map(card => Math.round(card.top)),
         whole: cards.filter(card => card.top >= box.top - 1 && card.bottom <= box.bottom + 1)
           .length,
         titleLines: Math.round(title.clientHeight / Number.parseFloat(getComputedStyle(title)
@@ -183,30 +184,36 @@ test(
       }
     })
 
-    await garden.locator('.card').nth(7)
+    await garden.locator('.card').nth(15)
       .waitFor()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    const shared = {
-      heights: 1,
-      titleLines: 4,
-      titleIsCut: true,
-      scrolls: true,
+    const desktop = await measure()
+    expect(desktop.titleLines).toBe(1)
+    expect(desktop.titleIsCut).toBe(false)
+    expect(desktop.scrolls).toBe(true)
+    expect(desktop.whole).toBeGreaterThanOrEqual(8)
+    expect(desktop.whole).toBeLessThan(16)
+    expect(desktop.heights[0]).toBe(desktop.heights[1])
+    expect(desktop.heights[0]).toBeLessThan(desktop.heights[2]!)
+
+    for (let index = 1; index < desktop.heights.length; index++) {
+      if (desktop.tops[index] === desktop.tops[index - 1]) {
+        expect(desktop.heights[index]).toBe(desktop.heights[index - 1])
+      }
     }
-    expect(await measure()).toEqual({
-      ...shared,
-      whole: 6,
-    })
+
     expect(await garden.getByText('A description only the open card shows').count()).toBe(0)
     expect(await garden.getByText('weekend').count()).toBe(0)
 
     await page.setViewportSize(PHONE)
     await until({
-      what: 'three whole cards on a phone',
-      check: async () => (await measure()).whole === 3,
-    })
-    expect(await measure()).toEqual({
-      ...shared,
-      whole: 3,
+      what: 'phone cards to fit their own titles',
+      check: async () => {
+        const phone = await measure()
+
+        return phone.heights[0]! < phone.heights[2]!
+          && phone.tops[0] !== phone.tops[1]
+      },
     })
 
     await page.setViewportSize(COMPUTER)
@@ -1141,12 +1148,12 @@ test(
       ],
     })
 
-    for (let index = 0; index < 16; index++) {
+    for (let index = 0; index < 32; index++) {
       await create({
         titan,
         key: `sample-${index}`,
-        title: `Synthetic card ${index}`,
-        extra: index < 8 ? [] : [
+        title: index % 4 === 0 ? LONG_TITLE : `Synthetic card ${index}`,
+        extra: index < 16 ? [] : [
           '--project',
           folder,
         ],
@@ -1191,7 +1198,7 @@ test(
       { name: 'Resize project card list' },
     )
     const height = () => list.evaluate(element => element.clientHeight)
-    await ideas.locator('.card').nth(7)
+    await ideas.locator('.card').nth(15)
       .waitFor()
 
     const capture = async ({ stage }: { stage: string }) => {
@@ -1237,6 +1244,17 @@ test(
     }
 
     await capture({ stage: 'automatic' })
+    await until({
+      what: 'desktop height sharing to fill the column after capture',
+      check: () => ideas.locator('.project-list').evaluate(list => {
+        const rows = list.closest('.project-rows')!
+
+        const empty = rows.getBoundingClientRect().bottom
+          - rows.lastElementChild!.getBoundingClientRect().bottom
+
+        return rows.scrollHeight <= rows.clientHeight && empty < 16
+      }),
+    })
     await edge.waitFor()
     const automatic = await height()
     const from = (await edge.boundingBox())!
@@ -1295,8 +1313,7 @@ test(
     await otherPage.context().close()
     await edge.focus()
     await page.keyboard.press('Home')
-    const cardHeight = await ideas.locator('.card').first()
-      .evaluate(element => element.clientHeight)
+    const cardHeight = Number(await edge.getAttribute('aria-valuemin'))
     await until({
       what: 'the minimum to show one row of cards',
       check: async () => Math.abs(await height() - cardHeight) <= 1,

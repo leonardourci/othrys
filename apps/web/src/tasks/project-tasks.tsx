@@ -104,7 +104,7 @@ export function ProjectTasks({
         data-list-sized={height !== undefined}
         className="project-list max-h-project-list overflow-x-hidden overflow-y-auto"
       >
-        <div data-scroll-content className="grid w-full grid-cols-cards items-start gap-2">
+        <div data-scroll-content className="grid w-full grid-cols-cards items-stretch gap-2">
           {cardsOf({
             items: [
               ...onBoard,
