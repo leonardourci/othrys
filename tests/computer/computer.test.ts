@@ -1103,6 +1103,18 @@ test(
       text: expect.stringContaining('is new and yours'),
     })
     await expect(computer.act({ actions: [{ click: { name: 'Name' } }] })).resolves.toMatchObject({ text: expect.stringContaining('lists no such control') })
+    await computer.tool({ name: 'computer' })
+    await expect(computer.tool({
+      name: 'computer',
+      args: {
+        window: 50,
+        actions: [{ click: { name: 'Name' } }],
+      },
+    })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Look at the other one first'),
+    })
+    expect(driver.steps()).toEqual([])
 
     await launch({ name: 'Calculator' })
     expect(driver.launched()).toEqual(['/System/Applications/Calculator.app'])
@@ -2046,6 +2058,224 @@ test(
     })
     expect(typed.text).toContain('Sent = outcome unconfirmed')
     await expect(computer.act({ actions: [{ click: { name: 'Reload' } }] })).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'an address takes the place of what was typed before, past the list of suggestions, and the page that comes is shown',
+  async () => {
+    const { computer } = await start({ key: 'address' })
+    const address = 'Address and search bar'
+    const listed = ({
+      row,
+      page,
+    }: {
+      row: number
+      page: string
+    }) => [
+      'Current view 0 · window 31',
+      `- [${row}] AXTextField "${address}" = "news.example"`,
+      `- [10] AXWebArea "${page}"`,
+    ].join('\n')
+    const type = ({ value }: { value: string }) => ({
+      type: {
+        name: address,
+        value,
+      },
+    })
+    const typedAt = ({
+      row,
+      value,
+    }: {
+      row: number
+      value: string
+    }) => ({
+      type: {
+        row,
+        value,
+      },
+    })
+    const enter = { key: 'enter' }
+
+    const goes = async ({
+      page,
+      row = 5,
+      actions,
+    }: {
+      page: string
+      row?: number
+      actions: unknown[]
+    }) => {
+      const before = driver.steps().length
+      driver.write({
+        name: 'arrives',
+        text: listed({
+          row,
+          page,
+        }),
+      })
+      const there = await computer.act({ actions })
+      expect(there).toMatchObject({
+        isError: false,
+        text: expect.stringContaining(page),
+      })
+      expect(there.text).not.toContain('Stopped before')
+
+      return driver.steps().slice(before)
+        .map(({ action }) => action)
+    }
+
+    await computer.look()
+    driver.write({
+      name: 'suggests',
+      text: address,
+    })
+    await expect(goes({
+      page: 'News of today',
+      actions: [
+        type({ value: 'news.example' }),
+        enter,
+      ],
+    })).resolves.toEqual([
+      typedAt({
+        row: 5,
+        value: 'news.example',
+      }),
+      enter,
+    ])
+
+    // KEEP: The rows of a window can have other numbers once its field is empty.
+    await computer.act({ actions: [type({ value: 'left behind' })] })
+    driver.write({
+      name: 'shifts',
+      text: listed({
+        row: 7,
+        page: 'News of today',
+      }),
+    })
+    await expect(goes({
+      page: 'A shop',
+      row: 7,
+      actions: [
+        { click: { name: address } },
+        type({ value: 'shop.example' }),
+        enter,
+      ],
+    })).resolves.toEqual([
+      {
+        set: {
+          row: 5,
+          value: '',
+        },
+      },
+      { click: { row: 7 } },
+      typedAt({
+        row: 7,
+        value: 'shop.example',
+      }),
+      enter,
+    ])
+    await expect(goes({
+      page: 'Another day',
+      row: 7,
+      actions: [
+        type({ value: 'news.example' }),
+        enter,
+      ],
+    })).resolves.toEqual([
+      typedAt({
+        row: 7,
+        value: 'news.example',
+      }),
+      enter,
+    ])
+  },
+)
+
+test(
+  'a call the driver stopped goes on by itself only in the address field, and not once the owner works in that app',
+  async () => {
+    const { computer } = await start({ key: 'stopped' })
+    const address = 'Address and search bar'
+    const type = {
+      type: {
+        name: address,
+        value: 'news.example',
+      },
+    }
+
+    const stoppedAfterOne = async ({
+      suggests,
+      actions,
+    }: {
+      suggests: string
+      actions: unknown[]
+    }) => {
+      await computer.look()
+      driver.write({
+        name: 'suggests',
+        text: suggests,
+      })
+      await expect(computer.act({ actions })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('Stopped before action 2'),
+      })
+    }
+
+    await stoppedAfterOne({
+      suggests: 'Name',
+      actions: [
+        { click: { name: 'Name' } },
+        { insert: 'Ada' },
+      ],
+    })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        type,
+        { click: { name: 'Reload' } },
+      ],
+    })
+    await computer.act({ actions: [type] })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        { click: { name: address } },
+        { click: { name: 'Reload' } },
+      ],
+    })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        { click: { name: address } },
+        {
+          scroll: {
+            x: 300,
+            y: 300,
+            direction: 'down',
+            amount: 1,
+          },
+        },
+      ],
+    })
+    driver.write({ name: 'visits' })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        { click: { name: address } },
+        { insert: 'news.example' },
+        { key: 'enter' },
+      ],
+    })
+    expect(driver.steps().map(({ kind }) => kind)).toEqual([
+      'click',
+      'type',
+      'set',
+      'type',
+      'click',
+      'click',
+      'click',
+    ])
   },
 )
 

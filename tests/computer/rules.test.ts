@@ -68,13 +68,19 @@ const REFUSED = {
 }
 
 // KEEP: Why nothing was sent, since a look that failed before would refuse every step too.
-const sent = async ({ actions }: { actions: unknown[] }) => {
+const sent = async ({
+  actions,
+  extra = 0,
+}: {
+  actions: unknown[]
+  extra?: number
+}) => {
   const before = driver.steps().length
   const {
     isError,
     text,
   } = await computer.act({ actions })
-  expect(driver.steps().length - before).toBe(isError ? 0 : actions.length)
+  expect(driver.steps().length - before).toBe(isError ? 0 : actions.length + extra)
 
   if (!isError) {
     return SENT
@@ -1071,6 +1077,61 @@ test(
 )
 
 test(
+  'a page too long for one list keeps its address, wherever the browser lists it',
+  async () => {
+    const page = ({ address }: { address: string }) => show({
+      app: 'Safari',
+      rows: [
+        '- [1] AXStaticText = "Balance 1.234,56"',
+        '- [2] AXButton "Next"',
+        CUT,
+        '⚠️ PARTIAL TREE: the budget ran out',
+        `- [90] AXTextField "smart search field" = "${address}"`,
+      ],
+    })
+    const go = [
+      type({
+        row: 90,
+        value: 'news.example',
+      }),
+      ENTER,
+    ]
+    const seen = await page({ address: 'news.example/long' })
+    expect(seen).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('[90] AXTextField "smart search field" = "news.example/long"'),
+      pictures: 1,
+    })
+    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe(SENT)
+    await expect(sent({ actions: go })).resolves.toBe(SENT)
+    expect(driver.steps().map(({ kind }) => kind)).not.toContain('set')
+    await expect(sent({
+      actions: go.slice(
+        0,
+        1,
+      ),
+    })).resolves.toBe(SENT)
+    await expect(sent({
+      actions: go,
+      extra: 1,
+    })).resolves.toBe(SENT)
+    expect(driver.steps().slice(-3)
+      .map(({ kind }) => kind)).toEqual([
+      'set',
+      'type',
+      'key',
+    ])
+
+    const closed = await page({ address: 'app.nubank.com.br/conta' })
+    expect(closed).toMatchObject({
+      isError: true,
+      pictures: 0,
+    })
+    expect(closed.text).not.toContain('Balance')
+  },
+)
+
+test(
   'a browser window without an address passes on its address field, the window’s buttons and nothing else',
   async () => {
     for (const address of [
@@ -1122,6 +1183,13 @@ test(
           ENTER,
         ],
       })).resolves.toBe(SENT)
+
+      // KEEP: What became of a call is told there too, or an agent takes a stop for a success.
+      const stopped = await computer.act({ actions: [{ shortcut: 'constructor' }] })
+      expect(stopped).toMatchObject({
+        isError: true,
+        text: expect.stringContaining('unsupported shortcut'),
+      })
     }
   },
 )
