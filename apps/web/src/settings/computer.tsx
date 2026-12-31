@@ -121,10 +121,12 @@ export function ComputerUseSettings({
     }),
   })
   const underWay = status?.state === 'downloading' || status?.state === 'asking'
+  // KEEP: It was switched on since, here or in a terminal, and the state from before knows nothing of what the Mac allows.
+  const isFromBefore = status?.state === 'off' && on.length > 0
 
   useEffect(
     () => {
-      if (!underWay || reloading) {
+      if (!underWay && !isFromBefore || reloading) {
         return
       }
 
@@ -137,6 +139,7 @@ export function ComputerUseSettings({
     },
     [
       underWay,
+      isFromBefore,
       reloading,
     ],
   )
@@ -178,7 +181,7 @@ export function ComputerUseSettings({
           />
         </Line>
       ))}
-      {status && on.length > 0 && status.state !== 'unsupported' && (
+      {status && on.length > 0 && !isFromBefore && status.state !== 'unsupported' && (
         <SetUpLines
           status={status}
           disabled={!connected}
