@@ -2583,13 +2583,16 @@ test(
     const titanSessions = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
     const heard = () => titanSessions().flatMap(session => session.received)
-    const finishAlert = () => until({
-      what: 'Titan to finish handling its pending-check alert',
-      check: () => {
-        const current = titanSessions().at(-1)
 
-        return Boolean(current && current.answered === current.received.length)
-      },
+    const wakeItems = ({ kind }: { kind: string }) => {
+      const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
+
+      return notes.filter(note => note.task === task.id && note.wake?.kind === kind)
+    }
+
+    const finishAlert = () => until({
+      what: 'both pending-check deliveries to be durably recorded',
+      check: () => wakeItems({ kind: 'checks' }).some(note => note.deliveries === 2),
     })
     vi.setSystemTime(Date.now() + 2 * MINUTE)
     await until({
@@ -2603,12 +2606,6 @@ test(
     })
     await finishAlert()
     const count = alarms()
-
-    const wakeItems = ({ kind }: { kind: string }) => {
-      const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
-
-      return notes.filter(note => note.task === task.id && note.wake?.kind === kind)
-    }
 
     const pendingItems = () => wakeItems({ kind: 'checks' })
     expect(wakeItems({ kind: 'stopped' })).toHaveLength(0)
