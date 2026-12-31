@@ -3,8 +3,7 @@ import type { ToolResult } from './driver-link.ts'
 const VIEW = /^Current view \d+/
 const WINDOW_LISTS = /^(?:Windows|Apps with visible windows[^:]*): /
 const MENU_BAR = /^- (?:\[\d+\] )?AXMenuBar\b/
-const MENU_ROW = /^\s*- (?:\[\d+\] )?AXMenu\w*\b/
-const BELOW = /^\s+- /
+const OUTERMOST_ROW = /^- /
 
 // KEEP: The driver names other windows in what it says before the view: the list of all of them, and in a refused key the one that has the keyboard, each title in quotes.
 const saidBefore = ({ lines }: { lines: string[] }) => lines
@@ -12,43 +11,20 @@ const saidBefore = ({ lines }: { lines: string[] }) => lines
   .map(line => line.split('"')[0]!)
 
 // KEEP: While its owner has the Window menu open, the list holds the title of every window of the app. An agent cannot use the menu bar anyway.
-// A narrowed list shows a menu without the bar it belongs to, so there every menu goes.
-function withoutMenuBar({
-  lines,
-  isNarrowed,
-}: {
-  lines: string[]
-  isNarrowed: boolean
-}): string[] {
-  if (isNarrowed) {
-    return lines.filter(line => !MENU_ROW.test(line))
-  }
+// A title can hold line breaks, so the menu bar ends only where the next outermost row begins.
+function withoutMenuBar({ lines }: { lines: string[] }): string[] {
+  let isInBar = false
 
-  const bar = lines.findLastIndex(line => MENU_BAR.test(line))
+  return lines.filter(line => {
+    if (OUTERMOST_ROW.test(line)) {
+      isInBar = MENU_BAR.test(line)
+    }
 
-  if (bar === -1) {
-    return lines
-  }
-
-  const rest = lines.slice(bar + 1)
-  const after = rest.findIndex(line => !BELOW.test(line))
-
-  return [
-    ...lines.slice(
-      0,
-      bar,
-    ),
-    ...after === -1 ? [] : rest.slice(after),
-  ]
+    return !isInBar
+  })
 }
 
-const textPassedOn = ({
-  text,
-  isNarrowed,
-}: {
-  text: string
-  isNarrowed: boolean
-}) => {
+const textPassedOn = ({ text }: { text: string }) => {
   const lines = text.split('\n')
   const view = lines.findIndex(line => VIEW.test(line))
   const start = view === -1 ? lines.length : view
@@ -60,21 +36,12 @@ const textPassedOn = ({
         start,
       ),
     }),
-    ...withoutMenuBar({
-      lines: lines.slice(start),
-      isNarrowed,
-    }),
+    ...withoutMenuBar({ lines: lines.slice(start) }),
   ].join('\n')
 }
 
 // KEEP: Everything the driver says about a window goes through here before anything else reads it, so nothing of another window is left to pass on by mistake.
-export const ofItsWindow = ({
-  result,
-  isNarrowed = false,
-}: {
-  result: ToolResult
-  isNarrowed?: boolean
-}): ToolResult => {
+export const ofItsWindow = ({ result }: { result: ToolResult }): ToolResult => {
   const hasView = result.content.some(({ text = '' }) => text.split('\n').some(line => VIEW.test(line)))
 
   // KEEP: A picture without a view is one the driver took after an interruption, maybe of a window that just came up.
@@ -85,10 +52,7 @@ export const ofItsWindow = ({
     _meta: result._meta,
     content: parts.map(part => part.text === undefined ? part : {
       type: part.type,
-      text: textPassedOn({
-        text: part.text,
-        isNarrowed,
-      }),
+      text: textPassedOn({ text: part.text }),
     }),
   }
 }

@@ -56,6 +56,41 @@ const at = ({ name }) => join(
   process.env.COMPUTER_FIXTURE,
   name,
 )
+
+// Like the real one it keeps the rows that a found one belongs to.
+const narrowed = ({
+  lines,
+  terms,
+}) => {
+  const kept = new Set()
+
+  for (const [
+    found,
+    line,
+  ] of lines.entries()) {
+    if (terms.some(term => line.toLowerCase().includes(term))) {
+      kept.add(found)
+      let depth = Infinity
+
+      for (let above = found; depth && above >= 0; above -= 1) {
+        const [
+          , indent,
+        ] = /^(\s*)- /.exec(lines[above]) ?? []
+
+        if (indent !== undefined && indent.length < depth) {
+          kept.add(above)
+          depth = indent.length
+        }
+      }
+    }
+  }
+
+  return lines.filter((
+    _,
+    at,
+  ) => kept.has(at))
+}
+
 const read = ({ name }) => existsSync(at({ name })) ? readFileSync(
   at({ name }),
   'utf8',
@@ -410,15 +445,18 @@ async function serveAgent() {
       .slice(1)
     const cut = lines.findIndex(line => line.startsWith('Partial accessibility context'))
     readsAll = Boolean(terms)
-    const rows = lines.slice(
+    const whole = lines.slice(
       0,
-      cut === -1 || terms ? undefined : cut + 1,
+      cut === -1 ? undefined : cut + 1,
     )
-      .filter(row => !imageOnly && (!terms || terms.some(term => row.toLowerCase().includes(term))))
+    const rows = terms ? narrowed({
+      lines,
+      terms,
+    }) : whole
 
     return [
       `Current view ${++view} · window ${shownWindow}`,
-      ...rows,
+      ...imageOnly ? [] : rows,
     ].join('\n')
   }
 

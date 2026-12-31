@@ -112,6 +112,7 @@ export const TOLD = {
   didNotOpen: 'No new window came up. Try again, or use another app.',
   notSureWhose: 'Nothing was chosen. More than one window came up, or the owner began to work in this app, so nobody can tell which one is yours. Try again.',
   openedAsTab: 'Nothing was chosen. This app opened the new window as a tab beside the owner’s windows, and a tab bar shows their names. Tell the owner, and use another app.',
+  sharesTabBar: 'Nothing of this window was passed on. It shares a tab bar with other windows of the owner, and the bar shows their names. Ask them to give it a window of its own, with Move Tab to New Window in the Window menu, or open one of your own with window({"new":true}).',
   anotherCame: 'Another window of this app came up. It counts as somebody else’s. When your task is about it, name it with window({"titled":"words of its title"}).\n',
   noTitle: 'No window of this app has these words in its title. Ask the owner which one they mean, or open one of your own.',
   manyTitles: 'More than one window of this app has these words in its title. Use more of them.',

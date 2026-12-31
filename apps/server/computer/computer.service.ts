@@ -11,7 +11,7 @@ import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolRes
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
-import { ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
+import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
@@ -37,6 +37,7 @@ const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const CUT_LIST = 'Partial accessibility context'
+const TAB_ROLE = 'AXRadioButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
@@ -168,7 +169,6 @@ const askForItsWindow = async ({
     args,
     stepped,
   }),
-  isNarrowed: args.query !== undefined,
 })
 
 export type ComputerService = ReturnType<typeof createComputerService>
@@ -413,7 +413,7 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
-  // KEEP: Opened by the agent or by its step, not named by it.
+  // KEEP: Opened by the agent, not named by it.
   const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
@@ -582,14 +582,20 @@ export function createComputerService({
 
     const windows = await windowsOf(app)
     const own = windows.findLast(({ window_id: window }) => ownWindows.get(keyOf(use))?.has(window))
-    const shown = windows.filter(({ is_on_screen: isShown }) => isShown)
-    const [only] = shown.length === 1 && !opensWindows({ app: app.name }) ? shown : []
-    use.window = (own ?? only)?.window_id
 
-    if (only && isFresh) {
+    if (own || opensWindows({ app: app.name })) {
+      use.window = own?.window_id
+
+      return own ? undefined : TOLD.noWindow
+    }
+
+    const shown = await shownWindows(app)
+    use.window = shown.length === 1 ? shown[0] : undefined
+
+    if (use.window !== undefined && isFresh) {
       addOwn({
         use,
-        window: only.window_id,
+        window: use.window,
       })
     }
 
@@ -1349,6 +1355,26 @@ export function createComputerService({
     return (structuredContent?.elements ?? []) as Element[]
   }
 
+  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all. macOS hides every one but the tab in front. The tabs of a browser belong to its one window.
+  const sharesTabBar = async ({ use }: { use: Use }): Promise<boolean> => {
+    if (!use.app || isBrowser({ app: use.app.name })) {
+      return false
+    }
+
+    const windows = await windowsOf(use.app)
+
+    if (windows.every(({ is_on_screen: isShown }) => isShown)) {
+      return false
+    }
+
+    const buttons = await elementsOf({
+      use,
+      query: TAB_ROLE,
+    })
+
+    return buttons.filter(({ subrole }) => subrole === 'AXTabButton').length > 1
+  }
+
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
     const addressBelowLongPage = use.rows.find(row => row === use.addressBelowLongPage)
     const rows = confirmedByWindow({
@@ -1654,6 +1680,10 @@ export function createComputerService({
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
+
+    if (!use.closed && args.stop !== true && await sharesTabBar({ use })) {
+      use.closed = TOLD.sharesTabBar
+    }
 
     if (args.stop === true) {
       turns.free({ by: keyOf(use) })

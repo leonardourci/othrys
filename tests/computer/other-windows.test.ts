@@ -165,25 +165,26 @@ test(
       name: `window-${OWN}`,
       text: [
         VIEW,
-        '- [0] AXWindow "New Tab"',
-        '  - [1] AXTextField "Address and search bar" = "news.example"',
-        '  - [2] AXStaticText = "The news"',
-        '- [3] AXMenuBar [actions=[cancel]]',
-        ' - [4] AXMenuBarItem "Window"',
-        '  - [5] AXMenu',
-        '   - [6] AXMenuItem "Minimize"',
-        `   - [7] AXMenuItem "${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
-        'Partial accessibility context. Use query to find omitted controls by text.',
+        '- [0] AXMenuBar [actions=[cancel]]',
+        ' - [1] AXMenuBarItem "Window"',
+        '  - [2] AXMenu',
+        '   - [3] AXMenuItem "Minimize"',
+        `   - [4] AXMenuItem "Draft\n${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        `   - [5] AXMenuItem "${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        '- [6] AXWindow "New Tab"',
+        '  - [7] AXTextField "Address and search bar" = "news.example"',
+        '  - [8] AXMenuButton "Sort the news"',
+        '  - [9] AXStaticText = "The news"',
       ].join('\n'),
     })
     const whole = await look()
     expect(whole.text).toContain('The news')
-    expect(whole.text).toContain('Partial accessibility context')
-    expect(whole.text).not.toContain('AXMenu')
+    expect(whole.text).not.toMatch(/AXMenu(?!Button)/)
 
     const narrowed = await look({ args: { query: 'news|payroll|acme' } })
     expect(narrowed.text).toContain('The news')
-    expect(narrowed.text).not.toContain('AXMenu')
+    expect(narrowed.text).toContain('AXMenuButton "Sort the news"')
+    expect(narrowed.text).not.toMatch(/AXMenu(?!Button)/)
   },
 )
 
@@ -237,6 +238,74 @@ test(
 
     expect(driver.hands()).toEqual([])
     await expect(look()).resolves.toMatchObject({ isError: true })
+  },
+)
+
+test(
+  'nothing of a named window is passed on while a tab bar in it names others',
+  async () => {
+    driver.write({
+      name: 'app',
+      text: 'Terminal',
+    })
+    driver.windows({
+      windows: [
+        {
+          window_id: OWN,
+          title: 'Build of the site',
+        },
+        {
+          ...PRIVATE,
+          is_on_screen: false,
+        },
+      ],
+    })
+    await select()
+    await call({
+      name: 'window',
+      args: { titled: 'Build of the site' },
+    })
+    await expect(look()).resolves.toMatchObject({
+      isError: false,
+      pictures: 1,
+    })
+
+    driver.write({
+      name: `window-${OWN}`,
+      text: [
+        VIEW,
+        '- [0] AXWindow "Build of the site"',
+        '  - AXTabGroup "tab bar"',
+        `    - [1] AXRadioButton "${PRIVATE.title}"`,
+        '    - [2] AXRadioButton "Build of the site"',
+      ].join('\n'),
+    })
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify([
+        PRIVATE.title,
+        'Build of the site',
+      ].map((
+        label,
+        at,
+      ) => ({
+        element_index: at + 1,
+        role: 'AXRadioButton',
+        subrole: 'AXTabButton',
+        label,
+      }))),
+    })
+
+    for (const args of [
+      {},
+      { query: 'build' },
+    ]) {
+      await expect(look({ args })).resolves.toMatchObject({
+        isError: true,
+        pictures: 0,
+        text: expect.stringContaining('shares a tab bar'),
+      })
+    }
   },
 )
 
@@ -298,6 +367,36 @@ test(
     await expect(open()).resolves.toMatchObject({ isError: false })
     const { text } = await look()
     expect(text).toContain('window 60')
+  },
+)
+
+test(
+  'an app that brings back a window of before while it starts has none that is surely the agent’s',
+  async () => {
+    driver.write({
+      name: 'app',
+      text: 'Activity Monitor',
+    })
+    driver.windows({
+      windows: [
+        {
+          window_id: OWN,
+          title: 'Activity Monitor',
+        },
+      ],
+    })
+    driver.write({
+      name: 'returns',
+      text: PRIVATE.title,
+    })
+    await expect(call({
+      name: 'apps',
+      args: { launch: 'Rechner' },
+    })).resolves.toMatchObject({ text: expect.stringContaining('no window of it is yours') })
+    await expect(look()).resolves.toMatchObject({
+      isError: true,
+      pictures: 0,
+    })
   },
 )
 
