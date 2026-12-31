@@ -2541,7 +2541,11 @@ test(
     })
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) checks:`
-    const pendingSince = task.links.find((link: Link) => link.kind === 'github_pr')?.pendingChecksSince
+    const pendingSince = (await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 0 failed, 1 total',
+    })).pendingChecksSince
     vi.setSystemTime(Date.now() + 19 * MINUTE)
     await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
@@ -2601,6 +2605,8 @@ test(
     const count = alarms()
     const pendingItems = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
       .filter(note => note.task === task.id && note.wake?.kind === 'checks')
+    expect((loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.task === task.id && note.wake?.kind === 'stopped')).toHaveLength(0)
     expect(pendingItems()).toHaveLength(1)
     const pendingId = pendingItems()[0]?.id
     expect(pendingId).toBeDefined()
