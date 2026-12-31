@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-**Selection comment checks.** The browser test targets the Comment button when pressing it, so page movement cannot send its press elsewhere.
+- **Selection comment checks.** The browser test targets the Comment button when pressing it, so page movement cannot send its press elsewhere.
