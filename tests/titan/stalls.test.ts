@@ -2514,16 +2514,16 @@ test(
   },
 )
 
-test(
-  'unchanged pending PR checks wake Titan before the declared wait and survive restart, then stop when settled',
+test.each([1, 2, 3])(
+  'unchanged pending PR checks wake Titan before the declared wait and survive restart, then stop when settled (missing-report proof %i)',
   async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
-    vi.setSystemTime(Date.now())
-    onTestFinished(() => {
-      vi.useRealTimers()
+    useFakeClock({
+      now: '2026-01-05T10:00:00Z',
+      dateOnly: true,
     })
     const {
       key,
@@ -2541,6 +2541,11 @@ test(
     })
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) checks:`
+    const pendingSince = (await refreshPullRequest({
+      titan,
+      key,
+      checks: '0 passed, 0 failed, 1 total',
+    })).pendingChecksSince
     vi.setSystemTime(Date.now() + 19 * MINUTE)
     await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
@@ -2553,18 +2558,18 @@ test(
         comments: 1,
       }),
     )
-    await refreshPullRequest({
+    const refreshed = await refreshPullRequest({
       titan,
       key,
       checks: '0 passed, 0 failed, 1 total',
       comments: 1,
     })
-    const commentWorker = () => othrys.claude.sessions.find(session =>
-      session.env.OTHRYS_TASK === (task.id) && session.received.some(text => text.includes('new review comment')))
+    expect(refreshed.pendingChecksSince).toBe(pendingSince)
     await until({
-      what: 'the comment turn to finish without a new worker report',
+      what: 'the worker to finish reading the review comment',
       check: () => {
-        const worker = commentWorker()
+        const worker = othrys.claude.sessions.find(session => session.env.OTHRYS_TASK === task.id
+          && session.received.some(text => text.includes('new review comment')))
 
         return worker && worker.answered === worker.received.length
       },
@@ -2589,55 +2594,29 @@ test(
     const alarms = () => heard().filter(text => text.includes(alarm) && text.includes('still pending')).length
     await until({
       what:'the pending-check episode to finish its one reminder',
-      check:()=>alarms()>=2,
+      check:()=>alarms()===2,
     })
     await finishAlert()
     const count = alarms()
+    const pendingItems = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.task === task.id && note.wake?.kind === 'checks')
+    expect((loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.task === task.id && note.wake?.kind === 'stopped')).toHaveLength(0)
+    expect(pendingItems()).toHaveLength(1)
+    const pendingId = pendingItems()[0]?.id
+    expect(pendingId).toBeDefined()
+    expect(pendingItems()[0]?.deliveries).toBe(2)
+    await othrys.restart({ restored: titan })
     await observeStallChecks({ titan })
-    expect(
-      alarms(),
-      JSON.stringify({
-        notes: loadTitan({ titanId: titan.id }).state.contextNotes,
-        heard: heard(),
-      }),
-    ).toBe(count)
-    const workerTurns = () => othrys.claude.sessions
-      .filter(session => session.env.OTHRYS_TASK === task.id)
-      .flatMap(session => session.received)
-      .filter(text => text.includes('new review comment')).length
-    const previousWorkerTurns = workerTurns()
-    writeFileSync(file, JSON.stringify({
-      state: 'open',
-      draft: true,
-      checks: '0 passed, 0 failed, 1 total',
-      comments: 2,
-    }))
-    await refreshPullRequest({ titan, key, checks: '0 passed, 0 failed, 1 total', comments: 2 })
-    await until({
-      what: 'another comment turn to finish after the checks alert',
-      check: () => workerTurns() > previousWorkerTurns && othrys.claude.sessions
-        .filter(session => session.env.OTHRYS_TASK === task.id)
-        .every(session => session.answered === session.received.length),
-    })
-    console.error('BEFORE ADVANCE', JSON.stringify({
-      card: loadTitan({ titanId: titan.id }).state.cards[task.id],
-      notes: loadTitan({ titanId: titan.id }).state.contextNotes,
-      heard: heard(),
-    }))
+    expect(alarms()).toBe(count)
     vi.setSystemTime(Date.now() + 20 * MINUTE)
     await observeStallChecks({ titan })
-    expect(
-      alarms(),
-      JSON.stringify({
-        notes: loadTitan({ titanId: titan.id }).state.contextNotes,
-        heard: heard(),
-      }),
-    ).toBe(count)
-    console.error('AFTER ADVANCE', JSON.stringify({
-      card: loadTitan({ titanId: titan.id }).state.cards[task.id],
-      notes: loadTitan({ titanId: titan.id }).state.contextNotes,
-      heard: heard(),
-    }))
+    expect(alarms()).toBe(count)
+    expect(pendingItems()).toHaveLength(1)
+    expect(pendingItems()[0]).toMatchObject({
+      id: pendingId,
+      deliveries: 2,
+    })
     const repeated = alarms()
     // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
     await processAlarms({
