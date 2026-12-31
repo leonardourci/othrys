@@ -246,6 +246,46 @@ export function readSteps({ actions }: { actions: unknown }): Step[] | undefined
   return steps.every(step => step !== undefined) ? steps : undefined
 }
 
+const CARET_KINDS = new Set([
+  'insert',
+  'key',
+  'shortcut',
+])
+
+// Loose keys go to the window that has the caret, while a row names its own field.
+export const usesCaret = ({
+  kind,
+  value = '',
+}: Step) => CARET_KINDS.has(kind) || /[\n\r]/.test(value)
+
+const APP_LIST = /frontmost first: (\[.*\])\. Selected/
+
+// The window in front of all others, from the driver's list of apps.
+export function windowInFront({ text }: { text: string }): {
+  pid: number
+  window: number
+} | undefined {
+  const list = APP_LIST.exec(text)?.[1]
+
+  if (!list) {
+    return undefined
+  }
+
+  const [first] = JSON.parse(list) as {
+    pid: number
+    window_id: number
+    windows: {
+      front: boolean
+      window_id: number
+    }[]
+  }[]
+
+  return first && {
+    pid: first.pid,
+    window: first.windows.find(({ front }) => front)?.window_id ?? first.window_id,
+  }
+}
+
 // The one row a step means. A name counts only when a single control has exactly that label: the driver would also take one that merely starts a word with it.
 export function rowOf({
   target,

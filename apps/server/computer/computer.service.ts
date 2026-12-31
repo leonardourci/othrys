@@ -15,7 +15,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, readRows, readSteps, type Row, type Step } from './steps.ts'
+import { byRow, readRows, readSteps, usesCaret, windowInFront, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
 import { quoted, stepWords } from './words.ts'
@@ -500,6 +500,20 @@ export function createComputerService({
     return refused({ refusal })
   }
 
+  // KEEP: Seen on a Mac: while an app is in front, its keys go to its front window, whatever window an agent works in.
+  const keysGoElsewhere = async ({ use }: { use: Use }): Promise<boolean> => {
+    const { tool } = await viewerLink()
+    const text = textOf({
+      result: await tool({
+        name: 'apps',
+        args: {},
+      }),
+    })
+    const front = windowInFront({ text })
+
+    return !front || front.pid === use.app?.pid && front.window !== use.window
+  }
+
   const callComputer = async ({
     use,
     args,
@@ -552,6 +566,10 @@ export function createComputerService({
 
       if (waited) {
         return waited
+      }
+
+      if (steps.some(usesCaret) && await keysGoElsewhere({ use })) {
+        return answer({ text: TOLD.otherWindow })
       }
     }
 
