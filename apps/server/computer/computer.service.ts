@@ -73,7 +73,7 @@ interface Use {
   rows: Row[]
   pageName?: string
   seenPage?: string
-  // KEEP: The window whose browser shows its start page, until another page is there. Safari lists none for it, Chrome one with a name.
+  // KEEP: Safari lists no page row for a start page, Chrome one with a name.
   startPage?: {
     window: number
     page?: Row
@@ -899,7 +899,7 @@ export function createComputerService({
     ...takenOver(),
   ].some(other => keyOf(other) !== keyOf(use) && other.window === use.window)
 
-  // KEEP: A browser's start page shows its owner's favourites and history. An address in the field does not mean that another page came: it may only be typed.
+  // KEEP: An address in the field does not mean that another page came: it may only be typed.
   const showsStartPage = ({ use }: { use: Use }): boolean => {
     const { startPage } = use
     const page = pageRowIn(use)
@@ -955,7 +955,7 @@ export function createComputerService({
     const lines = text.split('\n')
     const page = pageRowIn(use)
 
-    const isPageSeen = page !== undefined && page.label === use.seenPage
+    const isPageSeen = page?.label !== undefined && page.label === use.seenPage
 
     if (use.window !== undefined && !isPageSeen) {
       use.startPage = {
@@ -1821,8 +1821,7 @@ export function createComputerService({
       }) : answer({ text: use.closed })
     }
 
-    // KEEP: The picture can be one step behind the list and still show the start page.
-    const isFirstPage = use.startPage !== undefined && use.startPage.window === use.window
+    const isPictureBehindList = use.startPage !== undefined && use.startPage.window === use.window
     use.startPage = undefined
     use.seenPage = query ? use.seenPage : pageIn(use)
     const listed = query ? undefined : readTerminal({ text })
@@ -1840,7 +1839,7 @@ export function createComputerService({
 
     const added = [...rowsAdded]
 
-    if (isFirstPage) {
+    if (isPictureBehindList) {
       added.push(TOLD.pictureNext)
     }
 
@@ -1855,7 +1854,7 @@ export function createComputerService({
     return {
       ...result,
       content: [
-        ...result.content.filter(({ text }) => text !== undefined || !isFirstPage),
+        ...result.content.filter(({ text }) => text !== undefined || !isPictureBehindList),
         ...added.map(text => ({
           type: 'text',
           text,
