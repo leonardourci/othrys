@@ -1200,6 +1200,10 @@ test(
 
           await expect.poll(() => line.innerText()).toContain(title)
           expect.soft(await line.locator('.working-dots i').count()).toBe(3)
+          const visibleTitle = line.locator('.action-bubble .live-label-item:not([data-leaving]) .action-words').last()
+          await expect.poll(
+            () => visibleTitle.evaluate(element => element.getBoundingClientRect().width),
+          ).toBeGreaterThan(0)
           await page.screenshot({
             path: join(
               pictures,
