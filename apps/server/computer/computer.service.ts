@@ -13,9 +13,10 @@ import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolRes
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
+import { ownerIsIdle } from './idle.ts'
 import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
-import { isInProfile, profileNamed, profilesOf, type BrowserProfile } from './profiles.ts'
+import { namesOnlyOf, PROFILES_MENU, profileInTitle, profileNamed, profilesOf, type BrowserProfile } from './profiles.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -41,6 +42,7 @@ const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const TAB_ROLE = 'AXRadioButton'
 const WINDOW_ROLE = 'AXWindow'
+const MENU_ROLE = 'AXMenuBarItem'
 const TAB_SUBROLE = 'AXTabButton'
 const BUTTON_ROLE = 'AXButton'
 const DRAWS_AGAIN_MS = 800
@@ -58,6 +60,8 @@ const SHOWN_VIEW = /^Current view (\d+)/m
 const PAGE_COMES_MS = 4_000
 const PAGE_POLL_MS = 300
 const SHOWN_OF_TERMINAL = 2_000
+
+type DriverCall = Parameters<DriverLink['tool']>[0]
 
 interface AskedOfDriver extends Record<string, unknown> {
   view?: unknown
@@ -494,65 +498,102 @@ export function createComputerService({
     return shown
   }
 
-  const pressForWindow = async ({
-    pid,
-    shown,
-  }: {
-    pid: number
-    shown: number[]
-  }): Promise<void> => {
-    for (const window of shown) {
-      const { isError } = await askViewer({
-        name: 'press_key',
-        args: {
-          target: {
-            kind: 'window',
-            pid,
-            window_id: window,
-          },
-          key: 'n',
-          modifiers: ['cmd'],
-        },
-      })
+  const firstTaken = async ({ calls }: { calls: DriverCall[] }): Promise<boolean> => {
+    for (const call of calls) {
+      const { isError } = await askViewer(call)
 
       if (!isError) {
-        return
+        return true
       }
     }
+
+    return false
   }
 
   // KEEP: The title comes from the window itself: in the list a page's title with a quote in it can end the row early and so name another profile.
-  const windowsInProfile = async ({
+  const profileOfWindow = async ({
     use,
-    profile,
+    window,
     profiles,
-    windows,
   }: {
     use: Use
+    window: number
+    profiles: BrowserProfile[]
+  }): Promise<BrowserProfile | undefined> => {
+    const shown = await elementsOf({
+      use,
+      window,
+      query: WINDOW_ROLE,
+    })
+
+    return profileInTitle({
+      title: shown.find(({ role }) => role === WINDOW_ROLE)?.title ?? '',
+      profiles,
+    })
+  }
+
+  // KEEP: The menu brings the browser up for a moment, and a key typed then would land in it. So nothing happens while the owner uses keyboard or mouse. Nor when the profile may have a window that is only out of sight: the menu would bring back that one, which is the owner's.
+  const openFromMenu = async ({
+    use,
+    pid,
+    shown,
+    profile,
+    profiles,
+  }: {
+    use: Use
+    pid: number
+    shown: number[]
     profile: BrowserProfile
     profiles: BrowserProfile[]
-    windows: number[]
-  }): Promise<number[]> => {
-    const inIt: number[] = []
+  }): Promise<string | undefined> => {
+    const open = (await windowsOf({ pid })).map(({ window_id: window }) => window)
 
-    for (const window of windows) {
-      const shown = await elementsOf({
+    for (const window of open.filter(known => !shown.includes(known))) {
+      const other = await profileOfWindow({
         use,
         window,
-        query: WINDOW_ROLE,
-      })
-      const title = shown.find(({ role }) => role === WINDOW_ROLE)?.title
-
-      if (title !== undefined && isInProfile({
-        title,
-        profile,
         profiles,
-      })) {
-        inIt.push(window)
+      })
+
+      if (!other || other === profile) {
+        return TOLD.profileClosed(profile)
       }
     }
 
-    return inIt
+    const bar = await elementsOf({
+      use,
+      window: shown[0],
+      query: MENU_ROLE,
+    })
+    const menu = bar.find(({ title = '' }) => PROFILES_MENU.test(title))?.title
+
+    if (menu === undefined) {
+      return TOLD.profileClosed(profile)
+    }
+
+    if (!await ownerIsIdle()) {
+      return TOLD.ownerIsBusy(profile)
+    }
+
+    const names = namesOnlyOf({
+      profile,
+      profiles,
+    })
+    const isOpening = await firstTaken({
+      calls: shown.flatMap(window => names.map(name => ({
+        name: 'invoke_menu',
+        args: {
+          pid,
+          window_id: window,
+          path: [
+            menu,
+            name,
+          ],
+        },
+      }))),
+    })
+
+    return isOpening ? undefined : TOLD.profileClosed(profile)
   }
 
   // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
@@ -594,20 +635,47 @@ export function createComputerService({
     }
 
     // KEEP: A new window comes up in the profile of the one that got the keys.
-    const inProfile = profile && profiles.length > 1 ? await windowsInProfile({
-      use,
-      profile,
-      profiles,
-      windows: before,
-    }) : before
+    const from: number[] = []
 
-    if (profile && !inProfile.length) {
-      return TOLD.profileClosed(profile)
+    for (const window of before) {
+      const isInIt = profiles.length < 2 || profile === await profileOfWindow({
+        use,
+        window,
+        profiles,
+      })
+
+      if (isInIt) {
+        from.push(window)
+      }
     }
 
-    await pressForWindow({
-      pid,
-      shown: inProfile,
+    if (profile && !from.length) {
+      const problem = await openFromMenu({
+        use,
+        pid,
+        shown: before,
+        profile,
+        profiles,
+      })
+
+      if (problem) {
+        return problem
+      }
+    }
+
+    await firstTaken({
+      calls: from.map(window => ({
+        name: 'press_key',
+        args: {
+          target: {
+            kind: 'window',
+            pid,
+            window_id: window,
+          },
+          key: 'n',
+          modifiers: ['cmd'],
+        },
+      })),
     })
     const deadline = Date.now() + WINDOW_OPENS_MS
     let after = await shownWindows({ pid })
@@ -2284,7 +2352,7 @@ export function createComputerService({
   }
 
   // KEEP: The connection rests after its last call has ended. A long text of the owner takes longer than any pause between two pictures.
-  const askViewer = async ({ ...call }: Parameters<DriverLink['tool']>[0]): Promise<ToolResult> => {
+  const askViewer = async ({ ...call }: DriverCall): Promise<ToolResult> => {
     clearTimeout(viewerRest)
     viewing++
 

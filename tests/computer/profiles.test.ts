@@ -1,6 +1,8 @@
 // Runs for: apps/server/computer
 // Holds: that a new browser window opens in the profile the agent names, and that an agent that names none hears which there are.
-import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { agentsAtWork, fakeDriver, removeBrowser, writeBrowserProfiles, writeBrowserState, type askComputer } from '../setup/computer.ts'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 
@@ -18,6 +20,10 @@ const WORK = {
 const HOME_NAME = 'Ana (Home)'
 const WORK_NAME = 'Acme'
 
+const osascript = join(
+  process.env.PATH!.split(':')[0]!,
+  'osascript',
+)
 const driver = fakeDriver()
 let othrys: Othrys
 let agents: ReturnType<typeof agentsAtWork>
@@ -30,7 +36,7 @@ const showWindows = ({
     [WORK.window_id]: WORK_NAME,
   },
 }: {
-  windows: (typeof HOME)[]
+  windows: (typeof HOME & { is_on_screen?: boolean })[]
   profiles?: Record<number, string>
 }) => {
   driver.windows({ windows })
@@ -40,11 +46,24 @@ const showWindows = ({
   })
 }
 
+const lastInput = ({ secondsAgo }: { secondsAgo: number }) => writeFileSync(
+  osascript,
+  `#!/bin/sh\necho ${secondsAgo}\n`,
+  { mode: 0o755 },
+)
+
+const showMenu = ({ menu }: { menu: string[] }) => driver.write({
+  name: 'menu',
+  text: JSON.stringify(menu),
+})
+
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+afterAll(() => rmSync(osascript))
 beforeEach(async () => {
   driver.clear()
+  lastInput({ secondsAgo: 60 })
   writeBrowserProfiles({
     browser: BROWSER,
     profiles: {
@@ -253,11 +272,156 @@ for (const {
       })
       await opensNothing({
         profile: HOME_NAME,
-        told: `No window of the profile ${HOME_NAME} is open`,
+        told: `no window of the profile ${HOME_NAME}`,
       })
     },
   )
 }
+
+for (const {
+  what,
+  others = [],
+} of [
+    { what: 'with none open' },
+    {
+      what: 'while a window of another profile is out of sight',
+      others: [
+        {
+          window_id: 42,
+          title: 'Invoices of Acme',
+          is_on_screen: false,
+        },
+      ],
+    },
+  ]) {
+  test(
+    `the first window of a profile comes from the menu of the browser, in its language, ${what}`,
+    async () => {
+      showWindows({
+        windows: [
+          ...others,
+          WORK,
+        ],
+        profiles: {
+          42: WORK_NAME,
+          [WORK.window_id]: WORK_NAME,
+        },
+      })
+      showMenu({
+        menu: [
+          'Perfis',
+          WORK_NAME,
+          HOME_NAME,
+        ],
+      })
+      await expect(open({ profile: 'Ana' })).resolves.toMatchObject({ isError: false })
+      expect(driver.hands()).toEqual([
+        expect.objectContaining({
+          name: 'invoke_menu',
+          path: [
+            'Perfis',
+            HOME_NAME,
+          ],
+        }),
+      ])
+      await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
+        isError: false,
+        text: expect.stringContaining(`New Tab - Google Chrome - ${HOME_NAME}`),
+      })
+    },
+  )
+}
+
+test(
+  'nothing comes from the menu while the owner uses keyboard or mouse',
+  async () => {
+    showWindows({ windows: [WORK] })
+    showMenu({
+      menu: [
+        'Profiles',
+        HOME_NAME,
+      ],
+    })
+    lastInput({ secondsAgo: 2.9 })
+    await opensNothing({
+      profile: 'Ana',
+      told: 'Try again in a moment',
+    })
+  },
+)
+
+for (const {
+  what,
+  profile,
+} of [
+    {
+      what: 'of the profile',
+      profile: HOME_NAME,
+    },
+    {
+      what: 'of a profile nobody can tell',
+      profile: 'Somebody',
+    },
+  ]) {
+  test(
+    `the menu does not bring back a window ${what} that is out of sight`,
+    async () => {
+      showWindows({
+        windows: [
+          {
+            ...HOME,
+            is_on_screen: false,
+          },
+          WORK,
+        ],
+        profiles: {
+          [HOME.window_id]: profile,
+          [WORK.window_id]: WORK_NAME,
+        },
+      })
+      showMenu({
+        menu: [
+          'Profiles',
+          HOME_NAME,
+        ],
+      })
+      await opensNothing({
+        profile: 'Ana',
+        told: 'open or show one',
+      })
+    },
+  )
+}
+
+test(
+  'an entry of the menu that could stand for two profiles is not chosen',
+  async () => {
+    writeBrowserProfiles({
+      browser: BROWSER,
+      profiles: {
+        Default: {
+          name: 'Home',
+          gaia_given_name: 'Ana',
+        },
+        'Profile 1': {
+          name: WORK_NAME,
+          gaia_given_name: 'Ana',
+        },
+      },
+    })
+    showWindows({ windows: [WORK] })
+    showMenu({
+      menu: [
+        'Profiles',
+        'Ana',
+      ],
+    })
+    await opensNothing({
+      profile: 'Home',
+      told: 'open or show one',
+    })
+  },
+)
 
 test(
   'an agent whose task is about an open window sees it in any profile',

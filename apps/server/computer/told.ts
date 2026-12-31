@@ -126,7 +126,8 @@ export const TOLD = {
   }) => names.length
     ? `Nothing was opened. ${app} has these profiles: ${names.join(', ')}. Name one with window({"new":true,"profile":"…"}): the one the owner said, in your task or in their saved preferences. If they said none, ask them.`
     : `Nothing was opened. Othrys knows no profiles of ${app}. Leave the profile out, or use another browser.`,
-  profileClosed: ({ name }: { name: string }) => `Nothing was opened. No window of the profile ${name} is open. Ask the owner to open one.`,
+  profileClosed: ({ name }: { name: string }) => `Nothing was opened. Othrys sees no window of the profile ${name} and cannot open its first one. Ask the owner to open or show one.`,
+  ownerIsBusy: ({ name }: { name: string }) => `Nothing was opened. The first window of the profile ${name} takes the keyboard for a moment, and the owner is using keyboard or mouse. Try again in a moment.`,
   anotherCame: 'Another window of this app came up. It counts as somebody else’s. When your task is about it, name it with window({"titled":"words of its title"}).\n',
   noTitle: 'No window of this app has these words in its title. Ask the owner which one they mean, or open one of your own.',
   manyTitles: 'More than one window of this app has these words in its title. Use more of them.',

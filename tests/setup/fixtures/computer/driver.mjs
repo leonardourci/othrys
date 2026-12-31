@@ -11,7 +11,8 @@
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
-// profiles names the browser profile of each window by its id. A window opened by Cmd+N gets the one of the window that took the keys.
+// profiles names the browser profile of each window by its id. A window opened by Cmd+N gets the one of the window that took the keys, and one from the menu bar the one chosen there.
+// menu holds the title of a menu and then its entries: choosing one opens a window in that profile.
 // scrambled is a list of apps that nobody can read.
 // tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
@@ -413,6 +414,8 @@ async function serveAgent() {
   }
 
   // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
+  const menuNow = () => JSON.parse(read({ name: 'menu' }) ?? '[]')
+
   const elements = ({
     query,
     window,
@@ -421,6 +424,16 @@ async function serveAgent() {
 
     if (given !== undefined) {
       return JSON.parse(given)
+    }
+
+    if (query === 'AXMenuBarItem') {
+      return [
+        'Chrome',
+        menuNow()[0],
+      ].map(title => ({
+        role: query,
+        title,
+      }))
     }
 
     const found = []
@@ -586,9 +599,22 @@ async function serveAgent() {
   }
 
   const ownersHand = ({ name }) => async ({ given }) => {
-    const isNewWindow = name === 'press_key' && given.key === 'n' && given.modifiers?.includes('cmd')
+    const isFromMenu = name === 'invoke_menu'
+    const [
+      menu,
+      ...entries
+    ] = menuNow()
 
-    if (isNewWindow) {
+    if (isFromMenu && !(given.path[0] === menu && entries.includes(given.path[1]))) {
+      return answer({
+        texts: [`"${given.path[1]}" was not found`],
+        isError: true,
+      })
+    }
+
+    const isCmdN = name === 'press_key' && given.key === 'n' && given.modifiers?.includes('cmd')
+
+    if (isFromMenu || isCmdN) {
       const before = windowsNow().map(({ window_id: id }) => id)
       openWindow({
         title: 'New Tab',
@@ -599,7 +625,8 @@ async function serveAgent() {
         title,
       }) => title && !before.includes(id))
       const profiles = profilesByWindow()
-      const profile = profiles[given.target?.window_id ?? given.window_id]
+      const takesKeys = given.target?.window_id ?? given.window_id
+      const profile = isFromMenu ? given.path[1] : profiles[takesKeys]
 
       if (profile !== undefined) {
         writeFileSync(
@@ -676,6 +703,7 @@ async function serveAgent() {
     click: ownersHand({ name: 'click' }),
     type_text: ownersHand({ name: 'type_text' }),
     press_key: ownersHand({ name: 'press_key' }),
+    invoke_menu: ownersHand({ name: 'invoke_menu' }),
     scroll: ownersHand({ name: 'scroll' }),
     set_window_frame: ownersHand({ name: 'set_window_frame' }),
     list_windows: ({ given: { pid } }) => {

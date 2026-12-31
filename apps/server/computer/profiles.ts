@@ -16,6 +16,9 @@ const CHROMIUM_FOLDERS: Record<string, string> = {
   Vivaldi: 'Vivaldi',
 }
 
+// KEEP: The menu bar is in the browser's language: Profiles, Profile, Perfis, Perfiles, Profils, Profili. Where it starts with other letters the agent asks its owner.
+export const PROFILES_MENU = /^(?:profi|perfi)/i
+
 const LOCAL_STATE = z.object({
   profile: z.object({
     info_cache: z.record(
@@ -98,16 +101,29 @@ export function profileNamed({
 }
 
 // KEEP: Behind the page's title, which a site chooses, the browser writes its own name and the profile's.
-export function isInProfile({
+export function profileInTitle({
   title,
-  profile,
   profiles,
 }: {
   title: string
+  profiles: BrowserProfile[]
+}): BrowserProfile | undefined {
+  const [
+    named,
+    ...others
+  ] = profiles.filter(({ namesInTitle }) => namesInTitle.some(name => title.endsWith(` - ${name}`)))
+
+  return others.length ? undefined : named
+}
+
+// KEEP: The browser's menu shows one of a profile's names, and one that another profile has too could open the wrong one.
+export const namesOnlyOf = ({
+  profile,
+  profiles,
+}: {
   profile: BrowserProfile
   profiles: BrowserProfile[]
-}): boolean {
-  const named = profiles.filter(({ namesInTitle }) => namesInTitle.some(name => title.endsWith(` - ${name}`)))
-
-  return named.length === 1 && named[0] === profile
-}
+}): string[] => profile.namesInTitle.filter(name => profileNamed({
+  profiles,
+  name,
+}) === profile)
