@@ -169,7 +169,7 @@ test(
         ' - [1] AXMenuBarItem "Window"',
         '  - [2] AXMenu',
         '   - [3] AXMenuItem "Minimize"',
-        `   - [4] AXMenuItem "Draft\n${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        `   - [4] AXMenuItem "Draft\n- ${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
         `   - [5] AXMenuItem "${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
         '- [6] AXWindow "New Tab"',
         '  - [7] AXTextField "Address and search bar" = "news.example"',

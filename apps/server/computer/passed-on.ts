@@ -3,7 +3,7 @@ import type { ToolResult } from './driver-link.ts'
 const VIEW = /^Current view \d+/
 const WINDOW_LISTS = /^(?:Windows|Apps with visible windows[^:]*): /
 const MENU_BAR = /^- (?:\[\d+\] )?AXMenuBar\b/
-const OUTERMOST_ROW = /^- /
+const OUTERMOST_ROW = /^- (?:\[\d+\] )?AX[A-Z]/
 
 // KEEP: The driver names other windows in what it says before the view: the list of all of them, and in a refused key the one that has the keyboard, each title in quotes.
 const saidBefore = ({ lines }: { lines: string[] }) => lines
