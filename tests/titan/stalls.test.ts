@@ -2602,7 +2602,8 @@ test(
     const pendingItems = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
       .filter(note => note.task === task.id && note.wake?.kind === 'checks')
     expect(pendingItems()).toHaveLength(1)
-    const pendingId = pendingItems()[0]!.id
+    const pendingId = pendingItems()[0]?.id
+    expect(pendingId).toBeDefined()
     expect(pendingItems()[0]?.deliveries).toBe(2)
     await othrys.restart({ restored: titan })
     await observeStallChecks({ titan })
