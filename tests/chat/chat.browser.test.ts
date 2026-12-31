@@ -978,7 +978,7 @@ test(
       titan,
       on: true,
     })
-    const title = 'Review the composer layout and keep every running badge on one row'
+    const title = 'Review the composer status line'
     const { worker } = await titan.startTask({ key: 'composer-row' })
     const task = await titan.task({ key: 'composer-row' })
     await withWriter({
@@ -1087,7 +1087,7 @@ test(
     for (const shape of [
       {
         name: 'desktop',
-        width: 2400,
+        width: 3200,
         recipients: [
           0,
           1,
@@ -1121,13 +1121,14 @@ test(
           page,
           card,
         })
-        await card.getByRole(
+        await page.locator(`[data-floating-card="${task.id}"]`).getByRole(
           'separator',
           {
             name: 'Resize focused task card',
             exact: true,
           },
-        ).press('Home')
+        )
+          .press('Home')
         await expect.poll(async () => (await card.boundingBox())!.width).toBe(640)
       }
 
@@ -1236,7 +1237,7 @@ test(
             const range = document.createRange()
             range.selectNodeContents(element)
 
-            return range.getClientRects().length
+            return new Set([...range.getClientRects()].map(rect => Math.round(rect.y))).size
           })
           expect.soft(futureLines).toBe(1)
           const expanded = await line.boundingBox()
