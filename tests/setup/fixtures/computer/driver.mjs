@@ -347,9 +347,15 @@ async function serveAgent() {
     return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
   }
 
-  const fade = ({ ...fading }) => writeFileSync(
+  const fade = ({
+    window,
+    reads,
+  }) => writeFileSync(
     at({ name: 'fading' }),
-    JSON.stringify(fading),
+    JSON.stringify({
+      window,
+      reads,
+    }),
   )
 
   const fadingNow = () => {

@@ -1116,7 +1116,7 @@ export function createComputerService({
   }
 
   // KEEP: While a browser window closes it is still listed and shown for a moment, already without its address.
-  const isClosing = async ({ use }: { use: Use }): Promise<boolean> => {
+  const closesSoon = async ({ use }: { use: Use }): Promise<boolean> => {
     const deadline = Date.now() + WINDOW_CLOSES_MS
 
     while (await whereItWent({ use }) !== TOLD.windowGone) {
@@ -1216,9 +1216,11 @@ export function createComputerService({
       })
     }
 
-    // KEEP: With its own window gone the driver shows one that was there before, so nothing came up.
+    // KEEP: With its own window gone or minimized the driver shows one that was there before, so nothing came up.
+    const failedSteps = result.isError ? receiptOf({ text }) : ''
+
     return answer({
-      text: `${result.isError ? receiptOf({ text }) : ''}${told}`,
+      text: `${failedSteps}${told}`,
       isError: result.isError,
     })
   }
@@ -1973,13 +1975,15 @@ export function createComputerService({
         text: withWindowButtons({ text: part.text }),
       }),
     }
+    const namedText = textOf({ result: named })
     const mayBeClosing = steps.length > 0
-      && !textOf({ result: named }).endsWith(TOLD.windowGone)
+      && !namedText.endsWith(TOLD.windowGone)
       && hidesAddress({
         app: use.app?.name,
-        rows: readRows({ text: `${textOf({ result: named })}\n${address}` }),
+        rows: readRows({ text: `${namedText}\n${address}` }),
       })
-    const result = mayBeClosing && await isClosing({ use }) ? answer({
+    const isClosed = mayBeClosing && await closesSoon({ use })
+    const result = isClosed ? answer({
       text: TOLD.windowGone,
       isError: seen.isError === true,
     }) : await withoutBookmarks({

@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Nothing.
+- Closing your browser window answers "Your window is closed." and no longer says the window has no address or that another window came up.
 
 ## Internal
 
