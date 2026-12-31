@@ -1,5 +1,6 @@
 import type { ComputerUse } from '#computer/model.ts'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
+import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 type Uses = Record<string, ComputerUse>
 
@@ -16,16 +17,21 @@ export function receiveComputer({ uses }: { uses: Uses }) {
     ...Object.keys(received),
     ...Object.keys(uses),
   ])
-  received = uses
+  // KEEP: Each home arrives as new objects, also for a task that did nothing.
+  const next = shareUnchangedBranches({
+    previous: received,
+    next: uses,
+  })
+  received = next
   receiveValue({
     key: ALL,
-    value: uses,
+    value: next,
   })
 
   for (const id of ids) {
     receiveValue({
       key: oneKey({ id }),
-      value: uses[id],
+      value: next[id],
     })
   }
 }
