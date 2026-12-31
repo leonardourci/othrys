@@ -77,6 +77,7 @@ export function usePickerPlace({
   })
 
   const restoreFocus = useRef(false)
+  const latest = useRef(place)
 
   useLayoutEffect(
     () => {
@@ -113,20 +114,24 @@ export function usePickerPlace({
           compact,
           folded: compact || rowElement.offsetWidth > space,
         }
-        setPlace(now => {
-          if (now.folded && roomElement.contains(document.activeElement)) {
-            next.folded = true
-          }
+        const now = latest.current
+        const focusInside = roomElement.contains(document.activeElement)
 
-          if (now.folded !== next.folded && roomElement.contains(document.activeElement)) {
-            restoreFocus.current = true
-          }
+        if (now.folded && focusInside) {
+          next.folded = true
+        }
 
-          const unchanged = now.folded === next.folded
-            && now.ownLine === next.ownLine && now.compact === next.compact
+        if (now.folded !== next.folded && focusInside) {
+          restoreFocus.current = true
+        }
 
-          return unchanged ? now : next
-        })
+        const unchanged = now.folded === next.folded
+          && now.ownLine === next.ownLine && now.compact === next.compact
+
+        if (!unchanged) {
+          latest.current = next
+          setPlace(next)
+        }
       }
 
       fit()
