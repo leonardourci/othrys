@@ -243,6 +243,13 @@ const RAW_GLOBAL_SCHEMA = {
     uniqueItems: true,
     affects: ['the windows agents see and control, at their next step'],
   },
+  agentProfiles: {
+    type: 'object',
+    description: 'The profile agents use in a browser that has several. Until you choose one, agents open and see no window of that browser. Works for Chrome, Edge, Brave, Vivaldi and Chromium.',
+    default: DEFAULT_SETTINGS.agentProfiles,
+    additionalProperties: text({ description: 'The folder of a profile in the browser of that name, such as Profile 1 for Google Chrome' }),
+    affects: ['the browser windows agents open and see, at their next step'],
+  },
   theme: choice({
     description: 'System follows your computer’s light or dark setting.',
     values: [

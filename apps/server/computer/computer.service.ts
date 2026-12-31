@@ -13,6 +13,7 @@ import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
 import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
+import { agentsProfile } from './profiles.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -38,6 +39,7 @@ const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const CUT_LIST = 'Partial accessibility context'
 const TAB_ROLE = 'AXRadioButton'
+const WINDOW_ROLE = 'AXWindow'
 const BUTTON_ROLE = 'AXButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
@@ -518,6 +520,43 @@ export function createComputerService({
     }
   }
 
+  const whyNoProfile = ({ app }: { app: string }): string => {
+    const name = agentsProfile({ app })?.name
+
+    return name === undefined ? TOLD.noProfile({ app }) : TOLD.profileClosed({ name })
+  }
+
+  const windowsInProfile = async ({
+    use,
+    windows,
+  }: {
+    use: Use
+    windows: number[]
+  }): Promise<number[]> => {
+    const profile = agentsProfile({ app: use.app?.name ?? '' })
+
+    if (!profile) {
+      return windows
+    }
+
+    const inIt: number[] = []
+
+    for (const window of windows) {
+      const shown = await elementsOf({
+        use,
+        window,
+        query: WINDOW_ROLE,
+      })
+      const title = shown.find(({ role }) => role === WINDOW_ROLE)?.title
+
+      if (title !== undefined && profile.isIn({ title })) {
+        inIt.push(window)
+      }
+    }
+
+    return inIt
+  }
+
   // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
   const openWindow = async ({ use }: { use: Use }): Promise<string | undefined> => {
     const { app } = use
@@ -537,9 +576,19 @@ export function createComputerService({
       return TOLD.ownerWorksHere
     }
 
+    // KEEP: A new window comes up in the profile of the one that got the keys.
+    const inProfile = await windowsInProfile({
+      use,
+      windows: before,
+    })
+
+    if (!inProfile.length) {
+      return whyNoProfile({ app: app.name })
+    }
+
     await pressForWindow({
       pid,
-      shown: before,
+      shown: inProfile,
     })
     const deadline = Date.now() + WINDOW_OPENS_MS
     let after = await shownWindows({ pid })
@@ -638,6 +687,11 @@ export function createComputerService({
         args: { select: app.pid },
         isHidden: !windows.some(({ is_on_screen: isShown }) => isShown),
       }
+    }
+
+    // KEEP: A browser that starts opens a window in the profile its owner used last.
+    if (agentsProfile({ app: app.name })) {
+      return { problem: whyNoProfile({ app: app.name }) }
     }
 
     return {
@@ -913,6 +967,30 @@ export function createComputerService({
       app: use.app?.name,
       rows: use.rows,
     })
+  }
+
+  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile.
+  const closedProfile = async ({ use }: { use: Use }): Promise<string | undefined> => {
+    const app = use.app?.name ?? ''
+    const profile = agentsProfile({ app })
+
+    if (!profile || use.window === undefined) {
+      return undefined
+    }
+
+    if (!profile.id) {
+      return TOLD.noProfile({ app })
+    }
+
+    const title = use.rows.find(({ role }) => role === WINDOW_ROLE)?.label
+    const isInIt = title === undefined
+      ? (await windowsInProfile({
+        use,
+        windows: [use.window],
+      })).length > 0
+      : profile.isIn({ title })
+
+    return isInIt ? undefined : TOLD.otherProfile
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
@@ -1787,7 +1865,9 @@ export function createComputerService({
 
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
-    use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
+    use.closed = args.stop === true || !use.app
+      ? undefined
+      : await closedProfile({ use }) ?? closedBecause({ use })
 
     if (!use.closed && args.stop !== true && await sharesTabBar({ use })) {
       use.closed = TOLD.sharesTabBar

@@ -8,6 +8,9 @@ export const computerOn = ({ titanId }: { titanId: string }) =>
 export const computerOnSomewhere = () =>
   Object.values(readSettingsFile().document.titans).some(({ computer }) => computer === true)
 
+// KEEP: The profile of that browser its owner lets agents use, by the folder the browser keeps it in.
+export const agentProfiles = () => readSettings().settings.agentProfiles
+
 export const neverOpenEntries = () => readSettings().settings.neverOpen
 
 export const switchComputerUse = ({

@@ -47,6 +47,8 @@ A window is the agent's when
 
 An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
 
+A browser with several profiles stays closed to agents until you choose one for them in Settings → Computer use → Browser profile, or as `agentProfiles` in `settings.json`. From then on a new window opens in that profile, and one in another profile is not shown, even when a task names it. An agent cannot start the browser or open the first window of a profile: that would come up in the profile you used last, so it asks you for one. Othrys tells the profile by what the browser writes behind the title of its window. This covers Chrome, Edge, Brave, Vivaldi and Chromium. Safari, Firefox and Arc keep their profiles in ways Othrys does not read, so there an agent gets the profile that is in use.
+
 Selecting or launching an app opens no window. The agent opens its own with the tool `window`, and Othrys counts it as the agent's only when nobody can doubt it: exactly one window came up, none of yours went away, and you do not work in that app. A window that a step brings up, such as one a link opens, is nobody's until the agent names it by its title.
 
 In a tab bar of macOS, as Terminal, Finder and TextEdit have it, each tab is a window of its own and the bar shows the names of all. So of a window you named that shares its tab bar with others the agent gets nothing, until you move it out with Window → Move Tab to New Window. The tabs of a browser window belong to that window, and an agent whose task is about one sees their titles.
