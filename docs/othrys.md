@@ -120,7 +120,7 @@ Each routine helper turn has a 10-minute time limit by default. Set `titans.<id>
 
 ## Project card lists
 
-On a computer, drag a project card list's bottom edge to set its height, or focus the edge and use the arrow keys. A resized list keeps at least one row of cards and remembers its height for that project on this device. Double-click the edge to restore automatic sizing. Automatic lists show at least four cards when available and share the free height between open projects. Phone lists keep their automatic layout.
+On a computer, drag a project card list's bottom edge to set its height, or focus the edge and use the arrow keys. A resized list keeps at least one row of cards and remembers its height for that project on this device. Double-click the edge to restore automatic sizing. Automatic lists start with room for four rows of four-line cards, following the font size, and share the free height between open projects. Closed cards in each desktop row match its longest title, from one to four lines. On phones each card fits its own title.
 
 ## Isolated checks
 
