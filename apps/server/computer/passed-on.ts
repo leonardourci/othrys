@@ -1,26 +1,41 @@
 import type { ToolResult } from './driver-link.ts'
 
+export const CUT_LIST = 'Partial accessibility context'
 const VIEW = /^Current view \d+/
 const WINDOW_LISTS = /^(?:Windows|Apps with visible windows[^:]*): /
 const MENU_BAR = /^- (?:\[\d+\] )?AXMenuBar\b/
-const OUTERMOST_ROW = /^- /
+const OUTERMOST_ROW = /^- (?:\[\d+\] )?AX[A-Z]/
 
-// KEEP: The driver names other windows in what it says before the view: the list of all of them, and in a refused key the one that has the keyboard, each title in quotes.
-const saidBefore = ({ lines }: { lines: string[] }) => lines
-  .filter(line => !WINDOW_LISTS.test(line))
-  .map(line => line.split('"')[0]!)
+// KEEP: The driver names other windows in what it says before the view: the list of all of them, and in a refused key the one that has the keyboard, each title in quotes. A title can hold line breaks, so a line that begins inside a quote goes whole.
+function saidBefore({ lines }: { lines: string[] }): string[] {
+  let isInQuote = false
 
-// KEEP: While its owner has the Window menu open, the list holds the title of every window of the app. An agent cannot use the menu bar anyway.
-// A title can hold line breaks, so the menu bar ends only where the next outermost row begins.
+  return lines.flatMap(line => {
+    const [
+      outside = '',
+      ...quoted
+    ] = line.split('"')
+    const beganInQuote = isInQuote
+    isInQuote = beganInQuote !== (quoted.length % 2 === 1)
+
+    return beganInQuote || WINDOW_LISTS.test(line) ? [] : [outside]
+  })
+}
+
+// KEEP: While its owner has the Window menu open, the list holds the title of every window of the app. An agent cannot use the menu bar anyway. A title can hold line breaks, so the menu bar ends only where the next outermost row begins. The line that says the list was cut stays, as a bare marker, since the rules need to know it.
 function withoutMenuBar({ lines }: { lines: string[] }): string[] {
   let isInBar = false
 
-  return lines.filter(line => {
+  return lines.flatMap(line => {
     if (OUTERMOST_ROW.test(line)) {
       isInBar = MENU_BAR.test(line)
     }
 
-    return !isInBar
+    if (!isInBar) {
+      return [line]
+    }
+
+    return line.startsWith(CUT_LIST) ? [CUT_LIST] : []
   })
 }
 
