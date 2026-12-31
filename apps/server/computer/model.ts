@@ -27,7 +27,7 @@ export interface WideYes {
 }
 
 // KEEP: owner: they took the window over, and the agent waits without seeing it. rests: it has no window, but a yes to more than one press still stands.
-export type ComputerPhase = 'works' | 'asks' | 'waits' | 'owner' | 'stopped' | 'rests'
+type ComputerPhase = 'works' | 'asks' | 'waits' | 'owner' | 'stopped' | 'rests'
 
 export interface ComputerUse {
   titanId: string

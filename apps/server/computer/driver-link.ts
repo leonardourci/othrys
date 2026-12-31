@@ -7,7 +7,7 @@ import { oneAtATime } from './turns.ts'
 const PROTOCOL = '2025-06-18'
 const CALL_MS = 5 * 60_000
 
-export interface ToolContent {
+interface ToolContent {
   type: string
   text?: string
   data?: string

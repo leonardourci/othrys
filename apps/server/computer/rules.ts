@@ -12,7 +12,7 @@ export interface OnePress {
   quote: string
 }
 
-export const POINT = 'a point in the window'
+const POINT = 'a point in the window'
 const NAMELESS = 'a button without a name'
 const ENTER = 'Enter'
 const DELETE = 'Delete'
@@ -90,7 +90,7 @@ const wordsOf = ({
   value,
 }: Row) => label ?? value
 
-export function kindsOf({ label }: { label: string }): OwnerKind[] {
+function kindsOf({ label }: { label: string }): OwnerKind[] {
   const words = folded({ text: label })
 
   if (HARMLESS.test(words)) {
