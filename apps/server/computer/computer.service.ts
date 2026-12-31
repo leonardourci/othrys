@@ -1692,7 +1692,7 @@ export function createComputerService({
     isPart: boolean
   }): Promise<ToolResult> => {
     const app = use.app?.name ?? ''
-    const window = windowOf({ result })
+    const window = windowOf({ result }) ?? use.window
     const text = textOf({ result })
     const mayBeHidden = isPart || text.includes(CUT_LIST) || mayHoldBar({ text })
 

@@ -7,6 +7,7 @@ const PAINT_MS = 10_000
 const SAFARI_BOOKMARK = 'FavoritesBarButton'
 const SAFARI = /^safari\b/i
 const PAGE = 'AXWebArea'
+const WINDOW = 'AXWindow'
 const TOOLBAR = 'AXToolbar'
 const ROW = /^\s*- (?:\[(\d+)\] )?AX\w+/
 
@@ -76,7 +77,7 @@ export function bookmarksBar({ elements }: { elements: Element[] }): BookmarksBa
     return undefined
   }
 
-  const window = elements.find(({ role }) => role === 'AXWindow')?.frame
+  const window = elements.find(({ role }) => role === WINDOW)?.frame
   const frames = rows.flatMap(({ frame }) => frame ?? [])
 
   if (!window || !frames.length) {
