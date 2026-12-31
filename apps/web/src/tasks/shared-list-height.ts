@@ -32,7 +32,7 @@ function evenShare({
   })
 }
 
-function contentHeight(list: Element): number {
+function contentHeight({ list }: { list: Element }): number {
   const content = list.firstElementChild
 
   return content ? heightOf({ element: content }) : 0
@@ -56,7 +56,7 @@ function listShare({ rows }: { rows: HTMLElement }): number {
   const listed = sum({ heights: lists.map(element => heightOf({ element })) })
   const share = evenShare({
     room: inside - (shown - listed),
-    wanted: lists.map(contentHeight),
+    wanted: lists.map(list => contentHeight({ list })),
   })
 
   return Math.max(
