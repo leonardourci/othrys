@@ -258,6 +258,34 @@ test(
 )
 
 test(
+  'a body that is no JSON-RPC message is refused with a 400',
+  async () => {
+    const { worker } = await start({ key: 'no-message' })
+    const server = computerServer({ session: worker })!
+    const variable = /\$\{(\w+)\}/.exec(server.headers.Authorization)![1]!
+
+    for (const body of [
+      'null',
+      '[]',
+      '7',
+    ]) {
+      const response = await fetch(
+        server.url,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${worker.env[variable]}`,
+          },
+          body,
+        },
+      )
+      expect(response.status).toBe(400)
+    }
+  },
+)
+
+test(
   'the line names the window’s own labels, never what is typed',
   async () => {
     const { computer } = await start({ key: 'line' })
@@ -1165,6 +1193,50 @@ test(
       key: 'only-looked',
       action: 'give-back',
     })
+  },
+)
+
+test(
+  'a Stop leaves the window the owner took over theirs, and holds for the agent after they give it back',
+  async () => {
+    const {
+      worker,
+      computer,
+    } = await start({ key: 'stop-theirs' })
+    const other = await start({ key: 'wants-it' })
+    await computer.look()
+    await ownerPresses({
+      key: 'stop-theirs',
+      action: 'take-over',
+    })
+    await titan.as({ session: worker }).run({
+      args: [
+        'computer',
+        '--task',
+        'stop-theirs',
+        '--do',
+        'stop',
+      ],
+    })
+    expect(await use({ key: 'stop-theirs' })).toMatchObject({ phase: 'owner' })
+    await expect(other.computer.look()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('took this window over'),
+    })
+
+    await ownerPresses({
+      key: 'stop-theirs',
+      action: 'give-back',
+    })
+    await expect(computer.look()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('stopped'),
+    })
+    await ownerPresses({
+      key: 'stop-theirs',
+      action: 'go-on',
+    })
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
   },
 )
 

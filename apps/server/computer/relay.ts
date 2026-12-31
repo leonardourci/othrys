@@ -133,8 +133,17 @@ export async function computerRoute({
     })
   }
 
-  const message = await readBody({ req }) as Message
+  const body = await readBody({ req })
 
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return reply({
+      res,
+      status: 400,
+      body: { error: 'request must be one JSON-RPC message' },
+    })
+  }
+
+  const message = body as Message
   const place = {
     titanId,
     task,

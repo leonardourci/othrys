@@ -1136,17 +1136,23 @@ export function createComputerService({
         return false
       }
 
-      const use = useOf(place)
-      yeses.delete(keyOf(use))
-      use.phase = 'stopped'
-      use.line = undefined
-      use.asks = undefined
-      closeLink({ use })
+      const ownerHasIt = uses.get(keyOf(place))?.phase === 'owner' || decisionFor(place).ownersWindow !== undefined
+      yeses.delete(keyOf(place))
+
+      if (!ownerHasIt) {
+        const use = useOf(place)
+        use.phase = 'stopped'
+        use.line = undefined
+        use.asks = undefined
+        closeLink({ use })
+      }
+
       changed()
       await keepDecision({
         ...place,
         text: 'Stopped, until you let it go on',
         computer: {
+          ...decisionFor(place),
           stopped: true,
           wordsFrom: meta.at,
         },
