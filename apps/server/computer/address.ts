@@ -149,4 +149,6 @@ export function stoppedInAddress({
   return done > from && isStillInAddress ? done : undefined
 }
 
-export const pageIn = ({ rows }: { rows: Row[] }) => rows.find(({ role }) => role === 'AXWebArea')?.label
+export const pageRowIn = ({ rows }: { rows: Row[] }) => rows.find(({ role }) => role === 'AXWebArea')
+
+export const pageIn = ({ rows }: { rows: Row[] }) => pageRowIn({ rows })?.label

@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { leavesAddress, opensAddress, pageIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
@@ -70,6 +70,12 @@ interface Use {
   window?: number
   rows: Row[]
   pageName?: string
+  seenPage?: string
+  // KEEP: Safari lists no page row for a start page, Chrome one with a name.
+  startPage?: {
+    window: number
+    page?: Row
+  }
   typedAddressWindow?: number
   addressBelowLongPage?: Row
   whole: boolean
@@ -137,6 +143,7 @@ const windowOf = ({ result }: { result: ToolResult }) => {
 
 const forgetView = ({ use }: { use: Use }) => {
   use.rows = []
+  use.seenPage = undefined
   use.whole = false
   use.wholeTerminal = undefined
   use.closed = undefined
@@ -847,6 +854,21 @@ export function createComputerService({
     ...takenOver(),
   ].some(other => keyOf(other) !== keyOf(use) && other.window === use.window)
 
+  // KEEP: An address in the field does not mean that another page came: it may only be typed.
+  const showsStartPage = ({ use }: { use: Use }): boolean => {
+    const { startPage } = use
+    const page = pageRowIn(use)
+    const before = startPage?.page
+    const isSamePage = page === undefined || (before !== undefined && page.label === before.label)
+    const isStillThere = startPage !== undefined && startPage.window === use.window && isSamePage
+    const namesNoPageYet = addressField(use) !== undefined && namesNoPage({
+      app: use.app?.name,
+      rows: use.rows,
+    })
+
+    return isStillThere || namesNoPageYet
+  }
+
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
     const entries = neverOpenEntries()
     const host = addressOf(use)
@@ -867,15 +889,11 @@ export function createComputerService({
       rows: use.rows,
     }
 
-    if (!holdsSites({ entries })) {
-      return undefined
-    }
-
-    if (hidesAddress(shown)) {
+    if (holdsSites({ entries }) && hidesAddress(shown)) {
       return TOLD.hiddenAddress
     }
 
-    return namesNoPage(shown) ? TOLD.emptyAddress : undefined
+    return showsStartPage({ use }) ? TOLD.emptyAddress : undefined
   }
 
   // KEEP: A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field, the buttons of the window and nothing else.
@@ -890,6 +908,17 @@ export function createComputerService({
   }): ToolResult => {
     const field = addressField(use)
     const lines = text.split('\n')
+    const page = pageRowIn(use)
+
+    const isPageSeen = page?.label !== undefined && page.label === use.seenPage
+
+    if (use.window !== undefined && !isPageSeen) {
+      use.startPage = {
+        window: use.window,
+        page,
+      }
+    }
+
     use.rows = [
       ...field ? [field] : [],
       ...use.rows.filter(row => !row.doubtful && isWindowButton(row)),
@@ -1678,6 +1707,9 @@ export function createComputerService({
       return answer({ text: isUnsettled ? text : use.closed })
     }
 
+    const isPictureBehindList = use.startPage !== undefined && use.startPage.window === use.window
+    use.startPage = undefined
+    use.seenPage = query ? use.seenPage : pageIn(use)
     const listed = query ? undefined : readTerminal({ text })
     const tree = listed && !use.whole ? await wholeTree({ use }) : undefined
 
@@ -1693,6 +1725,10 @@ export function createComputerService({
 
     const added = address ? [address] : []
 
+    if (isPictureBehindList) {
+      added.push(TOLD.pictureNext)
+    }
+
     if (tree !== undefined && use.wholeTerminal?.value) {
       added.push(TOLD.terminalEnd({ text: use.wholeTerminal.value.slice(-SHOWN_OF_TERMINAL) }))
     }
@@ -1704,7 +1740,7 @@ export function createComputerService({
     return {
       ...result,
       content: [
-        ...result.content,
+        ...result.content.filter(({ text }) => text !== undefined || !isPictureBehindList),
         ...added.map(text => ({
           type: 'text',
           text,

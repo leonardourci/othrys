@@ -1213,6 +1213,154 @@ test(
 )
 
 test(
+  'a browser’s start page stays hidden until another page is there, and its picture for that answer too',
+  async () => {
+    const { computer } = await start({ key: 'start-page' })
+
+    const startPage = ({ address = '' }: { address?: string }) => driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        '- [0] AXWindow "Start Page"',
+        '- [3] AXLink "Favourite of the owner"',
+        `- [5] AXTextField "Address and search bar"${address}`,
+      ].join('\n'),
+    })
+    const type = {
+      type: {
+        name: 'Address and search bar',
+        value: 'news.example',
+      },
+    }
+    const hidden = {
+      text: expect.not.stringContaining('Favourite'),
+      pictures: 0,
+    }
+    startPage({})
+    await expect(computer.look()).resolves.toMatchObject(hidden)
+    await expect(computer.act({ actions: [type] })).resolves.toMatchObject(hidden)
+
+    startPage({ address: ' = "news.example"' })
+
+    for (const args of [
+      {},
+      { query: 'favourite' },
+      { image_only: true },
+    ]) {
+      await expect(computer.tool({
+        name: 'computer',
+        args,
+      })).resolves.toMatchObject(hidden)
+    }
+
+    await computer.tool({ name: 'computer' })
+    driver.write({
+      name: 'arrives',
+      text: [
+        'Current view 0 · window 31',
+        '- [5] AXTextField "Address and search bar" = "news.example"',
+        '- [10] AXWebArea "News of today"',
+      ].join('\n'),
+    })
+    await expect(computer.act({
+      actions: [
+        type,
+        { key: 'enter' },
+      ],
+    })).resolves.toMatchObject({
+      ...hidden,
+      text: expect.stringMatching(/News of today[\s\S]*next look/),
+    })
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
+      text: expect.stringContaining('News of today'),
+      pictures: 1,
+    })
+  },
+)
+
+test(
+  'a start page whose page row has no name stays hidden when an address is only typed',
+  async () => {
+    const { computer } = await start({ key: 'nameless-start-page' })
+    const startPage = ({ address = '' }: { address?: string }) => driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        '- [3] AXLink "Favourite of the owner"',
+        `- [5] AXTextField "Address and search bar"${address}`,
+        '- [10] AXWebArea',
+      ].join('\n'),
+    })
+    const hidden = {
+      text: expect.not.stringContaining('Favourite'),
+      pictures: 0,
+    }
+
+    startPage({})
+    await expect(computer.look()).resolves.toMatchObject(hidden)
+    startPage({ address: ' = "news.example"' })
+    await expect(computer.look()).resolves.toMatchObject(hidden)
+  },
+)
+
+test(
+  'with no site kept closed the start page stays hidden too, and a page whose address was cleared comes back with it',
+  async () => {
+    await keepClosed({ entries: [] })
+
+    try {
+      const { computer } = await start({ key: 'cleared-address' })
+      const look = () => computer.tool({ name: 'computer' })
+      const shows = ({
+        page,
+        address = '',
+      }: {
+        page?: string
+        address?: string
+      }) => driver.write({
+        name: 'window',
+        text: [
+          'Current view 0 · window 31',
+          `- [5] AXTextField "Address and search bar"${address}`,
+          ...page ? [`- [10] AXWebArea "${page}"`] : [],
+          '- [11] AXStaticText = "Favourite of the owner"',
+        ].join('\n'),
+      })
+      const news = {
+        page: 'News of today',
+        address: ' = "news.example"',
+      }
+      const hidden = {
+        text: expect.not.stringContaining('Favourite'),
+        pictures: 0,
+      }
+      const seen = {
+        text: expect.stringContaining('News of today'),
+        pictures: 1,
+      }
+
+      shows({})
+      await expect(computer.look()).resolves.toMatchObject(hidden)
+      shows(news)
+      await look()
+      await expect(look()).resolves.toMatchObject(seen)
+
+      shows({ page: news.page })
+      await expect(look()).resolves.toMatchObject(hidden)
+      shows(news)
+      await expect(look()).resolves.toMatchObject(seen)
+    } finally {
+      await keepClosed({
+        entries: [
+          'passwords',
+          'banks',
+        ],
+      })
+    }
+  },
+)
+
+test(
   'an agent stays in its window whatever the driver shows, and hears when it is closed',
   async () => {
     const { computer } = await start({ key: 'shown-by-itself' })

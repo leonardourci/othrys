@@ -1241,6 +1241,14 @@ test(
         text: expect.stringContaining('unsupported shortcut'),
       })
     }
+
+    const leaveStartPage = () => show({
+      rows: [
+        SHOP,
+        '- AXWebArea "Shop"',
+      ],
+    })
+    await leaveStartPage()
   },
 )
 
