@@ -220,22 +220,22 @@ for (const {
   browser,
   window,
 } of [
-  {
-    whose: 'a Chrome window of the owner',
-    browser: CHROME,
-    window: 40,
-  },
-  {
-    whose: 'its own Chrome window',
-    browser: CHROME,
-    window: 50,
-  },
-  {
-    whose: 'a Safari window of the owner',
-    browser: SAFARI,
-    window: 40,
-  },
-]) {
+    {
+      whose: 'a Chrome window of the owner',
+      browser: CHROME,
+      window: 40,
+    },
+    {
+      whose: 'its own Chrome window',
+      browser: CHROME,
+      window: 50,
+    },
+    {
+      whose: 'a Safari window of the owner',
+      browser: SAFARI,
+      window: 40,
+    },
+  ]) {
   test(
     `an agent gets no bookmark of ${whose}, in no kind of look`,
     async () => {
@@ -262,7 +262,8 @@ for (const {
       expect(text).toContain('AXButton "Bold"')
       const row = browser.rows.findIndex(line => line.includes(MARK))
       const number = Number(/\[(\d+)\]/.exec(browser.rows[row])![1])
-      await expect(computer.act({ actions: [{ click: { row: number } }] })).resolves.toMatchObject({ isError: true })
+      const pressed = await computer.act({ actions: [{ click: { row: number } }] })
+      expect(pressed).toMatchObject({ isError: true })
       expect(driver.steps()).toEqual([])
     },
   )
