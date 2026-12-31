@@ -1093,12 +1093,11 @@ test(
     await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining('New Tab') })
     expect((await computer.tool({ name: 'apps' })).text).toContain('"yours":[{"window_id":50,"title":"New Tab"}]')
 
-    // KEEP: What it saw belongs to the window before.
-    const another = await computer.tool({
+    const secondWindow = await computer.tool({
       name: 'window',
       args: { new: true },
     })
-    expect(another).toMatchObject({
+    expect(secondWindow).toMatchObject({
       isError: false,
       text: expect.stringContaining('is new and yours'),
     })
