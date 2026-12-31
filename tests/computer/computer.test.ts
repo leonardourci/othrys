@@ -2,13 +2,14 @@
 // Holds: what an agent may do with the owner's windows, asked at the address Othrys gives it.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { installDriver } from '#computer/driver.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { readEvents } from '#store/event-log.ts'
 import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#store/store.ts'
@@ -23,6 +24,11 @@ const LONG_BY_HAND = LONG.slice(
   0,
   900,
 )
+const setUpsEnded = () => logFiles().flatMap(({ path }) => readFileSync(
+  path,
+  'utf8',
+).split('\n'))
+  .filter(line => line.includes('"computer.set-up"')).length
 const CONFIRM = { click: { name: 'Confirm booking' } }
 const TWO_WINDOWS = [
   {
@@ -1086,6 +1092,17 @@ test(
     })
     await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining('New Tab') })
     expect((await computer.tool({ name: 'apps' })).text).toContain('"yours":[{"window_id":50,"title":"New Tab"}]')
+
+    // KEEP: What it saw belongs to the window before.
+    const another = await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    expect(another).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('is new and yours'),
+    })
+    await expect(computer.act({ actions: [{ click: { name: 'Name' } }] })).resolves.toMatchObject({ text: expect.stringContaining('lists no such control') })
 
     await launch({ name: 'Calculator' })
     expect(driver.launched()).toEqual(['/System/Applications/Calculator.app'])
@@ -2201,10 +2218,34 @@ test(
       ...looks,
     ])
     await expect(state()).resolves.toMatchObject({ state: 'asking' })
-    expect(starts()).toEqual([
+    const asked = [
       'without',
       'with its window',
-    ])
+    ]
+    expect(starts()).toEqual(asked)
+
+    const ended = setUpsEnded()
+    await titan.owner({
+      args: [
+        'computer',
+        '--off',
+      ],
+    })
+    await until({
+      what: 'the set-up to end with the switch off',
+      check: () => setUpsEnded() > ended,
+    })
+    expect(starts()).toEqual(asked)
+    await titan.owner({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the driver with its window to start again',
+      check: () => starts().length > asked.length,
+    })
 
     // KEEP: One that ran while the Mac allowed it knows no window's title.
     driver.write({
@@ -2216,7 +2257,7 @@ test(
       check: async () => (await state()).state === 'ready',
     })
     expect(starts()).toEqual([
-      'without',
+      ...asked,
       'with its window',
       'without',
     ])
