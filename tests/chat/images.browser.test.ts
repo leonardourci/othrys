@@ -883,10 +883,21 @@ test(
       reply: `First: documents/late/one.png${'\n\nMore text.'.repeat(80)}\n\nLast: documents/late/two.png`,
     })
     await asker.chat({ text: 'Draw it' })
+    let refusals = 0
     const page = await openTitan({
       port: othrys.port(),
       titanId: asker.id,
       engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        page.on(
+          'response',
+          response => {
+            if (response.url().includes('/documents/late/one.png') && response.status() === 404) {
+              refusals++
+            }
+          },
+        )
+      },
     })
     const chat = titanChat({
       page,
@@ -916,22 +927,24 @@ test(
       ),
       top,
     )
-    const refusals: string[] = []
-    page.on(
-      'response',
-      response => {
-        if (response.status() === 404) {
-          refusals.push(response.url())
-        }
-      },
-    )
     await scrollTo({ top: 0 })
     await chat.getByText('First: documents/late/one.png').waitFor()
     await until({
       what: 'the last look by the clock for the missing picture',
-      check: () => refusals.length >= 3,
+      check: () => refusals >= 3,
     })
     await scrollTo({ top: 1_000_000 })
+    const missingPicture = chat.getByText(
+      'documents/late/one.png',
+      { exact: true },
+    )
+    await expect.poll(() => missingPicture.evaluate(element => new Promise<boolean>(resolve => {
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect()
+        resolve(entry!.isIntersecting)
+      })
+      observer.observe(element)
+    }))).toBe(false)
     savePicture({
       path: join(
         folder,
