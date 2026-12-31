@@ -55,7 +55,10 @@ const COMMAND_REGISTRY = {
     repeatable: true,
   },
   deslop: { page: true },
-  computer: { page: true },
+  computer: {
+    page: true,
+    scope: { reads: [''] },
+  },
   machines: {
     page: true,
     repeatable: true,
