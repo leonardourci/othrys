@@ -282,7 +282,7 @@ test(
       titanId: titan.id,
       viewport: {
         width: 1440,
-        height: 1410,
+        height: 1800,
       },
       reducedMotion: true,
     })
@@ -321,6 +321,11 @@ test(
     }) => until({
       what,
       check: async () => check({ sizes: await measure() }),
+    }).catch(async error => {
+      throw new Error(
+        `${what}: ${JSON.stringify(await measure())}`,
+        { cause: error },
+      )
     })
     const isFull = ({ sizes }: { sizes: Sizes }) => !sizes.scrolls && sizes.empty < 16
 
@@ -776,6 +781,17 @@ test(
       page,
       titan,
     })
+    const edge = list.row.getByRole(
+      'separator',
+      { name: 'Resize project card list' },
+    )
+    await edge.focus()
+    await page.keyboard.press('Home')
+
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press('Shift+ArrowDown')
+    }
+
     const jobs = [
       0,
       1,
@@ -804,11 +820,28 @@ test(
       return {
         x: box!.x + 40,
         y: box!.y + box!.height / 2,
+        height: box!.height,
       }
     }
 
     await list.row.locator('.project-list').evaluate(element => {
-      element.scrollTop = 300
+      const target = element.querySelectorAll('.card')[2]!
+      element.scrollTop += target.getBoundingClientRect().top - element.getBoundingClientRect().top
+    })
+    await until({
+      what: 'both drag cards to be fully inside the resized list',
+      check: () => list.row.locator('.project-list').evaluate(element => {
+        const view = element.getBoundingClientRect()
+
+        return [...element.querySelectorAll('.card')].slice(
+          3,
+          5,
+        ).every(card => {
+          const box = card.getBoundingClientRect()
+
+          return box.top >= view.top && box.bottom <= view.bottom
+        })
+      }),
     })
     const from = await place({ title: 'Job 4' })
     const to = await place({ title: 'Job 3' })
@@ -833,7 +866,7 @@ test(
     const dropped = 'Job 0, Job 1, Job 2, Job 4, Job 3, Job 5, Job 6, Job 7, Job 8, Job 9'
     await page.mouse.move(
       to.x,
-      to.y - 40,
+      to.y - to.height / 4,
       { steps: 6 },
     )
     await shows({
@@ -858,7 +891,7 @@ test(
     const afterScroll = 'Job 0, Job 1, Job 2, Job 3, Job 5, Job 6, Job 7, Job 4, Job 8, Job 9'
     await page.mouse.move(
       returned.x,
-      returned.y - 40,
+      returned.y - returned.height / 4,
       { steps: 6 },
     )
     await shows({
@@ -1185,7 +1218,7 @@ test(
       titanId: titan.id,
       viewport: {
         width: 1440,
-        height: 1410,
+        height: 1800,
       },
       reducedMotion: true,
       recordVideo: { dir: pictures },
@@ -1241,7 +1274,7 @@ test(
 
       await page.setViewportSize({
         width: 1440,
-        height: 1410,
+        height: 1800,
       })
     }
 
@@ -1256,6 +1289,27 @@ test(
 
         return rows.scrollHeight <= rows.clientHeight && empty < 16
       }),
+    }).catch(async error => {
+      const geometry = await list.evaluate(element => {
+        const rows = element.closest('.project-rows')!
+
+        return {
+          client: rows.clientHeight,
+          scroll: rows.scrollHeight,
+          share: getComputedStyle(rows).getPropertyValue('--project-list-share'),
+          lists: [...rows.querySelectorAll('.project-list')].map(list => ({
+            height: list.clientHeight,
+            content: list.scrollHeight,
+            maximum: getComputedStyle(list).maxHeight,
+          })),
+          empty: rows.getBoundingClientRect().bottom
+            - rows.lastElementChild!.getBoundingClientRect().bottom,
+        }
+      })
+      throw new Error(
+        `Desktop sharing: ${JSON.stringify(geometry)}`,
+        { cause: error },
+      )
     })
     await edge.waitFor()
     const automatic = await height()
@@ -1307,7 +1361,7 @@ test(
       titanId: titan.id,
       viewport: {
         width: 1440,
-        height: 1410,
+        height: 1800,
       },
       reducedMotion: true,
     })
