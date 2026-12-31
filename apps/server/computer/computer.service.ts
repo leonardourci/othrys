@@ -7,6 +7,7 @@ import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
 import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { barQuery, bookmarksBar, mayHoldBar, paintedOver, withoutBar } from './bookmarks.ts'
 import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
@@ -1680,6 +1681,69 @@ export function createComputerService({
     })
   }
 
+  // KEEP: A browser's bookmarks bar is its owner's, like its start page. It can only be switched off for all windows at once, so its rows go and its place in the picture is painted over.
+  const withoutBookmarks = async ({
+    use,
+    result,
+    isPart,
+  }: {
+    use: Use
+    result: ToolResult
+    isPart: boolean
+  }): Promise<ToolResult> => {
+    const app = use.app?.name ?? ''
+    const window = windowOf({ result }) ?? use.window
+    const text = textOf({ result })
+    const mayBeHidden = isPart || text.includes(CUT_LIST) || mayHoldBar({ text })
+
+    if (window === undefined || !isBrowser({ app }) || !mayBeHidden) {
+      return result
+    }
+
+    const bar = bookmarksBar({
+      elements: await elementsOf({
+        use,
+        window,
+        query: barQuery({ app }),
+      }),
+    })
+
+    if (!bar) {
+      return result
+    }
+
+    const content = await Promise.all(result.content.map(async part => {
+      if (part.text !== undefined) {
+        return {
+          ...part,
+          text: withoutBar({
+            text: part.text,
+            bar,
+          }),
+        }
+      }
+
+      const painted = part.data && bar.place ? await paintedOver({
+        picture: part.data,
+        type: part.mimeType ?? 'image/jpeg',
+        place: bar.place,
+      }) : undefined
+
+      return painted ? {
+        ...part,
+        data: painted,
+      } : {
+        type: 'text',
+        text: TOLD.unpainted,
+      }
+    }))
+
+    return {
+      ...result,
+      content,
+    }
+  }
+
   const callComputer = async ({
     use,
     args,
@@ -1928,7 +1992,11 @@ export function createComputerService({
     const result = isClosed ? answer({
       text: TOLD.windowGone,
       isError: seen.isError === true,
-    }) : named
+    }) : await withoutBookmarks({
+      use,
+      result: named,
+      isPart: query !== undefined || args.image_only === true,
+    })
 
     const windowButtons = typeof args.query === 'string' ? await namelessWindowButtonsFor({
       use,

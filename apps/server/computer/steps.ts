@@ -206,6 +206,14 @@ export const quotedValueOf = ({ text }: { text: string }) => VALUE_START.test(te
 
 export interface Element {
   element_index: number
+  parent_index?: number
+  automation_id?: string
+  frame?: {
+    x: number
+    y: number
+    w: number
+    h: number
+  }
   role: string
   subrole?: string
   title?: string
