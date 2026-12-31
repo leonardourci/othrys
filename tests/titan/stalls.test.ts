@@ -2601,6 +2601,24 @@ test(
         heard: heard(),
       }),
     ).toBe(count)
+    const workerTurns = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TASK === task.id)
+      .flatMap(session => session.received)
+      .filter(text => text.includes('new review comment')).length
+    const previousWorkerTurns = workerTurns()
+    writeFileSync(file, JSON.stringify({
+      state: 'open',
+      draft: true,
+      checks: '0 passed, 0 failed, 1 total',
+      comments: 2,
+    }))
+    await refreshPullRequest({ titan, key, checks: '0 passed, 0 failed, 1 total', comments: 2 })
+    await until({
+      what: 'another comment turn to finish after the checks alert',
+      check: () => workerTurns() > previousWorkerTurns && othrys.claude.sessions
+        .filter(session => session.env.OTHRYS_TASK === task.id)
+        .every(session => session.answered === session.received.length),
+    })
     vi.setSystemTime(Date.now() + 20 * MINUTE)
     await observeStallChecks({ titan })
     expect(
