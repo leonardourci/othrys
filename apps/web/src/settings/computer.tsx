@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ComputerStatus } from '#computer/control.ts'
-import { BANKS, PASSWORDS } from '#computer/model.ts'
+import { BANKS, PASSWORDS, type BrowserProfiles } from '#computer/model.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Settings } from '#settings/model.ts'
 import { titanTitle } from '#web-app/view.ts'
@@ -264,6 +264,60 @@ export function NeverOpen({
   )
 }
 
+function BrowserLine({
+  browser: {
+    app,
+    profiles,
+  },
+  agentProfiles,
+  save,
+  connected,
+}: {
+  browser: BrowserProfiles
+  agentProfiles: Settings['agentProfiles']
+  save: Save
+  connected: boolean
+}) {
+  const isChosen = profiles.some(({ id }) => id === agentProfiles[app])
+
+  if (profiles.length === 1) {
+    return (
+      <Line name={app}>
+        <Chip look="empty">One profile</Chip>
+      </Line>
+    )
+  }
+
+  return (
+    <Line name={app}>
+      {/* KEEP: At the right edge a menu that opens to the right would be cut off. */}
+      <div className="[&_.select-menu]:right-0 [&_.select-menu]:left-auto">
+        <Select
+          label={`Profile of ${app}`}
+          value={agentProfiles[app] ?? ''}
+          display={isChosen ? undefined : 'Choose'}
+          options={profiles.map(({
+            id,
+            name,
+          }) => ({
+            value: id,
+            label: name,
+          }))}
+          disabled={!connected}
+          onChange={({ value }) => void save({
+            patch: {
+              agentProfiles: {
+                ...agentProfiles,
+                [app]: value,
+              },
+            },
+          })}
+        />
+      </div>
+    </Line>
+  )
+}
+
 export function BrowserProfile({
   settings: { agentProfiles },
   save,
@@ -284,37 +338,13 @@ export function BrowserProfile({
     return <Chip look="empty">No browser with profiles</Chip>
   }
 
-  return status?.browsers.map(({
-    app,
-    profiles,
-  }) => (
-    <Line key={app} name={app}>
-      {profiles.length === 1 ? <Chip look="empty">One profile</Chip> : (
-        // KEEP: At the right edge a menu that opens to the right would be cut off.
-        <div className="[&_.select-menu]:right-0 [&_.select-menu]:left-auto">
-          <Select
-            label={`Profile of ${app}`}
-            value={agentProfiles[app] ?? ''}
-            display={profiles.some(({ id }) => id === agentProfiles[app]) ? undefined : 'Choose'}
-            options={profiles.map(({
-              id,
-              name,
-            }) => ({
-              value: id,
-              label: name,
-            }))}
-            disabled={!connected}
-            onChange={({ value }) => void save({
-              patch: {
-                agentProfiles: {
-                  ...agentProfiles,
-                  [app]: value,
-                },
-              },
-            })}
-          />
-        </div>
-      )}
-    </Line>
+  return status?.browsers.map(browser => (
+    <BrowserLine
+      key={browser.app}
+      browser={browser}
+      agentProfiles={agentProfiles}
+      save={save}
+      connected={connected}
+    />
   ))
 }

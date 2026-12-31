@@ -279,6 +279,38 @@ test(
 )
 
 test(
+  'a window of another profile stays closed when its title ends the row of the list early',
+  async () => {
+    await choose({ profile: 'Default' })
+    const title = `Payroll - Google Chrome - ${HOME_NAME}" [`
+    showWindows({
+      windows: [
+        HOME,
+        {
+          ...WORK,
+          title,
+        },
+      ],
+    })
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify([
+        {
+          element_index: 0,
+          role: 'AXWindow',
+          title: `${title} - Google Chrome - ${WORK_NAME}`,
+        },
+      ]),
+    })
+    await expect(openTitled({ title: 'Payroll' })).resolves.toMatchObject({
+      isError: true,
+      pictures: 0,
+      text: expect.stringContaining('not surely in the profile'),
+    })
+  },
+)
+
+test(
   'a picture alone of a window in another profile is not shown either',
   async () => {
     await choose({ profile: 'Default' })

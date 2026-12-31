@@ -40,7 +40,6 @@ interface Profile {
   titles: string[]
 }
 
-// Nothing when the browser's file is not as we know it.
 function profilesOf({ app }: { app: string }): Profile[] | undefined {
   const folder = FOLDERS[app]
 
@@ -114,9 +113,8 @@ const profilesNamedIn = ({
   profiles: Profile[]
 }) => profiles.filter(({ titles }) => titles.some(name => title.endsWith(` - ${name}`)))
 
-interface AgentsProfile {
+export interface AgentsProfile {
   isIn({ title }: { title: string }): boolean
-  // Said when no window opens, and when one is not shown.
   noWindow: string
   notShown: string
 }

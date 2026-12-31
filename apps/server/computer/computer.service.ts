@@ -13,7 +13,7 @@ import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
 import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
-import { agentsProfile } from './profiles.ts'
+import { agentsProfile, type AgentsProfile } from './profiles.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -519,17 +519,13 @@ export function createComputerService({
 
   const windowsInProfile = async ({
     use,
+    profile,
     windows,
   }: {
     use: Use
+    profile: AgentsProfile
     windows: number[]
   }): Promise<number[]> => {
-    const profile = agentsProfile({ app: use.app?.name ?? '' })
-
-    if (!profile) {
-      return windows
-    }
-
     const inIt: number[] = []
 
     for (const window of windows) {
@@ -568,12 +564,12 @@ export function createComputerService({
     }
 
     // KEEP: A new window comes up in the profile of the one that got the keys.
-    const inProfile = await windowsInProfile({
-      use,
-      windows: before,
-    })
-
     const profile = agentsProfile({ app: app.name })
+    const inProfile = profile ? await windowsInProfile({
+      use,
+      profile,
+      windows: before,
+    }) : before
 
     if (profile && !inProfile.length) {
       return profile.noWindow
@@ -966,25 +962,21 @@ export function createComputerService({
     return isStillThere || namesNoPageYet
   }
 
-  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile.
+  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile. The title comes from the window itself: in the list a page's title with a quote in it can end the row early and so name another profile.
   const closedProfile = async ({ use }: { use: Use }): Promise<string | undefined> => {
-    const app = use.app?.name ?? ''
-    const profile = agentsProfile({ app })
+    const profile = agentsProfile({ app: use.app?.name ?? '' })
 
     if (!profile || use.window === undefined) {
       return undefined
     }
 
-    // KEEP: In a part of the list a text of the page may have written a row that looks like the window's own.
-    const title = use.whole ? use.rows.find(({ role }) => role === WINDOW_ROLE)?.label : undefined
-    const isInIt = title === undefined
-      ? (await windowsInProfile({
-        use,
-        windows: [use.window],
-      })).length > 0
-      : profile.isIn({ title })
+    const inIt = await windowsInProfile({
+      use,
+      profile,
+      windows: [use.window],
+    })
 
-    return isInIt ? undefined : profile.notShown
+    return inIt.length ? undefined : profile.notShown
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
