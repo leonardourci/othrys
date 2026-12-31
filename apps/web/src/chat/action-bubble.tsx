@@ -38,7 +38,7 @@ const ShownLabel = ({
       ) => {
         const shown = titleOnly && typeof part !== 'string' ? part.label : part
         const className = typeof shown === 'string' ? 'action-words min-w-0 flex-initial truncate'
-          : 'action-reference max-w-11/20 min-w-action-reference flex-reference max-phone:max-w-none max-phone:min-w-0 max-phone:basis-0 [&_.button.task-reference]:inline-flex [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.button.task-reference]:items-center [&_.chip-icon]:shrink-0 [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
+          : 'action-reference max-w-11/20 min-w-action-reference flex-reference max-phone:max-w-none max-phone:basis-0 [&_.button.task-reference]:inline-flex [&_.button.task-reference]:w-full [&_.button.task-reference]:min-w-0 [&_.button.task-reference]:items-center [&_.chip-icon]:shrink-0 [&_.task-reference_.reference]:m-0 [&_.task-reference_.reference]:inline-flex [&_.task-reference_.reference]:max-w-full [&_.task-reference_.reference]:min-w-0 [&_.task-reference_.reference]:items-center [&_.task-reference_.reference]:py-0 [&_.task-reference-space]:hidden [&_.task-reference-title]:min-w-0 [&_.task-reference-title]:truncate'
 
         return <span key={index} className={className}><SentencePart part={shown} /></span>
       })}

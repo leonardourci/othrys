@@ -82,7 +82,7 @@ export function Running({
         className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running min-w-0 flex-nowrap items-center gap-2 overflow-hidden rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta whitespace-nowrap text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:bg-(--chat-ground) in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
       >
         <span
-          className={`chat-running-status ${color} inline-flex max-w-full min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-hidden [&>*]:min-w-0 [&>*]:truncate [&>.action-bubble]:flex-initial [&>.working-animation]:shrink-0 [&>.working-time]:shrink-0`}
+          className={`chat-running-status ${color} inline-flex max-w-full min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden [&>*]:min-w-0 [&>*]:truncate [&>.action-bubble]:flex-initial [&>.working-animation]:shrink-0 [&>.working-time]:shrink-0 max-phone:[&>:not(.working-animation)]:px-1.5`}
         >
           {running && <span className={`working-animation inline-flex ${color}`}><WorkingDots /></span>}
           {running && since && (
@@ -106,6 +106,7 @@ export function Running({
           {children}
           {words && (
             <Tooltip
+              asChild
               content={(
                 <TooltipPanel>
                   {[
