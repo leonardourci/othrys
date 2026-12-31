@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ComputerStatus } from '#computer/control.ts'
-import { BANKS, PASSWORDS, type BrowserProfiles } from '#computer/model.ts'
+import { BANKS, PASSWORDS } from '#computer/model.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Settings } from '#settings/model.ts'
 import { titanTitle } from '#web-app/view.ts'
@@ -8,7 +8,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { AddMenu } from '#web-shared/ui/add-menu.tsx'
 import { Chip, ChipButton } from '#web-shared/ui/chip.tsx'
-import { Select, Switch } from '#web-shared/ui/controls.tsx'
+import { Switch } from '#web-shared/ui/controls.tsx'
 import { NameChips } from '#web-shared/ui/name-chips.tsx'
 import { usePageTitans } from './shared-settings.ts'
 import type { Save } from './titan-settings.tsx'
@@ -16,7 +16,6 @@ import type { Save } from './titan-settings.tsx'
 const KEY = 'computer-use'
 const LOOK_AGAIN_MS = 1_000
 const MEGABYTE = 1_000_000
-const MENU_OPENS_LEFTWARD = '[&_.select-menu]:right-0 [&_.select-menu]:left-auto'
 const GROUPS: Record<string, string> = {
   [PASSWORDS]: 'Password managers',
   [BANKS]: 'Banks',
@@ -84,23 +83,6 @@ function SetUpLines({
   ))
 }
 
-const useComputerStatus = ({
-  command,
-  connected,
-}: {
-  command: Command
-  connected: boolean
-}) => useCachedList<ComputerStatus>({
-  key: KEY,
-  connected,
-  open: true,
-  // KEEP: Any Titan knows it, and this page's own is the one that is connected.
-  fetch: async () => await command({
-    name: 'computer',
-    args: [],
-  }) as unknown as ComputerStatus,
-})
-
 export function ComputerUseSettings({
   titans,
   command,
@@ -121,9 +103,15 @@ export function ComputerUseSettings({
     error,
     reloading,
     reload,
-  } = useComputerStatus({
-    command,
+  } = useCachedList<ComputerStatus>({
+    key: KEY,
     connected,
+    open: true,
+    // KEEP: Any Titan knows it, and this page's own is the one that is connected.
+    fetch: async () => await command({
+      name: 'computer',
+      args: [],
+    }) as unknown as ComputerStatus,
   })
   const underWay = status?.state === 'downloading' || status?.state === 'asking'
   // KEEP: It was switched on since, here or in a terminal, and the state from before knows nothing of what the Mac allows.
@@ -263,88 +251,4 @@ export function NeverOpen({
       />
     </NameChips>
   )
-}
-
-function BrowserLine({
-  browser: {
-    app,
-    profiles,
-  },
-  agentProfiles,
-  save,
-  connected,
-}: {
-  browser: BrowserProfiles
-  agentProfiles: Settings['agentProfiles']
-  save: Save
-  connected: boolean
-}) {
-  if (profiles.length === 1) {
-    return (
-      <Line name={app}>
-        <Chip look="empty">One profile</Chip>
-      </Line>
-    )
-  }
-
-  const isChosen = profiles.some(({ id }) => id === agentProfiles[app])
-
-  return (
-    <Line name={app}>
-      <div className={MENU_OPENS_LEFTWARD}>
-        <Select
-          label={`Profile of ${app}`}
-          value={agentProfiles[app] ?? ''}
-          display={isChosen ? undefined : 'Choose'}
-          options={profiles.map(({
-            id,
-            name,
-          }) => ({
-            value: id,
-            label: name,
-          }))}
-          disabled={!connected}
-          onChange={({ value }) => void save({
-            patch: {
-              agentProfiles: {
-                ...agentProfiles,
-                [app]: value,
-              },
-            },
-          })}
-        />
-      </div>
-    </Line>
-  )
-}
-
-export function BrowserProfile({
-  settings: { agentProfiles },
-  save,
-  command,
-  connected,
-}: {
-  settings: Settings
-  save: Save
-  command: Command
-  connected: boolean
-}) {
-  const { value: status } = useComputerStatus({
-    command,
-    connected,
-  })
-
-  if (status && !status.browsers.length) {
-    return <Chip look="empty">No browser with profiles</Chip>
-  }
-
-  return status?.browsers.map(browser => (
-    <BrowserLine
-      key={browser.app}
-      browser={browser}
-      agentProfiles={agentProfiles}
-      save={save}
-      connected={connected}
-    />
-  ))
 }

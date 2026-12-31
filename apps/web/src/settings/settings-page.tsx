@@ -1,7 +1,7 @@
 import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { NotificationSettings } from '#web-notifications/settings.tsx'
 import { VoiceSettingsEditor } from './voice.tsx'
-import { BrowserProfile, ComputerUseSettings, NeverOpen } from './computer.tsx'
+import { ComputerUseSettings, NeverOpen } from './computer.tsx'
 import type { MemoryFile } from '#memory/files.ts'
 import { titansHaveName, TitansSettings } from '#web-titan/titans-settings.tsx'
 import type { TitanWorkspace } from '#web-titan/titan-dialog.tsx'
@@ -471,15 +471,6 @@ export function SettingControl({
       return <AllowedHosts settings={settings} save={save} connected={connected} />
     case 'neverOpen':
       return <NeverOpen settings={settings} save={save} connected={connected} />
-    case 'agentProfiles':
-      return (
-        <BrowserProfile
-          settings={settings}
-          save={save}
-          command={command}
-          connected={connected}
-        />
-      )
     case 'models':
       return (
         <ModelsSettings
