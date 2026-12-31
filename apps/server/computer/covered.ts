@@ -136,6 +136,11 @@ const isOpen = ({
   point,
 }))
 
+const besideEdges = ({ edges }: { edges: number[] }) => edges.flatMap(edge => [
+  edge - BESIDE,
+  edge + BESIDE,
+])
+
 // KEEP: Windows are rectangles, so when anything of one is seen, a point right beside some edge is.
 export function isSeen({
   own,
@@ -153,23 +158,21 @@ export function isSeen({
   ]
   const xs = [
     own.x + own.width / 2,
-    ...boxes.flatMap(box => [
-      box.x,
-      right(box),
-    ]).flatMap(edge => [
-      edge - BESIDE,
-      edge + BESIDE,
-    ]),
+    ...besideEdges({
+      edges: boxes.flatMap(box => [
+        box.x,
+        right(box),
+      ]),
+    }),
   ]
   const ys = [
     own.y + own.height / 2,
-    ...boxes.flatMap(box => [
-      box.y,
-      bottom(box),
-    ]).flatMap(edge => [
-      edge - BESIDE,
-      edge + BESIDE,
-    ]),
+    ...besideEdges({
+      edges: boxes.flatMap(box => [
+        box.y,
+        bottom(box),
+      ]),
+    }),
   ]
 
   return xs.some(x => ys.some(y => {
