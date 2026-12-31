@@ -1606,6 +1606,14 @@ export function createComputerService({
       return answer({ text: isShut })
     }
 
+    // KEEP: A key needs no row, so it could reach a window nobody has looked at yet.
+    const isUnseen = steps.length > 0 && !use.rows.length
+    const otherProfile = isUnseen ? await closedProfile({ use }) : undefined
+
+    if (otherProfile) {
+      return answer({ text: otherProfile })
+    }
+
     if (goesToClosedSite({ steps })) {
       return answer({ text: TOLD.closedSite })
     }

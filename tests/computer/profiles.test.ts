@@ -327,6 +327,30 @@ test(
 )
 
 test(
+  'a key pressed before the first look does not reach a window of another profile',
+  async () => {
+    await choose({ profile: 'Default' })
+
+    const press = async ({ title }: { title: string }) => {
+      await computer.tool({
+        name: 'window',
+        args: { titled: title },
+      })
+
+      return await computer.act({ actions: [{ key: 'pagedown' }] })
+    }
+
+    await expect(press(WORK)).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('not surely in the profile'),
+    })
+    expect(driver.steps()).toEqual([])
+    await expect(press(HOME)).resolves.toMatchObject({ isError: false })
+    expect(driver.steps()).toHaveLength(1)
+  },
+)
+
+test(
   'a picture alone of a window in another profile is not shown either',
   async () => {
     await choose({ profile: 'Default' })
