@@ -32,10 +32,9 @@ const holdsItsInstall = ({ leftover }: { leftover: Leftover }): boolean => {
     keep,
     save,
   } = leftover
-  // KEEP: packages Git does not ignore are the repository's own files and no part of an install.
-  const ownFiles = keep === NOT_IGNORED_REASON
+  const trackedByGit = keep === NOT_IGNORED_REASON
 
-  return !ownFiles && (keep !== undefined || save !== undefined)
+  return !trackedByGit && (keep !== undefined || save !== undefined)
 }
 
 function idleReasonToStay({
