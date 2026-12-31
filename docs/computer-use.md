@@ -29,6 +29,8 @@ The rules read what the window lists. Cua writes that list as text, and a page c
 
 The rules know English and Portuguese. They stop mistakes, not every trick. Other languages are not covered, and an agent that sets out to go around them could do so with its shell. A terminal window is your own shell: text and Enter are free there, and an `othrys` command typed into it counts as yours. Put Terminal on the never-open list if no agent should have it.
 
+When your windows cover the agent's completely, macOS lets the app stop drawing, and its page or table would stay empty. So Othrys moves the agent's window behind a round corner of one of yours, where a few points of it are seen. It does this only with a window the agent opened, never with one of yours. When no corner is free, as behind an app in full screen, the agent is told so and may ask you to leave a bit of its window free.
+
 An agent's window stays behind yours. macOS gives menus, hovering and the scroll wheel only to the window in front, so an agent moves through a page with the keys and presses what the window lists.
 
 macOS also gives an app's keys to the app's front window. While you work in another window of the same app, such as a second Chrome window, Othrys refuses Enter and every other key that names no field, since it would land in yours. Filling a field and pressing a button still work. If you switch to that app in the middle of a call, a key of that call can still reach your window.
@@ -46,6 +48,8 @@ A window is the agent's when
 - the app has only that one and opens no second, such as Calculator or Activity Monitor.
 
 An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
+
+A browser with several profiles stays closed to agents until you choose one for them in Settings → Computer use → Browser profile, or as `agentProfiles` in `settings.json`. From then on a new window opens in that profile, and one in another profile is not shown, even when a task names it. An agent cannot start the browser or open the first window of a profile: that would come up in the profile you used last, so it asks you for one. Othrys tells the profile by what the browser writes behind the title of its window. This covers Chrome, Edge, Brave, Vivaldi and Chromium. Safari, Firefox and Arc keep their profiles in ways Othrys does not read, so there an agent gets the profile that is in use.
 
 Selecting or launching an app opens no window. The agent opens its own with the tool `window`, and Othrys counts it as the agent's only when nobody can doubt it: exactly one window came up, none of yours went away, and you do not work in that app. A window that a step brings up, such as one a link opens, is nobody's until the agent names it by its title.
 
@@ -70,7 +74,7 @@ Othrys writes no picture and no typed text to disk. The pictures an agent looks 
 
 What you decide is kept with the task: a Stop, a yes and what it covered are lines in its Activity. Othrys keeps the driver and its rules in `computer/<version>/` of its home. Its log holds which tool was called, for which task and how long it took, never what was in the window.
 
-When computer use is switched on or the never-open list gets shorter anywhere but in Settings, Othrys says so in Titan's chat.
+When computer use is switched on, the never-open list gets shorter or a browser profile is chosen for agents anywhere but in Settings, Othrys says so in Titan's chat.
 
 Othrys switches the driver's usage reports off, both when it starts it and in the driver's own settings at `~/.cua-driver/config.json`. There it also gives the driver up to ten seconds to read a window, since one second leaves rows out of a long list such as Activity Monitor's. A limit you set there yourself stays. The driver starts with the first use, stops when nobody has used it for a while or when Othrys stops, and never starts at login. While computer use is off for every Titan nothing starts it: `othrys computer` then says `off`, and cannot tell what the Mac allows.
 

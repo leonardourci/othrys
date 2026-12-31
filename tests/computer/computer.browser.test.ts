@@ -1,7 +1,7 @@
 // Runs for: apps/server/computer, apps/server/cli/commands/computer.ts, apps/web/src/computer, apps/web/src/settings/computer.tsx, apps/web/src/tasks/card.tsx
 // Holds: the owner sees from a card what its agent does with the computer, watches it, stops it and lets it go on, watches the task another one waits for, works in the picture on a computer and a phone while they have the window, and sets it all up with one switch.
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
-import { agentsAtWork, fakeDriver, switchComputer } from '../setup/computer.ts'
+import { agentsAtWork, fakeDriver, removeBrowser, switchComputer, writeBrowserProfiles } from '../setup/computer.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { nameAtFrontOfBar } from '../setup/browser/titans.ts'
@@ -418,5 +418,50 @@ test(
     await fromTerminal({ flag: '--on' })
     await expect.poll(() => settings.getByText('Ready').count()).toBe(3)
     await expect(agent({ key: 'later' }).then(({ look }) => look())).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'the owner chooses in Settings which profile of a browser agents use',
+  async () => {
+    writeBrowserProfiles({
+      browser: 'Google/Chrome',
+      profiles: {
+        Default: { name: 'Home' },
+        'Profile 1': { name: 'Work' },
+      },
+    })
+    writeBrowserProfiles({
+      browser: 'Vivaldi',
+      profiles: { Default: { name: 'Only one' } },
+    })
+
+    try {
+      const page = await open()
+      await page.goto(`http://127.0.0.1:${othrys.port()}/settings/computer/`)
+      await page.getByText('One profile').waitFor()
+      const choice = page.getByRole(
+        'combobox',
+        { name: 'Profile of Google Chrome' },
+      )
+      await expect.poll(() => choice.textContent()).toContain('Choose')
+      await choice.click()
+      await page.getByRole(
+        'option',
+        { name: 'Work' },
+      ).click()
+      await expect.poll(() => choice.textContent()).toContain('Work')
+      await until({
+        what: 'the choice to be saved',
+        check: async () => {
+          const { agentProfiles } = await titan.owner({ args: ['computer'] })
+
+          return (agentProfiles as Record<string, string>)['Google Chrome'] === 'Profile 1'
+        },
+      })
+    } finally {
+      removeBrowser({ browser: 'Google/Chrome' })
+      removeBrowser({ browser: 'Vivaldi' })
+    }
   },
 )

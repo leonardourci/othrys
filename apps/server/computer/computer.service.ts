@@ -7,12 +7,14 @@ import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
 import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
 import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
+import { agentsProfile, type AgentsProfile } from './profiles.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -37,8 +39,10 @@ const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const TAB_ROLE = 'AXRadioButton'
+const WINDOW_ROLE = 'AXWindow'
 const TAB_SUBROLE = 'AXTabButton'
 const BUTTON_ROLE = 'AXButton'
+const DRAWS_AGAIN_MS = 800
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_CLOSES_MS = 1_500
 const WINDOW_POLL_MS = 150
@@ -83,6 +87,7 @@ interface Use {
   addressBelowLongPage?: Row
   rowsFromWindow: Row[]
   whole: boolean
+  isCovered?: boolean
   wholeTerminal?: Row
   query?: string
   closed?: string
@@ -438,10 +443,10 @@ export function createComputerService({
     )
   }
 
-  const windowsOf = async ({ pid }: { pid: number }): Promise<AppWindow[]> => {
+  const windowsOf = async ({ pid }: { pid?: number }): Promise<AppWindow[]> => {
     const { structuredContent } = await askViewer({
       name: 'list_windows',
-      args: { pid },
+      args: pid === undefined ? {} : { pid },
     })
 
     return windowsIn({ data: structuredContent })
@@ -515,6 +520,33 @@ export function createComputerService({
     }
   }
 
+  const windowsInProfile = async ({
+    use,
+    profile,
+    windows,
+  }: {
+    use: Use
+    profile: AgentsProfile
+    windows: number[]
+  }): Promise<number[]> => {
+    const inIt: number[] = []
+
+    for (const window of windows) {
+      const shown = await elementsOf({
+        use,
+        window,
+        query: WINDOW_ROLE,
+      })
+      const title = shown.find(({ role }) => role === WINDOW_ROLE)?.title
+
+      if (title !== undefined && profile.isIn({ title })) {
+        inIt.push(window)
+      }
+    }
+
+    return inIt
+  }
+
   // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
   const openWindow = async ({ use }: { use: Use }): Promise<string | undefined> => {
     const { app } = use
@@ -534,9 +566,21 @@ export function createComputerService({
       return TOLD.ownerWorksHere
     }
 
+    // KEEP: A new window comes up in the profile of the one that got the keys.
+    const profile = agentsProfile({ app: app.name })
+    const inProfile = profile ? await windowsInProfile({
+      use,
+      profile,
+      windows: before,
+    }) : before
+
+    if (profile && !inProfile.length) {
+      return profile.noWindow
+    }
+
     await pressForWindow({
       pid,
-      shown: before,
+      shown: inProfile,
     })
     const deadline = Date.now() + WINDOW_OPENS_MS
     let after = await shownWindows({ pid })
@@ -635,6 +679,13 @@ export function createComputerService({
         args: { select: app.pid },
         isHidden: !windows.some(({ is_on_screen: isShown }) => isShown),
       }
+    }
+
+    // KEEP: A browser that starts opens a window in the profile its owner used last.
+    const profile = agentsProfile({ app: app.name })
+
+    if (profile) {
+      return { problem: profile.noWindow }
     }
 
     return {
@@ -909,6 +960,23 @@ export function createComputerService({
     })
 
     return isStillThere || namesNoPageYet
+  }
+
+  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile. The title comes from the window itself: in the list a page's title with a quote in it can end the row early and so name another profile.
+  const closedProfile = async ({ use }: { use: Use }): Promise<string | undefined> => {
+    const profile = agentsProfile({ app: use.app?.name ?? '' })
+
+    if (!profile || use.window === undefined) {
+      return undefined
+    }
+
+    const inIt = await windowsInProfile({
+      use,
+      profile,
+      windows: [use.window],
+    })
+
+    return inIt.length ? undefined : profile.notShown
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
@@ -1532,6 +1600,78 @@ export function createComputerService({
       .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
+  // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough.
+  const isInSight = async ({
+    use,
+    window,
+  }: {
+    use: Use
+    window: number
+  }): Promise<boolean> => {
+    if (!use.app || !ownWindows.get(keyOf(use))?.has(window)) {
+      return true
+    }
+
+    const look = async () => {
+      const windows = await windowsOf({})
+      const own = windows.find(({ window_id: known }) => known === window)
+
+      return own && {
+        isShown: own.is_on_screen,
+        own: own.bounds,
+        above: windows.filter(({
+          is_on_screen: isShown,
+          z_index: height,
+        }) => isShown && (height ?? 0) > (own.z_index ?? 0)).map(({ bounds }) => bounds),
+      }
+    }
+
+    const scene = await look()
+
+    // KEEP: On another desktop, as while the owner is in a full-screen app, no place helps.
+    if (scene && !scene.isShown) {
+      return false
+    }
+
+    if (!scene?.above.length) {
+      return true
+    }
+
+    const screens = await screensNow()
+
+    if (!screens || isSeen({
+      ...scene,
+      screens,
+    })) {
+      return true
+    }
+
+    const spot = spotBehindCorner({
+      ...scene,
+      screens,
+    })
+
+    if (!spot) {
+      return false
+    }
+
+    await askViewer({
+      name: 'set_window_frame',
+      args: {
+        pid: use.app.pid,
+        window_id: window,
+        ...spot,
+      },
+    })
+    await delay(DRAWS_AGAIN_MS)
+    const moved = await look()
+
+    return moved !== undefined && isSeen({
+      ...moved,
+      screens,
+    })
+  }
+
   const callComputer = async ({
     use,
     args,
@@ -1565,6 +1705,14 @@ export function createComputerService({
 
     if (steps.length && isShut) {
       return answer({ text: isShut })
+    }
+
+    // KEEP: A key needs no row, so it could reach a window nobody has looked at yet.
+    const isUnseen = steps.length > 0 && !use.rows.length
+    const otherProfile = isUnseen ? await closedProfile({ use }) : undefined
+
+    if (otherProfile) {
+      return answer({ text: otherProfile })
     }
 
     if (goesToClosedSite({ steps })) {
@@ -1629,6 +1777,14 @@ export function createComputerService({
       asks: said.some(({ label }) => label === use.asks?.label) ? undefined : use.asks,
     })
     const link = await linkOf({ use })
+
+    if (asksFor !== undefined && args.stop !== true) {
+      use.isCovered = !await isInSight({
+        use,
+        window: asksFor,
+      })
+    }
+
     const actions = Array.isArray(args.actions) ? {
       actions: withScheme({
         actions: byRow({
@@ -1821,7 +1977,9 @@ export function createComputerService({
 
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
-    use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
+    use.closed = args.stop === true || !use.app
+      ? undefined
+      : await closedProfile({ use }) ?? closedBecause({ use })
 
     if (!use.closed && args.stop !== true && await sharesTabBar({ use })) {
       use.closed = TOLD.sharesTabBar
@@ -1995,6 +2153,31 @@ export function createComputerService({
     return permissions?.accessibility && permissions.screenRecording
   }
 
+  const callInSight = async ({
+    use,
+    args,
+  }: {
+    use: Use
+    args: Record<string, unknown>
+  }): Promise<ToolResult> => {
+    use.isCovered = false
+    const result = await callComputer({
+      use,
+      args,
+    })
+
+    return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {
+      ...result,
+      content: [
+        ...result.content,
+        {
+          type: 'text',
+          text: TOLD.covered,
+        },
+      ],
+    } : result
+  }
+
   const TOOLS: Record<string, ({
     use,
     args,
@@ -2004,7 +2187,7 @@ export function createComputerService({
   }) => Promise<ToolResult> | ToolResult> = {
     apps: callApps,
     window: callWindow,
-    computer: callComputer,
+    computer: callInSight,
     owner_said: ownerSaidIt,
   }
 
@@ -2697,9 +2880,15 @@ export function createComputerService({
       before: SettingsDocument
       after: SettingsDocument
     }): void {
-      const newList = !isDeepStrictEqual(
-        before.global.neverOpen,
-        after.global.neverOpen,
+      const reachChanged = !isDeepStrictEqual(
+        [
+          before.global.neverOpen,
+          before.global.agentProfiles,
+        ],
+        [
+          after.global.neverOpen,
+          after.global.agentProfiles,
+        ],
       )
 
       for (const use of uses.values()) {
@@ -2709,7 +2898,7 @@ export function createComputerService({
           yeses.delete(keyOf(use))
         }
 
-        if (switchedOff && use.phase !== 'stopped' || newList && isLive({ use })) {
+        if (switchedOff && use.phase !== 'stopped' || reachChanged && isLive({ use })) {
           letGo({ use })
         }
       }
