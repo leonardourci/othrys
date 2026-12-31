@@ -1,5 +1,5 @@
 import { useDisclosure } from '#web-shared/ui/disclosure.ts'
-import { ComposerAction, ComposerBar, ComposerFrame } from './composer-ui.tsx'
+import { ComposerAction, ComposerBar, ComposerFrame, ComposerUsageContext } from './composer-ui.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { commandBytes, MAX_MESSAGE_BYTES } from '#connection/server-protocol.ts'
 import { readAttempt, saveAttempt } from './outbox.ts'
@@ -42,6 +42,7 @@ export function Composer({
   notify,
   settings,
   meter,
+  usageDetails,
   stop,
   stopLabel = 'Stop Titan',
   stopTitle = 'Stop Titan’s turn; workers keep going',
@@ -74,6 +75,7 @@ export function Composer({
   command: Command
   notify({ text }: { text: string }): void
   settings?: ReactNode
+  usageDetails?: ReactNode
   meter?: ReactNode
   // Shown while Titan runs a turn: it stops that turn, never the workers.
   compacting?: boolean
@@ -451,7 +453,7 @@ export function Composer({
       />
       <ComposerBar>
         <ComposerAdd field={field} />
-        {!recording && settings}
+        {!recording && <ComposerUsageContext value={usageDetails}>{settings}</ComposerUsageContext>}
         {!recording && meter}
         {stop && (
           <ComposerAction

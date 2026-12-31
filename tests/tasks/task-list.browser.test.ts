@@ -1,11 +1,15 @@
 // Runs for: apps/web/src/tasks, apps/web/src/shared/ui, apps/server/tasks
-import { beforeAll, expect, test } from 'vitest'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { othrysHome } from '#store/paths.ts'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { workerLine } from '../setup/worker-log.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 
 let othrys: Othrys
 
@@ -104,7 +108,7 @@ const shows = ({
 })
 
 test(
-  'closed cards share one height, three whole ones fit in a list, and each list scrolls on its own',
+  'closed cards match their row’s longest title, phones fit each title, four tall rows fit and lists scroll independently',
   async () => {
     const titan = await othrys.titan()
 
@@ -121,11 +125,11 @@ test(
         ],
       })
 
-      for (let index = 0; index < 8; index++) {
+      for (let index = 0; index < 16; index++) {
         await create({
           titan,
           key: `${name}-${index}`,
-          title: index === 7 ? LONG_TITLE : `Job ${index}`,
+          title: index <= 2 || index >= 13 ? `Job ${index}` : LONG_TITLE,
           extra: [
             '--project',
             folder,
@@ -170,7 +174,8 @@ test(
       const title = row.querySelector('.card-open')!
 
       return {
-        heights: new Set(cards.map(card => Math.round(card.height))).size,
+        heights: cards.map(card => Math.round(card.height)),
+        tops: cards.map(card => Math.round(card.top)),
         whole: cards.filter(card => card.top >= box.top - 1 && card.bottom <= box.bottom + 1)
           .length,
         titleLines: Math.round(title.clientHeight / Number.parseFloat(getComputedStyle(title)
@@ -180,30 +185,36 @@ test(
       }
     })
 
-    await garden.locator('.card').nth(7)
+    await garden.locator('.card').nth(15)
       .waitFor()
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    const shared = {
-      heights: 1,
-      titleLines: 4,
-      titleIsCut: true,
-      scrolls: true,
+    const desktop = await measure()
+    expect(desktop.titleLines).toBe(1)
+    expect(desktop.titleIsCut).toBe(false)
+    expect(desktop.scrolls).toBe(true)
+    expect(desktop.whole).toBeGreaterThanOrEqual(8)
+    expect(desktop.whole).toBeLessThan(16)
+    expect(desktop.heights[0]).toBe(desktop.heights[1])
+    expect(desktop.heights[0]).toBeLessThan(desktop.heights[2]!)
+
+    for (let index = 1; index < desktop.heights.length; index++) {
+      if (desktop.tops[index] === desktop.tops[index - 1]) {
+        expect(desktop.heights[index]).toBe(desktop.heights[index - 1])
+      }
     }
-    expect(await measure()).toEqual({
-      ...shared,
-      whole: 6,
-    })
+
     expect(await garden.getByText('A description only the open card shows').count()).toBe(0)
     expect(await garden.getByText('weekend').count()).toBe(0)
 
     await page.setViewportSize(PHONE)
     await until({
-      what: 'three whole cards on a phone',
-      check: async () => (await measure()).whole === 3,
-    })
-    expect(await measure()).toEqual({
-      ...shared,
-      whole: 3,
+      what: 'phone cards to fit their own titles',
+      check: async () => {
+        const phone = await measure()
+
+        return phone.heights[0]! < phone.heights[3]!
+          && phone.tops[0] !== phone.tops[1]
+      },
     })
 
     await page.setViewportSize(COMPUTER)
@@ -257,6 +268,7 @@ test(
         await create({
           titan,
           key: `${name}-${index}`,
+          title: LONG_TITLE,
           extra: [
             '--project',
             folder,
@@ -270,7 +282,7 @@ test(
       titanId: titan.id,
       viewport: {
         width: 1440,
-        height: 1410,
+        height: 1800,
       },
       reducedMotion: true,
     })
@@ -309,6 +321,11 @@ test(
     }) => until({
       what,
       check: async () => check({ sizes: await measure() }),
+    }).catch(async error => {
+      throw new Error(
+        `${what}: ${JSON.stringify(await measure())}`,
+        { cause: error },
+      )
     })
     const isFull = ({ sizes }: { sizes: Sizes }) => !sizes.scrolls && sizes.empty < 16
 
@@ -764,6 +781,17 @@ test(
       page,
       titan,
     })
+    const edge = list.row.getByRole(
+      'separator',
+      { name: 'Resize project card list' },
+    )
+    await edge.focus()
+    await page.keyboard.press('Home')
+
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press('Shift+ArrowDown')
+    }
+
     const jobs = [
       0,
       1,
@@ -792,11 +820,28 @@ test(
       return {
         x: box!.x + 40,
         y: box!.y + box!.height / 2,
+        height: box!.height,
       }
     }
 
     await list.row.locator('.project-list').evaluate(element => {
-      element.scrollTop = 300
+      const target = element.querySelectorAll('.card')[2]!
+      element.scrollTop += target.getBoundingClientRect().top - element.getBoundingClientRect().top
+    })
+    await until({
+      what: 'both drag cards to be fully inside the resized list',
+      check: () => list.row.locator('.project-list').evaluate(element => {
+        const view = element.getBoundingClientRect()
+
+        return [...element.querySelectorAll('.card')].slice(
+          3,
+          5,
+        ).every(card => {
+          const box = card.getBoundingClientRect()
+
+          return box.top >= view.top && box.bottom <= view.bottom
+        })
+      }),
     })
     const from = await place({ title: 'Job 4' })
     const to = await place({ title: 'Job 3' })
@@ -821,7 +866,7 @@ test(
     const dropped = 'Job 0, Job 1, Job 2, Job 4, Job 3, Job 5, Job 6, Job 7, Job 8, Job 9'
     await page.mouse.move(
       to.x,
-      to.y - 40,
+      to.y - to.height / 4,
       { steps: 6 },
     )
     await shows({
@@ -846,7 +891,7 @@ test(
     const afterScroll = 'Job 0, Job 1, Job 2, Job 3, Job 5, Job 6, Job 7, Job 4, Job 8, Job 9'
     await page.mouse.move(
       returned.x,
-      returned.y - 40,
+      returned.y - returned.height / 4,
       { steps: 6 },
     )
     await shows({
@@ -1122,5 +1167,313 @@ test(
       element.scrollTop = element.scrollHeight
     })
     await addTask({ title: 'Saved while scrolled' })
+  },
+)
+
+test(
+  'project card lists resize independently, remember this device, reset to automatic and leave phones unchanged',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'workshop' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+
+    for (let index = 0; index < 32; index++) {
+      await create({
+        titan,
+        key: `sample-${index}`,
+        title: index % 4 === 0 ? LONG_TITLE : `Synthetic card ${index}`,
+        extra: index < 16 ? [] : [
+          '--project',
+          folder,
+        ],
+      })
+      await titan.owner({
+        args: [
+          'push',
+          '--key',
+          `sample-${index}`,
+          '--file',
+          '-',
+        ],
+        input: JSON.stringify({ tags: ['Synthetic'] }),
+      })
+    }
+
+    const pictures = join(
+      othrysHome(),
+      'screenshots',
+    )
+    mkdirSync(
+      pictures,
+      { recursive: true },
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 1800,
+      },
+      reducedMotion: true,
+      recordVideo: { dir: pictures },
+    })
+    const ideas = projectList({
+      page,
+      titan,
+    }).row
+    const list = ideas.locator('.project-list')
+    const edge = ideas.getByRole(
+      'separator',
+      { name: 'Resize project card list' },
+    )
+    const height = () => list.evaluate(element => element.clientHeight)
+    await ideas.locator('.card').nth(15)
+      .waitFor()
+
+    const capture = async ({ stage }: { stage: string }) => {
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        await titan.owner({
+          args: [
+            'view',
+            'set',
+            '--json',
+            JSON.stringify({ theme }),
+          ],
+        })
+        await until({
+          what: 'the selected theme',
+          check: async () => await page.locator('html').getAttribute('data-theme') === theme,
+        })
+
+        for (const width of [
+          1440,
+          900,
+          390,
+        ]) {
+          await page.setViewportSize({
+            width,
+            height: 1000,
+          })
+          await page.screenshot({
+            path: join(
+              pictures,
+              `project-list-${stage}-${theme}-${width}.png`,
+            ),
+          })
+        }
+      }
+
+      await page.setViewportSize({
+        width: 1440,
+        height: 1800,
+      })
+    }
+
+    await capture({ stage: 'automatic' })
+    await until({
+      what: 'desktop height sharing to fill the column after capture',
+      check: () => ideas.locator('.project-list').evaluate(list => {
+        const rows = list.closest('.project-rows')!
+
+        const empty = rows.getBoundingClientRect().bottom
+          - rows.lastElementChild!.getBoundingClientRect().bottom
+
+        return rows.scrollHeight <= rows.clientHeight && empty < 16
+      }),
+    }).catch(async error => {
+      const geometry = await list.evaluate(element => {
+        const rows = element.closest('.project-rows')!
+
+        return {
+          client: rows.clientHeight,
+          scroll: rows.scrollHeight,
+          share: getComputedStyle(rows).getPropertyValue('--project-list-share'),
+          lists: [...rows.querySelectorAll('.project-list')].map(list => ({
+            height: list.clientHeight,
+            content: list.scrollHeight,
+            maximum: getComputedStyle(list).maxHeight,
+          })),
+          empty: rows.getBoundingClientRect().bottom
+            - rows.lastElementChild!.getBoundingClientRect().bottom,
+        }
+      })
+      throw new Error(
+        `Desktop sharing: ${JSON.stringify(geometry)}`,
+        { cause: error },
+      )
+    })
+    await edge.waitFor()
+    const automatic = await height()
+    const from = (await edge.boundingBox())!
+    await page.mouse.move(
+      from.x + from.width / 2,
+      from.y + from.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      from.x + from.width / 2,
+      from.y + from.height / 2 - 120,
+      { steps: 8 },
+    )
+    await page.mouse.up()
+    await until({
+      what: 'the dragged list to shrink',
+      check: async () => await height() < automatic - 100,
+    })
+    const dragged = await height()
+    const workshop = projectList({
+      page,
+      titan,
+      project: 'workshop',
+    }).row
+    const otherList = workshop.locator('.project-list')
+    const otherEdge = workshop.getByRole(
+      'separator',
+      { name: 'Resize project card list' },
+    )
+    expect(await otherList.evaluate(element => element.clientHeight)).toBeGreaterThan(dragged)
+    await otherEdge.focus()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+ArrowDown')
+    const otherHeight = await otherList.evaluate(element => element.clientHeight)
+    expect(otherHeight).not.toBe(dragged)
+    await page.reload()
+    await until({
+      what: 'the saved project height after reload',
+      check: async () => await height() === dragged,
+    })
+    expect(await otherList.evaluate(element => element.clientHeight)).toBe(otherHeight)
+    await workshop.locator('[data-column-heading]').click()
+    await workshop.locator('[data-column-heading]').click()
+    expect(await otherList.evaluate(element => element.clientHeight)).toBe(otherHeight)
+    await otherEdge.dblclick()
+    const otherPage = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 1800,
+      },
+      reducedMotion: true,
+    })
+    expect(await otherPage.locator(`[data-titan-workspace="${titan.id}"] [data-column="ideas"] .project-list`).evaluate(element => element.clientHeight)).toBe(automatic)
+    await otherPage.context().close()
+    await edge.focus()
+    await page.keyboard.press('Home')
+    const cardHeight = Number(await edge.getAttribute('aria-valuemin'))
+    await until({
+      what: 'the minimum to show one row of cards',
+      check: async () => Math.abs(await height() - cardHeight) <= 1,
+    })
+    const fontSize = savedSettings().global.fontSize
+    const panelMinimum = () => list.evaluate(
+      element => Number.parseFloat(getComputedStyle(element.parentElement!).minHeight),
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = fontSize + 4
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = fontSize
+      },
+    }))
+    await until({
+      what: 'the larger text size to raise the one-row minimum',
+      check: async () => await panelMinimum() > cardHeight + 1,
+    })
+    const largerMinimum = await panelMinimum()
+    await edge.focus()
+    await page.keyboard.press('Home')
+    await until({
+      what: 'Home to use the minimum for the larger text',
+      check: async () => Math.abs(Number(await edge.getAttribute('aria-valuemin')) - largerMinimum) <= 1
+        && Math.abs(await height() - largerMinimum) <= 1,
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = fontSize
+      },
+    })
+    await until({
+      what: 'the original text size to restore the one-row minimum',
+      check: async () => Math.abs(await panelMinimum() - cardHeight) <= 1,
+    })
+    await edge.focus()
+    await page.keyboard.press('Home')
+    await until({
+      what: 'Home to use the restored minimum',
+      check: async () => Math.abs(await height() - cardHeight) <= 1,
+    })
+    await page.keyboard.press('Shift+ArrowDown')
+    expect(await height()).toBeCloseTo(
+      cardHeight + 32,
+      0,
+    )
+
+    for (const theme of [
+      'light',
+      'dark',
+    ]) {
+      await titan.owner({
+        args: [
+          'view',
+          'set',
+          '--json',
+          JSON.stringify({ theme }),
+        ],
+      })
+      await until({
+        what: 'the selected theme',
+        check: async () => await page.locator('html').getAttribute('data-theme') === theme,
+      })
+
+      for (const width of [
+        1440,
+        900,
+        390,
+      ]) {
+        await page.setViewportSize({
+          width,
+          height: 1000,
+        })
+
+        if (width === 390) {
+          expect(await edge.isVisible()).toBe(false)
+          expect(await height()).toBeGreaterThan(cardHeight + 32)
+        }
+
+        await page.screenshot({
+          path: join(
+            pictures,
+            `project-list-${theme}-${width}.png`,
+          ),
+        })
+      }
+    }
+
+    await workshop.locator('[data-column-heading]').click()
+    await capture({ stage: 'one-project' })
+    await workshop.locator('[data-column-heading]').click()
+    await edge.dblclick()
+    await until({
+      what: 'double click to restore automatic sharing',
+      check: async () => await height() === automatic,
+    })
+    await page.reload()
+    await until({
+      what: 'automatic sizing to survive reload',
+      check: async () => await height() === automatic,
+    })
   },
 )
