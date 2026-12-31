@@ -21,7 +21,7 @@ export function CardShell({
 }) {
   const background = selected ? 'bg-surface' : 'bg-card-fill'
   const border = selected || lifted ? 'border-gold-line' : 'border-line hover:border-control has-[.card-open:focus-visible]:border-gold'
-  const selection = selected ? 'selected min-h-0' : `h-(--card-closed-height) ${CLOSED_CARD_IS_PRESSED}`
+  const selection = selected ? 'selected min-h-0' : CLOSED_CARD_IS_PRESSED
 
   return (
     <article
