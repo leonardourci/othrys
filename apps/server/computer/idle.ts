@@ -2,9 +2,10 @@ import { runProcess } from '#app/run-process.ts'
 
 const IDLE_SECONDS = 3
 const READ_MS = 5_000
-// KEEP: 1 stands for the keyboard and mouse themselves, without what the driver sends to a window, and 0xffffffff for any key, press or movement.
+const KEYBOARD_AND_MOUSE_ONLY = 1
+const ANY_KEY_PRESS_OR_MOVEMENT = '0xffffffff'
 const SINCE_LAST_INPUT = `ObjC.import('CoreGraphics')
-$.CGEventSourceSecondsSinceLastEventType(1, 0xffffffff)`
+$.CGEventSourceSecondsSinceLastEventType(${KEYBOARD_AND_MOUSE_ONLY}, ${ANY_KEY_PRESS_OR_MOVEMENT})`
 
 export async function ownerIsIdle(): Promise<boolean> {
   const {

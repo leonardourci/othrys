@@ -413,9 +413,9 @@ async function serveAgent() {
     return text
   }
 
-  // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
   const menuNow = () => JSON.parse(read({ name: 'menu' }) ?? '[]')
 
+  // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
   const elements = ({
     query,
     window,
