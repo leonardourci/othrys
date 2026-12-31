@@ -376,7 +376,13 @@ export function TaskChat({
         drafts={drafts}
         thread={live ?? null}
         settings={answeringTitan ? undefined : settings}
-        usageDetails={<UsageDetails card={card} command={command} connected={connected} />}
+        usageDetails={!answeringTitan && card.agent && (
+          <UsageDetails
+            card={card}
+            command={command}
+            connected={connected}
+          />
+        )}
         meter={!answeringTitan && card.agent && (
           <UsageRing
             card={card}
