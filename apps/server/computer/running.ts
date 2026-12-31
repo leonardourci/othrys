@@ -26,7 +26,6 @@ interface Place {
   task: string
 }
 
-// A key of its own for each task, so an agent reaches the computer only as itself.
 const keyOf = ({
   titanId,
   task,

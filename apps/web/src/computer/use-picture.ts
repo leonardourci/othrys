@@ -9,7 +9,6 @@ export type Seen = {
   missing: 'locked' | 'none'
 }
 
-// Ends with its own reason or with the signal, and leaves no listener behind.
 const waitFor = ({
   signal,
   begin,
@@ -111,7 +110,7 @@ async function look({
     : await response.json() as Seen
 }
 
-// The newest picture only: it takes the place of the last one, which is let go at once, and nothing stands in for a missing one.
+// KEEP: The newest picture only: it takes the place of the last one, which is let go at once, and nothing stands in for a missing one.
 export function usePicture({
   titanId,
   task,

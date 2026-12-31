@@ -46,7 +46,7 @@ const missing = ({
 
 export const isOwnerInput = ({ path }: { path: string }) => INPUT.test(path)
 
-// A press or a text of the owner, while they have the window. It comes in the body, never in an address or a log.
+// KEEP: A press or a text of the owner, while they have the window. It comes in the body, never in an address or a log.
 export async function takeOwnerInput({
   req,
   res,
@@ -86,7 +86,7 @@ export async function takeOwnerInput({
   }
 }
 
-// For the owner's page only, which asks with its token. Neither the server nor the browser keeps a window's picture.
+// KEEP: For the owner's page only, which asks with its token. Neither the server nor the browser keeps a window's picture.
 export async function serveComputerPicture({
   res,
   titanId,

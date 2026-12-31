@@ -12,7 +12,6 @@ export interface OnePress {
   quote: string
 }
 
-// What a press is called when the window says nothing about it.
 export const POINT = 'a point in the window'
 const NAMELESS = 'a button without a name'
 const ENTER = 'Enter'
@@ -27,7 +26,7 @@ const LINE_BREAK = /[\n\r]/
 const HIDDEN_VALUE = /^[•●*]+$/
 const LONGEST_BUTTON = 6
 
-// In English and Portuguese, without accents. These lead a label, as in "Send message", or follow a yes or an "and", as in "Confirm and pay".
+// KEEP: In English and Portuguese, without accents. These lead a label, as in "Send message", or follow a yes or an "and", as in "Confirm and pay".
 const OWNER_DECIDES: Record<OwnerKind, string> = {
   paying: 'pay|buy|donate|transfer|book now|reserve|(?:place (?:a |my )?)?bid|upgrade|pagar|pague|comprar|finalizar|doar|transferir|reservar|agendar',
   sending: 'send|submit|post|publish|tweet|invite|comment|reply|share|enviar|publicar|postar|convidar|mandar|comentar|responder|compartilhar',
@@ -35,7 +34,7 @@ const OWNER_DECIDES: Record<OwnerKind, string> = {
   joining: 'sign up|create (?:an |my |your )?account|register|join|subscribe|continue with|(?:start|try) .*(?:trial|free)|criar (?:uma |minha )?conta|cadastr\\S+|inscrev\\S+|registrar|participar|entrar com|continuar com|(?:iniciar|comecar) .*(?:teste|gratis)',
   accepting: '(?:i )?accept|(?:i )?agree|i consent|allow|authorize|confirm|(?:squash and |rebase and )?merge|(?:eu )?aceit\\w+|(?:eu )?concord\\w+|permitir|autorizar|confirmar',
 }
-// These are the owner's wherever they stand in a short label, as in "Complete purchase" and "Fazer pedido".
+// KEEP: These are the owner's wherever they stand in a short label, as in "Complete purchase" and "Fazer pedido".
 const OWNER_NOUNS: Partial<Record<OwnerKind, string>> = {
   paying: 'purchase|order|payment|checkout|check out|pix|pagamento|pedido|compra',
   deleting: 'subscription|assinatura',
@@ -47,7 +46,6 @@ const LEADING = Object.fromEntries(Object.entries(OWNER_DECIDES).map(([
   kind,
   new RegExp(`(?:^|\\b(?:and|yes|e|sim),? |& )(?:${words})\\b`),
 ])) as Record<OwnerKind, RegExp>
-// How the owner says it themselves.
 const OWNER_SAYS: Record<OwnerKind, string> = {
   paying: 'book|booking|paying|buying|ordering|compre|reserve|assine|transfira',
   sending: 'sending|posting|email|message|envie|mande|poste|publique|responda|comente|compartilhe',
@@ -70,12 +68,10 @@ const NOUNS = Object.entries(OWNER_NOUNS).map(([
   kind: kind as OwnerKind,
   pattern: new RegExp(`\\b(?:${words})\\b`),
 }))
-// Pages about an order or a payment, where nothing is bought.
 const LOOKS_ONLY = /^(?:view|see|show|track|sort|order by|ver|mostrar|rastrear|acompanhar|ordenar)\b|\b(?:history|details|status|methods|settings|options|historico|detalhes|metodos|formas|configuracoes|opcoes)\b/
 const HARMLESS = /\b(cookies?|feedback|filters?|filtros?|formatting|formatacao)\b/
 const PAYMENT_PAGE = /\b(payment|card number|checkout|order total|pagamento|numero do cartao|total)\b/
 const SECRET = /\b(password|passcode|passphrase|pin|one-time|otp|2fa|cvv|cvc|(verification|security|authentication|login|access) code|card number|senha|codigo de (verificacao|seguranca|acesso|confirmacao)|numero do cartao|token)\b|^(code|codigo)$/
-// A terminal that asks for a password shows the question at its end.
 const ASKS_SECRET = /(password|passphrase|passcode|code|senha|codigo)[^\n]*:\s*$/
 const CHAT_APP = /^(messages|mensagens|whatsapp|slack|telegram|discord|signal|microsoft teams|messenger)$/
 const CHAT_SITE = /^(web\.whatsapp\.com|app\.slack\.com|discord\.com|web\.telegram\.org|(www\.)?messenger\.com|teams\.(microsoft|live)\.com|(www\.)?instagram\.com|(www\.)?linkedin\.com|chat\.google\.com)$/
@@ -116,9 +112,16 @@ const KINDS_WITHOUT_LABEL: Record<string, OwnerKind[]> = {
   [NAMELESS]: [],
 }
 
-const kindsFor = ({ label }: { label: string }) => KINDS_WITHOUT_LABEL[label] ?? kindsOf({ label })
+const kindsFor = ({ label }: { label: string }): OwnerKind[] => {
+  const own = Object.hasOwn(
+    KINDS_WITHOUT_LABEL,
+    label,
+  ) ? KINDS_WITHOUT_LABEL[label] : undefined
 
-// Whether the owner's sentence is about this kind of press. A word such as “conversation” says nothing about deleting it.
+  return own ?? kindsOf({ label })
+}
+
+// KEEP: Whether the owner's sentence is about this kind of press. A word such as “conversation” says nothing about deleting it.
 export const kindsSaid = ({ sentence }: { sentence: string }) =>
   OWNER_KINDS.filter(kind => SAID[kind].test(folded({ text: sentence })))
 
@@ -149,7 +152,7 @@ const isChat = ({
     rows,
   })
 
-// A plain "Confirm", or a press that says nothing, pays when the window is about paying, or when Othrys saw only a part of it.
+// KEEP: A plain "Confirm", or a press that says nothing, pays when the window is about paying, or when Othrys saw only a part of it.
 function reaches({
   yes,
   label,
@@ -182,7 +185,6 @@ function reaches({
   return !paysHere && !kinds.some(kind => yes.until.includes(kind))
 }
 
-// The words of a press the owner decides on, or nothing when it is free.
 function pressOf({ control }: { control: Row }): string | undefined {
   const label = wordsOf(control)
 
@@ -193,7 +195,7 @@ function pressOf({ control }: { control: Row }): string | undefined {
   return kindsOf({ label }).length ? label : undefined
 }
 
-// A terminal is one text without a row number, so no step can press it first. What is typed can go nowhere else.
+// KEEP: A terminal is one text without a row number, so no step can press it first. What is typed can go nowhere else.
 function terminalText({ rows }: { rows: Row[] }): Row | undefined {
   const [
     field,
@@ -205,7 +207,6 @@ function terminalText({ rows }: { rows: Row[] }): Row | undefined {
 }
 
 // KEEP: This reads labels, so it stops a mistake, not an intent.
-// allowed holds what the owner said yes to, each for one press, and yes covers more than one. said is what these steps rest on.
 export function checkSteps({
   steps,
   rows,
@@ -219,14 +220,12 @@ export function checkSteps({
   app?: string
   allowed: OnePress[]
   yes?: WideYes
-  // Whether these rows are the whole window, not cut or narrowed.
   whole?: boolean
 }): {
   refusal?: Refusal
   said: OnePress[]
 } {
   const said: OnePress[] = []
-  // The text field that steps of this call put the caret into.
   let caret: Row | undefined
 
   const covered = ({
@@ -256,7 +255,7 @@ export function checkSteps({
     return press !== undefined
   }
 
-  // Enter sends in a chat. Elsewhere it is free in a search and in a text of many lines, and may press any button otherwise.
+  // KEEP: Enter sends in a chat. Elsewhere it is free in a search and in a text of many lines, and may press any button otherwise.
   const enter = (): Refusal | undefined => {
     const searches = caret && SEARCH_FIELD.test(folded({ text: `${caret.role} ${caret.label ?? ''}` }))
 
@@ -298,7 +297,7 @@ export function checkSteps({
     return LINE_BREAK.test(text) ? enter() : undefined
   }
 
-  // A double click presses twice, and a yes to one press covers one.
+  // KEEP: A double click presses twice, and a yes to one press covers one.
   const press = ({
     label,
     twice = false,

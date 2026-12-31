@@ -3,7 +3,7 @@ export interface Row {
   role: string
   label?: string
   value?: string
-  // Its number does not fit the order of the list, so a text in the window may have written it.
+  // KEEP: Its number does not fit the order of the list, so a text in the window may have written it.
   doubtful?: true
 }
 
@@ -31,17 +31,16 @@ const KEYS = new Set([
   'left',
   'right',
 ])
-// The driver takes these two beside the names of its schema.
 const OTHER_NAMES: Record<string, string> = {
   return: 'enter',
   esc: 'escape',
 }
 
 const ROW = /^\s*- (?:\[(\d+)\] )?(\S+)(.*)$/
-// Each part ends where the next one starts, since a page's own words may hold quotes and brackets.
+// KEEP: Each part ends where the next one starts, since a page's own words may hold quotes and brackets.
 const NAME = /^ "(.*?)(?:"(?= = "| \(| \[|$)|$)/
 const VALUE = /^(?: "(?:.*?)")? = "(.*?)(?:"(?= \(| \[|$)|$)/
-// Behind a text of many lines, on its last one.
+// KEEP: Behind a text of many lines, on its last one.
 const VALUE_END = /"(?: \([^"]*\))?(?: \[.*\])?$/
 const DESCRIPTION = / \((.*?)\)(?= \[|$)/
 const PLACEHOLDER = / \[.*?placeholder="(.*?)"/
@@ -64,7 +63,6 @@ const cleaned = ({ text }: { text?: string }) => text?.replaceAll(
   '',
 ).trim() || undefined
 
-// The longest run of rising numbers is the driver's own list.
 function risingNumbers({ numbers }: { numbers: number[] }): Set<number> {
   const lengths: number[] = []
 
@@ -100,7 +98,7 @@ function risingNumbers({ numbers }: { numbers: number[] }): Set<number> {
   return kept
 }
 
-// The driver numbers its controls from top to bottom and copies a window's texts as they are, line breaks included.
+// KEEP: The driver numbers its controls from top to bottom and copies a window's texts as they are, line breaks included.
 // A text with a line such as `- [57] AXButton "Open photo"` therefore reads like a row, but does not fit the order or is there twice.
 function markDoubtful({ rows }: { rows: Row[] }): Row[] {
   const numbered = rows.filter(({ row }) => row !== undefined)
@@ -117,7 +115,7 @@ function markDoubtful({ rows }: { rows: Row[] }): Row[] {
   } : row)
 }
 
-// The driver lists a window's controls one per line, such as `- [2] AXButton (Delete) [id=Delete actions=[press]]`.
+// KEEP: The driver lists a window's controls one per line, such as `- [2] AXButton (Delete) [id=Delete actions=[press]]`.
 export function readRows({ text }: { text: string }): Row[] {
   const rows: Row[] = []
 
@@ -252,7 +250,7 @@ const CARET_KINDS = new Set([
   'shortcut',
 ])
 
-// Loose keys go to the window that has the caret, while a row names its own field.
+// KEEP: Loose keys go to the window that has the caret, while a row names its own field.
 export const usesCaret = ({
   kind,
   value = '',
@@ -260,7 +258,6 @@ export const usesCaret = ({
 
 const APP_LIST = /frontmost first: (\[.*\])\. Selected/
 
-// The window in front of all others, from the driver's list of apps.
 export function windowInFront({ text }: { text: string }): {
   pid: number
   window: number
@@ -286,7 +283,7 @@ export function windowInFront({ text }: { text: string }): {
   }
 }
 
-// The one row a step means. A name counts only when a single control has exactly that label: the driver would also take one that merely starts a word with it.
+// KEEP: The one row a step means. A name counts only when a single control has exactly that label: the driver would also take one that merely starts a word with it.
 export function rowOf({
   target,
   rows,
@@ -314,7 +311,6 @@ export function rowOf({
   return others.length ? undefined : named
 }
 
-// The same steps with each name replaced by the row Othrys checked, so the driver looks nothing up again.
 export const byRow = ({
   actions,
   steps,

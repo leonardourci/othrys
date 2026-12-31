@@ -10,7 +10,7 @@ const oneKey = ({ id }: { id: string }) => `${ALL}/${id}`
 
 let received = NONE
 
-// Each task hears only of its own use, so a step of one agent redraws one card.
+// KEEP: Each task hears only of its own use, so a step of one agent redraws one card.
 export function receiveComputer({ uses }: { uses: Uses }) {
   const ids = new Set([
     ...Object.keys(received),

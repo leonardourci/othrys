@@ -36,7 +36,6 @@ const Line = ({
   </div>
 )
 
-// One row for each thing the Mac needs: its state as a badge, or the button that sees to it.
 function SetUpLines({
   status: {
     state,

@@ -24,6 +24,17 @@ const OTHER_STEPS: Record<string, string> = {
   expect: 'Waits for the window',
 }
 
+const wordsFor = ({
+  table,
+  key = '',
+}: {
+  table: Record<string, string>
+  key?: string
+}) => Object.hasOwn(
+  table,
+  key,
+) ? table[key] : undefined
+
 export const quoted = ({ label }: { label: string }) => {
   const line = label.replaceAll(
     /\s+/g,
@@ -68,8 +79,14 @@ export function stepWords({
     case 'key':
       return `Presses ${PRESSED_KEYS[step.value ?? ''] ?? 'a key'}`
     case 'shortcut':
-      return SHORTCUTS[step.value ?? ''] ?? 'Uses a shortcut'
+      return wordsFor({
+        table: SHORTCUTS,
+        key: step.value,
+      }) ?? 'Uses a shortcut'
     default:
-      return OTHER_STEPS[step.kind] ?? 'Works in the window'
+      return wordsFor({
+        table: OTHER_STEPS,
+        key: step.kind,
+      }) ?? 'Works in the window'
   }
 }

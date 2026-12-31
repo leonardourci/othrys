@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stands in for Cua Driver and answers with what the real one said, kept in recorded.json.
+// KEEP: Stands in for Cua Driver and answers with what the real one said, kept in recorded.json.
 // In $COMPUTER_FIXTURE it notes each start in starts.jsonl and each step that reached a window in steps.jsonl.
 // While the file hold exists there, a step waits. A long text goes letter by letter into typed, as on a real Mac.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
@@ -16,7 +16,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
 const LONG_TEXT = 100
-// A white window, small.
 const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAFA3PEY8MlBGQUZaVVBfeMiCeG5uePWvuZHI////////////////////////////////////////////////////wAALCAAiADIBAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/ALQAAAAAAAAAAB//2Q=='
 const recorded = JSON.parse(readFileSync(
   new URL(

@@ -1,7 +1,6 @@
 import { BANKS, PASSWORDS } from './model.ts'
 import type { Row } from './steps.ts'
 
-// How browsers name their address field, in English and Portuguese.
 const ADDRESS_NAMES = [
   'address and search bar',
   'smart search field',
@@ -65,7 +64,7 @@ const within = ({
 
 export const hostOf = ({ text }: { text: string }) => HOST.exec(text.trim())?.[1]?.toLowerCase()
 
-// What an agent looks for, with the address field beside it, so a narrow look still says which site it shows.
+// KEEP: What an agent looks for, with the address field beside it, so a narrow look still says which site it shows.
 export const withAddress = ({ query }: { query: string }) => [
   query,
   ...ADDRESS_NAMES,
@@ -86,7 +85,6 @@ export const hidesAddress = ({
   rows: Row[]
 }) => BROWSER.test(app) && !addressField({ rows })
 
-// An address, a local one or a page of the browser itself, not a word somebody is typing.
 const PAGE_ADDRESS = /^[a-z][a-z+.-]*:|^localhost\b|^[^\s/]+(?:\.[^\s/]+|:\d+)/i
 
 export const namesNoPage = ({
@@ -106,7 +104,6 @@ export function addressOf({ rows }: { rows: Row[] }): string | undefined {
 export const holdsSites = ({ entries }: { entries: string[] }) =>
   entries.some(entry => entry === BANKS || isSite({ entry }))
 
-// The apps the driver itself hides from every agent; it brings its own list of password managers.
 export function hiddenApps({ entries }: { entries: string[] }): {
   passwordManagers: boolean
   apps: string[]

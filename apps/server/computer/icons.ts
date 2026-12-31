@@ -5,7 +5,6 @@ import { log } from '#diagnostics/diagnostics.ts'
 const ICON_SIDE = 64
 const APP_FOLDER = /^(.+?\.app)\//
 const PROGRAM_MS = 10_000
-// The Mac draws each app's icon itself, as in the Finder. It opens no window and needs no permission.
 const DRAW_ICON = `ObjC.import('AppKit')
 function run([path, size]) {
   const side = Number(size)
@@ -47,7 +46,6 @@ async function output({
 
 export const iconOf = ({ id }: { id: string }) => icons.get(id)
 
-// The id of the app's icon, read once for each app and kept in memory.
 export async function readIcon({ pid }: { pid: number }): Promise<string | undefined> {
   if (process.platform !== 'darwin') {
     return undefined

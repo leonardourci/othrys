@@ -26,7 +26,6 @@ export const useOpenComputer = ({ ...place }: Place) => useSessionView({
   initial: false,
 })
 
-// Opens a task's card, also one of another Titan.
 export const OpenAnyTask = createContext<({
   titanId,
   id,

@@ -51,7 +51,6 @@ export const RECORDED = JSON.parse(readFileSync(
   window: string
 }
 
-// Puts the stand-in driver where Othrys looks for one, before the server starts.
 export function fakeDriver() {
   const folder = mkdtempSync(join(
     tmpdir(),
@@ -89,7 +88,6 @@ export function fakeDriver() {
 
   return {
     read,
-    // A driver that is there but cannot start.
     breakDown: ({ broken }: { broken: boolean }) => chmodSync(
       program,
       broken ? 0o644 : 0o755,
@@ -153,7 +151,6 @@ export const switchComputer = ({
 export const computerServer = ({ session }: { session: AgentSession }) =>
   (session.config?.mcpServers as Record<string, Server> | undefined)?.computer
 
-// Asks as the agent's own program does: at the address and with the key Othrys gave this session.
 export function askComputer({
   session,
   key,
@@ -263,7 +260,7 @@ export function askComputer({
 const AT_WORK = 'Use the computer for this task'
 const LAUNCH = 'Brief for '
 
-// An agent asks from inside a turn, and the end of a turn lets go of its window. So its turn stays open until endTurns.
+// KEEP: An agent asks from inside a turn, and the end of a turn lets go of its window. So its turn stays open until endTurns.
 export function agentsAtWork({
   othrys,
   titan,

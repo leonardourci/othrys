@@ -25,13 +25,12 @@ const APP = 'CuaDriver.app'
 const DOWNLOAD_MS = 10 * 60_000
 const UNPACK_MS = 2 * 60_000
 const COMMAND_MS = 20_000
-// macOS checks a new app before its first start.
+// KEEP: macOS checks a new app before its first start.
 const START_MS = 60_000
 const START_POLL_MS = 100
 const VERSION = /^\d+\.\d+\.\d+$/
 const HOLDS_POLICY = /user policy: configured=true, active=true/
 
-// Only what its two tools use, and what brings a window up for the owner. Everything else is refused, the browser and clipboard tools too.
 const ALLOWED_TOOLS = [
   'bring_to_front',
   'check_permissions',
@@ -73,7 +72,6 @@ const versionFolder = () => join(
   RELEASE.version,
 )
 
-// In the version's own folder, so a new version never meets the driver of the one before.
 const socketPath = () => join(
   versionFolder(),
   'driver.sock',
@@ -84,7 +82,6 @@ const policyPath = () => join(
   'policy.json',
 )
 
-// Another driver in place of the one Othrys installs, as the tests use.
 const ownDriver = () => process.env.OTHRYS_COMPUTER_DRIVER
 
 const appPath = () => join(
@@ -106,7 +103,7 @@ export const driverRunsHere = () => ownDriver() !== undefined || process.platfor
 
 export const driverInstalled = () => existsSync(binaryPath())
 
-// The owner agreed to the download when an earlier version of it is here.
+// KEEP: The owner agreed to the download when an earlier version of it is here.
 export const driverOutdated = () => !driverInstalled() && existsSync(folder())
   && readdirSync(folder()).some(name => VERSION.test(name) && existsSync(join(
     folder(),
@@ -327,7 +324,7 @@ export async function installDriver({
     )
   }
 
-  // Said again in the driver's own settings: macOS may reopen it without the variables Othrys starts it with.
+  // KEEP: Said again in the driver's own settings: macOS may reopen it without the variables Othrys starts it with.
   await run({
     command: binaryPath(),
     args: [
@@ -346,7 +343,7 @@ function policyText({ neverOpen }: { neverOpen: string[] }): string {
     apps,
   } = hiddenApps({ entries: neverOpen })
 
-  // The driver refuses a policy that hides nothing, and checks connections only against a list. No agent needs the driver's own window.
+  // KEEP: The driver refuses a policy that hides nothing, and checks connections only against a list. No agent needs the driver's own window.
   return JSON.stringify({
     allow: { tools: ALLOWED_TOOLS },
     excluded_apps: {
@@ -390,7 +387,7 @@ export async function stopDriver(): Promise<void> {
   }
 }
 
-// macOS ties the two permissions to the app that the system itself opened, so `open` starts it, by its exact path.
+// KEEP: macOS ties the two permissions to the app that the system itself opened, so `open` starts it, by its exact path.
 async function launch({ askOwner }: { askOwner: boolean }): Promise<void> {
   const serve = [
     'serve',
@@ -417,7 +414,6 @@ async function launch({ askOwner }: { askOwner: boolean }): Promise<void> {
         },
       },
     )
-    // Throws when the program cannot start.
     await once(
       child,
       'spawn',
@@ -448,7 +444,7 @@ async function launch({ askOwner }: { askOwner: boolean }): Promise<void> {
   })
 }
 
-// The driver refuses everything once its policy file differs from the one it started with, so a change stops it first.
+// KEEP: The driver refuses everything once its policy file differs from the one it started with, so a change stops it first.
 export async function writePolicy({ neverOpen }: { neverOpen: string[] }): Promise<void> {
   privateDir({ dir: versionFolder() })
   const policy = policyText({ neverOpen })
@@ -468,7 +464,6 @@ export async function writePolicy({ neverOpen }: { neverOpen: string[] }): Promi
   })
 }
 
-// askOwner lets the driver open its own small window, which leads through the two switches in System Settings.
 export async function startDriver({
   neverOpen,
   askOwner = false,
@@ -522,7 +517,6 @@ export async function readPermissions(): Promise<Permissions | undefined> {
   }
 }
 
-// alone answers without the driver that holds the Mac's permissions, for what the version says of itself.
 export const openDriverLink = ({ alone }: { alone: boolean }) => spawn(
   binaryPath(),
   [

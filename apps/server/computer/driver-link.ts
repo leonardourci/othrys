@@ -48,7 +48,6 @@ export class LinkClosed extends Error {
 
 export type DriverLink = Awaited<ReturnType<typeof connectDriver>>
 
-// One agent's connection. Ending its process is what stops the agent at once, also in the middle of a text.
 export async function connectDriver({
   alone = false,
   ended = () => {},
@@ -96,7 +95,6 @@ export async function connectDriver({
     line => {
       const message = answerIn({ line })
 
-      // An answer cut off by the end of its process, or a driver that speaks something else.
       if (!message) {
         close()
 
@@ -146,10 +144,6 @@ export async function connectDriver({
     id?: number
   }): Promise<Result> => {
     const answer = Promise.withResolvers<unknown>()
-    waiting.set(
-      id,
-      answer,
-    )
     send({
       message: {
         id,
@@ -157,6 +151,10 @@ export async function connectDriver({
         params,
       },
     })
+    waiting.set(
+      id,
+      answer,
+    )
 
     const limit = setTimeout(
       close,
@@ -210,7 +208,7 @@ export async function connectDriver({
       }
 
       try {
-        // The driver refuses a second call while one runs.
+        // KEEP: The driver refuses a second call while one runs.
         return await inTurn({
           key: 'tools',
           run: () => ask<ToolResult>({

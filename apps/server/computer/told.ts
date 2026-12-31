@@ -1,7 +1,6 @@
 import type { Refusal } from './rules.ts'
 import type { ToolResult } from './driver-link.ts'
 
-// What an agent hears before Cua's own instructions. Cua's text follows as the driver sends it.
 export const OTHRYS_RULES = `# Rules of Othrys, before Cua's own
 
 You control windows on the owner's computer, and they may be working in others.

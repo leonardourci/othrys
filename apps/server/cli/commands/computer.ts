@@ -58,16 +58,16 @@ export const computerCommand = defineCommand({
     input,
     titanId,
   }) => {
+    if (input.on) {
+      setUpComputer()
+    }
+
     if (input.on || input.off) {
       switchComputerUse({
         titanId,
         on: input.on === true,
         meta: meta({ values: input }),
       })
-    }
-
-    if (input.on) {
-      setUpComputer()
     }
 
     if (input.task !== undefined && input.do !== undefined) {

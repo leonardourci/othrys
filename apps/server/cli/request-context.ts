@@ -69,7 +69,7 @@ const isAgent = ({ env }: { env: NodeJS.ProcessEnv }) => {
 }
 
 // A helper sometimes makes up its own name; OTHRYS_HELPER holds the one its grant and lease use.
-// An agent that signs as the owner is still that agent, since the owner's words allow what an agent's do not.
+// KEEP: An agent that signs as the owner is still that agent, since the owner's words allow what an agent's do not.
 export function trueActor({
   actor,
   env = requestEnv(),

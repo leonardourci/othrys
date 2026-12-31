@@ -12,11 +12,10 @@ const EVERYTHING = 'all|every|everything|any|anything|whatever|tudo|todos|todas|
 const END = 'up to|until|till|ate'
 const EXCEPT = 'before|except|but|unless|antes|exceto|menos|fora'
 const OF_THIS_TASK = 'buttons?|press|presses|steps?|of|the buttons|the steps|the presses|that|you|in this|here|os botoes|as etapas|os passos|o que|isso|aqui|nesta|neste'
-// Worded as a permission: "yes to all the buttons", never the "all" of "yes, merge all the PRs".
+// KEEP: Worded as a permission: "yes to all the buttons", never the "all" of "yes, merge all the PRs".
 const YES_TO_ALL = new RegExp(`\\b(?:${YES})\\b(?: \\w+){0,3}? (?:${EVERYTHING})(?: (?:${OF_THIS_TASK}|${END}|${EXCEPT})\\b|$)`)
 const UP_TO_KIND = new RegExp(`\\b(?:${END}) (?:\\w+ ){0,2}?(?:payments?|pay|paying|checkout|send|sending|delet\\w+|pagamento|pagar|envi\\w+|exclu\\w+)\\b`)
 const ENDS_SOMEWHERE = new RegExp(`\\b(?:${END}|${EXCEPT})\\b(.*)`)
-// An answer that says so. Any other sentence after the question may be about something else.
 const AGREES = new RegExp(`\\b(?:${YES}|please|fine|do (?:it|that|so)|press it|go (?:on|for)|manda|vai|isso|faz|faca|aperta|beleza|bora|confirmo)\\b`)
 const DENIES = /\b(?:no|nope|not|never|stop|wait|dont|do not|nao|nunca|pare|espera|espere)\b(?! (?:problem|worries|problema))/
 const SENTENCE_END = /[.!?;\n]+/
@@ -45,7 +44,6 @@ const holds = ({
   words: string
 }) => ` ${text} `.includes(` ${words} `)
 
-// How far words go that permit something: one press, or every press up to the kinds they name. Unclear when they end somewhere else.
 export function reachOf({ text }: { text: string }): 'press' | 'unclear' | { until: OwnerKind[] } {
   const passages = text.split(SENTENCE_END).map(passage => plain({ text: passage }))
   const permits = passages.filter(passage => !DENIES.test(passage))
@@ -93,7 +91,7 @@ const repliesIn = ({
   ]
   : [])
 
-// The note of a press that a message allowed. It is saved with the task, so the same message allows that press only once.
+// KEEP: The note of a press that a message allowed. It is saved with the task, so the same message allows that press only once.
 export const pressId = ({
   task,
   message,
@@ -107,7 +105,6 @@ export const pressId = ({
   ref: `${message} ${press}`,
 })
 
-// The owner's message these words come from. Their words count from the moment in from.
 export function ownerSaid({
   titanId,
   task,
@@ -122,7 +119,6 @@ export function ownerSaid({
   press: string
   quote: string
   wide: boolean
-  // When Othrys refused this very press.
   asked?: string
   from?: string
 }): Message | undefined {

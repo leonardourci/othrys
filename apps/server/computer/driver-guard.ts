@@ -5,7 +5,6 @@ import { driverInstalled, driverRunsHere } from './driver.ts'
 
 const TIMEOUT_SECONDS = 3
 
-// An agent reaches the driver through Othrys, where the rules are, so its own command stays closed.
 export const driverGuard = (): ToolHook[] => driverRunsHere() && driverInstalled() ? [
   {
     matcher: 'Bash',

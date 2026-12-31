@@ -69,7 +69,7 @@ const modifiersOf = ({
   ...shiftKey ? ['shift' as const] : [],
 ]
 
-// A pasted text comes as a paste, so its shortcut stays with the browser.
+// KEEP: A pasted text comes as a paste, so its shortcut stays with the browser.
 const pastes = ({
   key,
   metaKey,
@@ -96,7 +96,6 @@ function inputOf({ event }: { event: KeyboardEvent }): OwnerInput | undefined {
   } : { text: event.key }
 }
 
-// The picture as the owner's own window: presses, keys, pastes and the wheel go to the app.
 export function OwnerWindow({
   address,
   app,
@@ -189,7 +188,6 @@ export function OwnerWindow({
   )
 }
 
-// A touch screen has no keys of its own to send, so the text is written here first.
 export function TouchKeys({ does }: { does: Does }) {
   const touch = useTouch()
   const [

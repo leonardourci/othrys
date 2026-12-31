@@ -79,10 +79,9 @@ export interface ReminderRepeat {
   until: 'worker-started' | 'task-done'
 }
 
-// What the owner decided about this task and the computer.
 export interface ComputerDecision {
   stopped?: true
-  // Since when their words may allow a press.
+  // KEEP: Since when their words may allow a press.
   wordsFrom?: string
 }
 

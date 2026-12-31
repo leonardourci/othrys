@@ -26,7 +26,6 @@ const sameUse = ({
   other: ComputerUse
 }) => one.titanId === other.titanId && one.task === other.task
 
-// Which task controls what, and the way to another one.
 function UsePicker({ use }: { use: ComputerUse }) {
   const control = useRef<HTMLButtonElement>(null)
   const openTask = useContext(OpenAnyTask)
@@ -133,7 +132,6 @@ const UseActions = ({
   </Button>
 ))
 
-// One line, whatever the width: the state as a badge, its words cut short, and the button that goes with it.
 const Strip = ({
   state,
   look,
@@ -303,7 +301,7 @@ export function ComputerView({
   close,
 }: {
   title: string
-  // Nothing once the agent let go of its window.
+  // KEEP: Nothing once the agent let go of its window.
   use?: ComputerUse
   phone: boolean
   act: Act

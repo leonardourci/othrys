@@ -4,7 +4,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 
 const PAGE = 'web'
 
-// Agents may edit the settings too, so what gives them more of the computer never happens unseen.
+// KEEP: Agents may edit the settings too, so what gives them more of the computer never happens unseen.
 export async function tellOwner({
   before,
   after,

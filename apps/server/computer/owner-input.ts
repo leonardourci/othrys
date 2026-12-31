@@ -5,7 +5,6 @@ const LONGEST_TEXT = 10_000
 const LONGEST_KEY = 12
 const NOTCHES = 3
 
-// A place in the picture, as a share of its width and height, so the page may show it at any size.
 const PLACE = {
   x: z.number().min(0)
     .max(1),
@@ -64,7 +63,6 @@ export function readOwnerInput({ value }: { value: unknown }): OwnerInput {
   return read.data
 }
 
-// The driver's own call for what the owner did in the picture, which was `width` by `height` when they saw it.
 export function callFor({
   input,
   width,

@@ -88,7 +88,6 @@ async function answerTo({
   }
 }
 
-// The one place every agent reaches the computer through: an MCP server over HTTP for each task.
 export async function computerRoute({
   req,
   res,
@@ -125,7 +124,7 @@ export async function computerRoute({
     })
   }
 
-  // Othrys sends nothing on its own, so there is no stream to open and no session to end.
+  // KEEP: Othrys sends nothing on its own, so there is no stream to open and no session to end.
   if (req.method !== 'POST') {
     return reply({
       res,
@@ -149,7 +148,7 @@ export async function computerRoute({
     return void res.writeHead(202).end()
   }
 
-  // An agent whose turn was stopped hangs up, and its hands stop with it.
+  // KEEP: An agent whose turn was stopped hangs up, and its hands stop with it.
   const hungUp = new AbortController()
   res.once(
     'close',

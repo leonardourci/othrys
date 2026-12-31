@@ -3,7 +3,7 @@ import type { OwnerInput } from '#computer/owner-input.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { sendInput } from './addresses.ts'
 
-// What the owner does in the picture, one after the other. Letters typed while one is on its way go together.
+// KEEP: What the owner does in the picture, one after the other. Letters typed while one is on its way go together.
 export function useHands({
   titanId,
   task,

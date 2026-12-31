@@ -16,7 +16,6 @@ struct Input {
     command: Option<String>,
 }
 
-/// Stops the driver's command and app, not text that only names them.
 pub fn check(payload: &[u8]) -> Outcome {
     let command = serde_json::from_slice::<Call>(payload)
         .ok()

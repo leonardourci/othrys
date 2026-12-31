@@ -1,4 +1,3 @@
-// One agent at a time in a window. Another one waits here, or goes on with other work.
 export function windowTurns() {
   const holders = new Map<number, string>()
   let freed = Promise.withResolvers<void>()
@@ -62,7 +61,7 @@ export function windowTurns() {
         { once: true },
       ))
 
-      // Who is gone never takes the window, also when it becomes free at that very moment.
+      // KEEP: Who is gone never takes the window, also when it becomes free at that very moment.
       while (!gone()) {
         const taken = take({
           window,
@@ -84,7 +83,7 @@ export function windowTurns() {
   }
 }
 
-// macOS sends keys to an app, not to one of its windows, so calls into the same app follow each other.
+// KEEP: macOS sends keys to an app, not to one of its windows, so calls into the same app follow each other.
 export function oneAtATime() {
   const last = new Map<string | number, Promise<unknown>>()
 

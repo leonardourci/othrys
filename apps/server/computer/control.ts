@@ -23,7 +23,6 @@ interface SetUp {
   bytes: number
 }
 
-// The one set-up under way: a second press joins it.
 let underWay: SetUp | undefined
 let failure: string | undefined
 
@@ -88,7 +87,7 @@ export async function computerStatus() {
   }
 }
 
-// The driver's own window leads through both switches. macOS may quit and reopen the driver meanwhile, so only its answer counts.
+// KEEP: The driver's own window leads through both switches. macOS may quit and reopen the driver meanwhile, so only its answer counts.
 async function askUntilAllowed({ service }: { service: ComputerService }): Promise<void> {
   await service.askOwner()
   const deadline = Date.now() + OWNER_TAKES_MS
@@ -105,7 +104,6 @@ async function askUntilAllowed({ service }: { service: ComputerService }): Promi
   }
 }
 
-// One press does all that is missing and goes on after the answer; Settings follows it. mayAsk opens the driver's window for the two switches.
 export function setUpComputer({ mayAsk = true }: { mayAsk?: boolean } = {}): void {
   const service = serviceHere()
 
@@ -160,7 +158,6 @@ export function setUpComputer({ mayAsk = true }: { mayAsk?: boolean } = {}): voi
   void setUp()
 }
 
-// A new Othrys may know a newer driver. The owner agreed to the download with the switch, and macOS keeps the two permissions.
 export function keepDriverCurrent(): void {
   if (driverRunsHere() && driverOutdated() && computerOnSomewhere()) {
     setUpComputer({ mayAsk: false })
@@ -182,7 +179,7 @@ const DONE_BY: Record<TaskAction, keyof Pick<ComputerService, 'stop' | 'goOn' | 
   'take-yes-back': 'takeYesBack',
 }
 
-// Othrys says these itself: in the owner's name they would count as their words.
+// KEEP: Othrys says these itself: in the owner's name they would count as their words.
 const TOLD_AFTER: Partial<Record<TaskAction, string>> = {
   'go-on': 'The owner lets you use the computer again. Select the app and look before you act.',
   'give-back': 'The owner gave the window back to you. They may have changed it: select the app and look before you go on.',

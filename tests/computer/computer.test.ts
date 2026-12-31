@@ -35,7 +35,7 @@ beforeEach(async () => {
   })
 })
 
-// Every test uses the same window, so each gives it back.
+// KEEP: Every test uses the same window, so each gives it back.
 afterEach(async () => {
   agents.endTurns()
   switchComputer({
@@ -69,7 +69,6 @@ const ownerWrites = ({
   ],
 })
 
-// The buttons of the page.
 const ownerPresses = async ({
   key,
   action,
@@ -1303,5 +1302,29 @@ test(
     const { id } = await titan.task({ key: 'picture' })
     const stranger = await fetch(pictureAddress({ id }))
     expect(stranger.status).toBe(401)
+  },
+)
+
+test(
+  'a name that is also a built-in property of objects is no tool, no press and no shortcut',
+  async () => {
+    const { computer } = await start({ key: 'built-in' })
+    await computer.look()
+    await expect(computer.tool({ name: 'constructor' })).resolves.toMatchObject({
+      isError: true,
+      text: 'Unknown tool constructor',
+    })
+    await expect(computer.tool({
+      name: 'owner_said',
+      args: {
+        press: 'constructor',
+        quote: 'yes, please press constructor',
+      },
+    })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('did not find these words'),
+    })
+    await expect(computer.act({ actions: [{ shortcut: 'constructor' }] })).resolves.toMatchObject({ isError: false })
+    expect(await use({ key: 'built-in' })).toMatchObject({ line: 'Uses a shortcut' })
   },
 )

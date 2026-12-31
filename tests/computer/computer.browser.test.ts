@@ -10,8 +10,7 @@ const PHONE = {
   width: 390,
   height: 844,
 }
-// Within fifty of the window's own points: a pixel of the small picture is twenty of them.
-const NEAR = -2
+const WITHIN_FIFTY_POINTS = -2
 const NAME = [
   {
     type: {
@@ -196,11 +195,11 @@ test.for([
         name: 'click',
         x: expect.closeTo(
           500,
-          NEAR,
+          WITHIN_FIFTY_POINTS,
         ),
         y: expect.closeTo(
           337,
-          NEAR,
+          WITHIN_FIFTY_POINTS,
         ),
       },
     ])

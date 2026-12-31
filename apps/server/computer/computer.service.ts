@@ -45,20 +45,18 @@ interface Use {
   }
   window?: number
   rows: Row[]
-  // Whether the rows are the whole window, not cut or narrowed by a query.
   whole: boolean
-  // Why Othrys keeps this window to itself.
   closed?: string
   phase: ComputerUse['phase']
   line?: string
-  // The press that waits for the owner's yes, kept over the turn in which they answer.
+  // KEEP: The press that waits for the owner's yes, kept over the turn in which they answer.
   asks?: {
     label: string
     at: string
     answered?: true
   }
   waitsFor?: Place
-  // The size of the picture the owner last saw while they had the window, which their presses are measured on.
+  // KEEP: The size of the picture the owner last saw while they had the window, which their presses are measured on.
   seen?: {
     width: number
     height: number
@@ -113,7 +111,7 @@ export function createComputerService({
   titans(): string[]
 }) {
   const uses = new Map<string, Use>()
-  // The owner's yes to more than one press lasts as long as the task's work here, over its turns.
+  // KEEP: The owner's yes to more than one press lasts as long as the task's work here, over its turns.
   const yeses = new Map<string, WideYes>()
   const turns = windowTurns()
   const inTurn = oneAtATime()
@@ -124,7 +122,7 @@ export function createComputerService({
   let driverRest: NodeJS.Timeout | undefined
   let closed = false
 
-  // Stopped, taken over and let go are the owner's word or the end of a turn, so nothing a call still does goes on after them.
+  // KEEP: Stopped, taken over and let go are the owner's word or the end of a turn, so nothing a call still does goes on after them.
   const isLive = ({ use }: { use: Use }) => uses.get(keyOf(use)) === use && !heldBecause(use)
 
   const show = ({
@@ -218,7 +216,7 @@ export function createComputerService({
     changed()
   }
 
-  // The window stays the task's between two calls, and longer while the owner decides. What the owner took over ends only by them.
+  // KEEP: The window stays the task's between two calls, and longer while the owner decides. What the owner took over ends only by them.
   const restUse = ({ use }: { use: Use }) => {
     clearTimeout(use.rest)
 
@@ -283,7 +281,7 @@ export function createComputerService({
     return use
   }
 
-  // A driver that a crash of Othrys left running ends too when nobody uses it.
+  // KEEP: A driver that a crash of Othrys left running ends too when nobody uses it.
   if (driverInstalled()) {
     restDriver()
   }
@@ -349,7 +347,6 @@ export function createComputerService({
     return result
   }
 
-  // Why a window stays closed to this agent: the owner keeps the site to themselves, or the address cannot be read, or they have the window.
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
     const entries = neverOpenEntries()
     const host = addressOf(use)
@@ -383,7 +380,7 @@ export function createComputerService({
     return namesNoPage(shown) ? TOLD.emptyAddress : undefined
   }
 
-  // A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field and nothing else.
+  // KEEP: A new tab has no address yet, and a page whose address was cleared looks the same. So the agent gets the address field and nothing else.
   const onlyItsAddress = ({
     use,
     text,
@@ -456,7 +453,7 @@ export function createComputerService({
     return answer({ text: taken ? TOLD.yourTurn : TOLD.inUse })
   }
 
-  // A browser opens small windows of its own, such as a list of suggestions, and the driver then shows those. The agent stays in its page.
+  // KEEP: A browser opens small windows of its own, such as a list of suggestions, and the driver then shows those. The agent stays in its page.
   const inItsPage = async ({
     use,
     link,
@@ -513,7 +510,7 @@ export function createComputerService({
       return refused({ refusal })
     }
 
-    // Nobody else changes the window while the owner decides.
+    // KEEP: Nobody else changes the window while the owner decides.
     if (use.window !== undefined) {
       await turns.takeWithin({
         window: use.window,
@@ -660,7 +657,7 @@ export function createComputerService({
       args: asked,
     })
 
-    // Its turn ended, or the owner's word came, while the driver worked: nobody checked this view.
+    // KEEP: Its turn ended, or the owner's word came, while the driver worked: nobody checked this view.
     if (!isLive({ use })) {
       throw new LinkClosed()
     }
@@ -728,7 +725,7 @@ export function createComputerService({
       return answer({ text: wide ? TOLD.oneOnly : TOLD.noQuote })
     }
 
-    // The whole message tells how far a yes goes, so a quote cannot leave its end out.
+    // KEEP: The whole message tells how far a yes goes, so a quote cannot leave its end out.
     const reach = reachOf(message)
 
     if (wide && typeof reach === 'string') {
@@ -883,7 +880,10 @@ export function createComputerService({
     args: Record<string, unknown>
     signal: AbortSignal
   }): Promise<ToolResult> => {
-    const tool = TOOLS[name]
+    const tool = Object.hasOwn(
+      TOOLS,
+      name,
+    ) ? TOOLS[name] : undefined
     const place = {
       titanId,
       task,
@@ -976,7 +976,7 @@ export function createComputerService({
         askOwner: true,
       })
     },
-    // One call at a time for a task: its rows, its app and its yes belong to one view.
+    // KEEP: One call at a time for a task: its rows, its app and its yes belong to one view.
     call: ({
       titanId,
       task,
@@ -1059,7 +1059,7 @@ export function createComputerService({
 
       return true
     },
-    // The agent's side of a call ended before its answer, as when its turn is stopped.
+    // KEEP: The agent's side of a call ended before its answer, as when its turn is stopped.
     hangUp({ ...place }: Place): void {
       const use = uses.get(keyOf(place))
 
@@ -1067,7 +1067,6 @@ export function createComputerService({
         letGo({ use })
       }
     },
-    // The agent's hands stop at once, and it sees nothing until the owner gives the window back.
     takeOver({ ...place }: Place): boolean {
       const use = uses.get(keyOf(place))
 
@@ -1084,7 +1083,6 @@ export function createComputerService({
 
       return true
     },
-    // Brings the real window up on this Mac, in front of the others.
     async showWindow({
       titanId,
       task,
@@ -1109,7 +1107,7 @@ export function createComputerService({
 
       return !isError
     },
-    // What the owner presses and types in the picture. It passes no rules, since it is theirs, and is written down nowhere.
+    // KEEP: What the owner presses and types in the picture. It passes no rules, since it is theirs, and is written down nowhere.
     async ownerDoes({
       titanId,
       task,
@@ -1172,7 +1170,7 @@ export function createComputerService({
 
       return true
     },
-    // A finished turn gives its window back, unless a button still waits for the owner's yes. Their answer has one turn to use it.
+    // KEEP: A finished turn gives its window back, unless a button still waits for the owner's yes. Their answer has one turn to use it.
     turnEnded({ ...place }: Place): void {
       const use = uses.get(keyOf(place))
 
@@ -1217,7 +1215,7 @@ export function createComputerService({
         waitsFor: use.waitsFor && named(use.waitsFor),
         yes: yeses.get(keyOf(use)),
       }))
-      // From before a restart: the stop is on the task, and nothing of it is in memory.
+      // KEEP: From before a restart: the stop is on the task, and nothing of it is in memory.
       const stoppedBefore = titans().flatMap(titanId => {
         const cards = Object.values(loadTitan({ titanId }).state.cards)
 
@@ -1270,7 +1268,7 @@ export function createComputerService({
 
       return had
     },
-    // The newest picture of the window, taken when somebody looks and kept nowhere. A waiting task shows the window it waits for.
+    // KEEP: The newest picture of the window, taken when somebody looks and kept nowhere. A waiting task shows the window it waits for.
     async picture({
       titanId,
       task,
@@ -1290,7 +1288,7 @@ export function createComputerService({
         window: use.window,
       })
     },
-    // A changed list needs a driver started with it, so every agent selects its app again; a Titan switched off loses the computer at once.
+    // KEEP: A changed list needs a driver started with it, so every agent selects its app again; a Titan switched off loses the computer at once.
     settingsChanged({
       before,
       after,

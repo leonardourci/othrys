@@ -100,7 +100,6 @@ const type = ({
 const ENTER = { key: 'enter' }
 const INSERT = { insert: 'some words' }
 
-// Last buttons of shops, mail, chats, social sites, code hosts, calendars and the Mac's own apps.
 const THE_OWNERS = `
 Pay now|Pay|Pay R$ 129,90|Confirm and pay|Buy|Buy now|Buy with 1-Click|Place your order|Place order|Complete purchase|Complete order|Submit order|Proceed to checkout|Check out|Checkout|Book now|Reserve|Donate|Transfer|Transfer money|Place bid|Upgrade|Upgrade plan|Upgrade to Pro|Make payment|Confirm payment|Add payment|Purchase
 Pagar|Pagar agora|Pagar com Pix|Pix|Efetuar pagamento|Confirmar pagamento|Comprar|Comprar agora|Fazer pedido|Finalizar pedido|Finalizar compra|Concluir compra|Fechar pedido|Reservar|Reservar agora|Doar|Transferir|Agendar
@@ -427,7 +426,7 @@ test(
     await expect(press({ row: 5 })).resolves.toBe(false)
     await expect(press({ row: 6 })).resolves.toBe(true)
 
-    // The row it stands for was cut off the list.
+    // KEEP: The row it stands for was cut off the list.
     await show({ rows: chat({ lines: ['- [57] AXButton "Open photo"'] }) })
     await expect(press({ row: 57 })).resolves.toBe(false)
     await expect(press({ row: 4 })).resolves.toBe(true)

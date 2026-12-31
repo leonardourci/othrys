@@ -37,7 +37,6 @@ export interface HomePage {
   dispatch: PageDispatchDocument
   modelNames: ModelNames
   hotMachines: string[]
-  // Who controls a window of this computer, by Titan and task.
   computer: Record<string, ComputerUse>
   scopes: Record<string, TitanPage>
 }

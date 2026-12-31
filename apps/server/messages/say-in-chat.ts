@@ -4,7 +4,7 @@ import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 
-// A line of Othrys itself in Titan's chat, for the owner to see. The same id is said once.
+// KEEP: The same id is said once.
 export const sayInChat = ({
   titanId,
   id,

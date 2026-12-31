@@ -60,7 +60,6 @@ export interface Settings extends SharedView {
   quotaWarningPercent: number
   voice: VoiceSettings
   machines: MachinesSettings
-  // The apps and sites agents that control windows leave alone.
   neverOpen: string[]
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
