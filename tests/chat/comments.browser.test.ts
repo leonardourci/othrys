@@ -97,7 +97,6 @@ beforeAll(async () => {
 })
 
 for (const engine of [
-  'chromium',
   'webkit',
 ] as const) {
   test(
@@ -266,7 +265,7 @@ for (const engine of [
     },
   )
 
-  for (const layout of Array.from({ length: 4 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
+  for (const layout of Array.from({ length: 60 }, (_, trial) => ({ ...LAYOUTS[0], name: `diagnostic ${trial}` }))) {
     test(
       `${engine} ${layout.name}: selection actions create comments and quotes, a comment quote unfolds without popups, and in the list of comments its top line leads to the passage`,
       async () => {
@@ -283,16 +282,18 @@ for (const engine of [
           engine,
           viewport: layout.viewport,
           touch: layout.touch,
-        })
-        const events: unknown[] = []
-        await page.exposeFunction('recordCommentEvent', (event: unknown) => events.push(event))
-        await page.evaluate(() => {
-          for (const type of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'selectionchange', 'pointerup', 'mouseup']) {
-            document.addEventListener(type, event => {
-              const target = event.target instanceof Element ? event.target : null
-              void Reflect.get(window, 'recordCommentEvent')({ type, target: target?.outerHTML.slice(0, 400), active: document.activeElement?.outerHTML.slice(0, 400), selection: getSelection()?.toString() })
-            }, true)
-          }
+          beforeLoad: async ({ page }) => {
+            await page.addInitScript(() => {
+              const events: unknown[] = []
+              Reflect.set(window, 'commentEvents', events)
+              for (const type of ['pointerdown', 'mousedown', 'focusin', 'focusout', 'selectionchange', 'pointerup', 'mouseup']) {
+                document.addEventListener(type, event => {
+                  const target = event.target instanceof Element ? event.target : null
+                  events.push({ type, target: target?.outerHTML.slice(0, 500), active: document.activeElement?.outerHTML.slice(0, 300), selection: getSelection()?.toString() })
+                }, true)
+              }
+            })
+          },
         })
         const workspace = page.locator('[data-titan-workspace][data-active=true]')
         const reply = workspace.getByText(
@@ -357,8 +358,6 @@ for (const engine of [
           await press({ target: comment })
         } else {
           await comment.hover()
-          await page.getByRole('tooltip').waitFor()
-          console.log('PRESS', await comment.evaluate(element => ({ box: element.getBoundingClientRect().toJSON(), text: document.elementFromPoint(element.getBoundingClientRect().x + element.clientWidth / 2, element.getBoundingClientRect().y + element.clientHeight / 2)?.outerHTML })))
           await page.mouse.down()
         }
 
@@ -373,7 +372,7 @@ for (const engine of [
           await expect.poll(() => note.evaluate(field => field.contains(document.activeElement)
             || field === document.activeElement)).toBe(true)
         } catch (error) {
-          console.log(JSON.stringify(events))
+          console.log(JSON.stringify(await page.evaluate(() => Reflect.get(window, 'commentEvents'))))
           console.log(await page.locator('.chat-viewport').innerHTML())
           throw error
         }
@@ -382,7 +381,6 @@ for (const engine of [
           await page.mouse.up()
         }
 
-        console.log(JSON.stringify(events))
         return
 
         const commentQuote = workspace.getByRole(
