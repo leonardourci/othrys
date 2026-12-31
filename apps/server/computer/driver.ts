@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { createWriteStream, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readdir, rename, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
@@ -18,7 +19,8 @@ const RELEASE = {
   sha256: 'ab79aeb201ff32022964fe2ba53ec0eeb17c1741d8be322a76bdfb64a1c38668',
   url: 'https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.90.0/cua-driver-rs-0.90.0-darwin-universal.tar.gz',
 }
-const SIGNED_BY_CUA = '=anchor apple generic and identifier "com.trycua.driver" and certificate leaf[subject.OU] = "YCK386LBJ7"'
+const BUNDLE_ID = 'com.trycua.driver'
+const SIGNED_BY_CUA = `=anchor apple generic and identifier "${BUNDLE_ID}" and certificate leaf[subject.OU] = "YCK386LBJ7"`
 const APP = 'CuaDriver.app'
 const DOWNLOAD_MS = 10 * 60_000
 const UNPACK_MS = 2 * 60_000
@@ -344,12 +346,15 @@ function policyText({ neverOpen }: { neverOpen: string[] }): string {
     apps,
   } = hiddenApps({ entries: neverOpen })
 
-  // Also when it hides no app: a connection asks the driver only for a list the policy has.
+  // The driver refuses a policy that hides nothing, and checks connections only against a list. No agent needs the driver's own window.
   return JSON.stringify({
     allow: { tools: ALLOWED_TOOLS },
     excluded_apps: {
       password_managers: passwordManagers,
-      exclude_bundle_ids: apps,
+      exclude_bundle_ids: [
+        BUNDLE_ID,
+        ...apps,
+      ],
     },
   })
 }
@@ -412,10 +417,10 @@ async function launch({ askOwner }: { askOwner: boolean }): Promise<void> {
         },
       },
     )
-    // startDriver says that no driver answered.
-    child.once(
-      'error',
-      () => {},
+    // Throws when the program cannot start.
+    await once(
+      child,
+      'spawn',
     )
     child.unref()
 
