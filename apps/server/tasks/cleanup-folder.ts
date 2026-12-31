@@ -31,7 +31,13 @@ export interface Cleaned {
 
 export interface IdleCleanup {
   copy: TaskFolder
-  reasonToStay({ leftover }: { leftover: Leftover }): string | undefined
+  reasonToStay({
+    leftover,
+    leftovers,
+  }: {
+    leftover: Leftover
+    leftovers: Leftover[]
+  }): string | undefined
   remove({
     leftover,
     run,
@@ -590,7 +596,10 @@ async function clean({
         root: leftover.path,
         path,
       }))
-      const keep = leftover.keep ?? idle?.reasonToStay({ leftover }) ?? (heldChild ? 'it holds a folder that could not be saved' : undefined)
+      const keep = leftover.keep ?? idle?.reasonToStay({
+        leftover,
+        leftovers,
+      }) ?? (heldChild ? 'it holds a folder that could not be saved' : undefined)
 
       if (keep) {
         if (folder.temp && leftover.path === folder.path) {

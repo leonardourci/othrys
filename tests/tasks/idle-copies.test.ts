@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks, apps/server/projects, apps/server/workers
-// Holds: what a card's copy loses after a day without work and what stays in it, that a package with a plain folder named objects goes while a repository among packages stays, that every version of the card's drawings stays, that the project's install command or its lock file brings the packages back before the agent starts, that a copy Othrys took nothing from is left alone, and what the agent hears when packages are not back.
+// Holds: what a card's copy loses after a day without work and what stays in it, that a package with a plain folder named objects goes, that the packages of one install stay together when one of them holds a repository, that every version of the card's drawings stays, that the project's install command or its lock file brings the packages back before the agent starts, that a copy Othrys took nothing from is left alone, and what the agent hears when packages are not back.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -302,7 +302,7 @@ test(
 )
 
 test(
-  'packages with a plain folder named objects go with the others, and packages that hold a Git repository without a checkout stay',
+  'packages with a plain folder named objects go with the others',
   async () => {
     const clock = startClock()
     const titan = await othrys.titan()
@@ -319,25 +319,6 @@ test(
       install: INSTALL,
       files: goes,
     })
-    const repository = 'tools/node_modules/history'
-    mkdirSync(
-      join(
-        copy,
-        repository,
-      ),
-      { recursive: true },
-    )
-    git({
-      cwd: join(
-        copy,
-        repository,
-      ),
-      args: [
-        'init',
-        '--bare',
-        '--quiet',
-      ],
-    })
     await hoursLater({
       clock,
       titan,
@@ -345,11 +326,80 @@ test(
     await cleanedUp({ id })
     expect(left({
       root: copy,
+      files: goes,
+    })).toEqual([])
+  },
+)
+
+test(
+  'the packages of one install all stay when one of them holds a Git repository without a checkout, and packages Git tracks hold nothing back',
+  async () => {
+    const clock = startClock()
+    const titan = await othrys.titan()
+    const held = await idleCard({
+      titan,
+      key: 'held',
+      install: INSTALL,
       files: [
-        ...goes,
-        `${repository}/HEAD`,
+        PACKAGE,
+        'packages/ui/node_modules/pkg/index.js',
+        'dist/index.js',
       ],
-    })).toEqual([`${repository}/HEAD`])
+    })
+    const repository = join(
+      held.copy,
+      'node_modules/history',
+    )
+    mkdirSync(repository)
+    git({
+      cwd: repository,
+      args: [
+        'init',
+        '--bare',
+        '--quiet',
+      ],
+    })
+    const tracked = await idleCard({
+      titan,
+      key: 'tracked',
+      install: INSTALL,
+      files: [
+        PACKAGE,
+        'fixtures/node_modules/pkg/index.js',
+      ],
+    })
+    git({
+      cwd: tracked.copy,
+      args: [
+        'add',
+        '--force',
+        'fixtures',
+      ],
+    })
+    await hoursLater({
+      clock,
+      titan,
+    })
+    await cleanedUp(held)
+    await cleanedUp(tracked)
+    expect(left({
+      root: held.copy,
+      files: [
+        PACKAGE,
+        'packages/ui/node_modules/pkg/index.js',
+        'dist/index.js',
+      ],
+    })).toEqual([
+      PACKAGE,
+      'packages/ui/node_modules/pkg/index.js',
+    ])
+    expect(left({
+      root: tracked.copy,
+      files: [
+        PACKAGE,
+        'fixtures/node_modules/pkg/index.js',
+      ],
+    })).toEqual(['fixtures/node_modules/pkg/index.js'])
   },
 )
 

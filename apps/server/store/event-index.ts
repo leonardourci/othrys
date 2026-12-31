@@ -240,7 +240,7 @@ export class EventIndex {
   rowsNumberedAhead: IndexedEvent[] = []
   revision = 0
   private readonly all = new SortedRows()
-  private readonly byId = new Map<string, IndexedEvent[]>()
+  private readonly byId = new Map<string, IndexedEvent | IndexedEvent[]>()
   private readonly lists = new Map<string, SortedRows>()
   private readonly messages: IndexedEvent[] = []
   private readonly mentioned = new Map<string, {
@@ -266,20 +266,29 @@ export class EventIndex {
 
   addFirstCopy({ row }: { row: IndexedEvent }): void {
     const { head } = row
-    const sameId = this.byId.get(head.id) ?? []
+    const known = this.byId.get(head.id)
 
-    const decisionAlreadyIndexed = sameId.some(({ head: other }) =>
-      other.type === head.type && other.cardId === head.cardId)
+    if (known) {
+      const copies = Array.isArray(known) ? known : [known]
+      const decisionAlreadyIndexed = copies.some(({ head: other }) =>
+        other.type === head.type && other.cardId === head.cardId)
 
-    if (decisionAlreadyIndexed) {
-      return
+      if (decisionAlreadyIndexed) {
+        return
+      }
+
+      copies.push(row)
+      this.byId.set(
+        head.id,
+        copies,
+      )
+    } else {
+      this.byId.set(
+        head.id,
+        row,
+      )
     }
 
-    sameId.push(row)
-    this.byId.set(
-      head.id,
-      sameId,
-    )
     this.all.add({ row })
     const keys = new Set([
       `type:${head.type}`,
@@ -353,7 +362,17 @@ export class EventIndex {
 
   private smallestCandidateGroup({ selection }: { selection: EventSelection }): IndexedEvent[][] {
     if (selection.ids) {
-      return selection.ids.flatMap(id => (this.byId.get(id) ?? []).map(row => [row]))
+      return selection.ids.flatMap(id => {
+        const known = this.byId.get(id)
+
+        if (!known) {
+          return []
+        }
+
+        const copies = Array.isArray(known) ? known : [known]
+
+        return copies.map(row => [row])
+      })
     }
 
     if (selection.seqs) {
@@ -413,7 +432,7 @@ export class EventIndex {
       const { id } = item.head
       const copies = this.byId.get(id)!
 
-      if (copies.length === 1) {
+      if (!Array.isArray(copies)) {
         return true
       }
 
