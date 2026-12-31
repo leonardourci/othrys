@@ -239,6 +239,51 @@ test(
 )
 
 test(
+  'a chosen profile that no longer exists counts as none chosen',
+  async () => {
+    await choose({ profile: 'Profile 9' })
+    await expect(open()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('has several profiles'),
+    })
+    expect(driver.hands()).toEqual([])
+  },
+)
+
+test(
+  'a window whose title fits two profiles stays closed',
+  async () => {
+    writeBrowserProfiles({
+      browser: BROWSER,
+      profiles: {
+        Default: { name: 'Home' },
+        'Profile 1': { name: WORK_NAME },
+        'Profile 2': { name: `Team - ${WORK_NAME}` },
+      },
+    })
+    await choose({ profile: 'Profile 1' })
+    driver.windows({
+      windows: [
+        HOME,
+        WORK,
+      ],
+    })
+    driver.write({
+      name: 'profiles',
+      text: JSON.stringify({
+        [HOME.window_id]: 'Home',
+        [WORK.window_id]: `Team - ${WORK_NAME}`,
+      }),
+    })
+    await expect(openTitled({ title: 'Payroll' })).resolves.toMatchObject({
+      isError: true,
+      pictures: 0,
+      text: expect.stringContaining('not surely in the profile'),
+    })
+  },
+)
+
+test(
   'without a window of the chosen profile nothing opens, and the agent hears which one is missing',
   async () => {
     const told = {

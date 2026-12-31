@@ -343,7 +343,6 @@ async function serveAgent() {
     return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
   }
 
-  // KEEP: Of several profiles the browser names the one of each window behind its title.
   const profilesByWindow = () => JSON.parse(read({ name: 'profiles' }) ?? '{}')
 
   const titleOf = ({ window }) => {

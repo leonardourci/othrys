@@ -118,23 +118,27 @@ export interface AgentsProfile {
   notShown: string
 }
 
+const shutProfile = ({ why }: { why: string }): AgentsProfile => ({
+  isIn: () => false,
+  noWindow: why,
+  notShown: why,
+})
+
 export function agentsProfile({ app }: { app: string }): AgentsProfile | undefined {
   const profiles = profilesOf({ app })
 
-  if (profiles && profiles.length < 2) {
+  if (!profiles) {
+    return shutProfile({ why: TOLD.unreadableProfiles({ app }) })
+  }
+
+  if (profiles.length < 2) {
     return undefined
   }
 
-  const chosen = profiles?.find(({ id }) => id === agentProfiles()[app])
+  const chosen = profiles.find(({ id }) => id === agentProfiles()[app])
 
-  if (!profiles || !chosen) {
-    const why = profiles ? TOLD.noProfile({ app }) : TOLD.unreadableProfiles({ app })
-
-    return {
-      isIn: () => false,
-      noWindow: why,
-      notShown: why,
-    }
+  if (!chosen) {
+    return shutProfile({ why: TOLD.noProfile({ app }) })
   }
 
   return {
