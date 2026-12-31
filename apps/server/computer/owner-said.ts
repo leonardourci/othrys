@@ -166,9 +166,8 @@ export function ownerSaid({
       return false
     }
 
-    // How far a yes goes is told by the whole message, so a quote cannot leave its end out.
     if (wide) {
-      return reachOf({ text: quote }) !== 'press' && reachOf({ text }) !== 'press'
+      return reachOf({ text: quote }) !== 'press'
     }
 
     const isUsed = pressId({

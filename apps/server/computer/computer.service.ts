@@ -728,6 +728,7 @@ export function createComputerService({
       return answer({ text: wide ? TOLD.oneOnly : TOLD.noQuote })
     }
 
+    // The whole message tells how far a yes goes, so a quote cannot leave its end out.
     const reach = reachOf(message)
 
     if (wide && typeof reach === 'string') {
