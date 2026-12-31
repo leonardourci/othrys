@@ -101,6 +101,10 @@ export function observeWakeEvent({
         if (note.task === card.id && note.presented && isUpdate({ note })) {
           state.processedUpdates ??= {}
           state.processedUpdates[`record:${note.id}`] = true
+
+          if (note.episode) {
+            state.processedUpdates[`episode:${note.episode}`] = true
+          }
         }
       }
 
