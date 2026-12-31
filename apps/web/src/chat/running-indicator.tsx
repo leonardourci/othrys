@@ -130,7 +130,7 @@ export function Running({
                 </TooltipPanel>
               )}
             >
-              <Chip tabIndex={0}>
+              <Chip className="queue-count shrink-0" tabIndex={0}>
                 <span className="max-phone:sr-only">
                   <LiveLabel
                     value={words}
