@@ -1,7 +1,7 @@
 // Runs for: apps/server/computer
 // Holds: that an agent opens and sees browser windows only in the profile their owner chose for agents.
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
-import { agentsAtWork, fakeDriver, removeBrowser, writeBrowserProfiles, type askComputer } from '../setup/computer.ts'
+import { agentsAtWork, fakeDriver, removeBrowser, writeBrowserProfiles, writeBrowserState, type askComputer } from '../setup/computer.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
@@ -192,6 +192,33 @@ test(
     })
     await expect(open()).resolves.toMatchObject({ isError: false })
     expect(driver.hands()).toEqual([expect.objectContaining({ name: 'press_key' })])
+  },
+)
+
+test(
+  'a browser whose list of profiles cannot be read stays closed, and Settings leaves it out',
+  async () => {
+    await choose({ profile: 'Default' })
+
+    for (const text of [
+      '{"profile":{}}',
+      '{"profile":',
+    ]) {
+      writeBrowserState({
+        browser: BROWSER,
+        text,
+      })
+      await expect(open()).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('could not be read'),
+      })
+      expect(driver.hands()).toEqual([])
+      await expect(openTitled(HOME)).resolves.toMatchObject({
+        isError: true,
+        pictures: 0,
+      })
+      await expect(titan.owner({ args: ['computer'] })).resolves.toMatchObject({ browsers: [] })
+    }
   },
 )
 

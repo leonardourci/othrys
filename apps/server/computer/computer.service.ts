@@ -519,12 +519,6 @@ export function createComputerService({
     }
   }
 
-  const whyNoProfile = ({ app }: { app: string }): string => {
-    const name = agentsProfile({ app })?.name
-
-    return name === undefined ? TOLD.noProfile({ app }) : TOLD.profileClosed({ name })
-  }
-
   const windowsInProfile = async ({
     use,
     windows,
@@ -581,8 +575,10 @@ export function createComputerService({
       windows: before,
     })
 
-    if (!inProfile.length) {
-      return whyNoProfile({ app: app.name })
+    const profile = agentsProfile({ app: app.name })
+
+    if (profile && !inProfile.length) {
+      return profile.noWindow
     }
 
     await pressForWindow({
@@ -689,8 +685,10 @@ export function createComputerService({
     }
 
     // KEEP: A browser that starts opens a window in the profile its owner used last.
-    if (agentsProfile({ app: app.name })) {
-      return { problem: whyNoProfile({ app: app.name }) }
+    const profile = agentsProfile({ app: app.name })
+
+    if (profile) {
+      return { problem: profile.noWindow }
     }
 
     return {
@@ -977,10 +975,6 @@ export function createComputerService({
       return undefined
     }
 
-    if (!profile.id) {
-      return TOLD.noProfile({ app })
-    }
-
     // KEEP: In a part of the list a text of the page may have written a row that looks like the window's own.
     const title = use.whole ? use.rows.find(({ role }) => role === WINDOW_ROLE)?.label : undefined
     const isInIt = title === undefined
@@ -990,7 +984,7 @@ export function createComputerService({
       })).length > 0
       : profile.isIn({ title })
 
-    return isInIt ? undefined : TOLD.otherProfile
+    return isInIt ? undefined : profile.notShown
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {

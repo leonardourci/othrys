@@ -3,7 +3,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { BrowserProfiles } from './model.ts'
+import { parsed } from './parsed.ts'
 import { agentProfiles } from './settings.ts'
+import { TOLD } from './told.ts'
 
 // KEEP: Where the browsers built on Chromium keep the list of their profiles. Safari, Firefox and Arc keep theirs elsewhere.
 const FOLDERS: Record<string, string> = {
@@ -38,7 +40,8 @@ interface Profile {
   titles: string[]
 }
 
-function profilesOf({ app }: { app: string }): Profile[] {
+// Nothing when the browser's file is not as we know it.
+function profilesOf({ app }: { app: string }): Profile[] | undefined {
   const folder = FOLDERS[app]
 
   if (!folder) {
@@ -56,12 +59,15 @@ function profilesOf({ app }: { app: string }): Profile[] {
     return []
   }
 
-  const { profile } = LOCAL_STATE.parse(JSON.parse(readFileSync(
-    file,
-    'utf8',
-  )))
+  const state = parsed({
+    text: readFileSync(
+      file,
+      'utf8',
+    ),
+    schema: LOCAL_STATE,
+  })
 
-  return Object.entries(profile.info_cache).map(([
+  return state && Object.entries(state.profile.info_cache).map(([
     id,
     {
       name,
@@ -89,7 +95,7 @@ function profilesOf({ app }: { app: string }): Profile[] {
 export const browsersWithProfiles = (): BrowserProfiles[] => Object.keys(FOLDERS)
   .map(app => ({
     app,
-    profiles: profilesOf({ app }).map(({
+    profiles: (profilesOf({ app }) ?? []).map(({
       id,
       name,
     }) => ({
@@ -108,19 +114,34 @@ const profilesNamedIn = ({
   profiles: Profile[]
 }) => profiles.filter(({ titles }) => titles.some(name => title.endsWith(` - ${name}`)))
 
-export function agentsProfile({ app }: { app: string }) {
+interface AgentsProfile {
+  isIn({ title }: { title: string }): boolean
+  // Said when no window opens, and when one is not shown.
+  noWindow: string
+  notShown: string
+}
+
+export function agentsProfile({ app }: { app: string }): AgentsProfile | undefined {
   const profiles = profilesOf({ app })
 
-  if (profiles.length < 2) {
+  if (profiles && profiles.length < 2) {
     return undefined
   }
 
-  const chosen = profiles.find(({ id }) => id === agentProfiles()[app])
+  const chosen = profiles?.find(({ id }) => id === agentProfiles()[app])
+
+  if (!profiles || !chosen) {
+    const why = profiles ? TOLD.noProfile({ app }) : TOLD.unreadableProfiles({ app })
+
+    return {
+      isIn: () => false,
+      noWindow: why,
+      notShown: why,
+    }
+  }
 
   return {
-    id: chosen?.id,
-    name: chosen?.name,
-    isIn({ title }: { title: string }): boolean {
+    isIn({ title }) {
       const named = profilesNamedIn({
         title,
         profiles,
@@ -128,5 +149,7 @@ export function agentsProfile({ app }: { app: string }) {
 
       return named.length === 1 && named[0] === chosen
     },
+    noWindow: TOLD.profileClosed({ name: chosen.name }),
+    notShown: TOLD.otherProfile,
   }
 }

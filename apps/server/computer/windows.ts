@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isBrowser } from './never-open.ts'
+import { parsed } from './parsed.ts'
 
 const ACCENTS = /\p{Diacritic}/gu
 const SMALLEST_SIDE = 60
@@ -127,18 +128,6 @@ export function windowsTitled({
   return windows.filter(({ title }) => folded({ text: title }).includes(asked))
 }
 
-function listedApps({ list }: { list: string }): z.infer<typeof LISTED> | undefined {
-  try {
-    return LISTED.parse(JSON.parse(list))
-  } catch (error) {
-    if (error instanceof SyntaxError || error instanceof z.ZodError) {
-      return undefined
-    }
-
-    throw error
-  }
-}
-
 export function appsWithoutTitles({
   text,
   selected = 'none',
@@ -157,7 +146,10 @@ export function appsWithoutTitles({
     return undefined
   }
 
-  const listed = listedApps({ list })
+  const listed = parsed({
+    text: list,
+    schema: LISTED,
+  })
 
   if (!listed) {
     return undefined

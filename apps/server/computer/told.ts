@@ -114,6 +114,7 @@ export const TOLD = {
   openedAsTab: 'Nothing was chosen. This app opened the new window as a tab beside the owner’s windows, and a tab bar shows their names. Tell the owner, and use another app.',
   sharesTabBar: 'Nothing of this window was passed on. It shares a tab bar with other windows of the owner, and the bar shows their names. Ask them to give it a window of its own, with Move Tab to New Window in the Window menu, or open one of your own with window({"new":true}).',
   noProfile: ({ app }: { app: string }) => `Nothing was opened. ${app} has several profiles, and its owner has not said which one agents may use. Ask them to choose it in Settings, under Computer use, or use another browser.`,
+  unreadableProfiles: ({ app }: { app: string }) => `Nothing was opened. The list of profiles of ${app} could not be read, so nobody can tell whether a window is in one that agents may use. Use another browser.`,
   profileClosed: ({ name }: { name: string }) => `Nothing was opened. Agents may use only the profile ${name} here, and it has no window. Ask the owner to open one in it, or use another browser.`,
   otherProfile: 'Nothing of this window was passed on. It is not surely in the profile its owner lets agents use. Open one of your own with window({"new":true}).',
   anotherCame: 'Another window of this app came up. It counts as somebody else’s. When your task is about it, name it with window({"titled":"words of its title"}).\n',

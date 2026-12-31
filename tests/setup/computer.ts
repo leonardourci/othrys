@@ -365,12 +365,12 @@ const browserFolder = ({ browser }: { browser: string }) => join(
   browser,
 )
 
-export function writeBrowserProfiles({
+export function writeBrowserState({
   browser,
-  profiles,
+  text,
 }: {
   browser: string
-  profiles: Record<string, Record<string, string>>
+  text: string
 }): void {
   const folder = browserFolder({ browser })
   mkdirSync(
@@ -382,9 +382,20 @@ export function writeBrowserProfiles({
       folder,
       'Local State',
     ),
-    JSON.stringify({ profile: { info_cache: profiles } }),
+    text,
   )
 }
+
+export const writeBrowserProfiles = ({
+  browser,
+  profiles,
+}: {
+  browser: string
+  profiles: Record<string, Record<string, string>>
+}) => writeBrowserState({
+  browser,
+  text: JSON.stringify({ profile: { info_cache: profiles } }),
+})
 
 export const removeBrowser = ({ browser }: { browser: string }) => rmSync(
   browserFolder({ browser }),
