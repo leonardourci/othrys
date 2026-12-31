@@ -532,8 +532,14 @@ test(
 )
 
 test(
-  'a Titan moved to another account counts its earlier usage once, under the account that ran it',
+  'a Titan moved to another account counts its earlier usage once, under the account that ran it, also when that is the first usage of a home',
   async () => {
+    removeScratch({
+      path: join(
+        process.env.OTHRYS_HOME!,
+        'usage',
+      ),
+    })
     const titan = await othrys.titan()
     const other = mkdtempSync(join(
       tmpdir(),

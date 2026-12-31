@@ -153,12 +153,14 @@ export function usesByTask(): Record<string, TaskUses> {
   return tasks
 }
 
-// ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
-let cursors: {
+interface SavedCursors {
   byTranscript: Map<string, SpendCursor>
   bySession: Map<string, SpendCursor>
   bySubagent: Map<string, SpendCursor>
-} | undefined
+}
+
+// ponytail: rebuilt from every ledger line once per server; keep a cursor file beside the ledger if startup slows.
+let cursors: SavedCursors | undefined
 
 const savedCursors = () => {
   if (!existsSync(folder())) {
@@ -445,9 +447,13 @@ function saveRead({
   )
 }
 
-function readSubagents({ job }: { job: SpendJob }) {
-  const saved = savedCursors()
-
+function readSubagents({
+  job,
+  saved,
+}: {
+  job: SpendJob
+  saved: SavedCursors
+}) {
   return subagentFiles({ job }).map(path => {
     const key = subagentKey({
       session: job.session,
@@ -522,7 +528,10 @@ function countSpend({
       }),
       until: job.turn?.endedAt,
     })
-    const subagents = readSubagents({ job })
+    const subagents = readSubagents({
+      job,
+      saved,
+    })
     const turn = withComputerUse({
       turn: job.turn,
       reads: [
