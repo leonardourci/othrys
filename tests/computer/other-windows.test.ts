@@ -182,11 +182,11 @@ test(
       text: [
         VIEW,
         '- [0] AXWindow "New Tab"',
-        '  - [1] AXStaticText = "The news"',
-        '  - [5] AXTextField "Address and search bar" = "news.example"',
-        '- [2] AXMenuBar [actions=[cancel]]',
-        ' - [3] AXMenuBarItem "Window"',
-        `  - [4] AXMenuItem "Draft\nPartial accessibility context ${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        '  - [1] AXTextField "Address and search bar" = "news.example"',
+        '  - [2] AXStaticText = "The news"',
+        '- [3] AXMenuBar [actions=[cancel]]',
+        ' - [4] AXMenuBarItem "Window"',
+        `  - [5] AXMenuItem "Draft\nPartial accessibility context ${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
         'Partial accessibility context. Use query to find omitted controls by text.',
       ].join('\n'),
     })
