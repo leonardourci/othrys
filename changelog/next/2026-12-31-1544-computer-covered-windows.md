@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Pages behind your windows no longer stay blank.** With computer use, Othrys moves the agent's own window behind a round corner of yours, where macOS goes on drawing it. When the covered window is yours, or no corner is free, the agent is told that its page may be empty.
+- **Pages behind your windows no longer stay blank.** With computer use, Othrys moves the agent's own window behind a round corner of yours, where macOS goes on drawing it.
 
 ## Upgrade notes
 
@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Nothing.
+- A look says when nobody can see the window. Its page may then be empty or old, so ask the owner to leave a bit of it free.
 
 ## Internal
 
