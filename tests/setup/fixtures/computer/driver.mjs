@@ -11,6 +11,7 @@
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
+// scrambled is a list of apps that nobody can read.
 // tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
@@ -21,7 +22,7 @@
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
 // While opening exists there, a driver that shows its window for the two switches is not up yet.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
-// Like the real one it takes a view once, filters by query, and presses a control when a word of its label starts with the name.
+// Like the real one it takes a view once, filters by query (keeping the rows that a found one belongs to), and presses a control when a word of its label starts with the name.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, connect } from 'node:net'
 import { join } from 'node:path'
@@ -57,8 +58,7 @@ const at = ({ name }) => join(
   name,
 )
 
-// Like the real one it keeps the rows that a found one belongs to.
-const narrowed = ({
+const foundWithTheirParents = ({
   lines,
   terms,
 }) => {
@@ -75,7 +75,7 @@ const narrowed = ({
       for (let above = found; depth && above >= 0; above -= 1) {
         const [
           , indent,
-        ] = /^(\s*)- /.exec(lines[above]) ?? []
+        ] = /^(\s*)- (?:\[\d+\] )?AX/.exec(lines[above]) ?? []
 
         if (indent !== undefined && indent.length < depth) {
           kept.add(above)
@@ -87,8 +87,8 @@ const narrowed = ({
 
   return lines.filter((
     _,
-    at,
-  ) => kept.has(at))
+    index,
+  ) => kept.has(index))
 }
 
 const read = ({ name }) => existsSync(at({ name })) ? readFileSync(
@@ -466,7 +466,7 @@ async function serveAgent() {
       0,
       cut === -1 ? undefined : cut + 1,
     )
-    const rows = terms ? narrowed({
+    const rows = terms ? foundWithTheirParents({
       lines,
       terms,
     }) : whole
@@ -731,7 +731,7 @@ async function serveAgent() {
       ]
       const list = recorded.apps.replace(
         /frontmost first: .*\. Selected/,
-        () => `frontmost first: ${JSON.stringify(apps)}. Selected`,
+        () => `frontmost first: ${read({ name: 'scrambled' }) ?? JSON.stringify(apps)}. Selected`,
       )
 
       return answer({ texts: [pid === undefined ? list : selected] })

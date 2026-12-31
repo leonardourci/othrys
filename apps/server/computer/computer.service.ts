@@ -19,7 +19,7 @@ import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
-import { ofItsWindow } from './passed-on.ts'
+import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
@@ -36,8 +36,8 @@ const PAGE_HEARS_MS = 2_000
 const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
-const CUT_LIST = 'Partial accessibility context'
 const TAB_ROLE = 'AXRadioButton'
+const TAB_SUBROLE = 'AXTabButton'
 const BUTTON_ROLE = 'AXButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
@@ -420,8 +420,7 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
-  // KEEP: Opened by the agent, not named by it.
-  const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
+  const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
   // KEEP: The one it used last stands last, so selecting the app again leads back to it.
@@ -766,7 +765,7 @@ export function createComputerService({
     size: unknown
   }): Promise<ToolResult> => {
     const wanted = readSize({ size })
-    const own = isOwnWindow({ use }) && use.app
+    const own = isOpenedByAgent({ use }) && use.app
       ? (await windowsOf(use.app)).find(({ window_id: window }) => window === use.window)
       : undefined
 
@@ -1415,15 +1414,11 @@ export function createComputerService({
     return (structuredContent?.elements ?? []) as Element[]
   }
 
-  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all. macOS hides every one but the tab in front. The tabs of a browser belong to its one window.
+  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all, also in the picture. The tabs of a browser belong to its one window.
   const sharesTabBar = async ({ use }: { use: Use }): Promise<boolean> => {
-    if (!use.app || isBrowser({ app: use.app.name })) {
-      return false
-    }
+    const listsNoTab = use.whole && !use.rows.some(({ role }) => role === TAB_ROLE)
 
-    const windows = await windowsOf(use.app)
-
-    if (windows.every(({ is_on_screen: isShown }) => isShown)) {
+    if (!use.app || isBrowser({ app: use.app.name }) || listsNoTab) {
       return false
     }
 
@@ -1432,7 +1427,7 @@ export function createComputerService({
       query: TAB_ROLE,
     })
 
-    return buttons.filter(({ subrole }) => subrole === 'AXTabButton').length > 1
+    return buttons.filter(({ subrole }) => subrole === TAB_SUBROLE).length > 1
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
@@ -1576,7 +1571,7 @@ export function createComputerService({
       whole: use.whole,
       terminal: use.wholeTerminal,
       isOthrys,
-      isOwnWindow: isOwnWindow({ use }),
+      isOwnWindow: isOpenedByAgent({ use }),
     })
 
     if (refusal) {
@@ -1757,7 +1752,7 @@ export function createComputerService({
 
     givenBack.delete(keyOf(use))
 
-    if (use.window !== undefined && isOwnWindow({ use })) {
+    if (isOpenedByAgent({ use }) && use.window !== undefined) {
       keepAsOwn({
         use,
         window: use.window,
