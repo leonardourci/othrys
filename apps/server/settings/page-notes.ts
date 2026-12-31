@@ -50,6 +50,13 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'never-open',
     keywords: 'computer block apps sites password bank private close',
   },
+  agentProfiles: {
+    title: 'Browser profile',
+    section: 'computer',
+    icon: 'user',
+    widget: 'agent-profiles',
+    keywords: 'computer chrome edge brave profile account work personal agents',
+  },
   theme: {
     title: 'Theme',
     section: 'appearance',

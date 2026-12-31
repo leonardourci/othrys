@@ -11,6 +11,7 @@
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
+// profiles names the browser profile of each window by its id. A window opened by Cmd+N gets the one of the window that took the keys.
 // scrambled is a list of apps that nobody can read.
 // tree is what the window holds without any text cut short.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
@@ -342,11 +343,20 @@ async function serveAgent() {
     return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
   }
 
+  const profilesByWindow = () => JSON.parse(read({ name: 'profiles' }) ?? '{}')
+
+  const titleOf = ({ window }) => {
+    const { title } = windowsNow().find(({ window_id: id }) => id === window) ?? { title: 'New Tab' }
+    const profile = profilesByWindow()[window]
+
+    return profile === undefined ? 'New Tab' : `${title} - Google Chrome - ${profile}`
+  }
+
   const listed = ({ window = shownWindow } = {}) => {
     if (window !== undefined && window !== 31) {
       return read({ name: `window-${window}` }) ?? [
         `Current view 0 · window ${window}`,
-        '- [0] AXWindow "New Tab"',
+        `- [0] AXWindow "${titleOf({ window })}"`,
         '- [1] AXTextField "Address and search bar" = "news.example"',
         '- [2] AXTextField "Name"',
         ...WINDOW_BUTTONS,
@@ -559,6 +569,23 @@ async function serveAgent() {
         title: 'New Tab',
         isBrowserWindow: true,
       })
+      const opened = windowsNow().find(({
+        window_id: id,
+        title,
+      }) => title && !before.includes(id))
+      const profiles = profilesByWindow()
+      const profile = profiles[given.target?.window_id ?? given.window_id]
+
+      if (profile !== undefined) {
+        writeFileSync(
+          at({ name: 'profiles' }),
+          JSON.stringify({
+            ...profiles,
+            [opened.window_id]: profile,
+          }),
+        )
+      }
+
       const alongside = read({ name: 'alongside' })
 
       if (alongside !== undefined) {

@@ -47,6 +47,8 @@ A window is the agent's when
 
 An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
 
+A browser with several profiles stays closed to agents until you choose one for them in Settings → Computer use → Browser profile, or as `agentProfiles` in `settings.json`. From then on a new window opens in that profile, and one in another profile is not shown, even when a task names it. An agent cannot start the browser or open the first window of a profile: that would come up in the profile you used last, so it asks you for one. Othrys tells the profile by what the browser writes behind the title of its window. This covers Chrome, Edge, Brave, Vivaldi and Chromium. Safari, Firefox and Arc keep their profiles in ways Othrys does not read, so there an agent gets the profile that is in use.
+
 Selecting or launching an app opens no window. The agent opens its own with the tool `window`, and Othrys counts it as the agent's only when nobody can doubt it: exactly one window came up, none of yours went away, and you do not work in that app. A window that a step brings up, such as one a link opens, is nobody's until the agent names it by its title.
 
 In a tab bar of macOS, as Terminal, Finder and TextEdit have it, each tab is a window of its own and the bar shows the names of all. So of a window you named that shares its tab bar with others the agent gets nothing, until you move it out with Window → Move Tab to New Window. The tabs of a browser window belong to that window, and an agent whose task is about one sees their titles.
@@ -70,7 +72,7 @@ Othrys writes no picture and no typed text to disk. The pictures an agent looks 
 
 What you decide is kept with the task: a Stop, a yes and what it covered are lines in its Activity. Othrys keeps the driver and its rules in `computer/<version>/` of its home. Its log holds which tool was called, for which task and how long it took, never what was in the window.
 
-When computer use is switched on or the never-open list gets shorter anywhere but in Settings, Othrys says so in Titan's chat.
+When computer use is switched on, the never-open list gets shorter or a browser profile is chosen for agents anywhere but in Settings, Othrys says so in Titan's chat.
 
 Othrys switches the driver's usage reports off, both when it starts it and in the driver's own settings at `~/.cua-driver/config.json`. There it also gives the driver up to ten seconds to read a window, since one second leaves rows out of a long list such as Activity Monitor's. A limit you set there yourself stays. The driver starts with the first use, stops when nobody has used it for a while or when Othrys stops, and never starts at login. While computer use is off for every Titan nothing starts it: `othrys computer` then says `off`, and cannot tell what the Mac allows.
 

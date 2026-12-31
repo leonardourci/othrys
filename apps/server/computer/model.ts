@@ -10,6 +10,14 @@ export const DEFAULT_NEVER_OPEN = [
   BANKS,
 ]
 
+export interface BrowserProfiles {
+  app: string
+  profiles: {
+    id: string
+    name: string
+  }[]
+}
+
 export const OWNER_KINDS = [
   'paying',
   'sending',

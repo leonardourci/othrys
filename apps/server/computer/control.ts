@@ -9,8 +9,9 @@ import { loadTitan } from '#store/store.ts'
 import type { ComputerService } from './computer.service.ts'
 import { driverBytes, driverInstalled, driverOutdated, driverRunsHere, driverVersion, installDriver, type Permissions } from './driver.ts'
 import { forgetGreeting } from './guide.ts'
+import { browsersWithProfiles } from './profiles.ts'
 import { runningComputer } from './running.ts'
-import { computerOnSomewhere, neverOpenEntries } from './settings.ts'
+import { agentProfiles, computerOnSomewhere, neverOpenEntries } from './settings.ts'
 import type { TaskAction } from './task-actions.ts'
 
 const ASK_AGAIN_MS = 2_000
@@ -90,6 +91,8 @@ export async function computerStatus() {
     },
     permissions,
     neverOpen: neverOpenEntries(),
+    browsers: browsersWithProfiles(),
+    agentProfiles: agentProfiles(),
     uses: usesNow(),
   }
 }

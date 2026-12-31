@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentSession } from './agents.ts'
@@ -133,6 +133,7 @@ export function fakeDriver() {
         'aside',
         'closes',
         'quits',
+        'profiles',
         'hides',
         'asked',
         'elements',
@@ -356,3 +357,47 @@ export function agentsAtWork({
     },
   }
 }
+
+// KEEP: Below the scratch folder by its own name, so that nothing here can reach the browser of whoever runs the tests.
+const browserFolder = ({ browser }: { browser: string }) => join(
+  process.env.OTHRYS_TEST_SCRATCH!,
+  'home/Library/Application Support',
+  browser,
+)
+
+export function writeBrowserState({
+  browser,
+  text,
+}: {
+  browser: string
+  text: string
+}): void {
+  const folder = browserFolder({ browser })
+  mkdirSync(
+    folder,
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      folder,
+      'Local State',
+    ),
+    text,
+  )
+}
+
+export const writeBrowserProfiles = ({
+  browser,
+  profiles,
+}: {
+  browser: string
+  profiles: Record<string, Record<string, string>>
+}) => writeBrowserState({
+  browser,
+  text: JSON.stringify({ profile: { info_cache: profiles } }),
+})
+
+export const removeBrowser = ({ browser }: { browser: string }) => rmSync(
+  browserFolder({ browser }),
+  { recursive: true },
+)
