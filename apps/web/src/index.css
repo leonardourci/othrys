@@ -588,8 +588,7 @@ kbd {
 @utility whitespace-inherit { white-space: inherit; }
 
 @theme inline {
-  --spacing-project-list: calc(3 * var(--card-closed-height) + --spacing(12.5));
-  --spacing-project-list-phone: calc(3 * var(--card-closed-height) + --spacing(7.5));
+  --spacing-project-list: max(calc(var(--project-list-rows) * (var(--card-closed-height) + --spacing(2)) + var(--project-list-peek)), var(--project-list-share, 0px));
   --spacing-subtask: calc(var(--subtask-indent) - --spacing(.25));
   --spacing-settings-scroll: calc(var(--settings-search-height, --spacing(30)) + --spacing(2));
   --grid-template-columns-dispatch: repeat(3, max-content minmax(calc(var(--settings-column-gap) / 2), 1fr)) max-content;
@@ -639,6 +638,17 @@ kbd {
 }
 .floating-cards:has(> [data-floating-card]:nth-of-type(2)) ~ .project-rows { --floating: 2; }
 .floating-cards:has(> [data-floating-card]:nth-of-type(3)) ~ .project-rows { --floating: 3; }
+.project-rows {
+  --project-list-rows: 3;
+  --project-list-peek: --spacing(6.5);
+  @variant max-phone { --project-list-peek: --spacing(1.5); }
+}
+/* KEEP: narrower than two cards of --spacing-card-min with the gap and padding around them, one card stands in a row. */
+@container (width < 544px) {
+  .project-list {
+    @variant not-max-phone { --project-list-rows: 4; }
+  }
+}
 .project-rows, .card {
   --card-title-lines: 4;
   --card-closed-height: calc(var(--card-title-lines) * var(--text-ui) * var(--leading-detail) + var(--text-ui) * 9 / 7 + --spacing(7.75));

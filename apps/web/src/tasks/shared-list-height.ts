@@ -1,0 +1,113 @@
+import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
+
+const heightOf = ({ element }: { element: Element }) => element.getBoundingClientRect().height
+
+const sum = ({ heights }: { heights: number[] }) => heights.reduce(
+  (
+    total,
+    height,
+  ) => total + height,
+  0,
+)
+
+function evenShare({
+  room,
+  wanted,
+}: {
+  room: number
+  wanted: number[]
+}): number {
+  const share = room / wanted.length
+  const larger = wanted.filter(height => height > share)
+
+  if (!larger.length || larger.length === wanted.length) {
+    return share
+  }
+
+  const smaller = wanted.filter(height => height <= share)
+
+  return evenShare({
+    room: room - sum({ heights: smaller }),
+    wanted: larger,
+  })
+}
+
+function listShare({ rows }: { rows: HTMLElement }): number {
+  const lists = [...rows.querySelectorAll('.project-list')]
+
+  if (!lists.length) {
+    return 0
+  }
+
+  const {
+    paddingTop,
+    paddingBottom,
+    rowGap,
+  } = getComputedStyle(rows)
+  const gaps = parseFloat(rowGap) * (rows.children.length - 1)
+  const inside = rows.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) - gaps
+  const shown = sum({ heights: [...rows.children].map(element => heightOf({ element })) })
+  const listed = sum({ heights: lists.map(element => heightOf({ element })) })
+  const share = evenShare({
+    room: inside - (shown - listed),
+    wanted: lists.map(list => heightOf({ element: list.firstElementChild! })),
+  })
+
+  return Math.max(
+    0,
+    Math.floor(share),
+  )
+}
+
+export function shareFreeHeight({ rows }: { rows: HTMLElement }): () => void {
+  let applied = 0
+  let frame = 0
+
+  const share = () => {
+    const next = listShare({ rows })
+    const changed = next !== applied
+
+    if (changed) {
+      applied = next
+      applyRuntimeStyle({
+        element: rows,
+        values: { projectListShare: `${next}px` },
+      })
+    }
+
+    return changed
+  }
+
+  const sizes = new ResizeObserver(() => {
+    if (!share()) {
+      return
+    }
+
+    // KEEP: the new share resizes the rows it watches, which the browser reports as a page error in the same frame.
+    sizes.disconnect()
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(watch)
+  })
+
+  const watch = () => {
+    sizes.observe(rows)
+
+    for (const row of rows.children) {
+      sizes.observe(row)
+    }
+  }
+
+  const additions = new MutationObserver(watch)
+  share()
+  watch()
+  additions.observe(
+    rows,
+    { childList: true },
+  )
+
+  return () => {
+    cancelAnimationFrame(frame)
+    sizes.disconnect()
+    additions.disconnect()
+  }
+}

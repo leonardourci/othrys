@@ -3,11 +3,12 @@ import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { sessionViewKey } from '#web-app/session-view.ts'
 import { timeUIFlow, finishAfterPaint } from '#web-app/ui-metrics.ts'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { ViewPreferences } from '#preferences/model.ts'
 import { useDropZone, useSortItem, useSortState, nestingRefusal, type SortItem } from '#web-shared/ui/sortable.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { useCardSize } from './presentation.ts'
+import { shareFreeHeight } from './shared-list-height.ts'
 import { ProjectRowHeader } from './project-row-header.tsx'
 import { SortablePanel } from '#web-shared/ui/sortable-panel.tsx'
 import { ProjectFilters, ProjectSearch } from './project-filter.tsx'
@@ -32,9 +33,11 @@ export function ProjectRows({
     }),
   })
   const rememberedRef = remembered.ref
+  const element = useRef<HTMLDivElement | null>(null)
   const ref = useCallback(
     // eslint-disable-next-line othrys/object-params -- React supplies the ref node.
     (node: HTMLDivElement | null) => {
+      element.current = node
       rememberedRef(node)
       listRef(node)
     },
@@ -42,6 +45,10 @@ export function ProjectRows({
       rememberedRef,
       listRef,
     ],
+  )
+  useLayoutEffect(
+    () => shareFreeHeight({ rows: element.current! }),
+    [],
   )
 
   const { saved: cardWidth } = useCardSize({ field: 'cardWidth' })
