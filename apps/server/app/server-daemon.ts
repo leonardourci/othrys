@@ -10,6 +10,11 @@ import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
 import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { connectRunner } from '#runner/connection.ts'
+import { createComputerService } from '#computer/computer.service.ts'
+import { keepDriverCurrent } from '#computer/control.ts'
+import { computerRoute } from '#computer/relay.ts'
+import { tellOwner } from '#computer/tell-owner.ts'
+import { COMPUTER_PATH, computerUses, runningComputer } from '#computer/running.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -89,6 +94,7 @@ import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const MESSAGE_TOO_BIG = 1009
+const COMPUTER_NEWS_MS = 100
 const HEAT_CHECK_MS = 30_000
 const CLOCK_CHECK_MS = 60_000
 const ACCOUNT_CHECK_MS = 60_000
@@ -475,11 +481,14 @@ export async function startServer({
     dispatch: pageDocument(),
     modelNames: modelNames(),
     hotMachines: hotMachines(),
+    computer: {},
     notifications: notificationPage(),
     scopes: {},
   }
 
   let upgradeStatus: UpgradeStatus | null = null
+
+  let computerNews: NodeJS.Timeout | undefined
 
   const publishHome = () => {
     const next = {
@@ -494,6 +503,7 @@ export async function startServer({
           dispatch: pageDocument(),
           modelNames: modelNames(),
           hotMachines: hotMachines(),
+          computer: computerUses(),
           hypnos: hypnos.pages(),
           notifications: notificationPage(),
         },
@@ -579,6 +589,22 @@ export async function startServer({
 
   const voice = createVoiceService()
   runningVoice.service = voice
+  const computer = createComputerService({
+    titans: () => [...served.keys()],
+    changed: () => {
+      computerNews ??= setTimeout(
+        () => {
+          computerNews = undefined
+
+          if (!closed) {
+            publishHome()
+          }
+        },
+        COMPUTER_NEWS_MS,
+      ).unref()
+    },
+  })
+  runningComputer.service = computer
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined
   // Clients that send no Origin are local programs, not pages; writes still need the token.
@@ -717,6 +743,15 @@ export async function startServer({
         res,
         path,
         service: voice,
+      })
+    }
+
+    if (COMPUTER_PATH.test(path)) {
+      return computerRoute({
+        req,
+        res,
+        path,
+        service: computer,
       })
     }
 
@@ -1304,6 +1339,11 @@ export async function startServer({
   )
 
   const bound = httpSocket ? port : (http.address() as { port: number }).port
+
+  if (!httpSocket) {
+    runningComputer.url = `http://127.0.0.1:${bound}`
+  }
+
   const serverUrl = `http://127.0.0.1:${bound}/`
 
   for (const host of [
@@ -1733,6 +1773,19 @@ export async function startServer({
         actor,
         at,
       })
+      computer.settingsChanged({
+        before,
+        after,
+      })
+      background({
+        name: 'computer settings notice',
+        run: () => tellOwner({
+          before,
+          after,
+          actor,
+          titans: [...served.keys()],
+        }),
+      })
 
       if (actor === HAND_EDIT) {
         background({
@@ -1877,6 +1930,11 @@ export async function startServer({
       runningVoice.service = undefined
     }
 
+    if (runningComputer.service === computer) {
+      runningComputer.service = undefined
+      runningComputer.url = undefined
+    }
+
     // KEEP: Left first, so closing the Titans does not close their agents.
     if (restarting) {
       await runner.leave()
@@ -1886,6 +1944,7 @@ export async function startServer({
     await waitForWork({
       work: {
         'voice server': voice.close({ restarting }),
+        'computer driver': computer.close(),
         'runner connections': runnerHub?.close(),
       },
       deadline,
@@ -2142,6 +2201,7 @@ export async function startServer({
       }
     },
   })
+  keepDriverCurrent()
 
   background({
     name: 'othrys-vitals update',
