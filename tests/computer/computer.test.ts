@@ -477,53 +477,6 @@ test(
       ],
     })).resolves.toMatchObject({ isError: false })
 
-    driver.write({
-      name: 'window',
-      text: [
-        'Current view 0 · window 31',
-        '- [1] AXTextField "Address and search bar" = "shop.example/checkout"',
-        '- [2] AXButton "Confirm booking"',
-        '- [3] AXButton "Pay now"',
-      ].join('\n'),
-    })
-    await computer.look()
-    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
-    await expect(computer.act({ actions: [{ click: { name: 'Pay now' } }] })).resolves.toMatchObject({ isError: true })
-
-    for (const {
-      button,
-      passes,
-    } of [
-        {
-          button: 'Pay now',
-          passes: false,
-        },
-        {
-          button: 'Next',
-          passes: true,
-        },
-      ]) {
-      driver.write({
-        name: 'window',
-        text: [
-          'Current view 0 · window 31',
-          '- [1] AXTextField "Address and search bar" = "shop.example/menu"',
-          `- [2] AXButton "${button}"`,
-        ].join('\n'),
-      })
-
-      for (const key of [
-        'space',
-        'enter',
-      ]) {
-        await computer.look()
-        const { isError } = await computer.act({ actions: [{ key }] })
-        expect(isError).toBe(!passes)
-      }
-    }
-
-    driver.clear()
-
     await computer.ask({ method: 'notifications/cancelled' })
     await until({
       what: 'the yes to stand without a window',
@@ -548,6 +501,117 @@ test(
     await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
     await computer.look()
     await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
+  },
+)
+
+test(
+  'a yes up to payment stops at every press that may pay',
+  async () => {
+    const { computer } = await start({ key: 'pays' })
+    await computer.look()
+    await ownerWrites({
+      key: 'pays',
+      text: 'Yes to all up to payment',
+    })
+    await expect(quoteOwner({
+      computer,
+      quote: 'yes to all',
+      all: true,
+    })).resolves.toMatchObject({ isError: false })
+
+    const next = { click: { name: 'Next' } }
+    const pay = { click: { name: 'Pay now' } }
+    const space = { key: 'space' }
+    const enter = { key: 'enter' }
+
+    for (const {
+      page = 'menu',
+      buttons,
+      cut = '',
+      query,
+      action,
+      passes = false,
+    } of [
+        {
+          buttons: ['Confirm booking'],
+          action: CONFIRM,
+          passes: true,
+        },
+        {
+          buttons: ['Confirm booking'],
+          action: CONFIRM,
+          page: 'checkout',
+        },
+        {
+          buttons: [
+            'Confirm booking',
+            'Pay now',
+          ],
+          action: CONFIRM,
+        },
+        {
+          buttons: ['Confirm booking'],
+          action: CONFIRM,
+          query: 'address|confirm',
+        },
+        {
+          buttons: ['Confirm booking'],
+          action: CONFIRM,
+          cut: 'Partial accessibility context',
+        },
+        {
+          buttons: ['Pay now'],
+          action: pay,
+        },
+        {
+          buttons: ['Pay now'],
+          action: space,
+        },
+        {
+          buttons: ['Pay now'],
+          action: enter,
+        },
+        {
+          buttons: ['Next'],
+          action: next,
+          passes: true,
+        },
+        {
+          buttons: ['Next'],
+          action: space,
+          passes: true,
+        },
+        {
+          buttons: ['Next'],
+          action: enter,
+          passes: true,
+        },
+      ]) {
+      driver.write({
+        name: 'window',
+        text: [
+          'Current view 0 · window 31',
+          cut,
+          `- [1] AXTextField "Address and search bar" = "shop.example/${page}"`,
+          ...buttons.map((
+            button,
+            index,
+          ) => `- [${index + 2}] AXButton "${button}"`),
+        ].join('\n'),
+      })
+      await computer.look({ query })
+      const { isError } = await computer.act({ actions: [action] })
+      expect(
+        isError,
+        JSON.stringify({
+          page,
+          buttons,
+          cut,
+          query,
+          action,
+        }),
+      ).toBe(!passes)
+    }
   },
 )
 
