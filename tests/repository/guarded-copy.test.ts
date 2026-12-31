@@ -1,6 +1,7 @@
 // Runs for: scripts/trial
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -510,5 +511,84 @@ test(
       ),
       'utf8',
     )).version).toBeGreaterThan(2)
+  },
+)
+
+test(
+  'a guarded copy skips a live computer driver socket',
+  async () => {
+    const source = folder()
+    const destination = folder()
+    const out = join(
+      destination,
+      'copy',
+    )
+    const socket = createServer()
+
+    try {
+      writeFileSync(
+        join(
+          source,
+          'home-format.json',
+        ),
+        '{"version":2}',
+      )
+      const computer = join(
+        source,
+        'computer',
+        '1',
+      )
+      mkdirSync(
+        computer,
+        { recursive: true },
+      )
+      const socketPath = join(
+        computer,
+        'driver.sock',
+      )
+      await new Promise<void>((
+        resolve,
+        reject,
+      ) => {
+        socket.once(
+          'error',
+          reject,
+        )
+        socket.listen(
+          socketPath,
+          resolve,
+        )
+      })
+      guardedCopy({
+        home: source,
+        out,
+      })
+      expect(existsSync(join(
+        out,
+        'computer',
+        '1',
+        'driver.sock',
+      ))).toBe(false)
+      expect(existsSync(join(
+        out,
+        'home-format.json',
+      ))).toBe(true)
+    } finally {
+      await new Promise<void>(resolve => socket.close(() => resolve()))
+      rmSync(
+        source,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      rmSync(
+        destination,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+    }
   },
 )

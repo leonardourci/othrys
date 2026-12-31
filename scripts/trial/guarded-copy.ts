@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
@@ -119,10 +119,18 @@ export function guardedCopy({
     {
       recursive: true,
       // eslint-disable-next-line othrys/object-params -- Node's cpSync filter receives the source path.
-      filter: path => !neverCopied({
-        path,
-        home: source,
-      }),
+      filter: path => {
+        if (neverCopied({
+          path,
+          home: source,
+        })) {
+          return false
+        }
+
+        const entry = lstatSync(path)
+
+        return entry.isDirectory() || entry.isFile() || entry.isSymbolicLink()
+      },
     },
   )
   writeFileSync(
