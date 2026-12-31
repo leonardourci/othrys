@@ -643,7 +643,8 @@ export function createComputerService({
     }
   }
 
-  const choosesApp = ({ args }: { args: Record<string, unknown> }) => args.select !== undefined || args.launch !== undefined
+  const choosesApp = ({ args }: { args: Record<string, unknown> }) => args.select !== undefined
+    || args.launch !== undefined
 
   // KEEP: Names and numbers only, so an agent gets this also while its owner has a window of it.
   const listApps = async ({
@@ -1502,9 +1503,10 @@ export function createComputerService({
     })
 
     const shown = textOf({ result })
+    const namedLike = ({ text }: { text: string }) => names.some(name => text.includes(`${BUTTON_ROLE} "${name}"`))
 
     return buttons.map(rowTextAsDriverWritesIt)
-      .filter(text => names.some(name => text.includes(`${BUTTON_ROLE} "${name}"`)) && !shown.includes(text))
+      .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
   const callComputer = async ({
