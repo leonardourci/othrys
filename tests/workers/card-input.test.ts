@@ -1,4 +1,4 @@
-// Runs for: apps/server/projects, apps/server/routine-helper, apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/projects, apps/server/routine-helper, apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/titan, apps/server/workers, apps/web/src/tasks
 // Holds: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
 import { appendFileSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import { loadTitan } from '#store/store.ts'
 import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
 import { createProject } from '../setup/projects.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { startOthrys, until, othrys as installedCli, parsed, type Othrys } from '../setup/othrys.ts'
 
@@ -922,6 +923,21 @@ test(
       check: () => worker.answered === 1,
     })
     const [opening = ''] = worker.received
+    const task = await titan.task({ key: 'prompted' })
+    const records = taskFolder({ task: task.id })
+    const brief = join(
+      records,
+      'brief.md',
+    )
+    const state = join(
+      records,
+      'state.md',
+    )
+    expect(opening).toContain(`A task's current state is in ${JSON.stringify(state)}; read it first. Then read ${JSON.stringify(brief)} for your assignment; state.md is the progress summary.`)
+    expect(readFileSync(
+      brief,
+      'utf8',
+    )).toBe('Let readers save books and mark them as finished.')
     expect(opening.split('Let readers save books and mark them as finished.')).toHaveLength(2)
     expect(opening.indexOf('Let readers save books')).toBeLessThan(opening.indexOf('Start with a minimal list.'))
     const plainFolder = titan.folder({ name: 'plain-start' })
