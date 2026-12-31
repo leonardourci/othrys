@@ -1,3 +1,4 @@
+import type { TurnUse } from '#accounts/turn-uses.ts'
 import type { Card } from '#tasks/model.ts'
 import { tokens } from '#web-accounts/usage.tsx'
 import { relativeTime } from './brief.ts'
@@ -19,6 +20,17 @@ function costLabel({ spend }: { spend: Card['spend'] }) {
 function tokenLabel({ spend }: { spend: Card['spend'] }) {
   return spend?.total === undefined ? undefined : `${tokens({ count: spend.total })} tokens`
 }
+
+const USE_LABELS: Record<TurnUse, string> = {
+  drawing: 'on drawings',
+  computer: 'on computer use',
+}
+
+const useLabels = ({ spend }: { spend: Card['spend'] }) =>
+  (Object.entries(spend?.uses ?? {}) as [TurnUse, number][]).map(([
+    use,
+    count,
+  ]) => `${tokens({ count })} ${USE_LABELS[use]}`)
 
 function timeLabel({
   card,
@@ -52,6 +64,7 @@ export function TaskTotals({
   const facts = [
     costLabel({ spend: card.spend }),
     tokenLabel({ spend: card.spend }),
+    ...useLabels({ spend: card.spend }),
     timeLabel({
       card,
       now,

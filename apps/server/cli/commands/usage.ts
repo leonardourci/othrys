@@ -9,7 +9,7 @@ export const usageCommand = defineCommand({
     period: {
       type: 'choice',
       values: PERIODS,
-      description: 'Also show what was spent in tokens by Titan, project and account since the period began; a week starts on Sunday.',
+      description: 'Also show what was spent in tokens by Titan, project and account, and on drawings and computer use, since the period began; a week starts on Sunday.',
     },
     refresh: {
       type: 'boolean',

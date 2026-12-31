@@ -27,6 +27,7 @@ const VARIABLES = {
   chatWidth: '--chat-width',
   picturesInRow: '--pictures-in-row',
   floatingCard: '--spacing-floating-card',
+  projectListShare: '--project-list-share',
 } as const
 
 type Dimension = typeof DIMENSIONS[number]

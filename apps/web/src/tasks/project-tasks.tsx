@@ -50,7 +50,7 @@ export function ProjectTasks({
     <div
       ref={scroll.ref}
       data-sort-surface={`tasks:${titanId}:${column}`}
-      className="project-list max-h-project-list overflow-x-hidden overflow-y-auto max-phone:max-h-project-list-phone"
+      className="project-list max-h-project-list overflow-x-hidden overflow-y-auto"
     >
       <div data-scroll-content className="grid w-full grid-cols-cards items-start gap-2">
         {cardsOf({

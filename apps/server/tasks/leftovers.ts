@@ -416,8 +416,6 @@ async function reasonToKeep({
     return LINKED_REASON
   }
 
-  const onlyPackages = holdsOnlyPackages({ kind })
-
   if (await holdsReleaseFiles({
     path,
     runQuietly,
@@ -425,25 +423,32 @@ async function reasonToKeep({
     return RELEASE_REASON
   }
 
-  const resultFiles = onlyPackages ? [] : [
-    '-o',
-    '-name',
-    '*.log',
-    '-o',
-    '-iname',
-    '*screenshot*',
-  ]
+  const {
+    checkouts,
+    bare,
+  } = await checkoutsIn({
+    path,
+    runQuietly,
+  })
+
+  if (checkouts.length > 0 || bare) {
+    return HOLDS_RESULTS_REASON
+  }
+
+  if (holdsOnlyPackages({ kind })) {
+    return undefined
+  }
+
   const result = await runQuietly({
     command: 'find',
     args: [
       path,
       '(',
       '-name',
-      '.git',
+      '*.log',
       '-o',
-      '-name',
-      'objects',
-      ...resultFiles,
+      '-iname',
+      '*screenshot*',
       ')',
       '-print',
       '-quit',

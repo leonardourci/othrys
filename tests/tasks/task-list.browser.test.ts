@@ -230,6 +230,155 @@ test(
 )
 
 test(
+  'open projects share the free height of the column, a short one leaves its part to the others, and with many open each still shows four cards',
+  async () => {
+    const titan = await othrys.titan()
+    const cardsIn = {
+      attic: 24,
+      barn: 24,
+      cellar: 1,
+      den: 24,
+    }
+
+    for (const [
+      name,
+      count,
+    ] of Object.entries(cardsIn)) {
+      const folder = titan.folder({ name })
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          folder,
+        ],
+      })
+
+      for (let index = 0; index < count; index++) {
+        await create({
+          titan,
+          key: `${name}-${index}`,
+          extra: [
+            '--project',
+            folder,
+          ],
+        })
+      }
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1440,
+        height: 1410,
+      },
+      reducedMotion: true,
+    })
+    const column = page.locator(`[data-titan-workspace="${titan.id}"] .project-rows`)
+    const rowOf = ({ project }: { project: string }) => projectList({
+      page,
+      titan,
+      project,
+    }).row
+    const toggle = ({ project }: { project: string }) => rowOf({ project }).locator('[data-column-heading]')
+      .click()
+    const measure = () => column.evaluate(rows => {
+      const bottom = ({ element }: { element: Element }) => element.getBoundingClientRect().bottom
+      const lists = [...rows.querySelectorAll('.project-list:has(.card)')]
+        .filter(list => list.clientHeight > 0)
+
+      return {
+        heights: lists.map(list => list.clientHeight),
+        whole: lists.map(list => {
+          const box = list.getBoundingClientRect()
+
+          return [...list.querySelectorAll('.card')].map(card => card.getBoundingClientRect())
+            .filter(card => card.top >= box.top - 1 && card.bottom <= box.bottom + 1).length
+        }),
+        scrolls: rows.scrollHeight > rows.clientHeight,
+        empty: bottom({ element: rows }) - bottom({ element: rows.lastElementChild! }),
+      }
+    })
+    type Sizes = Awaited<ReturnType<typeof measure>>
+    const columnShows = ({
+      what,
+      check,
+    }: {
+      what: string
+      check({ sizes }: { sizes: Sizes }): boolean
+    }) => until({
+      what,
+      check: async () => check({ sizes: await measure() }),
+    })
+    const isFull = ({ sizes }: { sizes: Sizes }) => !sizes.scrolls && sizes.empty < 16
+
+    await rowOf({ project: 'den' }).locator('.card')
+      .first()
+      .waitFor()
+    await columnShows({
+      what: 'four open projects to scroll the column and show four cards or all they have',
+      check: ({ sizes }) => sizes.scrolls && sizes.whole.length === 4
+        && sizes.whole.every(whole => whole === 1 || whole >= 4 && whole < 24),
+    })
+
+    await toggle({ project: 'den' })
+    await toggle({ project: 'cellar' })
+    await columnShows({
+      what: 'two open projects to divide the column evenly',
+      check: ({ sizes }) => isFull({ sizes }) && sizes.heights.length === 2
+        && sizes.heights[0] === sizes.heights[1],
+    })
+    const [half = 0] = (await measure()).heights
+
+    await toggle({ project: 'barn' })
+    await columnShows({
+      what: 'the only open project to fill the column',
+      check: ({ sizes }) => isFull({ sizes }) && sizes.heights.length === 1
+        && sizes.heights[0]! > half * 1.8,
+    })
+
+    await toggle({ project: 'cellar' })
+    await columnShows({
+      what: 'one card to take its own height and leave the rest to the other project',
+      check: ({ sizes }) => isFull({ sizes }) && sizes.whole[1] === 1
+        && sizes.heights[0]! > half * 1.4,
+    })
+
+    const attic = projectList({
+      page,
+      titan,
+      project: 'attic',
+    })
+    await attic.filter.click()
+    await attic.choose({ state: 'Not started' })
+    await page.keyboard.press('Escape')
+    await attic.row.getByRole(
+      'button',
+      { name: 'Clear filters' },
+    ).waitFor()
+    await columnShows({
+      what: 'the list to make room for the chosen filter',
+      check: isFull,
+    })
+
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ rowsWidth: 400 }),
+      ],
+    })
+    await toggle({ project: 'barn' })
+    await toggle({ project: 'den' })
+    await columnShows({
+      what: 'four cards under each other in a narrow column',
+      check: ({ sizes }) => sizes.scrolls && sizes.whole.join() === '4,4,1,4',
+    })
+  },
+)
+
+test(
   'the search and the filter of a project narrow its list, stay through a reload and keep an open card until it closes',
   async () => {
     const titan = await othrys.titan()

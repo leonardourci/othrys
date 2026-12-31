@@ -13,6 +13,7 @@ import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
+import { outputTokens, queueTranscript } from '../setup/transcripts.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 const COLUMN_TASKS = 61
@@ -1705,6 +1706,20 @@ test(
     await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Open for /).waitFor()
     await summary.locator('.card-link[href="https://github.com/o/priced/pull/7"] .link-merged').waitFor()
 
+    queueTranscript({
+      titan: titan.id,
+      task,
+      turn: {
+        startedAt: new Date(0).toISOString(),
+        uses: [
+          'drawing',
+          'computer',
+        ],
+      },
+      records: [outputTokens({ output: 1200 })],
+    })
+    await summary.getByText('1.2k on drawings · 1.2k on computer use · Open for').waitFor()
+
     await titan.owner({
       args: [
         'outcome',
@@ -1716,7 +1731,7 @@ test(
         'titan',
       ],
     })
-    await summary.getByText(/^\$0\.00 worker cost( · [\d.,]+[km]? tokens)? · Done in /).waitFor()
+    await summary.getByText(/^\$0\.00 worker cost.* · Done in /).waitFor()
   },
 )
 
