@@ -2,6 +2,7 @@ import { isAddressField } from './never-open.ts'
 import { rowOf, type Row, type Step } from './steps.ts'
 
 const STOPPED_FOR_WINDOW = /^Stopped before action (\d+): window changed/m
+const LOCAL_ADDRESS = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:[/?#]\S*)?$/i
 const TYPES_ON = new Set([
   'insert',
   'key',
@@ -38,6 +39,42 @@ const isInAddress = ({
     rows,
   })
 }
+
+// KEEP: Safari sometimes searches for an address on this computer instead of opening it, unless it is written out.
+export const withScheme = ({
+  actions,
+  steps,
+  rows,
+}: Sent & { actions: unknown[] }) => actions.map((
+  action,
+  index,
+) => {
+  const {
+    kind,
+    value = '',
+  } = steps[index]!
+  const isTypedThere = isInAddress({
+    steps: steps.slice(
+      0,
+      index + 1,
+    ),
+    rows,
+  })
+
+  if (!isTypedThere || !LOCAL_ADDRESS.test(value)) {
+    return action
+  }
+
+  const address = `http://${value}`
+  const content = (action as Record<string, unknown>)[kind]
+
+  return {
+    [kind]: typeof content === 'object' ? {
+      ...content,
+      value: address,
+    } : address,
+  }
+})
 
 export const opensAddress = ({
   steps,

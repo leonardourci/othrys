@@ -2035,6 +2035,82 @@ test(
 )
 
 test(
+  'an address on this computer is written out in the address field, so the browser does not search for it',
+  async () => {
+    const { computer } = await start({ key: 'local-address' })
+
+    const sent = async ({ actions }: { actions: unknown[] }) => {
+      await computer.act({ actions })
+
+      return driver.steps().at(-1)?.action
+    }
+
+    await computer.look()
+
+    for (const [
+      typed,
+      opened,
+    ] of [
+        [
+          'localhost:8123/form?a=1',
+          'http://localhost:8123/form?a=1',
+        ],
+        [
+          '127.0.0.1',
+          'http://127.0.0.1',
+        ],
+        [
+          'http://localhost:8123',
+          'http://localhost:8123',
+        ],
+        [
+          'localhost does not open',
+          'localhost does not open',
+        ],
+        [
+          'news.example',
+          'news.example',
+        ],
+      ]) {
+      const type = {
+        type: {
+          name: 'Address and search bar',
+          value: typed,
+        },
+      }
+      await expect(sent({ actions: [type] })).resolves.toEqual({
+        type: {
+          row: 5,
+          value: opened,
+        },
+      })
+    }
+
+    await expect(sent({
+      actions: [
+        { click: { name: 'Address and search bar' } },
+        { insert: 'localhost:8123' },
+      ],
+    })).resolves.toEqual({ insert: 'http://localhost:8123' })
+    await expect(sent({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: 'localhost',
+          },
+        },
+      ],
+    })).resolves.toEqual({
+      type: {
+        row: 14,
+        value: 'localhost',
+      },
+    })
+  },
+)
+
+test(
   'an address takes the place of what was typed before, past the list of suggestions, and the page that comes is shown',
   async () => {
     const { computer } = await start({ key: 'address' })
