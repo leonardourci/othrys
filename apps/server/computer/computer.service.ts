@@ -1600,17 +1600,25 @@ export function createComputerService({
     }
 
     const look = async () => {
-      const windows = (await windowsOf({})).filter(({ is_on_screen: isShown }) => isShown)
-      const own = windows.find(({ window_id: shown }) => shown === window)
+      const windows = await windowsOf({})
+      const own = windows.find(({ window_id: known }) => known === window)
 
       return own && {
+        isShown: own.is_on_screen,
         own: own.bounds,
-        above: windows.filter(({ z_index: height }) => (height ?? 0) > (own.z_index ?? 0))
-          .map(({ bounds }) => bounds),
+        above: windows.filter(({
+          is_on_screen: isShown,
+          z_index: height,
+        }) => isShown && (height ?? 0) > (own.z_index ?? 0)).map(({ bounds }) => bounds),
       }
     }
 
     const scene = await look()
+
+    // KEEP: On another desktop, as while the owner is in a full-screen app, no place helps.
+    if (scene && !scene.isShown) {
+      return false
+    }
 
     if (!scene?.above.length) {
       return true
@@ -2127,7 +2135,7 @@ export function createComputerService({
       args,
     })
 
-    return use.isCovered ? {
+    return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {
       ...result,
       content: [
         ...result.content,

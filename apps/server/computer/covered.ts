@@ -14,10 +14,10 @@ interface Point {
   y: number
 }
 
-// KEEP: The corners of a window are round, so what lies right behind one is still seen. Corners differ between apps: of the window in front only the outermost points are sure to be open, and of the one behind everything outside its largest rounding.
+// KEEP: The corners of a window are round, so what lies right behind one is still seen, while the one behind is round there too. Between six apps on macOS 26 a window was drawn from 6 points past the corner of the one in front, and with other roundings from 0.
 const OPEN_CORNER = 2
-const ROUNDEST_CORNER = 30
-const PEEK = 40
+const OWN_CORNER = 6
+const PAST_CORNER = 12
 const BESIDE = 0.5
 const PROGRAM_MS = 5_000
 
@@ -184,7 +184,7 @@ export function isSeen({
     }) && !isInCorner({
       box: own,
       point,
-      size: ROUNDEST_CORNER,
+      size: OWN_CORNER,
     }) && isOpen({
       point,
       above: near,
@@ -229,21 +229,30 @@ export function spotInSight({
   screens,
 }: Scene): Box | undefined {
   // KEEP: No window goes above the menu bar, so at an upper corner the two begin at the same height.
+  // Right ones come first: past the edge of the screen a picture is black, and there it costs a scrollbar at most.
   const spots = above.flatMap(box => [
     {
       corner: {
-        x: box.x + BESIDE,
+        x: right(box) - BESIDE,
         y: box.y + BESIDE,
       },
-      x: box.x - PEEK,
+      x: right(box) - own.width + PAST_CORNER,
       y: box.y,
     },
     {
       corner: {
         x: right(box) - BESIDE,
+        y: bottom(box) - BESIDE,
+      },
+      x: right(box) - own.width + PAST_CORNER,
+      y: bottom(box) - own.height + PAST_CORNER,
+    },
+    {
+      corner: {
+        x: box.x + BESIDE,
         y: box.y + BESIDE,
       },
-      x: right(box) - own.width + PEEK,
+      x: box.x - PAST_CORNER,
       y: box.y,
     },
     {
@@ -251,16 +260,8 @@ export function spotInSight({
         x: box.x + BESIDE,
         y: bottom(box) - BESIDE,
       },
-      x: box.x - PEEK,
-      y: bottom(box) - own.height + PEEK,
-    },
-    {
-      corner: {
-        x: right(box) - BESIDE,
-        y: bottom(box) - BESIDE,
-      },
-      x: right(box) - own.width + PEEK,
-      y: bottom(box) - own.height + PEEK,
+      x: box.x - PAST_CORNER,
+      y: bottom(box) - own.height + PAST_CORNER,
     },
   ]).filter(({ corner: point }) => isOpen({
     point,

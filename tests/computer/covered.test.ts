@@ -99,11 +99,11 @@ test(
       isError: false,
       pictures: 1,
     })
-    expect(seen.text).not.toContain('cover yours')
+    expect(seen.text).not.toContain('Nobody can see')
     expect(moves()).toEqual([
       expect.objectContaining({
         window_id: OWN.window_id,
-        x: -40,
+        x: 812,
         y: 31,
         width: 1000,
         height: 800,
@@ -155,7 +155,25 @@ test(
         },
       ],
     })
-    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('cover yours completely') })
+    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('Nobody can see your window') })
+    expect(moves()).toEqual([])
+  },
+)
+
+test(
+  'an agent hears it too while its window is on another desktop',
+  async () => {
+    await openOwn()
+    driver.windows({
+      windows: [
+        {
+          ...OWN,
+          is_on_screen: false,
+        },
+        COVER,
+      ],
+    })
+    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('Nobody can see your window') })
     expect(moves()).toEqual([])
   },
 )
