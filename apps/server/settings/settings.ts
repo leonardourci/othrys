@@ -24,7 +24,6 @@ export const DEFAULT_SETTINGS: Settings = {
   voice: DEFAULT_VOICE,
   machines: DEFAULT_MACHINES,
   neverOpen: DEFAULT_NEVER_OPEN,
-  agentProfiles: {},
   agents: {},
   doneAfterHours: DEFAULT_DONE_HOURS,
   reviewMinutes: DEFAULT_REVIEW_MINUTES,

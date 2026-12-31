@@ -8,8 +8,6 @@ export const computerOn = ({ titanId }: { titanId: string }) =>
 export const computerOnSomewhere = () =>
   Object.values(readSettingsFile().document.titans).some(({ computer }) => computer === true)
 
-export const agentProfiles = () => readSettings().settings.agentProfiles
-
 export const neverOpenEntries = () => readSettings().settings.neverOpen
 
 export const switchComputerUse = ({

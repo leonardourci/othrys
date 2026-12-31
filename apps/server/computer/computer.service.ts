@@ -15,7 +15,7 @@ import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
 import { isBrowser, ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
-import { agentsProfile, type AgentsProfile } from './profiles.ts'
+import { isInProfile, profileNamed, profilesOf, type BrowserProfile } from './profiles.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
@@ -521,13 +521,16 @@ export function createComputerService({
     }
   }
 
+  // KEEP: The title comes from the window itself: in the list a page's title with a quote in it can end the row early and so name another profile.
   const windowsInProfile = async ({
     use,
     profile,
+    profiles,
     windows,
   }: {
     use: Use
-    profile: AgentsProfile
+    profile: BrowserProfile
+    profiles: BrowserProfile[]
     windows: number[]
   }): Promise<number[]> => {
     const inIt: number[] = []
@@ -540,7 +543,11 @@ export function createComputerService({
       })
       const title = shown.find(({ role }) => role === WINDOW_ROLE)?.title
 
-      if (title !== undefined && profile.isIn({ title })) {
+      if (title !== undefined && isInProfile({
+        title,
+        profile,
+        profiles,
+      })) {
         inIt.push(window)
       }
     }
@@ -549,7 +556,13 @@ export function createComputerService({
   }
 
   // KEEP: Cmd+N reaches an app behind the others and leaves it there. It has to go to the window the app takes for its own, so each is tried.
-  const openWindow = async ({ use }: { use: Use }): Promise<string | undefined> => {
+  const openWindow = async ({
+    use,
+    named,
+  }: {
+    use: Use
+    named?: string
+  }): Promise<string | undefined> => {
     const { app } = use
 
     if (!app || !opensWindows({ app: app.name })) {
@@ -567,16 +580,29 @@ export function createComputerService({
       return TOLD.ownerWorksHere
     }
 
+    const profiles = profilesOf({ app: app.name })
+    const profile = profileNamed({
+      profiles,
+      name: named,
+    })
+
+    if (!profile && (named !== undefined || profiles.length > 1)) {
+      return TOLD.whichProfile({
+        app: app.name,
+        names: profiles.map(({ name }) => name),
+      })
+    }
+
     // KEEP: A new window comes up in the profile of the one that got the keys.
-    const profile = agentsProfile({ app: app.name })
-    const inProfile = profile ? await windowsInProfile({
+    const inProfile = profile && profiles.length > 1 ? await windowsInProfile({
       use,
       profile,
+      profiles,
       windows: before,
     }) : before
 
     if (profile && !inProfile.length) {
-      return profile.noWindow
+      return TOLD.profileClosed(profile)
     }
 
     await pressForWindow({
@@ -680,13 +706,6 @@ export function createComputerService({
         args: { select: app.pid },
         isHidden: !windows.some(({ is_on_screen: isShown }) => isShown),
       }
-    }
-
-    // KEEP: A browser that starts opens a window in the profile its owner used last.
-    const profile = agentsProfile({ app: app.name })
-
-    if (profile) {
-      return { problem: profile.noWindow }
     }
 
     return {
@@ -855,6 +874,7 @@ export function createComputerService({
     use,
     args: {
       titled,
+      profile,
       size,
     },
   }: {
@@ -883,7 +903,10 @@ export function createComputerService({
     if (typeof titled !== 'string') {
       const problem = await inTurn({
         key: app.pid,
-        run: () => openWindow({ use }),
+        run: () => openWindow({
+          use,
+          named: typeof profile === 'string' ? profile : undefined,
+        }),
       })
 
       if (problem === undefined) {
@@ -961,23 +984,6 @@ export function createComputerService({
     })
 
     return isStillThere || namesNoPageYet
-  }
-
-  // KEEP: A window an agent named, or opened before its owner chose, may be in another profile. The title comes from the window itself: in the list a page's title with a quote in it can end the row early and so name another profile.
-  const closedProfile = async ({ use }: { use: Use }): Promise<string | undefined> => {
-    const profile = agentsProfile({ app: use.app?.name ?? '' })
-
-    if (!profile || use.window === undefined) {
-      return undefined
-    }
-
-    const inIt = await windowsInProfile({
-      use,
-      profile,
-      windows: [use.window],
-    })
-
-    return inIt.length ? undefined : profile.notShown
   }
 
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
@@ -1779,14 +1785,6 @@ export function createComputerService({
       return answer({ text: isShut })
     }
 
-    // KEEP: A key needs no row, so it could reach a window nobody has looked at yet.
-    const isUnseen = steps.length > 0 && !use.rows.length
-    const otherProfile = isUnseen ? await closedProfile({ use }) : undefined
-
-    if (otherProfile) {
-      return answer({ text: otherProfile })
-    }
-
     if (goesToClosedSite({ steps })) {
       return answer({ text: TOLD.closedSite })
     }
@@ -2057,7 +2055,7 @@ export function createComputerService({
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app
       ? undefined
-      : await closedProfile({ use }) ?? closedBecause({ use })
+      : closedBecause({ use })
 
     if (!use.closed && args.stop !== true && await sharesTabBar({ use })) {
       use.closed = TOLD.sharesTabBar
@@ -2958,15 +2956,9 @@ export function createComputerService({
       before: SettingsDocument
       after: SettingsDocument
     }): void {
-      const reachChanged = !isDeepStrictEqual(
-        [
-          before.global.neverOpen,
-          before.global.agentProfiles,
-        ],
-        [
-          after.global.neverOpen,
-          after.global.agentProfiles,
-        ],
+      const newList = !isDeepStrictEqual(
+        before.global.neverOpen,
+        after.global.neverOpen,
       )
 
       for (const use of uses.values()) {
@@ -2976,7 +2968,7 @@ export function createComputerService({
           yeses.delete(keyOf(use))
         }
 
-        if (switchedOff && use.phase !== 'stopped' || reachChanged && isLive({ use })) {
+        if (switchedOff && use.phase !== 'stopped' || newList && isLive({ use })) {
           letGo({ use })
         }
       }
