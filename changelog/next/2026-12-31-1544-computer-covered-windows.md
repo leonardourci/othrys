@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Nothing.
+- A look says when nobody can see the window. Its page may then be empty or old, so ask the owner to leave a bit of it free.
 
 ## Internal
 

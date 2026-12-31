@@ -1611,7 +1611,7 @@ export function createComputerService({
     use: Use
     window: number
   }): Promise<boolean> => {
-    if (!use.app || !ownWindows.get(keyOf(use))?.has(window)) {
+    if (!use.app) {
       return true
     }
 
@@ -1647,6 +1647,12 @@ export function createComputerService({
       screens,
     })) {
       return true
+    }
+
+    const agentOpenedIt = ownWindows.get(keyOf(use))?.has(window) === true
+
+    if (!agentOpenedIt) {
+      return false
     }
 
     const spot = spotBehindCorner({
