@@ -1,5 +1,8 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { queueSpend } from '#accounts/usage.service.ts'
 import { transcriptPath } from '#agents/claude.ts'
 import type { AgentSession } from './agents.ts'
 
@@ -84,3 +87,49 @@ export async function appendToolCalls({
     ]),
   })
 }
+
+type SpendJob = Parameters<typeof queueSpend>[0]['jobs'][number]
+
+export function queueTranscript({
+  records,
+  ...job
+}: Partial<SpendJob> & {
+  titan: string
+  records: unknown[]
+}): string {
+  const transcript = join(
+    mkdtempSync(join(
+      tmpdir(),
+      'ledger-transcript-',
+    )),
+    'session.jsonl',
+  )
+  writeFileSync(
+    transcript,
+    records.map(record => `${JSON.stringify(record)}\n`).join(''),
+  )
+  queueSpend({
+    jobs: [
+      {
+        session: transcript,
+        provider: 'claude-code',
+        transcriptPath: transcript,
+        ...job,
+      },
+    ],
+  })
+
+  return transcript
+}
+
+export const outputTokens = ({ output }: { output: number }) => ({
+  type: 'assistant',
+  timestamp: new Date().toISOString(),
+  message: {
+    id: `msg_${randomUUID()}`,
+    model: 'claude-test',
+    role: 'assistant',
+    content: [],
+    usage: { output_tokens: output },
+  },
+})

@@ -26,7 +26,11 @@ export interface Drawing {
   name: string
   title: string
   description?: string
-  versions: (DrawingVersion & { at: string })[]
+  versions: (DrawingVersion & {
+    at: string
+    // KEEP: versions saved before 2026-12-31 do not say who put them up.
+    by?: string
+  })[]
   // KEEP: The newest version the owner looked at, or that was there when they last wrote on the task.
   seen?: number
 }

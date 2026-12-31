@@ -36,7 +36,7 @@ const NONE: Tokens = {
 
 const KINDS = Object.keys(NONE) as (keyof Tokens)[]
 
-const sum = ({ tokens }: { tokens: Tokens }) => KINDS.reduce(
+export const sumTokens = ({ tokens }: { tokens: Tokens }) => KINDS.reduce(
   (
     total,
     kind,
@@ -134,7 +134,7 @@ function codexRow({
     cacheWrite: 0,
   }
   const before = cursor.total ?? NONE
-  const restarted = sum({ tokens: total }) < sum({ tokens: before })
+  const restarted = sumTokens({ tokens: total }) < sumTokens({ tokens: before })
   cursor.total = total
 
   return {
@@ -175,23 +175,74 @@ const ROWS = {
   agent: () => undefined,
 }
 
+const COMPUTER_SERVER = 'computer'
+
+function claudeControlsComputer({ record }: { record: Record<string, unknown> }): boolean {
+  const { content } = object({ value: record.message })
+  const blocks = record.type === 'assistant' && Array.isArray(content) ? content : []
+
+  return blocks.map(block => object({ value: block })).some(({
+    type,
+    name,
+  }) => type === 'tool_use' && String(name).startsWith(`mcp__${COMPUTER_SERVER}__`))
+}
+
+function codexControlsComputer({ record }: { record: Record<string, unknown> }): boolean {
+  const payload = object({ value: record.payload })
+  const item = object({ value: payload.item })
+
+  if (payload.type === 'item_completed' && item.type === 'McpToolCall') {
+    return item.server === COMPUTER_SERVER
+  }
+
+  // KEEP: Codex sessions begun before its paginated history write this record instead.
+  return payload.type === 'mcp_tool_call_end' && object({ value: payload.invocation }).server === COMPUTER_SERVER
+}
+
+const CONTROLS_COMPUTER = {
+  claude: claudeControlsComputer,
+  codex: codexControlsComputer,
+  pi: () => false,
+  agent: () => false,
+}
+
+export interface SpendRead {
+  rows: SpendRow[]
+  cursor: SpendCursor
+  computerAt?: string
+}
+
 const CHUNK_BYTES = 1024 * 1024
+
+function writtenAfter({
+  record,
+  time,
+}: {
+  record: unknown
+  time: string
+}): boolean {
+  const { timestamp } = object({ value: record })
+
+  return typeof timestamp === 'string' && Date.parse(timestamp) > Date.parse(time)
+}
 
 export function readSpend({
   provider,
   path,
   cursor,
+  until,
 }: {
   provider: string
   path: string
   cursor?: SpendCursor
-}): {
-  rows: SpendRow[]
-  cursor: SpendCursor
-} | undefined {
-  const row = ROWS[harnessOf({ provider })]
+  until?: string
+}): SpendRead | undefined {
+  const harness = harnessOf({ provider })
+  const row = ROWS[harness]
+  const controlsComputer = CONTROLS_COMPUTER[harness]
   const rows: SpendRow[] = []
   let next: SpendCursor | undefined
+  let computerAt: string | undefined
 
   for (;;) {
     const tail = readTranscript({
@@ -207,6 +258,7 @@ export function readSpend({
       return next && {
         rows,
         cursor: next,
+        computerAt,
       }
     }
 
@@ -218,13 +270,35 @@ export function readSpend({
       identity: tail.identity,
     }
 
-    for (const { record } of tail.lines) {
+    for (const {
+      pos,
+      record,
+    } of tail.lines) {
+      if (until !== undefined && writtenAfter({
+        record,
+        time: until,
+      })) {
+        next.pos = pos
+
+        return {
+          rows,
+          cursor: next,
+          computerAt,
+        }
+      }
+
+      const fields = object({ value: record })
+
+      if (typeof fields.timestamp === 'string' && controlsComputer({ record: fields })) {
+        computerAt = fields.timestamp
+      }
+
       const found = row({
-        record: object({ value: record }),
+        record: fields,
         cursor: next,
       })
 
-      if (found && sum({ tokens: found.tokens })) {
+      if (found && sumTokens({ tokens: found.tokens })) {
         rows.push(found)
       }
     }
@@ -236,6 +310,7 @@ export function readSpend({
       return {
         rows,
         cursor: next,
+        computerAt,
       }
     }
   }

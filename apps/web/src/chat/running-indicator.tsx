@@ -4,6 +4,7 @@ import type { TitanState } from '#store/model.ts'
 import { knownCards } from '#tasks/select.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { QueuedUpdate } from '#titan/wakes.ts'
+import { Chip } from '#web-shared/ui/chip.tsx'
 import { LiveLabel } from '#web-shared/ui/live-label.tsx'
 import { Tooltip,TooltipPanel,TooltipSection } from '#web-shared/ui/tooltip.tsx'
 import { useEffect,useState,type ReactNode } from 'react'
@@ -21,7 +22,6 @@ export function Running({
   waiting,
   state,
   children,
-  aside,
 }: {
   since: string | null
   running: boolean
@@ -32,7 +32,6 @@ export function Running({
   waiting: QueuedUpdate[]
   state: TitanState
   children?: ReactNode
-  aside?: ReactNode
 }) {
   const [
     now,
@@ -65,7 +64,6 @@ export function Running({
   })
   const cards = knownCards({ state })
   const color = statusColor({ status })
-  const labelFit = running ? 'shrink-0 whitespace-nowrap' : 'min-w-0 break-words'
   const queueCount = `+${reading.length + waiting.length}`
 
   if (!label && !words) {
@@ -81,33 +79,34 @@ export function Running({
       })}` : undefined}
     >
       <div
-        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running flex-wrap items-center gap-x-2 gap-y-1 rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:bg-(--chat-ground) in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
+        className="chat-running absolute bottom-1.5 left-4 z-3 flex max-w-running min-w-0 flex-nowrap items-center gap-2 overflow-hidden rounded-card bg-surface py-0.5 pr-2 pl-0 text-meta whitespace-nowrap text-muted tabular-nums in-[.chat-frame]:static in-[.chat-frame]:mx-(--chat-inset) in-[.chat-frame]:max-w-running-chat in-[.chat-frame]:flex-none in-[.chat-frame]:bg-(--chat-ground) in-[.chat-frame]:px-0 in-[.chat-frame]:py-1 [&_.working-dots_i]:size-1.25"
       >
         <span
-          className="chat-running-status inline-flex max-w-full min-w-0 items-center gap-2 [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
+          className={`chat-running-status ${color} inline-flex max-w-full min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden [&>*]:min-w-0 [&>*]:truncate [&>.action-bubble]:flex-initial [&>.working-animation]:shrink-0 [&>.working-time]:shrink-0 max-phone:[&>:not(.working-animation)]:px-1.5`}
         >
-          {running && <span className={`inline-flex ${color}`}><WorkingDots /></span>}
+          {running && <span className={`working-animation inline-flex ${color}`}><WorkingDots /></span>}
           {running && since && (
-            <span aria-hidden="true">{duration({
+            <Chip className="working-time" aria-hidden="true">{duration({
               ms: Math.max(
                 0,
                 now - Date.parse(since),
               ),
             })}
-            </span>
+            </Chip>
           )}
           {label && (
-            <span
-              className={`chat-status-label ${labelFit} ${color}`}
+            <Chip
+              className="chat-status-label shrink-0 text-inherit!"
               role="status"
               aria-label={labelName}
               data-status={label}
             >{label}
-            </span>
+            </Chip>
           )}
           {children}
           {words && (
             <Tooltip
+              asChild
               content={(
                 <TooltipPanel>
                   {[
@@ -132,7 +131,7 @@ export function Running({
                 </TooltipPanel>
               )}
             >
-              <span tabIndex={0}>
+              <Chip className="queue-count shrink-0" tabIndex={0}>
                 <span className="max-phone:sr-only">
                   <LiveLabel
                     value={words}
@@ -141,11 +140,10 @@ export function Running({
                   />
                 </span>
                 <span className="hidden max-phone:inline" aria-hidden="true">{queueCount}</span>
-              </span>
+              </Chip>
             </Tooltip>
           )}
         </span>
-        {aside && <span className="chat-running-aside ml-auto min-w-0 grow basis-0 truncate text-right">{aside}</span>}
       </div>
     </Tooltip>
   )

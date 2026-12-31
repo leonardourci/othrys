@@ -278,6 +278,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                 const scope = after.cards[owner] ? owner : TITAN_CARD
                 const job = spendJob({
                   event,
+                  state: after,
                   session,
                   titan: id,
                   card: scope === TITAN_CARD ? undefined : after.cards[scope],

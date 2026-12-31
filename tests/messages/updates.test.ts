@@ -159,6 +159,58 @@ test(
   },
 )
 
+test(
+  'Titan can process a report after closing its card, together with the report of an open one',
+  async () => {
+    const titan = await othrys.titan()
+    const { session } = await turn({
+      titan,
+      text: 'Watch both imports.',
+    })
+    const ids: string[] = []
+
+    for (const key of [
+      'closed',
+      'open',
+    ]) {
+      await titan.startTask({ key })
+      await workerLine({
+        titan,
+        key,
+        line: `done: Import ${key}`,
+      })
+      ids.push(idOf({
+        text: await reportWake({
+          session,
+          report: `Import ${key}`,
+        }),
+        report: `Import ${key}`,
+      })!)
+      await idle({ titan })
+    }
+
+    await titan.as({ session }).run({
+      args: [
+        'outcome',
+        'closed',
+        'done',
+      ],
+    })
+    const run = await agentCli({
+      titan,
+      session,
+      args: [
+        'titan',
+        'processed',
+        ...ids,
+      ],
+    })
+
+    expect(run.output).toMatchObject({ processed: [ids[1]] })
+    expect(notes({ titan }).filter(note => ids.includes(note.id))).toEqual([])
+  },
+)
+
 test.each([
   {
     how: 'replaced by a new file',
