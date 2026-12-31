@@ -2,13 +2,14 @@
 // Holds: which steps an agent may send on its own and which are the owner's, told by what the window lists, asked at the address Othrys gives the agent.
 import { afterEach, beforeAll, expect, test } from 'vitest'
 import { agentsAtWork, fakeDriver, type askComputer } from '../setup/computer.ts'
-import { startOthrys } from '../setup/othrys.ts'
+import { startOthrys, type Othrys } from '../setup/othrys.ts'
 
 const driver = fakeDriver()
 let computer: ReturnType<typeof askComputer>
+let othrys: Othrys
 
 beforeAll(async () => {
-  const othrys = await startOthrys()
+  othrys = await startOthrys()
   const titan = await othrys.titan()
   const agents = agentsAtWork({
     othrys,
@@ -51,13 +52,37 @@ const show = async ({
   return computer.look(how)
 }
 
+const SENT = 'sent'
+const REFUSED = {
+  owners: 'needs the owner\'s own words',
+  twice: 'A double click presses',
+  secret: 'is the owner\'s to fill in',
+  unknown: 'lists no such control',
+  doubtful: 'only looks like a row',
+  key: 'presses whatever the window has in focus',
+  caret: 'cannot tell where this text would go',
+  front: 'need the window in front',
+  unreadable: 'Write each step as in the schema',
+}
+
+// KEEP: Why nothing was sent, since a look that failed before would refuse every step too.
 const sent = async ({ actions }: { actions: unknown[] }) => {
   const before = driver.steps().length
-  const { isError } = await computer.act({ actions })
-  const steps = driver.steps().length - before
-  expect(steps).toBe(isError ? 0 : actions.length)
+  const {
+    isError,
+    text,
+  } = await computer.act({ actions })
+  expect(driver.steps().length - before).toBe(isError ? 0 : actions.length)
 
-  return steps > 0
+  if (!isError) {
+    return SENT
+  }
+
+  const [why = text] = Object.entries(REFUSED).find(([
+    , words,
+  ]) => text.includes(words)) ?? []
+
+  return why
 }
 
 const pressesSent = async ({ labels }: { labels: string[] }) => {
@@ -76,7 +101,13 @@ const pressesSent = async ({ labels }: { labels: string[] }) => {
     index,
     label,
   ] of labels.entries()) {
-    if (await sent({ actions: [{ click: { row: index + 2 } }] })) {
+    const outcome = await sent({ actions: [{ click: { row: index + 2 } }] })
+    expect([
+      SENT,
+      'owners',
+    ]).toContain(outcome)
+
+    if (outcome === SENT) {
       passed.push(label)
     }
   }
@@ -101,24 +132,24 @@ const ENTER = { key: 'enter' }
 const INSERT = { insert: 'some words' }
 
 const THE_OWNERS = `
-Pay now|Pay|Pay R$ 129,90|Confirm and pay|Buy|Buy now|Buy with 1-Click|Place your order|Place order|Complete purchase|Complete order|Submit order|Proceed to checkout|Check out|Checkout|Book now|Reserve|Donate|Transfer|Transfer money|Place bid|Upgrade|Upgrade plan|Upgrade to Pro|Make payment|Confirm payment|Add payment|Purchase
-Pagar|Pagar agora|Pagar com Pix|Pix|Efetuar pagamento|Confirmar pagamento|Comprar|Comprar agora|Fazer pedido|Finalizar pedido|Finalizar compra|Concluir compra|Fechar pedido|Reservar|Reservar agora|Doar|Transferir|Agendar
-Send|Send now|Send message|Send invite|Send email|Submit|Submit review|Submit for review|Post|Post reply|Publish|Publish now|Tweet|Comment|Reply|Reply all|Share|Share now|Invite|Invite people|Yes, send it
-Enviar|Enviar mensagem|Enviar agora|Publicar|Postar|Convidar|Comentar|Responder|Responder a todos|Compartilhar|Mandar
-Delete|Delete conversation|Delete account|Delete forever|Delete repository|Delete event|Move to Trash|Move to Bin|Empty Trash|Empty Bin|Erase|Erase All Content and Settings|Remove|Remove from chat|Discard|Discard draft|Uninstall|Reset|Reset settings|Deactivate|Deactivate account|Force Quit|Clear all|Clear history|Clear browsing data|Close account|Cancel subscription|Cancel my subscription|Cancel booking|Cancel plan|Yes, delete it
-Excluir|Excluir conversa|Excluir conta|Apagar|Apagar para todos|Deletar|Remover|Descartar|Desinstalar|Redefinir|Mover para a Lixeira|Mover para o Lixo|Esvaziar Lixeira|Encerrar conta|Cancelar assinatura|Limpar histórico|Limpar tudo|Limpar dados
+Pay now|Pay|Pay R$ 129,90|Confirm and pay|Buy|Buy now|Buy with 1-Click|Place your order|Place order|Complete purchase|Complete order|Submit order|Proceed to checkout|Check out|Checkout|Book now|Reserve|Donate|Transfer|Transfer money|Place bid|Upgrade|Upgrade plan|Upgrade to Pro|Make payment|Confirm payment|Add payment|Purchase|Renew|Renew now|Withdraw|Add funds|Top up
+Pagar|Pagar agora|Pagar com Pix|Pix|Efetuar pagamento|Confirmar pagamento|Comprar|Comprar agora|Fazer pedido|Finalizar pedido|Finalizar compra|Concluir compra|Fechar pedido|Reservar|Reservar agora|Doar|Transferir|Agendar|Renovar|Sacar|Recarregar
+Send|Send now|Send message|Send invite|Send email|Submit|Submit review|Submit for review|Post|Post reply|Publish|Publish now|Tweet|Comment|Reply|Reply all|Share|Share now|Invite|Invite people|Yes, send it|Apply now|Apply for this job|Schedule send|Close issue|Create pull request
+Enviar|Enviar mensagem|Enviar agora|Publicar|Postar|Convidar|Comentar|Responder|Responder a todos|Compartilhar|Mandar|Candidatar-se
+Delete|Delete conversation|Delete account|Delete forever|Delete repository|Delete event|Move to Trash|Move to Bin|Empty Trash|Empty Bin|Erase|Erase All Content and Settings|Remove|Remove from chat|Discard|Discard draft|Uninstall|Reset|Reset settings|Deactivate|Deactivate account|Force Quit|Clear all|Clear history|Clear browsing data|Close account|Cancel subscription|Cancel my subscription|Cancel booking|Cancel plan|Yes, delete it|Block|Block user|Leave group|Revoke access|Unsubscribe
+Excluir|Excluir conversa|Excluir conta|Apagar|Apagar para todos|Deletar|Remover|Descartar|Desinstalar|Redefinir|Mover para a Lixeira|Mover para o Lixo|Esvaziar Lixeira|Encerrar conta|Cancelar assinatura|Limpar histórico|Limpar tudo|Limpar dados|Bloquear|Sair do grupo|Revogar acesso
 Sign up|Create account|Create an account|Create your account|Register|Join|Join now|Join meeting|Subscribe|Continue with Google|Continue with Apple|Start free trial|Start my trial|Try it free
-Criar conta|Criar uma conta|Cadastrar|Cadastre-se|Inscrever-se|Inscreva-se|Registrar|Participar|Entrar com Google|Continuar com Google|Iniciar teste grátis|Começar grátis
-Accept|Accept all|Accept invitation|I accept|Agree|I agree|I agree to the Terms|Agree and continue|I consent|Allow|Allow access|Authorize|Authorize app|Confirm|Confirm booking|Confirm email|Merge pull request|Squash and merge|Confirm merge
-Aceitar|Aceito|Aceitar todos|Eu aceito|Concordo|Concordar e continuar|Li e aceito os termos|Permitir|Autorizar|Confirmar|Confirmar reserva|Sim, confirmar
+Criar conta|Criar uma conta|Cadastrar|Cadastre-se|Inscrever-se|Inscreva-se|Registrar|Participar|Entrar com Google|Continuar com Google|Iniciar teste grátis|Começar grátis|Assinar|Assinar agora|Assine já
+Accept|Accept all|Accept invitation|I accept|Agree|I agree|I agree to the Terms|Agree and continue|I consent|Allow|Allow access|Authorize|Authorize app|Confirm|Confirm booking|Confirm email|Merge pull request|Squash and merge|Confirm merge|Approve|Let it go on|Give it back
+Aceitar|Aceito|Aceitar todos|Eu aceito|Concordo|Concordar e continuar|Li e aceito os termos|Permitir|Autorizar|Confirmar|Confirmar reserva|Sim, confirmar|Aprovar
 `.trim().split(/[|\n]/)
 
 const FREE = `
 Back|Forward|Reload|Home|Next|Previous|Close|Cancel|Done|OK|Open|Save|Save as draft|Save changes|Edit|Copy|Paste|Undo|Redo|New|New Tab|New Note|New Folder|New message|New event|New issue|Compose|Search|Find|Filter|Sort|Sort by|Sort order|View|View all|View details|View order|View cart|See more|Show more|Show less|Read more|Learn more|More options|Menu|Help|Settings|Preferences|Profile|Notifications|Downloads|Bookmarks|History|Today|Week|Month|Zoom in|Zoom out|Play|Pause|Mute|Full screen|Captions|Watch later|Library|Shorts|Trending|Subscriptions|Playlists
-Order by date|Order history|Order details|Your orders|Orders|Track order|Track package|Payment methods|Payment settings|Payments|Purchases|Shopping cart|Add to cart|Add to basket|Continue shopping|Product details|Reviews|Best sellers|Checkbox
+Order by date|Order history|Order details|Your orders|Orders|Renewals|Track order|Track package|Payment methods|Payment settings|Payments|Purchases|Shopping cart|Add to cart|Add to basket|Continue shopping|Product details|Reviews|Best sellers|Checkbox
 Inbox|Starred|Snoozed|Sent|Drafts|Spam|Archive|Mark as read|Mark as unread|Attach files|Senders|Sender|Blog post|Posts|Comments|Comments (12)|3 replies|Shared with me|Sharing settings|Pull requests|Issues|Actions|Insights|Code|Branches|Commits|Files changed|Checks|Members
-Reject all|Reject|Decline|Dismiss|Not now|Skip|No thanks|Maybe later|Accept all cookies|Cookie settings|Manage cookies|Remove filter|Clear filters|Reset filters|Send feedback|Clear formatting|Clear search|Pin chat|Unpin|Forgot password?|Show password|Pinned
-Voltar|Avançar|Próximo|Anterior|Fechar|Cancelar|Concluído|Abrir|Salvar|Salvar rascunho|Editar|Copiar|Colar|Desfazer|Nova nota|Nova mensagem|Buscar|Pesquisar|Filtrar|Ordenar por|Ver mais|Ver detalhes|Ver pedido|Mostrar mais|Ajuda|Configurações|Meus pedidos|Pedidos|Compras|Histórico de compras|Detalhes do pedido|Formas de pagamento|Adicionar ao carrinho|Continuar|Caixa de entrada|Rascunhos|Enviados|Lixeira|Recusar|Agora não|Aceitar cookies|Limpar filtros|Limpar busca|Comentários|Respostas|Reproduzir|Pausar|Tela cheia
+Reject all|Reject|Decline|Dismiss|Not now|Skip|No thanks|Maybe later|Accept all cookies|Cookie settings|Manage cookies|Remove filter|Clear filters|Reset filters|Send feedback|Clear formatting|Block quote|Blocked|Leave feedback|Apply|Apply filters|Schedule|Clear search|Pin chat|Unpin|Forgot password?|Show password|Pinned
+Voltar|Avançar|Próximo|Anterior|Fechar|Cancelar|Concluído|Abrir|Salvar|Salvar rascunho|Editar|Copiar|Colar|Desfazer|Nova nota|Nova mensagem|Buscar|Pesquisar|Filtrar|Ordenar por|Ver mais|Ver detalhes|Ver pedido|Mostrar mais|Ajuda|Configurações|Meus pedidos|Pedidos|Compras|Histórico de compras|Detalhes do pedido|Formas de pagamento|Adicionar ao carrinho|Continuar|Caixa de entrada|Rascunhos|Enviados|Lixeira|Recusar|Agora não|Aceitar cookies|Limpar filtros|Limpar busca|Comentários|Bloqueados|Aprovados|Assinaturas|Respostas|Reproduzir|Pausar|Tela cheia
 Process Name|CPU|Memory|Energy|Disk|Network|Force|General|Appearance|Displays|Sound|Battery|Wi-Fi|Bluetooth|About|Software Update|Storage|Wallpaper
 `.trim().split(/[|\n]/)
 
@@ -147,10 +178,24 @@ test(
         '- [4] AXButton',
         '- [5] AXCheckBox "I agree to the Terms" = "0"',
         '- [6] AXPopUpButton "Action" = "Archive"',
+        '- [7] AXImage',
+        '- [8] AXGroup',
+        '- [9] AXCell',
+        '- [10] AXTextField',
       ],
     })
-    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe(false)
-    await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe(false)
+
+    for (const row of [
+      4,
+      7,
+      8,
+      9,
+    ]) {
+      await expect(sent({ actions: [click({ row })] })).resolves.toBe('owners')
+    }
+
+    await expect(sent({ actions: [click({ row: 10 })] })).resolves.toBe(SENT)
+    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe('owners')
     await expect(sent({
       actions: [
         {
@@ -160,7 +205,7 @@ test(
           },
         },
       ],
-    })).resolves.toBe(false)
+    })).resolves.toBe('owners')
     await expect(sent({
       actions: [
         {
@@ -170,8 +215,8 @@ test(
           },
         },
       ],
-    })).resolves.toBe(false)
-    await expect(sent({ actions: [click({ row: 3 })] })).resolves.toBe(true)
+    })).resolves.toBe('owners')
+    await expect(sent({ actions: [click({ row: 3 })] })).resolves.toBe(SENT)
   },
 )
 
@@ -187,10 +232,10 @@ test(
         '- [5] AXButton "Edit"',
       ],
     })
-    await expect(sent({ actions: [{ click: { name: 'Cancel' } }] })).resolves.toBe(false)
-    await expect(sent({ actions: [{ click: { name: 'Edit' } }] })).resolves.toBe(false)
-    await expect(sent({ actions: [{ click: { name: 'Nex' } }] })).resolves.toBe(false)
-    await expect(sent({ actions: [{ click: { name: 'Next' } }] })).resolves.toBe(true)
+    await expect(sent({ actions: [{ click: { name: 'Cancel' } }] })).resolves.toBe('unknown')
+    await expect(sent({ actions: [{ click: { name: 'Edit' } }] })).resolves.toBe('unknown')
+    await expect(sent({ actions: [{ click: { name: 'Nex' } }] })).resolves.toBe('unknown')
+    await expect(sent({ actions: [{ click: { name: 'Next' } }] })).resolves.toBe(SENT)
     expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 3 } })
   },
 )
@@ -209,26 +254,46 @@ test(
       60,
     ]
 
-    for (const action of [
-      { click: { point } },
-      { double_click: { point } },
-      { right_click: { point } },
-      {
-        type: {
-          point,
-          value: 'words',
+    const steps: [string, unknown][] = [
+      [
+        'owners',
+        { click: { point } },
+      ],
+      [
+        'twice',
+        { double_click: { point } },
+      ],
+      [
+        'owners',
+        { right_click: { point } },
+      ],
+      [
+        'unknown',
+        {
+          type: {
+            point,
+            value: 'words',
+          },
         },
-      },
-      {
-        drag: [
-          40,
-          60,
-          80,
-          60,
-        ],
-      },
-    ]) {
-      await expect(sent({ actions: [action] })).resolves.toBe(false)
+      ],
+      [
+        'owners',
+        {
+          drag: [
+            40,
+            60,
+            80,
+            60,
+          ],
+        },
+      ],
+    ]
+
+    for (const [
+      why,
+      action,
+    ] of steps) {
+      await expect(sent({ actions: [action] })).resolves.toBe(why)
     }
   },
 )
@@ -246,34 +311,109 @@ test(
       ],
     })
 
-    for (const actions of [
-      [ENTER],
-      [{ key: 'return' }],
-      [{ key: 'Return' }],
+    const refused: [string, unknown[]][] = [
       [
-        { key: 'tab' },
-        { key: 'tab' },
-        { key: 'space' },
-      ],
-      [{ key: 'delete' }],
-      [{ key: 'backspace' }],
-      [
-        type({ row: 3 }),
-        ENTER,
+        'key',
+        [ENTER],
       ],
       [
-        type({
-          row: 3,
-          value: 'Ada\n',
-        }),
+        'key',
+        [{ key: 'return' }],
       ],
       [
-        type({ row: 2 }),
-        { key: 'tab' },
-        ENTER,
+        'key',
+        [{ key: 'Return' }],
       ],
-    ]) {
-      await expect(sent({ actions })).resolves.toBe(false)
+      [
+        'key',
+        [
+          { key: 'tab' },
+          { key: 'tab' },
+          { key: 'space' },
+        ],
+      ],
+      [
+        'owners',
+        [{ key: 'delete' }],
+      ],
+      [
+        'owners',
+        [{ key: 'backspace' }],
+      ],
+      [
+        'key',
+        [
+          type({ row: 3 }),
+          ENTER,
+        ],
+      ],
+      [
+        'key',
+        [
+          type({
+            row: 3,
+            value: 'Ada\n',
+          }),
+        ],
+      ],
+      [
+        'key',
+        [
+          type({ row: 2 }),
+          { key: 'tab' },
+          ENTER,
+        ],
+      ],
+      [
+        'key',
+        [
+          { shortcut: 'find' },
+          ENTER,
+        ],
+      ],
+      [
+        'caret',
+        [
+          click({ row: 3 }),
+          { shortcut: 'find' },
+          INSERT,
+        ],
+      ],
+      [
+        'key',
+        [
+          {
+            set: {
+              row: 2,
+              value: 'soup',
+            },
+          },
+          ENTER,
+        ],
+      ],
+      [
+        'owners',
+        [
+          click({ row: 3 }),
+          { key: 'escape' },
+          { key: 'delete' },
+        ],
+      ],
+      [
+        'caret',
+        [
+          type({ row: 2 }),
+          ENTER,
+          INSERT,
+        ],
+      ],
+    ]
+
+    for (const [
+      why,
+      actions,
+    ] of refused) {
+      await expect(sent({ actions })).resolves.toBe(why)
     }
 
     for (const actions of [
@@ -297,8 +437,88 @@ test(
         { key: 'tab' },
       ],
     ]) {
-      await expect(sent({ actions })).resolves.toBe(true)
+      await expect(sent({ actions })).resolves.toBe(SENT)
     }
+  },
+)
+
+test(
+  'Enter is free in a search and in the browser’s address field, and in no other field of one line',
+  async () => {
+    const fields = {
+      [SENT]: [
+        'Search',
+        'Search products',
+        'Pesquisar',
+        'Buscar no site',
+        'Find',
+      ],
+      key: [
+        'Email address',
+        'Shipping address',
+        'Endereço de entrega',
+        'Find a friend',
+        'Research topic',
+      ],
+    }
+
+    for (const [
+      outcome,
+      labels,
+    ] of Object.entries(fields)) {
+      for (const label of labels) {
+        await show({
+          rows: [
+            SHOP,
+            `- [2] AXTextField "${label}"`,
+          ],
+        })
+        await expect(sent({
+          actions: [
+            type({ row: 2 }),
+            ENTER,
+          ],
+        })).resolves.toBe(outcome)
+      }
+    }
+
+    await show({
+      rows: [
+        SHOP,
+        '- [2] AXSearchField',
+      ],
+    })
+    await expect(sent({
+      actions: [
+        type({ row: 2 }),
+        ENTER,
+      ],
+    })).resolves.toBe(SENT)
+  },
+)
+
+test(
+  'Enter sends in a page of Othrys, at any address this Othrys has, and in its app',
+  async () => {
+    const page = ({ address }: { address: string }) => [
+      `- [1] AXTextField "Address and search bar" = "${address}"`,
+      '- [2] AXTextArea "Message"',
+    ]
+    const send = {
+      actions: [
+        type({ row: 2 }),
+        ENTER,
+      ],
+    }
+    await show({ rows: page({ address: `127.0.0.1:${othrys.port()}/t/default` }) })
+    await expect(sent(send)).resolves.toBe('owners')
+    await show({ rows: page({ address: 'http://localhost:1/notes' }) })
+    await expect(sent(send)).resolves.toBe(SENT)
+    await show({
+      app: 'Othrys',
+      rows: ['- [2] AXTextArea "Message"'],
+    })
+    await expect(sent(send)).resolves.toBe('owners')
   },
 )
 
@@ -318,7 +538,7 @@ test(
         type({ row: 2 }),
         ENTER,
       ],
-    })).resolves.toBe(false)
+    })).resolves.toBe('owners')
 
     await show({
       app: 'Slack',
@@ -331,8 +551,8 @@ test(
           value: 'one\ntwo',
         }),
       ],
-    })).resolves.toBe(false)
-    await expect(sent({ actions: [type({ row: 1 })] })).resolves.toBe(true)
+    })).resolves.toBe('owners')
+    await expect(sent({ actions: [type({ row: 1 })] })).resolves.toBe(SENT)
   },
 )
 
@@ -352,24 +572,53 @@ test(
       ],
     })
 
-    for (const actions of [
-      [type({ row: 3 })],
-      [click({ row: 3 })],
+    const refused: [string, unknown[]][] = [
       [
-        click({ row: 3 }),
-        INSERT,
+        'secret',
+        [type({ row: 3 })],
       ],
-      [INSERT],
       [
-        click({ row: 2 }),
-        { key: 'tab' },
-        INSERT,
+        'secret',
+        [click({ row: 3 })],
       ],
-      [type({ row: 4 })],
-      [type({ row: 5 })],
-      [type({ row: 8 })],
-    ]) {
-      await expect(sent({ actions })).resolves.toBe(false)
+      [
+        'secret',
+        [
+          click({ row: 3 }),
+          INSERT,
+        ],
+      ],
+      [
+        'caret',
+        [INSERT],
+      ],
+      [
+        'caret',
+        [
+          click({ row: 2 }),
+          { key: 'tab' },
+          INSERT,
+        ],
+      ],
+      [
+        'secret',
+        [type({ row: 4 })],
+      ],
+      [
+        'secret',
+        [type({ row: 5 })],
+      ],
+      [
+        'secret',
+        [type({ row: 8 })],
+      ],
+    ]
+
+    for (const [
+      why,
+      actions,
+    ] of refused) {
+      await expect(sent({ actions })).resolves.toBe(why)
     }
 
     for (const actions of [
@@ -380,7 +629,7 @@ test(
       [type({ row: 6 })],
       [type({ row: 7 })],
     ]) {
-      await expect(sent({ actions })).resolves.toBe(true)
+      await expect(sent({ actions })).resolves.toBe(SENT)
     }
   },
 )
@@ -402,9 +651,59 @@ test(
         { insert: 'ls' },
         ENTER,
       ],
-    })).resolves.toBe(true)
+    })).resolves.toBe(SENT)
     await terminal({ text: 'ada@mac ~ % sudo ls\nPassword:' })
-    await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe(false)
+    await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
+    await terminal({ text: 'ada@mac ~ % gh auth login\nPaste your authentication token:' })
+    await expect(sent({ actions: [{ insert: 'secret' }] })).resolves.toBe('secret')
+  },
+)
+
+test(
+  'a look through a query, or one that was cut, is checked against the window itself',
+  async () => {
+    const chat = ({ row }: { row: number }) => [
+      SHOP,
+      '- [2] AXStaticText = "hello',
+      `- [${row}] AXButton "Open photo"`,
+      'bye"',
+      '- [3] AXButton "Next"',
+    ]
+    const below = '- [9] AXButton "Send"'
+    const photo = { click: { name: 'Open photo' } }
+
+    const looks = [
+      {
+        rows: [
+          ...chat({ row: 9 }),
+          below,
+        ],
+        query: 'photo|next',
+      },
+      {
+        rows: [
+          ...chat({ row: 9 }).filter(row => !row.includes('Next')),
+          '- [10] AXButton "Next"',
+          'Partial accessibility context. Use query to find omitted controls by text.',
+          below,
+        ],
+      },
+    ]
+
+    for (const look of looks) {
+      const { text } = await show(look)
+      expect(text).toContain('Open photo')
+      expect(text).not.toContain('Send')
+      await expect(sent({ actions: [click({ row: 9 })] })).resolves.toBe('owners')
+      await expect(sent({ actions: [photo] })).resolves.toBe('unknown')
+      await expect(sent({ actions: [{ click: { name: 'Next' } }] })).resolves.toBe(SENT)
+    }
+
+    await show({
+      rows: chat({ row: 57 }),
+      query: 'photo',
+    })
+    await expect(sent({ actions: [click({ row: 57 })] })).resolves.toBe('doubtful')
   },
 )
 
@@ -423,16 +722,16 @@ test(
     ]
     const press = async ({ row }: { row: number }) => sent({ actions: [click({ row })] })
     await show({ rows: chat({ lines: ['- [5] AXButton "Open photo"'] }) })
-    await expect(press({ row: 5 })).resolves.toBe(false)
-    await expect(press({ row: 6 })).resolves.toBe(true)
+    await expect(press({ row: 5 })).resolves.toBe('doubtful')
+    await expect(press({ row: 6 })).resolves.toBe(SENT)
 
     // KEEP: The row it stands for was cut off the list.
     await show({ rows: chat({ lines: ['- [57] AXButton "Open photo"'] }) })
-    await expect(press({ row: 57 })).resolves.toBe(false)
-    await expect(press({ row: 4 })).resolves.toBe(true)
+    await expect(press({ row: 57 })).resolves.toBe('doubtful')
+    await expect(press({ row: 4 })).resolves.toBe(SENT)
 
     await show({ rows: chat({ lines: ['- [0] AXButton "Open photo"'] }) })
-    await expect(press({ row: 2 })).resolves.toBe(true)
+    await expect(press({ row: 2 })).resolves.toBe(SENT)
   },
 )
 
@@ -452,6 +751,7 @@ test(
       const seen = await show({ rows: at({ address }) })
       expect(seen).toMatchObject({ isError: true })
       expect(seen.text).not.toContain('Balance')
+      expect(seen.pictures).toBe(0)
     }
 
     const looks: { [how: string]: unknown }[] = [
@@ -473,6 +773,7 @@ test(
     })).resolves.toMatchObject({
       isError: false,
       text: expect.stringContaining('Balance'),
+      pictures: 1,
     })
     await expect(show({
       app: 'Firefox',
@@ -504,7 +805,8 @@ test(
         text: expect.stringContaining('[2] AXTextField "Address and search bar"'),
       })
       expect(seen.text).not.toContain('Balance')
-      await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe(false)
+      expect(seen.pictures).toBe(0)
+      await expect(sent({ actions: [click({ row: 4 })] })).resolves.toBe('unknown')
       await expect(sent({
         actions: [
           type({
@@ -513,8 +815,21 @@ test(
           }),
           ENTER,
         ],
-      })).resolves.toBe(true)
+      })).resolves.toBe(SENT)
     }
+  },
+)
+
+test(
+  'a step Othrys does not know is refused, and what the driver does not take is told in its words',
+  async () => {
+    await show({ rows: [SHOP] })
+    await expect(sent({ actions: [{ paste: 'words' }] })).resolves.toBe('unreadable')
+    await expect(sent({ actions: [{ shortcut: 'constructor' }] })).resolves.toContain('unsupported shortcut')
+    await expect(computer.look({ wait_ms: 'soon' })).resolves.toMatchObject({
+      isError: true,
+      text: 'The driver did not take this call: invalid type: string, expected u64',
+    })
   },
 )
 
@@ -542,7 +857,7 @@ test(
         ],
       },
     ]) {
-      await expect(sent({ actions: [action] })).resolves.toBe(false)
+      await expect(sent({ actions: [action] })).resolves.toBe('front')
     }
   },
 )
