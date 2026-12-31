@@ -521,7 +521,7 @@ test(
 test(
   'a control is the same however its name is written',
   async () => {
-    const controls: ({ row: string } & Partial<Record<'title' | 'description' | 'placeholder', string>>)[] = [
+    const controls: ({ row: string } & Partial<Record<'title' | 'description' | 'placeholder' | 'value', string>>)[] = [
       {
         row: 'AXButton "Say "hi" (now)"',
         title: 'Say "hi" (now)',
@@ -535,25 +535,27 @@ test(
         description: 'Next page',
       },
       {
-        row: 'AXButton [id=city placeholder="City"]',
-        placeholder: 'City',
+        row: 'AXComboBox [id=search placeholder="Search"]',
+        placeholder: 'Search',
+      },
+      {
+        row: 'AXComboBox = "piano" [id=search]',
+        placeholder: 'Search',
+        value: 'piano',
       },
     ]
     driver.write({
       name: 'elements',
       text: JSON.stringify(controls.map((
         {
-          title,
-          description,
-          placeholder,
+          row,
+          ...facts
         },
         index,
       ) => ({
         element_index: index + 2,
-        role: 'AXButton',
-        title,
-        description,
-        placeholder,
+        role: row.split(' ')[0],
+        ...facts,
       }))),
     })
 
