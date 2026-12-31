@@ -1,4 +1,4 @@
-import { methods, type ContentBlock, type SessionConfigOption, type SessionConfigSelectOption, type SessionNotification, type NewSessionResponse, type ToolCall } from '@agentclientprotocol/sdk'
+import { methods, type ContentBlock, type SessionConfigOption, type SessionConfigSelectOption, type SessionNotification, type McpServer, type NewSessionResponse, type ToolCall } from '@agentclientprotocol/sdk'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -120,6 +120,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
       spawned,
       outputSchema,
       toolScope,
+      mcpServer,
     }) {
       if (!commandAgent || commandAgent.transport !== 'acp') {
         throw new Error('An ACP agent needs its ACP command')
@@ -329,6 +330,21 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
         { once: true },
       )
 
+      const byAddress = rpc.initialized.agentCapabilities?.mcpCapabilities?.http
+      const mcpServers: McpServer[] = mcpServer && byAddress ? [
+        {
+          type: 'http',
+          name: mcpServer.name,
+          url: mcpServer.url,
+          headers: [
+            {
+              name: 'Authorization',
+              value: `Bearer ${env[mcpServer.keyVariable]}`,
+            },
+          ],
+        },
+      ] : []
+
       try {
         let session: Omit<NewSessionResponse, 'sessionId'>
 
@@ -338,7 +354,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
             {
               sessionId: nativeId,
               cwd,
-              mcpServers: [],
+              mcpServers,
             },
             acpRequestOptions(),
           )
@@ -354,7 +370,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
             methods.agent.session.new,
             {
               cwd,
-              mcpServers: [],
+              mcpServers,
             },
             acpRequestOptions(),
           )

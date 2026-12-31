@@ -291,6 +291,7 @@ export function claudeProvider({
       outputSchema,
       toolScope,
       toolHooks,
+      mcpServer,
       allow,
       main,
       spawned,
@@ -470,6 +471,16 @@ export function claudeProvider({
             capabilities.skills = []
             capabilities.mcpServers = {}
             capabilities.agents = {}
+          }
+
+          if (mcpServer) {
+            capabilities.mcpServers = {
+              [mcpServer.name]: {
+                type: 'http',
+                url: mcpServer.url,
+                headers: { Authorization: `Bearer \${${mcpServer.keyVariable}}` },
+              },
+            }
           }
 
           const allowedTools = (allow ?? []).map(command => `Bash(${command}:*)`)
