@@ -7,8 +7,7 @@ import { parsed } from './parsed.ts'
 import { agentProfiles } from './settings.ts'
 import { TOLD } from './told.ts'
 
-// KEEP: Where the browsers built on Chromium keep the list of their profiles. Safari, Firefox and Arc keep theirs elsewhere.
-const FOLDERS: Record<string, string> = {
+const CHROMIUM_FOLDERS: Record<string, string> = {
   'Google Chrome': 'Google/Chrome',
   'Google Chrome Beta': 'Google/Chrome Beta',
   'Google Chrome Dev': 'Google/Chrome Dev',
@@ -40,7 +39,7 @@ interface Profile {
 }
 
 function profilesOf({ app }: { app: string }): Profile[] | undefined {
-  const folder = FOLDERS[app]
+  const folder = CHROMIUM_FOLDERS[app]
 
   if (!folder) {
     return []
@@ -90,7 +89,7 @@ function profilesOf({ app }: { app: string }): Profile[] | undefined {
   })
 }
 
-export const browsersWithProfiles = (): BrowserProfiles[] => Object.keys(FOLDERS)
+export const browsersWithProfiles = (): BrowserProfiles[] => Object.keys(CHROMIUM_FOLDERS)
   .map(app => ({
     app,
     profiles: (profilesOf({ app }) ?? []).map(({
