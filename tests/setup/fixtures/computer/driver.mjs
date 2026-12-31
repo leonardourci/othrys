@@ -426,7 +426,13 @@ async function serveAgent() {
       }
     }
 
-    return found
+    const terms = typeof query === 'string' ? query.toLowerCase().split('|') : undefined
+
+    return terms ? found.filter(({
+      role,
+      title = '',
+      value = '',
+    }) => terms.some(term => `${role}\n${title}\n${value}`.toLowerCase().includes(term))) : found
   }
 
   const seen = ({
