@@ -10,6 +10,8 @@ const ADDRESS_NAMES = [
   'campo de busca inteligente',
 ]
 const BROWSER = /^(google chrome( beta| canary| dev)?|chromium|safari( technology preview)?|firefox( developer edition| nightly)?|microsoft edge|brave browser|arc|opera( gx)?|vivaldi|orion|zen|dia|comet|duckduckgo|tor browser|librewolf|waterfox|chatgpt atlas)$/i
+export const isBrowser = ({ app = '' }: { app?: string }) => BROWSER.test(app)
+
 const HOST = /^(?:[a-z][a-z+.-]*:\/\/)?(?:[^@/\s]*@)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[/:?#]|$)/i
 
 const KNOWN_BANK_SITES = [
@@ -90,7 +92,7 @@ export const hidesAddress = ({
 }: {
   app?: string
   rows: Row[]
-}) => BROWSER.test(app) && !addressField({ rows })
+}) => isBrowser({ app }) && !addressField({ rows })
 
 const PAGE_ADDRESS = /^[a-z][a-z+.-]*:|^localhost\b|^[^\s/]+(?:\.[^\s/]+|:\d+)/i
 
@@ -100,7 +102,7 @@ export const namesNoPage = ({
 }: {
   app?: string
   rows: Row[]
-}) => BROWSER.test(app) && !PAGE_ADDRESS.test(addressField({ rows })?.value ?? '')
+}) => isBrowser({ app }) && !PAGE_ADDRESS.test(addressField({ rows })?.value ?? '')
 
 export function addressOf({ rows }: { rows: Row[] }): string | undefined {
   const value = addressField({ rows })?.value

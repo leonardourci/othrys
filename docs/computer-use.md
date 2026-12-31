@@ -12,7 +12,7 @@ Agents that start from then on have it. It works for tasks on Claude Code, on Co
 
 ## What an agent may do
 
-The agent gets three tools from an MCP server named `computer`: `apps` and `computer`, which are Cua's, and `owner_said`, which is Othrys's. It reads Othrys's rules first and then Cua's own instructions, word for word as the installed version gives them. Cua's `browser` tool and the clipboard are switched off.
+The agent gets four tools from an MCP server named `computer`: `apps` and `computer`, which are Cua's, and `window` and `owner_said`, which are Othrys's. It reads Othrys's rules first and then Cua's own instructions, word for word as the installed version gives them. Cua's `browser` tool and the clipboard are switched off.
 
 Every call passes through Othrys, which checks it with fixed rules and no AI:
 
@@ -34,6 +34,20 @@ An agent's window stays behind yours. macOS gives menus, hovering and the scroll
 macOS also gives an app's keys to the app's front window. While you work in another window of the same app, such as a second Chrome window, Othrys refuses Enter and every other key that names no field, since it would land in yours. Filling a field and pressing a button still work. If you switch to that app in the middle of a call, a key of that call can still reach your window.
 
 A hook in Claude Code also refuses a command that calls `cua-driver` directly.
+
+## Which windows an agent sees
+
+An agent sees a window only when it is the agent's. Of all others Othrys tells it which app they belong to and how many there are, and never a title, an address or a picture.
+
+A window is the agent's when
+
+- it opened it. In a browser, a terminal, Finder and TextEdit an agent opens a window of its own behind yours, and keeps it over its turns;
+- its task is about an open window and it named that one by words of its title;
+- the app has only that one and opens no second, such as Calculator or Activity Monitor.
+
+An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
+
+What a step opens belongs to the agent too, such as a link that opens a window. A window you open in the same app meanwhile does not.
 
 ## Watch, stop and take over
 
