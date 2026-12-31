@@ -2050,6 +2050,140 @@ test(
 )
 
 test(
+  'an address takes the place of what was typed before, past the list of suggestions, and the page that comes is shown',
+  async () => {
+    const { computer } = await start({ key: 'address' })
+    const go = ({ value }: { value: string }) => [
+      {
+        type: {
+          name: 'Address and search bar',
+          value,
+        },
+      },
+      { key: 'enter' },
+    ]
+    await computer.look()
+    driver.write({
+      name: 'suggests',
+      text: 'Address and search bar',
+    })
+    driver.write({
+      name: 'arrives',
+      text: [
+        'Current view 0 · window 31',
+        '- [5] AXTextField "Address and search bar" = "news.example"',
+        '- [10] AXWebArea "News of today"',
+      ].join('\n'),
+    })
+    const there = await computer.act({ actions: go({ value: 'news.example' }) })
+    expect(there).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('News of today'),
+    })
+    expect(there.text).not.toContain('Stopped before')
+    const typed = ({ value }: { value: string }) => ({
+      type: {
+        row: 5,
+        value,
+      },
+    })
+    const enter = { key: 'enter' }
+    const actions = () => driver.steps().map(({ action }) => action)
+    expect(actions()).toEqual([
+      typed({ value: 'news.example' }),
+      enter,
+    ])
+
+    const [left] = go({ value: 'left behind' })
+    await computer.act({ actions: [left] })
+    await computer.act({ actions: go({ value: 'shop.example' }) })
+    await computer.act({ actions: go({ value: 'news.example' }) })
+    expect(actions().slice(2)).toEqual([
+      typed({ value: 'left behind' }),
+      {
+        set: {
+          row: 5,
+          value: '',
+        },
+      },
+      typed({ value: 'shop.example' }),
+      enter,
+      typed({ value: 'news.example' }),
+      enter,
+    ])
+  },
+)
+
+test(
+  'a call the driver stopped goes on by itself only in the address field, and not once the owner works in that app',
+  async () => {
+    const { computer } = await start({ key: 'stopped' })
+    const address = 'Address and search bar'
+    const type = {
+      type: {
+        name: address,
+        value: 'news.example',
+      },
+    }
+
+    const stoppedAfterOne = async ({
+      suggests,
+      actions,
+    }: {
+      suggests: string
+      actions: unknown[]
+    }) => {
+      await computer.look()
+      driver.write({
+        name: 'suggests',
+        text: suggests,
+      })
+      await expect(computer.act({ actions })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('Stopped before action 2'),
+      })
+    }
+
+    await stoppedAfterOne({
+      suggests: 'Name',
+      actions: [
+        { click: { name: 'Name' } },
+        { insert: 'Ada' },
+      ],
+    })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        type,
+        { click: { name: 'Reload' } },
+      ],
+    })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        { click: { name: address } },
+        { click: { name: 'Reload' } },
+      ],
+    })
+    driver.write({ name: 'visits' })
+    await stoppedAfterOne({
+      suggests: address,
+      actions: [
+        { click: { name: address } },
+        { insert: 'news.example' },
+        { key: 'enter' },
+      ],
+    })
+    expect(driver.steps().map(({ kind }) => kind)).toEqual([
+      'click',
+      'type',
+      'click',
+      'click',
+    ])
+  },
+)
+
+test(
   'what the owner never wants opened stays closed, and a change of the list counts at once',
   async () => {
     const { computer } = await start({ key: 'closed' })

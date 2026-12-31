@@ -1,0 +1,101 @@
+import { isAddressField } from './never-open.ts'
+import { rowOf, type Row, type Step } from './steps.ts'
+
+const STOPPED_FOR_WINDOW = /^Stopped before action (\d+): window changed/m
+
+interface Sent {
+  steps: Step[]
+  rows: Row[]
+}
+
+const isOnAddress = ({
+  step: { target },
+  rows,
+}: {
+  step: Step
+  rows: Row[]
+}) => {
+  const control = rowOf({
+    target,
+    rows,
+  })
+
+  return control !== undefined && isAddressField(control)
+}
+
+const isInAddress = ({
+  steps,
+  rows,
+}: Sent) => {
+  const last = steps.findLast(({ target }) => target)
+
+  return last !== undefined && isOnAddress({
+    step: last,
+    rows,
+  })
+}
+
+export const opensAddress = ({
+  steps,
+  rows,
+}: Sent) => steps.some((
+  {
+    kind,
+    value,
+  },
+  index,
+) => kind === 'key' && value === 'enter' && isInAddress({
+  steps: steps.slice(
+    0,
+    index,
+  ),
+  rows,
+}))
+
+export const leavesAddress = ({
+  steps,
+  rows,
+  isError,
+}: Sent & { isError?: boolean }) => {
+  const sent = {
+    steps,
+    rows,
+  }
+
+  return isInAddress(sent) && (isError === true || !opensAddress(sent))
+}
+
+export const typesOnlyAddress = ({
+  steps,
+  rows,
+}: Sent) => steps.some(({ kind }) => kind === 'type') && steps.every(step => !step.target || isOnAddress({
+  step,
+  rows,
+}))
+
+// KEEP: Typing an address opens the browser's list of suggestions. That is a window too, and the driver stops for each one that comes.
+export function stoppedInAddress({
+  text,
+  steps,
+  rows,
+  from,
+}: Sent & {
+  text: string
+  from: number
+}): number | undefined {
+  const [
+    , stop = 1,
+  ] = STOPPED_FOR_WINDOW.exec(text) ?? []
+  const done = from + Number(stop) - 1
+  const isStillInAddress = isInAddress({
+    steps: steps.slice(
+      0,
+      done,
+    ),
+    rows,
+  }) && !steps.slice(done).some(({ target }) => target)
+
+  return done > from && isStillInAddress ? done : undefined
+}
+
+export const pageIn = ({ rows }: { rows: Row[] }) => rows.find(({ role }) => role === 'AXWebArea')?.label

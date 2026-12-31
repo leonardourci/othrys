@@ -74,7 +74,9 @@ const sent = async ({ actions }: { actions: unknown[] }) => {
     isError,
     text,
   } = await computer.act({ actions })
-  expect(driver.steps().length - before).toBe(isError ? 0 : actions.length)
+  // KEEP: Emptying the address field first is a step more.
+  const went = driver.steps().length - before
+  expect(isError ? went === 0 : went >= actions.length).toBe(true)
 
   if (!isError) {
     return SENT

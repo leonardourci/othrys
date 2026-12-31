@@ -9,6 +9,8 @@
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
+// suggests names a field that opens a list of suggestions, for which the driver stops, and visits lets the owner open a window at that moment.
+// arrives is what the window lists a few looks after Enter, as a page that loads.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
 // While opening exists there, a driver that shows its window for the two switches is not up yet.
@@ -21,6 +23,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
+const LOOKS_BEFORE = 2
 const WINDOW_BUTTONS = [
   ' - [3] AXButton',
   ' - [4] AXButton [help="this button also has an action to zoom the window" actions=[press,zoomwindow]]',
@@ -191,6 +194,7 @@ async function serveAgent() {
   let shownWindow
   let known
   let view = 0
+  let looksBefore
   let fields = {}
   const say = ({ message }) => process.stdout.write(`${JSON.stringify({
     jsonrpc: '2.0',
@@ -367,6 +371,24 @@ async function serveAgent() {
     query,
     image_only: imageOnly,
   } = {}) => {
+    // KEEP: As a real browser does it: the page before, then for a moment none, then the new one.
+    const arrives = read({ name: 'arrives' })
+    const loads = {
+      1: arrives?.replace(
+        /^.*AXWebArea.*$/m,
+        '- [10] AXWebArea',
+      ),
+      0: arrives,
+    }[looksBefore]
+
+    if (loads !== undefined) {
+      writeFileSync(
+        at({ name: 'window' }),
+        loads,
+      )
+    }
+
+    looksBefore = looksBefore ? looksBefore - 1 : undefined
     const terms = query?.toLowerCase().split('|')
     const lines = listed().split('\n')
       .slice(1)
@@ -680,11 +702,40 @@ async function serveAgent() {
         })
       }
 
+      let stopped = ''
+
       for (const [
         index,
         action,
       ] of actions.entries()) {
         await act({ action })
+
+        if (action.key === 'enter' && read({ name: 'arrives' }) !== undefined) {
+          looksBefore = LOOKS_BEFORE
+        }
+
+        const suggests = read({ name: 'suggests' })
+        const field = action.click ?? action.type ?? {}
+        const opensList = suggests !== undefined && labelAt(field) === suggests
+
+        if (opensList && index + 1 < actions.length) {
+          rmSync(at({ name: 'suggests' }))
+
+          if (read({ name: 'visits' }) !== undefined) {
+            note({
+              name: 'sister',
+              line: 'here',
+            })
+          }
+
+          stopped = [
+            `${index + 1}/${actions.length} OK, ${actions.length - index - 1} unattempted. Check effects before retrying.`,
+            `Stopped before action ${index + 2}: window changed.`,
+          ].join('\n')
+
+          break
+        }
+
         say({
           message: {
             method: 'notifications/progress',
@@ -716,11 +767,11 @@ async function serveAgent() {
       }
 
       const windowsChanged = JSON.stringify(before) !== JSON.stringify(known)
-      const popsUp = read({ name: 'popup' }) !== undefined && how.window === undefined
+      const popsUp = Boolean(stopped) || read({ name: 'popup' }) !== undefined && how.window === undefined
 
       return answer({
         texts: [
-          ...actions.length ? [recorded.sent] : [],
+          ...actions.length ? [stopped || recorded.sent] : [],
           ...windowsChanged ? [`Windows: ${listNow()}`] : [],
           popsUp ? `Windows: {"31":{"title":"Casa Oliva"},"90":{"title":""}}\nCurrent view ${++view} · window 90\n- [0] AXWindow\n - [1] AXList "Autofill"` : seen(how),
         ],
@@ -730,6 +781,7 @@ async function serveAgent() {
             window: shownWindow,
           },
         },
+        isError: Boolean(stopped),
         picture: true,
       })
     },
