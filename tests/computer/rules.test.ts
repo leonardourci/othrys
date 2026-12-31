@@ -873,7 +873,10 @@ const lookAtLongTerminal = ({ lines }: { lines: string[] }) => {
     text: [
       '- [0] AXWindow "ada — -zsh"',
       '  - AXTextArea = "ada@mac ~ % cat list.md',
-      ...lines.slice(0, -1),
+      ...lines.slice(
+        0,
+        -1,
+      ),
       `${lines.at(-1)}" (shell)`,
       ' - [1] AXButton "Split pane"',
     ].join('\n'),
@@ -926,7 +929,10 @@ test(
       old,
       ...Array.from(
         { length: 300 },
-        (_, index) => `line ${index} of the output`,
+        (
+          _,
+          index,
+        ) => `line ${index} of the output`,
       ),
       'ada@mac ~ %',
     ]
