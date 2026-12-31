@@ -52,7 +52,7 @@ What you decide is kept with the task: a Stop, a yes and what it covered are lin
 
 When computer use is switched on or the never-open list gets shorter anywhere but in Settings, Othrys says so in Titan's chat.
 
-Othrys switches the driver's usage reports off, both when it starts it and in the driver's own settings at `~/.cua-driver/config.json`. The driver starts with the first use, stops when nobody has used it for a while or when Othrys stops, and never starts at login.
+Othrys switches the driver's usage reports off, both when it starts it and in the driver's own settings at `~/.cua-driver/config.json`. The driver starts with the first use, stops when nobody has used it for a while or when Othrys stops, and never starts at login. While computer use is off for every Titan nothing starts it: `othrys computer` then says `off`, and cannot tell what the Mac allows.
 
 ## The driver's version
 

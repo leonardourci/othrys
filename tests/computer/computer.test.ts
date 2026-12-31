@@ -1853,6 +1853,99 @@ test(
 )
 
 test(
+  'nothing starts the driver while every Titan has it off, also not a look at its state',
+  async () => {
+    const state = () => titan.owner({ args: ['computer'] })
+    const { permissions } = await state()
+    expect(permissions).toEqual({
+      accessibility: true,
+      screenRecording: true,
+    })
+    await titan.owner({
+      args: [
+        'computer',
+        '--off',
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    const starts = driver.starts().length
+    const off = await state()
+    expect(off).toMatchObject({ state: 'off' })
+    expect(off).not.toHaveProperty('permissions')
+    expect(driver.starts()).toHaveLength(starts)
+
+    await titan.owner({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the state with the switch on',
+      check: async () => (await state()).state === 'ready',
+    })
+    expect(driver.starts()).toHaveLength(starts + 1)
+  },
+)
+
+test(
+  'the driver’s window for the two switches comes up, however often its state is asked meanwhile',
+  async () => {
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":false}',
+    })
+    await othrys.restart({ restored: titan })
+    const before = driver.starts().length
+    const starts = () => driver.starts().slice(before)
+      .map(({ args }) => args.includes('--no-permissions-gate') ? 'without' : 'with its window')
+    const state = () => titan.owner({ args: ['computer'] })
+    driver.write({ name: 'opening' })
+    const pressed = titan.owner({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the driver with its window to start',
+      check: () => starts().includes('with its window'),
+    })
+    const looks = [
+      state(),
+      state(),
+    ]
+    // KEEP: Asked after them and answered before them, so both looks are under way when the window comes up.
+    await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'rule',
+        'list',
+      ],
+    })
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":true}',
+    })
+    driver.open()
+    await Promise.all([
+      pressed,
+      ...looks,
+    ])
+    await expect(state()).resolves.toMatchObject({ permissions: { screenRecording: true } })
+    expect(starts()).toEqual([
+      'without',
+      'with its window',
+    ])
+  },
+)
+
+test(
   'one press switches it on and waits for the Mac’s two switches, and another takes it away',
   async () => {
     const computer = async ({ flag }: { flag?: string } = {}) => titan.owner({
@@ -1879,7 +1972,7 @@ test(
     await computer({ flag: '--off' })
     await until({
       what: 'the wait for the two switches to end',
-      check: async () => (await computer()).state === 'not-allowed',
+      check: async () => (await computer()).state === 'off',
     })
 
     await expect(computer({ flag: '--on' })).resolves.toMatchObject({ state: 'asking' })

@@ -798,6 +798,7 @@ export function SettingsPage({
               const control = match.entry.id === 'computerUse' ? (
                 <ComputerUseSettings
                   titans={titans}
+                  command={command}
                   commandFor={commandFor}
                   connected={connected}
                   notify={notify}

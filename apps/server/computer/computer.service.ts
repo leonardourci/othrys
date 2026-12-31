@@ -150,13 +150,21 @@ export function createComputerService({
     changed()
   }
 
-  const start = () => {
-    clearTimeout(driverRest)
-    starting ??= startDriver({ neverOpen: neverOpenEntries() }).finally(() => {
+  const startNow = ({ askOwner }: { askOwner: boolean }) => {
+    starting = startDriver({
+      neverOpen: neverOpenEntries(),
+      askOwner,
+    }).finally(() => {
       starting = undefined
     })
 
     return starting
+  }
+
+  const start = () => {
+    clearTimeout(driverRest)
+
+    return starting ?? startNow({ askOwner: false })
   }
 
   const restDriver = () => {
@@ -1095,11 +1103,14 @@ export function createComputerService({
 
       return await readPermissions()
     },
+    // KEEP: One start after the other. A second one in between would bring up a driver without its window.
     async askOwner(): Promise<void> {
-      await startDriver({
-        neverOpen: neverOpenEntries(),
-        askOwner: true,
-      })
+      // KEEP: A start that failed is its own caller's to hear about; here only its end matters. Nothing awaits between the last end and the new start.
+      while (starting) {
+        await starting.catch(() => undefined)
+      }
+
+      await startNow({ askOwner: true })
     },
     // KEEP: One call at a time for a task: its rows, its app and its yes belong to one view.
     call: ({

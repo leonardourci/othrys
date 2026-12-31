@@ -401,6 +401,22 @@ test(
       text: '{"accessibility":true,"screen_recording":true}',
     })
     await expect.poll(() => settings.getByText('Ready').count()).toBe(3)
+
+    const fromTerminal = ({ flag }: { flag: string }) => titan.owner({
+      args: [
+        'computer',
+        flag,
+      ],
+    })
+    await fromTerminal({ flag: '--off' })
+    await expect.poll(() => settings.getByText('Ready').count()).toBe(0)
+    await page.reload()
+    await settings.getByRole(
+      'switch',
+      { name: 'Windows' },
+    ).waitFor()
+    await fromTerminal({ flag: '--on' })
+    await expect.poll(() => settings.getByText('Ready').count()).toBe(3)
     await expect(agent({ key: 'later' }).then(({ look }) => look())).resolves.toMatchObject({ isError: false })
   },
 )

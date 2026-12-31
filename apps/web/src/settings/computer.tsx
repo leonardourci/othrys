@@ -85,27 +85,19 @@ function SetUpLines({
 
 export function ComputerUseSettings({
   titans,
+  command,
   commandFor,
   connected,
   notify,
 }: {
   titans: TitanSummary[]
+  command: Command
   commandFor({ id }: { id: string }): Command
   connected: boolean
   notify({ text }: { text: string }): void
 }) {
   const settings = usePageTitans()
   const on = titans.filter(({ id }) => settings[id]?.computer)
-  const ask = async ({
-    id,
-    args,
-  }: {
-    id: string
-    args: string[]
-  }) => await commandFor({ id })({
-    name: 'computer',
-    args,
-  }) as unknown as ComputerStatus
   const {
     value: status,
     error,
@@ -114,17 +106,21 @@ export function ComputerUseSettings({
   } = useCachedList<ComputerStatus>({
     key: KEY,
     connected,
-    open: titans.length > 0,
-    fetch: () => ask({
-      id: titans[0].id,
+    open: true,
+    // KEEP: Any Titan knows it, and this page's own is the one that is connected.
+    fetch: async () => await command({
+      name: 'computer',
       args: [],
-    }),
+    }) as unknown as ComputerStatus,
   })
   const underWay = status?.state === 'downloading' || status?.state === 'asking'
+  // KEEP: It was switched on since, here or in a terminal, and the state from before knows nothing of what the Mac allows.
+  const isStaleOff = status?.state === 'off' && on.length > 0
+  const looksAgain = underWay || isStaleOff
 
   useEffect(
     () => {
-      if (!underWay || reloading) {
+      if (!looksAgain || reloading) {
         return
       }
 
@@ -136,7 +132,7 @@ export function ComputerUseSettings({
       return () => clearTimeout(timer)
     },
     [
-      underWay,
+      looksAgain,
       reloading,
     ],
   )
@@ -151,8 +147,8 @@ export function ComputerUseSettings({
     try {
       receiveValue({
         key: KEY,
-        value: await ask({
-          id,
+        value: await commandFor({ id })({
+          name: 'computer',
           args: [value ? '--on' : '--off'],
         }),
       })
@@ -178,7 +174,7 @@ export function ComputerUseSettings({
           />
         </Line>
       ))}
-      {status && on.length > 0 && status.state !== 'unsupported' && (
+      {status && on.length > 0 && !isStaleOff && status.state !== 'unsupported' && (
         <SetUpLines
           status={status}
           disabled={!connected}

@@ -23,6 +23,7 @@ beforeAll(async () => {
 afterEach(() => driver.clear())
 
 const SHOP = '- [1] AXTextField "Address and search bar" = "shop.example/cart"'
+const CUT = 'Partial accessibility context. Use query to find omitted controls by text.'
 
 const show = async ({
   rows,
@@ -445,7 +446,6 @@ test(
 test(
   'a row of such a look counts only while the window still has the same control there',
   async () => {
-    const CUT = 'Partial accessibility context. Use query to find omitted controls by text.'
     const chat = ({ news = [] }: { news?: string[] } = {}) => [
       SHOP,
       '- [2] AXStaticText = "hello"',
@@ -567,7 +567,7 @@ test(
             { row },
             number,
           ) => `- [${number + 2}] ${row}`),
-          'Partial accessibility context. Use query to find omitted controls by text.',
+          CUT,
         ],
       })
       await expect(sent({ actions: [click({ row: index + 2 })] })).resolves.toBe(SENT)
@@ -817,7 +817,7 @@ test(
         rows: [
           ...chat({ row: 9 }).filter(row => !row.includes('Next')),
           '- [10] AXButton "Next"',
-          'Partial accessibility context. Use query to find omitted controls by text.',
+          CUT,
           below,
         ],
       },
