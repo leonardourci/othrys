@@ -241,6 +241,74 @@ test(
   },
 )
 
+test(
+  'nothing of a named window is passed on while a tab bar in it names others',
+  async () => {
+    driver.write({
+      name: 'app',
+      text: 'Terminal',
+    })
+    driver.windows({
+      windows: [
+        {
+          window_id: OWN,
+          title: 'Build of the site',
+        },
+        {
+          ...PRIVATE,
+          is_on_screen: false,
+        },
+      ],
+    })
+    await select()
+    await call({
+      name: 'window',
+      args: { titled: 'Build of the site' },
+    })
+    await expect(look()).resolves.toMatchObject({
+      isError: false,
+      pictures: 1,
+    })
+
+    driver.write({
+      name: `window-${OWN}`,
+      text: [
+        VIEW,
+        '- [0] AXWindow "Build of the site"',
+        '  - AXTabGroup "tab bar"',
+        `    - [1] AXRadioButton "${PRIVATE.title}"`,
+        '    - [2] AXRadioButton "Build of the site"',
+      ].join('\n'),
+    })
+    driver.write({
+      name: 'elements',
+      text: JSON.stringify([
+        PRIVATE.title,
+        'Build of the site',
+      ].map((
+        label,
+        at,
+      ) => ({
+        element_index: at + 1,
+        role: 'AXRadioButton',
+        subrole: 'AXTabButton',
+        label,
+      }))),
+    })
+
+    for (const args of [
+      {},
+      { query: 'build' },
+    ]) {
+      await expect(look({ args })).resolves.toMatchObject({
+        isError: true,
+        pictures: 0,
+        text: expect.stringContaining('shares a tab bar'),
+      })
+    }
+  },
+)
+
 const NOT_CERTAIN: {
   when: string
   prepare(): void
