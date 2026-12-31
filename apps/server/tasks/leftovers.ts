@@ -313,6 +313,8 @@ const RELEASE_REASON = 'it holds a phone app\'s release files'
 export const NOT_IGNORED_REASON = 'git does not ignore it'
 export const NOT_A_BUILD_REASON = 'no git checkout says it is a build'
 const BARE_REPOSITORY_REASON = 'it holds a git repository without a checkout'
+// KEEP: Claude Code makes throwaway repositories here to show what a command changed; they never hold work.
+const CLAUDE_DIFF_REPOSITORIES = '*/claude-*/bash-edit-diff'
 const LINKED_REASON = 'a card or document links to it'
 const HOLDS_RESULTS_REASON = 'it holds a checkout, log or screenshot'
 
@@ -645,6 +647,10 @@ async function checkoutsIn({
       path,
       '-mindepth',
       '1',
+      '-path',
+      CLAUDE_DIFF_REPOSITORIES,
+      '-prune',
+      '-o',
       '-name',
       '.git',
       '-prune',
