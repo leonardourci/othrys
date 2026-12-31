@@ -29,6 +29,8 @@ The rules read what the window lists. Cua writes that list as text, and a page c
 
 The rules know English and Portuguese. They stop mistakes, not every trick. Other languages are not covered, and an agent that sets out to go around them could do so with its shell. A terminal window is your own shell: text and Enter are free there, and an `othrys` command typed into it counts as yours. Put Terminal on the never-open list if no agent should have it.
 
+When your windows cover the agent's completely, macOS lets the app stop drawing, and its page or table would stay empty. So Othrys moves the agent's window behind a round corner of one of yours, where a few points of it are seen. It does this only with a window the agent opened, never with one of yours. When no corner is free, as behind an app in full screen, the agent is told so and may ask you to leave a bit of its window free.
+
 An agent's window stays behind yours. macOS gives menus, hovering and the scroll wheel only to the window in front, so an agent moves through a page with the keys and presses what the window lists.
 
 macOS also gives an app's keys to the app's front window. While you work in another window of the same app, such as a second Chrome window, Othrys refuses Enter and every other key that names no field, since it would land in yours. Filling a field and pressing a button still work. If you switch to that app in the middle of a call, a key of that call can still reach your window.
