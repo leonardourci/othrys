@@ -22,6 +22,7 @@ const RELEASE = {
 const BUNDLE_ID = 'com.trycua.driver'
 const SIGNED_BY_CUA = `=anchor apple generic and identifier "${BUNDLE_ID}" and certificate leaf[subject.OU] = "YCK386LBJ7"`
 const APP = 'CuaDriver.app'
+const PROGRAM = 'Contents/MacOS/cua-driver'
 const DOWNLOAD_MS = 10 * 60_000
 const UNPACK_MS = 2 * 60_000
 const COMMAND_MS = 20_000
@@ -91,9 +92,7 @@ const appPath = () => join(
 
 const binaryPath = () => ownDriver() ?? join(
   appPath(),
-  'Contents',
-  'MacOS',
-  'cua-driver',
+  PROGRAM,
 )
 
 export const driverVersion = RELEASE.version
@@ -302,6 +301,19 @@ export async function installDriver({
       timeout: UNPACK_MS,
       failure: 'the downloaded driver is not signed by its maker, so it was not installed',
     })
+    // KEEP: Said again in the driver's own settings: macOS may reopen it without the variables Othrys starts it with.
+    await run({
+      command: join(
+        app,
+        PROGRAM,
+      ),
+      args: [
+        'telemetry',
+        'disable',
+      ],
+      timeout: COMMAND_MS,
+      failure: 'the driver could not be told to send no usage reports',
+    })
     privateDir({ dir: versionFolder() })
     await rm(
       appPath(),
@@ -324,16 +336,6 @@ export async function installDriver({
     )
   }
 
-  // KEEP: Said again in the driver's own settings: macOS may reopen it without the variables Othrys starts it with.
-  await run({
-    command: binaryPath(),
-    args: [
-      'telemetry',
-      'disable',
-    ],
-    timeout: COMMAND_MS,
-    failure: 'the driver could not be told to send no usage reports',
-  })
   await removeOtherVersions()
 }
 
