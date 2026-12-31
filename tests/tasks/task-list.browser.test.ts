@@ -1151,6 +1151,16 @@ test(
           folder,
         ],
       })
+      await titan.owner({
+        args: [
+          'push',
+          '--key',
+          `sample-${index}`,
+          '--file',
+          '-',
+        ],
+        input: JSON.stringify({ tags: ['Synthetic'] }),
+      })
     }
 
     const pictures = join(
@@ -1169,6 +1179,7 @@ test(
         height: 1410,
       },
       reducedMotion: true,
+      recordVideo: { dir: pictures },
     })
     const ideas = projectList({
       page,
@@ -1182,12 +1193,50 @@ test(
     const height = () => list.evaluate(element => element.clientHeight)
     await ideas.locator('.card').nth(7)
       .waitFor()
-    await page.screenshot({
-      path: join(
-        pictures,
-        'project-list-automatic.png',
-      ),
-    })
+
+    const capture = async ({ stage }: { stage: string }) => {
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        await titan.owner({
+          args: [
+            'view',
+            'set',
+            '--json',
+            JSON.stringify({ theme }),
+          ],
+        })
+        await until({
+          what: 'the selected theme',
+          check: async () => await page.locator('html').getAttribute('data-theme') === theme,
+        })
+
+        for (const width of [
+          1440,
+          900,
+          390,
+        ]) {
+          await page.setViewportSize({
+            width,
+            height: 1000,
+          })
+          await page.screenshot({
+            path: join(
+              pictures,
+              `project-list-${stage}-${theme}-${width}.png`,
+            ),
+          })
+        }
+      }
+
+      await page.setViewportSize({
+        width: 1440,
+        height: 1410,
+      })
+    }
+
+    await capture({ stage: 'automatic' })
     await edge.waitFor()
     const automatic = await height()
     const from = (await edge.boundingBox())!
@@ -1299,10 +1348,9 @@ test(
       }
     }
 
-    await page.setViewportSize({
-      width: 1440,
-      height: 1410,
-    })
+    await workshop.locator('[data-column-heading]').click()
+    await capture({ stage: 'one-project' })
+    await workshop.locator('[data-column-heading]').click()
     await edge.dblclick()
     await until({
       what: 'double click to restore automatic sharing',
