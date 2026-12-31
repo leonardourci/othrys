@@ -1899,25 +1899,35 @@ test(
     const before = driver.starts().length
     const starts = () => driver.starts().slice(before)
       .map(({ args }) => args.includes('--no-permissions-gate') ? 'without' : 'with its window')
-    const askOften = () => Promise.all(Array.from(
-      { length: 10 },
-      () => titan.owner({ args: ['computer'] }),
-    ))
-    await titan.owner({
+    const state = () => titan.owner({ args: ['computer'] })
+    driver.write({ name: 'opening' })
+    const pressed = titan.owner({
       args: [
         'computer',
         '--on',
       ],
     })
     await until({
-      what: 'the driver with its window',
-      check: async () => {
-        await askOften()
-
-        return starts().includes('with its window')
-      },
+      what: 'the driver with its window to start',
+      check: () => starts().includes('with its window'),
     })
-    await askOften()
+    const looks = [
+      state(),
+      state(),
+    ]
+    // KEEP: Asked after them and answered before them, so both looks are under way when the window comes up.
+    await titan.owner({ args: ['pause'] })
+    await titan.owner({ args: ['pause'] })
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":true}',
+    })
+    driver.open()
+    await Promise.all([
+      pressed,
+      ...looks,
+    ])
+    await expect(state()).resolves.toMatchObject({ permissions: { screenRecording: true } })
     expect(starts()).toEqual([
       'without',
       'with its window',

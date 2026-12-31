@@ -8,6 +8,7 @@
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
 // While slow exists there, it waits before it says what the Mac allows. In asked it notes that question.
+// While opening exists there, a driver that shows its window for the two switches is not up yet.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
 // Like the real one it takes a view once, filters by query, and presses a control when a word of its label starts with the name.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -112,6 +113,11 @@ if (command === 'serve') {
     at({ name: 'unguarded' }),
     { force: true },
   )
+
+  while (!args.includes('--no-permissions-gate') && read({ name: 'opening' }) !== undefined) {
+    await delay(POLL_MS)
+  }
+
   rmSync(
     socket,
     { force: true },

@@ -112,6 +112,7 @@ export function fakeDriver() {
       text,
     ),
     unlock: () => rmSync(at({ name: 'locked' })),
+    open: () => rmSync(at({ name: 'opening' })),
     clear: () => {
       for (const name of [
         'address',
@@ -123,6 +124,7 @@ export function fakeDriver() {
         'hands.jsonl',
         'hold',
         'locked',
+        'opening',
         'permissions.json',
         'popup',
         'sister',
