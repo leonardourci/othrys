@@ -2,13 +2,14 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { hideDone } from '#tasks/retention.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { workerLine } from '../setup/worker-log.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 
 let othrys: Othrys
 
@@ -1317,6 +1318,45 @@ test(
     const cardHeight = Number(await edge.getAttribute('aria-valuemin'))
     await until({
       what: 'the minimum to show one row of cards',
+      check: async () => Math.abs(await height() - cardHeight) <= 1,
+    })
+    const fontSize = savedSettings().global.fontSize
+    const panelMinimum = () => list.evaluate(element => Number.parseFloat(getComputedStyle(element.parentElement!).minHeight))
+    editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = fontSize + 4
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = fontSize
+      },
+    }))
+    await until({
+      what: 'the larger text size to raise the one-row minimum',
+      check: async () => await panelMinimum() > cardHeight + 1,
+    })
+    const largerMinimum = await panelMinimum()
+    await edge.focus()
+    await page.keyboard.press('Home')
+    await until({
+      what: 'Home to use the minimum for the larger text',
+      check: async () => Math.abs(Number(await edge.getAttribute('aria-valuemin')) - largerMinimum) <= 1
+        && Math.abs(await height() - largerMinimum) <= 1,
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = fontSize
+      },
+    })
+    await until({
+      what: 'the original text size to restore the one-row minimum',
+      check: async () => Math.abs(await panelMinimum() - cardHeight) <= 1,
+    })
+    await edge.focus()
+    await page.keyboard.press('Home')
+    await until({
+      what: 'Home to use the restored minimum',
       check: async () => Math.abs(await height() - cardHeight) <= 1,
     })
     await page.keyboard.press('Shift+ArrowDown')

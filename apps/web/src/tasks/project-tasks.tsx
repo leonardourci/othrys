@@ -52,6 +52,12 @@ export function ProjectTasks({
     minimum,
     setMinimum,
   ] = useState(0)
+  const readMinimum = ({ panel }: { panel: HTMLElement }) => {
+    const floor = parseFloat(getComputedStyle(panel).minHeight) || 0
+    setMinimum(floor)
+
+    return floor
+  }
   useLayoutEffect(
     () => {
       const panel = panelRef.current
@@ -60,7 +66,7 @@ export function ProjectTasks({
         return
       }
 
-      const measureMinimum = () => setMinimum(parseFloat(getComputedStyle(panel).minHeight) || 0)
+      const measureMinimum = () => readMinimum({ panel })
       measureMinimum()
       const observer = new ResizeObserver(measureMinimum)
       observer.observe(panel)
@@ -73,12 +79,13 @@ export function ProjectTasks({
 
   const measure = ({ panel }: { panel: HTMLElement }): PanelSize => {
     const list = panel.querySelector<HTMLElement>('.project-list')!
+    const floor = readMinimum({ panel })
 
     return {
       now: list.clientHeight,
-      min: minimum,
+      min: floor,
       max: Math.max(
-        minimum,
+        floor,
         innerHeight,
       ),
     }
