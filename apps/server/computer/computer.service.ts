@@ -7,6 +7,7 @@ import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
 import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
@@ -41,6 +42,7 @@ const TAB_ROLE = 'AXRadioButton'
 const WINDOW_ROLE = 'AXWindow'
 const TAB_SUBROLE = 'AXTabButton'
 const BUTTON_ROLE = 'AXButton'
+const DRAWS_AGAIN_MS = 800
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
@@ -84,6 +86,7 @@ interface Use {
   addressBelowLongPage?: Row
   rowsFromWindow: Row[]
   whole: boolean
+  isCovered?: boolean
   wholeTerminal?: Row
   query?: string
   closed?: string
@@ -439,10 +442,10 @@ export function createComputerService({
     )
   }
 
-  const windowsOf = async ({ pid }: { pid: number }): Promise<AppWindow[]> => {
+  const windowsOf = async ({ pid }: { pid?: number }): Promise<AppWindow[]> => {
     const { structuredContent } = await askViewer({
       name: 'list_windows',
-      args: { pid },
+      args: pid === undefined ? {} : { pid },
     })
 
     return windowsIn({ data: structuredContent })
@@ -1571,6 +1574,84 @@ export function createComputerService({
       .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
+  // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough.
+  const isInSight = async ({
+    use,
+    window,
+  }: {
+    use: Use
+    window: number
+  }): Promise<boolean> => {
+    if (!use.app) {
+      return true
+    }
+
+    const look = async () => {
+      const windows = await windowsOf({})
+      const own = windows.find(({ window_id: known }) => known === window)
+
+      return own && {
+        isShown: own.is_on_screen,
+        own: own.bounds,
+        above: windows.filter(({
+          is_on_screen: isShown,
+          z_index: height,
+        }) => isShown && (height ?? 0) > (own.z_index ?? 0)).map(({ bounds }) => bounds),
+      }
+    }
+
+    const scene = await look()
+
+    // KEEP: On another desktop, as while the owner is in a full-screen app, no place helps.
+    if (scene && !scene.isShown) {
+      return false
+    }
+
+    if (!scene?.above.length) {
+      return true
+    }
+
+    const screens = await screensNow()
+
+    if (!screens || isSeen({
+      ...scene,
+      screens,
+    })) {
+      return true
+    }
+
+    const agentOpenedIt = ownWindows.get(keyOf(use))?.has(window) === true
+
+    if (!agentOpenedIt) {
+      return false
+    }
+
+    const spot = spotBehindCorner({
+      ...scene,
+      screens,
+    })
+
+    if (!spot) {
+      return false
+    }
+
+    await askViewer({
+      name: 'set_window_frame',
+      args: {
+        pid: use.app.pid,
+        window_id: window,
+        ...spot,
+      },
+    })
+    await delay(DRAWS_AGAIN_MS)
+    const moved = await look()
+
+    return moved !== undefined && isSeen({
+      ...moved,
+      screens,
+    })
+  }
+
   const callComputer = async ({
     use,
     args,
@@ -1676,6 +1757,14 @@ export function createComputerService({
       asks: said.some(({ label }) => label === use.asks?.label) ? undefined : use.asks,
     })
     const link = await linkOf({ use })
+
+    if (asksFor !== undefined && args.stop !== true) {
+      use.isCovered = !await isInSight({
+        use,
+        window: asksFor,
+      })
+    }
+
     const actions = Array.isArray(args.actions) ? {
       actions: withScheme({
         actions: byRow({
@@ -2034,6 +2123,31 @@ export function createComputerService({
     return permissions?.accessibility && permissions.screenRecording
   }
 
+  const callInSight = async ({
+    use,
+    args,
+  }: {
+    use: Use
+    args: Record<string, unknown>
+  }): Promise<ToolResult> => {
+    use.isCovered = false
+    const result = await callComputer({
+      use,
+      args,
+    })
+
+    return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {
+      ...result,
+      content: [
+        ...result.content,
+        {
+          type: 'text',
+          text: TOLD.covered,
+        },
+      ],
+    } : result
+  }
+
   const TOOLS: Record<string, ({
     use,
     args,
@@ -2043,7 +2157,7 @@ export function createComputerService({
   }) => Promise<ToolResult> | ToolResult> = {
     apps: callApps,
     window: callWindow,
-    computer: callComputer,
+    computer: callInSight,
     owner_said: ownerSaidIt,
   }
 

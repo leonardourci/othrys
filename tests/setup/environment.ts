@@ -19,6 +19,7 @@ const GUARDED = [
   'othrys',
   'quota-axi',
   'launchctl',
+  'osascript',
   'systemctl',
   'brew',
 ]

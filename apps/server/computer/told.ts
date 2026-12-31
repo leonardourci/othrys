@@ -124,6 +124,7 @@ export const TOLD = {
   terminalEnd: ({ text }: { text: string }) => `The text of this terminal is longer than the list shows. It ends with:\n${text}`,
   terminal: 'This terminal is one text, so its field has no row. Type a command with insert and press enter, in one call: [{"insert":"ls"},{"key":"enter"}].',
   windowGone: 'Your window is closed.',
+  covered: 'Nobody can see this window right now: others cover it, or the owner is on another desktop, such as in a full-screen app. An app then stops drawing, so a page or a table may be empty or old here. Ask the owner to leave a bit of it free, or do other work first.',
   windowHidden: 'Your window is minimized, so there is nothing to see of it. Its owner can bring it back.',
   notRunning: 'No app with this number runs where you may use it: it ended, or its owner keeps it closed to agents. List the apps with apps({}).',
   sizeOfAnother: 'Nothing was done. Othrys changes the size only of a window you opened. Open one of your own with window({"new":true}).',

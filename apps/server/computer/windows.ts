@@ -15,6 +15,7 @@ const WINDOWS = z.array(z.object({
   title: z.string().default(''),
   is_on_screen: z.boolean().default(true),
   layer: z.number().default(0),
+  z_index: z.number().nullish(),
   bounds: z.object({
     x: z.number(),
     y: z.number(),
