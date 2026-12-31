@@ -268,10 +268,6 @@ test(
           window_id: OWN,
           title: 'Build of the site',
         },
-        {
-          ...PRIVATE,
-          is_on_screen: false,
-        },
       ],
     })
     await select()
@@ -312,7 +308,7 @@ test(
 
     for (const args of [
       {},
-      { query: 'build' },
+      { query: 'invoice' },
     ]) {
       await expect(look({ args })).resolves.toMatchObject({
         isError: true,

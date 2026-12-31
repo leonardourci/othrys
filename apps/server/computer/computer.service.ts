@@ -1328,15 +1328,11 @@ export function createComputerService({
     return (structuredContent?.elements ?? []) as Element[]
   }
 
-  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all. macOS hides every one but the tab in front. The tabs of a browser belong to its one window.
+  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all, also in the picture. The tabs of a browser belong to its one window.
   const sharesTabBar = async ({ use }: { use: Use }): Promise<boolean> => {
-    if (!use.app || isBrowser({ app: use.app.name })) {
-      return false
-    }
+    const listsNoTab = use.whole && !use.rows.some(({ role }) => role === TAB_ROLE)
 
-    const windows = await windowsOf(use.app)
-
-    if (windows.every(({ is_on_screen: isShown }) => isShown)) {
+    if (!use.app || isBrowser({ app: use.app.name }) || listsNoTab) {
       return false
     }
 
