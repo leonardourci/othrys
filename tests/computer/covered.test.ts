@@ -155,7 +155,7 @@ test(
         },
       ],
     })
-    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('Nobody can see your window') })
+    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('Nobody can see this window') })
     expect(moves()).toEqual([])
   },
 )
@@ -173,13 +173,13 @@ test(
         COVER,
       ],
     })
-    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('Nobody can see your window') })
+    await expect(look()).resolves.toMatchObject({ text: expect.stringContaining('Nobody can see this window') })
     expect(moves()).toEqual([])
   },
 )
 
 test(
-  'a window of the owner is never moved, also when an agent works in it',
+  'a window of the owner is never moved when an agent works in it, and the agent hears that it is covered',
   async () => {
     await computer.tool({
       name: 'window',
@@ -191,7 +191,10 @@ test(
         COVER,
       ],
     })
-    await expect(look()).resolves.toMatchObject({ isError: false })
+    await expect(look()).resolves.toMatchObject({
+      isError: false,
+      text: expect.stringContaining('Nobody can see this window'),
+    })
     expect(moves()).toEqual([])
   },
 )

@@ -1582,7 +1582,7 @@ export function createComputerService({
     use: Use
     window: number
   }): Promise<boolean> => {
-    if (!use.app || !ownWindows.get(keyOf(use))?.has(window)) {
+    if (!use.app) {
       return true
     }
 
@@ -1620,10 +1620,12 @@ export function createComputerService({
       return true
     }
 
-    const spot = spotBehindCorner({
+    // KEEP: A window of the owner stays where they put it, so there the agent only hears why it may be empty.
+    const isOwn = ownWindows.get(keyOf(use))?.has(window) === true
+    const spot = isOwn ? spotBehindCorner({
       ...scene,
       screens,
-    })
+    }) : undefined
 
     if (!spot) {
       return false
