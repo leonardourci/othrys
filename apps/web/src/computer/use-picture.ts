@@ -9,44 +9,85 @@ export type Seen = {
   missing: 'locked' | 'none'
 }
 
+// Ends with its own reason or with the signal, and leaves no listener behind.
+const waitFor = ({
+  signal,
+  begin,
+}: {
+  signal: AbortSignal
+  begin({
+    done,
+    over,
+  }: {
+    done(): void
+    over: AbortSignal
+  }): void
+}) => new Promise<void>(resolve => {
+  const waiting = new AbortController()
+
+  const done = () => {
+    waiting.abort()
+    resolve()
+  }
+
+  if (signal.aborted) {
+    done()
+
+    return
+  }
+
+  signal.addEventListener(
+    'abort',
+    done,
+    { signal: waiting.signal },
+  )
+  begin({
+    done,
+    over: waiting.signal,
+  })
+})
+
 const pause = ({
   ms,
   signal,
 }: {
   ms: number
   signal: AbortSignal
-}) => new Promise<void>(resolve => {
-  const timer = setTimeout(
-    resolve,
-    ms,
-  )
-  signal.addEventListener(
-    'abort',
-    () => {
-      clearTimeout(timer)
-      resolve()
-    },
-    { once: true },
-  )
+}) => waitFor({
+  signal,
+  begin: ({
+    done,
+    over,
+  }) => {
+    const timer = setTimeout(
+      done,
+      ms,
+    )
+    over.addEventListener(
+      'abort',
+      () => clearTimeout(timer),
+    )
+  },
 })
 
-const shownAgain = ({ signal }: { signal: AbortSignal }) => new Promise<void>(resolve => {
-  if (!document.hidden) {
-    resolve()
+const shownAgain = ({ signal }: { signal: AbortSignal }) => waitFor({
+  signal,
+  begin: ({
+    done,
+    over,
+  }) => {
+    if (!document.hidden) {
+      done()
 
-    return
-  }
+      return
+    }
 
-  for (const target of [
-    signal,
-    document,
-  ]) {
-    target.addEventListener(
-      target === signal ? 'abort' : 'visibilitychange',
-      () => resolve(),
-      { once: true },
+    document.addEventListener(
+      'visibilitychange',
+      done,
+      { signal: over },
     )
-  }
+  },
 })
 
 async function look({

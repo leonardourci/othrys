@@ -23,7 +23,6 @@ export const pictureSource = ({
   titanId,
 })
 
-// Says why the window did not take it, or nothing when it did.
 export async function sendInput({
   titanId,
   task,

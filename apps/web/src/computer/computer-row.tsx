@@ -4,7 +4,6 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { AppIcon } from './app-icon.tsx'
 import { inWords } from './words.ts'
 
-// On a card: what its agent does with the computer, and the way to watch it.
 export function ComputerRow({
   use,
   open,
