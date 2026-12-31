@@ -161,7 +161,6 @@ const askForItsWindow = async ({
     args,
     stepped,
   }),
-  isNarrowed: args.query !== undefined,
 })
 
 export type ComputerService = ReturnType<typeof createComputerService>

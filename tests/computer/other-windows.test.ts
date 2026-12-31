@@ -165,25 +165,26 @@ test(
       name: `window-${OWN}`,
       text: [
         VIEW,
-        '- [0] AXWindow "New Tab"',
-        '  - [1] AXTextField "Address and search bar" = "news.example"',
-        '  - [2] AXStaticText = "The news"',
-        '- [3] AXMenuBar [actions=[cancel]]',
-        ' - [4] AXMenuBarItem "Window"',
-        '  - [5] AXMenu',
-        '   - [6] AXMenuItem "Minimize"',
-        `   - [7] AXMenuItem "${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
-        'Partial accessibility context. Use query to find omitted controls by text.',
+        '- [0] AXMenuBar [actions=[cancel]]',
+        ' - [1] AXMenuBarItem "Window"',
+        '  - [2] AXMenu',
+        '   - [3] AXMenuItem "Minimize"',
+        `   - [4] AXMenuItem "Draft\n${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        `   - [5] AXMenuItem "${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        '- [6] AXWindow "New Tab"',
+        '  - [7] AXTextField "Address and search bar" = "news.example"',
+        '  - [8] AXMenuButton "Sort the news"',
+        '  - [9] AXStaticText = "The news"',
       ].join('\n'),
     })
     const whole = await look()
     expect(whole.text).toContain('The news')
-    expect(whole.text).toContain('Partial accessibility context')
-    expect(whole.text).not.toContain('AXMenu')
+    expect(whole.text).not.toMatch(/AXMenu(?!Button)/)
 
     const narrowed = await look({ args: { query: 'news|payroll|acme' } })
     expect(narrowed.text).toContain('The news')
-    expect(narrowed.text).not.toContain('AXMenu')
+    expect(narrowed.text).toContain('AXMenuButton "Sort the news"')
+    expect(narrowed.text).not.toMatch(/AXMenu(?!Button)/)
   },
 )
 
