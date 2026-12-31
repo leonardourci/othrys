@@ -28,6 +28,12 @@ interface Start {
   }
 }
 
+interface StandInWindow {
+  window_id: number
+  title: string
+  is_on_screen: boolean
+}
+
 export interface Heard {
   status: number
   result: {
@@ -95,6 +101,11 @@ export function fakeDriver() {
       broken ? 0o644 : 0o755,
     ),
     starts: () => lines<Start>({ name: 'starts.jsonl' }),
+    launched: () => lines<string>({ name: 'launched.jsonl' }),
+    windows: ({ windows }: { windows: Partial<StandInWindow>[] }) => writeFileSync(
+      at({ name: 'windows' }),
+      JSON.stringify(windows),
+    ),
     hands: () => lines<Record<string, unknown>>({ name: 'hands.jsonl' }),
     steps: () => lines<{
       kind: string
@@ -117,14 +128,17 @@ export function fakeDriver() {
       for (const name of [
         'address',
         'app',
+        'closes',
         'asked',
         'elements',
         'front',
         'garble',
         'hands.jsonl',
         'hold',
+        'launched.jsonl',
         'locked',
         'opening',
+        'opens',
         'permissions.json',
         'popup',
         'sister',
@@ -132,7 +146,11 @@ export function fakeDriver() {
         'steps.jsonl',
         'typed',
         'unguarded',
+        'unsettled',
         'window',
+        'window-32',
+        'window-41',
+        'windows',
       ]) {
         rmSync(
           at({ name }),
@@ -237,10 +255,17 @@ export function askComputer({
   return {
     ask,
     tool,
-    look: async ({ ...how }: Record<string, unknown> = {}) => {
+    look: async ({
+      titled = 'Casa Oliva',
+      ...how
+    }: Record<string, unknown> = {}) => {
       await tool({
         name: 'apps',
         args: { select: 1369 },
+      })
+      await tool({
+        name: 'window',
+        args: { titled },
       })
 
       return tool({

@@ -2,13 +2,14 @@
 // Holds: what an agent may do with the owner's windows, asked at the address Othrys gives it.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { installDriver } from '#computer/driver.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { readEvents } from '#store/event-log.ts'
 import { othrysHome } from '#store/storage.ts'
 import { loadTitan } from '#store/store.ts'
@@ -23,7 +24,26 @@ const LONG_BY_HAND = LONG.slice(
   0,
   900,
 )
+const setUpsEnded = () => logFiles().flatMap(({ path }) => readFileSync(
+  path,
+  'utf8',
+).split('\n'))
+  .filter(line => line.includes('"computer.set-up"')).length
 const CONFIRM = { click: { name: 'Confirm booking' } }
+const TWO_WINDOWS = [
+  {
+    window_id: 31,
+    title: 'Casa Oliva',
+  },
+  {
+    window_id: 33,
+    title: 'Other table',
+  },
+]
+const PRIVATE = {
+  window_id: 40,
+  title: 'Payroll of Acme',
+}
 const driver = fakeDriver()
 let othrys: Othrys
 let titan: Titan
@@ -205,6 +225,7 @@ test(
     expect(listed.result.tools.map(({ name }) => name)).toEqual([
       'apps',
       'computer',
+      'window',
       'owner_said',
     ])
 
@@ -965,6 +986,266 @@ test(
 )
 
 test(
+  'an agent learns nothing of the windows it did not choose',
+  async () => {
+    const { computer } = await start({ key: 'nothing-of-others' })
+    const window = ({ titled }: { titled: string }) => computer.tool({
+      name: 'window',
+      args: { titled },
+    })
+    const look = ({ window }: { window?: number } = {}) => computer.tool({
+      name: 'computer',
+      args: { window },
+    })
+    driver.windows({
+      windows: [
+        ...TWO_WINDOWS,
+        PRIVATE,
+        {
+          window_id: 41,
+          title: 'Table plan',
+        },
+      ],
+    })
+    const heard: string[] = []
+
+    const hears = async ({ asked }: { asked: ReturnType<typeof look> }) => {
+      const answer = await asked
+      heard.push(answer.text)
+
+      return answer
+    }
+
+    const apps = await hears({ asked: computer.tool({ name: 'apps' }) })
+    expect(apps.text).toContain('"app":"Google Chrome","pid":1369,"windows":4')
+    const selected = await hears({
+      asked: computer.tool({
+        name: 'apps',
+        args: { select: 1369 },
+      }),
+    })
+    expect(selected.text).toContain('no window of it is yours')
+
+    for (const asked of [
+      look(),
+      look({ window: PRIVATE.window_id }),
+      window({ titled: 'pay' }),
+      window({ titled: 'no such title' }),
+      window({ titled: 'table' }),
+    ]) {
+      await expect(hears({ asked })).resolves.toMatchObject({
+        isError: true,
+        pictures: 0,
+      })
+    }
+
+    await expect(hears({ asked: window({ titled: 'casa oliva' }) })).resolves.toMatchObject({ isError: false })
+    await expect(hears({ asked: look() })).resolves.toMatchObject({
+      isError: false,
+      pictures: 1,
+    })
+    await expect(hears({ asked: look({ window: 33 }) })).resolves.toMatchObject({ isError: true })
+    expect(heard.join('\n')).toContain('Book a table')
+    expect(heard.join('\n')).not.toMatch(/Payroll|Other table|Table plan|Recents/)
+  },
+)
+
+test(
+  'a task gets a window of its own in a running app, behind the others and without bringing one back',
+  async () => {
+    const { computer } = await start({ key: 'own-window' })
+    const launch = ({ name }: { name: string }) => computer.tool({
+      name: 'apps',
+      args: { launch: name },
+    })
+    driver.windows({
+      windows: [
+        {
+          ...PRIVATE,
+          is_on_screen: false,
+        },
+      ],
+    })
+    await expect(launch({ name: 'Google Chrome' })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('hidden'),
+    })
+    driver.windows({ windows: [PRIVATE] })
+    driver.write({ name: 'sister' })
+    await expect(launch({ name: 'google chrome' })).resolves.toMatchObject({ text: expect.stringContaining('would take their keyboard') })
+    expect(driver.hands()).toEqual([])
+    driver.clear()
+    driver.windows({ windows: [PRIVATE] })
+
+    await expect(launch({ name: 'Google Chrome' })).resolves.toMatchObject({ text: expect.stringContaining('Observe your window') })
+    const own = await computer.tool({ name: 'computer' })
+    expect(own).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('New Tab'),
+    })
+    expect(own.text).not.toContain('Payroll')
+    expect(driver.launched()).toEqual([])
+
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining('New Tab') })
+    expect((await computer.tool({ name: 'apps' })).text).toContain('"yours":[{"window_id":50,"title":"New Tab"}]')
+
+    const secondWindow = await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    expect(secondWindow).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('is new and yours'),
+    })
+    await expect(computer.act({ actions: [{ click: { name: 'Name' } }] })).resolves.toMatchObject({ text: expect.stringContaining('lists no such control') })
+
+    await launch({ name: 'Calculator' })
+    expect(driver.launched()).toEqual(['/System/Applications/Calculator.app'])
+    await expect(launch({ name: 'No such app' })).resolves.toMatchObject({ isError: true })
+  },
+)
+
+test(
+  'an app that has just one window and opens no other is chosen with it',
+  async () => {
+    const { computer } = await start({ key: 'one-window' })
+    driver.write({
+      name: 'app',
+      text: 'Activity Monitor',
+    })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ isError: false })
+    await expect(computer.tool({
+      name: 'window',
+      args: { new: true },
+    })).resolves.toMatchObject({ isError: true })
+    expect(driver.hands()).toEqual([])
+  },
+)
+
+test(
+  'a window the driver shows by itself is passed on only when the agent’s own step opened it',
+  async () => {
+    const { computer } = await start({ key: 'shown-by-itself' })
+    const tab = { actions: [{ key: 'tab' }] }
+    driver.windows({ windows: [PRIVATE] })
+    await computer.tool({
+      name: 'apps',
+      args: { launch: 'Google Chrome' },
+    })
+    await computer.tool({ name: 'computer' })
+    driver.windows({
+      windows: [
+        {
+          window_id: 50,
+          title: 'New Tab',
+        },
+        PRIVATE,
+        {
+          window_id: 60,
+          title: 'Opened by the owner',
+        },
+      ],
+    })
+    const meanwhile = await computer.act(tab)
+    expect(meanwhile.text).toContain('window 50')
+    expect(meanwhile.text).not.toMatch(/Payroll|Opened by the owner/)
+
+    driver.windows({
+      windows: [
+        {
+          window_id: 50,
+          title: 'New Tab',
+        },
+        PRIVATE,
+        {
+          window_id: 60,
+          title: 'Opened by the owner',
+        },
+        {
+          window_id: 61,
+          title: 'Opened by the owner too',
+        },
+      ],
+    })
+    driver.write({
+      name: 'unsettled',
+      text: 'Windows are still changing. Observe again before continuing.',
+    })
+    await expect(computer.act(tab)).resolves.toMatchObject({ text: expect.stringContaining('Observe again') })
+    driver.write({
+      name: 'unsettled',
+      text: 'window outside authorized app. Observe again before deciding whether to retry.',
+    })
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining('Observe again') })
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
+      isError: false,
+      text: expect.stringContaining('window 50'),
+    })
+
+    driver.write({ name: 'sister' })
+    await computer.tool({ name: 'computer' })
+    driver.write({
+      name: 'opens',
+      text: 'Opened by the owner as well',
+    })
+    const working = await computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: 'Ada',
+          },
+        },
+      ],
+    })
+    expect(working.text).toContain('window 50')
+    expect(working.text).not.toContain('Opened by the owner')
+    driver.write({
+      name: 'front',
+      text: '31',
+    })
+
+    driver.write({
+      name: 'opens',
+      text: 'A page of the task',
+    })
+    const opened = await computer.act(tab)
+    expect(opened.text).toContain('window 81')
+    expect(opened.text).not.toMatch(/Payroll|Opened by the owner/)
+
+    driver.windows({
+      windows: [
+        PRIVATE,
+        {
+          window_id: 81,
+          title: 'A page of the task',
+        },
+      ],
+    })
+    await computer.tool({
+      name: 'computer',
+      args: { window: 81 },
+    })
+    driver.write({ name: 'closes' })
+    const closed = await computer.act(tab)
+    expect(closed).toMatchObject({
+      text: expect.stringContaining('Your window is closed'),
+      pictures: 0,
+    })
+    expect(closed.text).not.toMatch(/Payroll|window 40/)
+    await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({ isError: true })
+  },
+)
+
+test(
   'a second task waits for the window and has to look again when it is its turn',
   async () => {
     const first = await start({ key: 'first' })
@@ -1515,7 +1796,8 @@ test(
     const mine = await start({ key: 'keys-after' })
     const other = await start({ key: 'keys-before' })
     await mine.computer.look()
-    await other.computer.look({ window: 32 })
+    driver.windows({ windows: TWO_WINDOWS })
+    await other.computer.look({ titled: 'Other table' })
     const letters = 'b'.repeat(150)
     const typing = other.computer.act({
       actions: [
@@ -1552,14 +1834,14 @@ test(
 
     const work = async ({
       computer,
-      window,
+      titled,
       letter,
     }: {
       computer: ReturnType<typeof askComputer>
-      window: number
+      titled: string
       letter: string
     }) => {
-      await computer.look({ window })
+      await computer.look({ titled })
 
       return computer.act({
         actions: [
@@ -1573,15 +1855,16 @@ test(
       })
     }
 
+    driver.windows({ windows: TWO_WINDOWS })
     await expect(Promise.all([
       work({
         computer: one.computer,
-        window: 31,
+        titled: 'Casa Oliva',
         letter: 'a',
       }),
       work({
         computer: two.computer,
-        window: 32,
+        titled: 'Other table',
         letter: 'b',
       }),
     ])).resolves.toMatchObject([
@@ -1928,19 +2211,54 @@ test(
         'list',
       ],
     })
-    driver.write({
-      name: 'permissions.json',
-      text: '{"accessibility":true,"screen_recording":true}',
-    })
     driver.open()
     await Promise.all([
       pressed,
       ...looks,
     ])
-    await expect(state()).resolves.toMatchObject({ permissions: { screenRecording: true } })
-    expect(starts()).toEqual([
+    await expect(state()).resolves.toMatchObject({ state: 'asking' })
+    const asked = [
       'without',
       'with its window',
+    ]
+    expect(starts()).toEqual(asked)
+
+    const ended = setUpsEnded()
+    await titan.owner({
+      args: [
+        'computer',
+        '--off',
+      ],
+    })
+    await until({
+      what: 'the set-up to end with the switch off',
+      check: () => setUpsEnded() > ended,
+    })
+    expect(starts()).toEqual(asked)
+    await titan.owner({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the driver with its window to start again',
+      check: () => starts().length > asked.length,
+    })
+
+    // KEEP: One that ran while the Mac allowed it knows no window's title.
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":true}',
+    })
+    await until({
+      what: 'the set-up to end',
+      check: async () => (await state()).state === 'ready',
+    })
+    expect(starts()).toEqual([
+      ...asked,
+      'with its window',
+      'without',
     ])
   },
 )

@@ -4,6 +4,9 @@
 // While the file hold exists there, a step waits. A long text goes letter by letter into typed, as on a real Mac.
 // Rows below a line that begins with “Partial accessibility context” were cut off the list: only the window's elements have them.
 // elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
+// windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own.
+// unsettled is what the next look answers while windows open or close.
+// launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
 // sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
@@ -180,7 +183,8 @@ async function serveAgent() {
   }
 
   let app
-  let shownWindow = 31
+  let shownWindow
+  let known
   let view = 0
   let fields = {}
   const say = ({ message }) => process.stdout.write(`${JSON.stringify({
@@ -210,7 +214,88 @@ async function serveAgent() {
     _meta: meta,
   })
 
+  const appName = () => read({ name: 'app' }) ?? 'Google Chrome'
+
+  // KEEP: As the real one has them, the front one last. sister adds one in front of all others.
+  const isWorkedIn = () => read({ name: 'sister' }) !== undefined && read({ name: 'front' }) !== '31'
+
+  const windowsNow = () => [
+    ...JSON.parse(read({ name: 'windows' }) ?? '[{"window_id":31,"title":"Casa Oliva"}]'),
+    ...read({ name: 'sister' }) === undefined ? [] : [
+      {
+        window_id: 32,
+        title: 'Mail',
+      },
+    ],
+  ].map(window => ({
+    pid: 1369,
+    app_name: appName(),
+    is_on_screen: true,
+    layer: 0,
+    bounds: {
+      x: 0,
+      y: 0,
+      width: 1000,
+      height: 674,
+    },
+    ...window,
+  }))
+
+  const keepWindows = ({ windows }) => writeFileSync(
+    at({ name: 'windows' }),
+    JSON.stringify(windows.filter(({ window_id: id }) => id !== 32)),
+  )
+
+  // KEEP: As the real browser does it: a window nobody sees comes with the new one, and a list of suggestions is a window too, above the others.
+  const openWindow = ({
+    title,
+    isBrowserWindow = false,
+  }) => {
+    const next = Math.max(...windowsNow().map(({ window_id: id }) => id)) + 10
+    keepWindows({
+      windows: [
+        ...windowsNow(),
+        ...isBrowserWindow ? [
+          {
+            window_id: next + 1,
+            title: '',
+            layer: 101,
+          },
+          {
+            window_id: next + 2,
+            title: '',
+            is_on_screen: false,
+          },
+        ] : [],
+        {
+          window_id: next,
+          title,
+        },
+      ],
+    })
+  }
+
+  const windowToShow = ({ asked }) => {
+    const now = windowsNow().filter(window => window.is_on_screen && window.layer === 0)
+      .map(({ window_id: id }) => id)
+    const opened = now.filter(id => known && !known.includes(id))
+    const stays = now.includes(shownWindow) ? shownWindow : undefined
+    const left = now.length === 1 ? now[0] : undefined
+    known = now
+
+    return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
+  }
+
   const listed = () => {
+    if (shownWindow !== undefined && shownWindow !== 31) {
+      return read({ name: `window-${shownWindow}` }) ?? [
+        `Current view 0 · window ${shownWindow}`,
+        '- [0] AXWindow "New Tab"',
+        '- [1] AXTextField "Address and search bar" = "news.example"',
+        '- [2] AXTextField "Name"',
+      ].join('\n')
+    }
+
     const other = read({ name: 'window' })
 
     if (other !== undefined) {
@@ -366,6 +451,15 @@ async function serveAgent() {
   }
 
   const ownersHand = ({ name }) => async ({ given }) => {
+    const isNewWindow = name === 'press_key' && given.key === 'n' && given.modifiers?.includes('cmd')
+
+    if (isNewWindow) {
+      openWindow({
+        title: 'New Tab',
+        isBrowserWindow: true,
+      })
+    }
+
     const { text = '' } = given
 
     if (text.length > LONG_TEXT) {
@@ -388,38 +482,114 @@ async function serveAgent() {
     type_text: ownersHand({ name: 'type_text' }),
     press_key: ownersHand({ name: 'press_key' }),
     scroll: ownersHand({ name: 'scroll' }),
-    apps: ({ given: { select } }) => {
-      app = select
+    list_windows: ({ given: { pid } }) => {
+      const windows = windowsNow().filter(window => window.pid === pid)
+
+      return {
+        ...answer({ texts: ['Found windows'] }),
+        structuredContent: { windows },
+      }
+    },
+    list_apps: () => ({
+      ...answer({ texts: ['Found apps'] }),
+      structuredContent: {
+        apps: [
+          {
+            name: appName(),
+            pid: 1369,
+            running: true,
+            active: isWorkedIn(),
+            bundle_id: 'com.example.browser',
+            launch_path: `/Applications/${appName()}.app`,
+          },
+          {
+            name: 'Rechner',
+            pid: 0,
+            running: false,
+            bundle_id: 'com.apple.calculator',
+            launch_path: '/System/Applications/Calculator.app',
+          },
+        ],
+      },
+    }),
+    apps: ({
+      given: {
+        select,
+        launch,
+      },
+    }) => {
+      if (launch !== undefined) {
+        note({
+          name: 'launched.jsonl',
+          line: launch,
+        })
+        keepWindows({
+          windows: windowsNow().map(window => ({
+            ...window,
+            is_on_screen: true,
+          })),
+        })
+      }
+
+      const pid = launch === undefined ? select : 1369
+
+      if (pid !== undefined && !windowsNow().some(window => window.is_on_screen)) {
+        return answer({
+          texts: ['no visible window for that process. Call apps to list apps'],
+          isError: true,
+        })
+      }
+
+      app = pid
+      shownWindow = undefined
+      known = undefined
 
       const selected = recorded.selected.replace(
         'Google Chrome',
-        read({ name: 'app' }) ?? 'Google Chrome',
+        appName(),
+      )
+      const windows = windowsNow().filter(({ layer }) => layer === 0)
+      const front = windows.at(-1)
+      const theApp = {
+        app: appName(),
+        pid: 1369,
+        title: front.title,
+        window_id: front.window_id,
+        windows: windows.map(({
+          window_id: id,
+          title,
+        }) => ({
+          front: id === front.window_id,
+          title,
+          window_id: id,
+        })),
+      }
+      const finder = {
+        app: 'Finder',
+        pid: 353,
+        title: 'Recents',
+        window_id: 49,
+        windows: [
+          {
+            front: true,
+            title: 'Recents',
+            window_id: 49,
+          },
+        ],
+      }
+      const apps = isWorkedIn() ? [
+        theApp,
+        finder,
+      ] : [
+        finder,
+        theApp,
+      ]
+      const list = recorded.apps.replace(
+        /frontmost first: .*\. Selected/,
+        () => `frontmost first: ${JSON.stringify(apps)}. Selected`,
       )
 
-      const wasBroughtUp = read({ name: 'front' }) === '31'
-      const isInFront = wasBroughtUp || read({ name: 'sister' }) === undefined
-      const inFront = isInFront ? recorded.apps : `Apps with visible windows, frontmost first: ${JSON.stringify([
-        {
-          app: 'Google Chrome',
-          pid: 1369,
-          title: 'Mail',
-          window_id: 32,
-          windows: [
-            {
-              front: true,
-              title: 'Mail',
-              window_id: 32,
-            },
-            {
-              front: false,
-              title: 'Casa Oliva',
-              window_id: 31,
-            },
-          ],
-        },
-      ])}. Selected: none.`
-
-      return answer({ texts: [select ? selected : inFront] })
+      return answer({ texts: [pid === undefined ? list : selected] })
     },
     computer: async ({
       given: {
@@ -456,7 +626,42 @@ async function serveAgent() {
         })
       }
 
-      shownWindow = how.window ?? shownWindow
+      const isOpen = windowsNow().some(({ window_id: id }) => id === how.window)
+
+      if (how.window !== undefined && !isOpen) {
+        return answer({
+          texts: ['window outside authorized app. Observe again before deciding whether to retry.'],
+          isError: true,
+        })
+      }
+
+      const unsettled = read({ name: 'unsettled' })
+
+      if (!actions.length && unsettled !== undefined) {
+        rmSync(at({ name: 'unsettled' }))
+
+        return answer({
+          texts: [unsettled],
+          isError: true,
+        })
+      }
+
+      const before = known
+      const listNow = () => JSON.stringify(Object.fromEntries(windowsNow().map(({
+        window_id: id,
+        title,
+        bounds,
+      }) => [
+        id,
+        {
+          title,
+          bounds,
+        },
+      ])))
+
+      if (!actions.length) {
+        shownWindow = windowToShow({ asked: how.window })
+      }
 
       if (actions.length && from !== view) {
         return answer({
@@ -486,11 +691,30 @@ async function serveAgent() {
         })
       }
 
+      if (actions.length) {
+        const opens = read({ name: 'opens' })
+        const closes = read({ name: 'closes' })
+
+        if (opens !== undefined) {
+          rmSync(at({ name: 'opens' }))
+          openWindow({ title: opens })
+        }
+
+        if (closes !== undefined) {
+          rmSync(at({ name: 'closes' }))
+          keepWindows({ windows: windowsNow().filter(({ window_id: id }) => id !== shownWindow) })
+        }
+
+        shownWindow = windowToShow({})
+      }
+
+      const windowsChanged = JSON.stringify(before) !== JSON.stringify(known)
       const popsUp = read({ name: 'popup' }) !== undefined && how.window === undefined
 
       return answer({
         texts: [
           ...actions.length ? [recorded.sent] : [],
+          ...windowsChanged ? [`Windows: ${listNow()}`] : [],
           popsUp ? `Windows: {"31":{"title":"Casa Oliva"},"90":{"title":""}}\nCurrent view ${++view} · window 90\n- [0] AXWindow\n - [1] AXList "Autofill"` : seen(how),
         ],
         meta: popsUp ? undefined : {
