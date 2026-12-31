@@ -406,8 +406,7 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
-  // KEEP: Opened by the agent, not named by it.
-  const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
+  const isOpenedByAgent =({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
   const addOwn = ({
@@ -713,7 +712,7 @@ export function createComputerService({
     size: unknown
   }): Promise<ToolResult> => {
     const wanted = readSize({ size })
-    const own = isOwnWindow({ use }) && use.app
+    const own = isOpenedByAgent({ use }) && use.app
       ? (await windowsOf(use.app)).find(({ window_id: window }) => window === use.window)
       : undefined
 
@@ -1462,7 +1461,7 @@ export function createComputerService({
       whole: use.whole,
       terminal: use.wholeTerminal,
       isOthrys,
-      isOwnWindow: isOwnWindow({ use }),
+      isOwnWindow: isOpenedByAgent({ use }),
     })
 
     if (refusal) {

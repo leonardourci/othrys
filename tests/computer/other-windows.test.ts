@@ -189,6 +189,20 @@ test(
 )
 
 test(
+  'a list of apps that cannot be read is answered plainly and passes nothing on',
+  async () => {
+    driver.write({
+      name: 'scrambled',
+      text: `[{"app":"Terminal","windows":[{"title":"${PRIVATE.title}"}]`,
+    })
+    await expect(call({ name: 'apps' })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('could not be read'),
+    })
+  },
+)
+
+test(
   'a picture the driver took without a view is not passed on',
   async () => {
     // KEEP: In a browser the missing address hides it already.
