@@ -2521,9 +2521,9 @@ test(
       titan,
       main,
     } = await watchedTitan()
-    vi.setSystemTime(Date.now())
-    onTestFinished(() => {
-      vi.useRealTimers()
+    useFakeClock({
+      now: '2026-01-05T10:00:00Z',
+      dateOnly: true,
     })
     const {
       key,
@@ -2541,6 +2541,7 @@ test(
     })
     const task = await titan.task({ key })
     const alarm = `(othrys-task:${task.id}) checks:`
+    const pendingSince = task.links.find((link: Link) => link.kind === 'github_pr')?.pendingChecksSince
     vi.setSystemTime(Date.now() + 19 * MINUTE)
     await observeStallChecks({ titan })
     expect(main.received.some(text => text.includes(alarm))).toBe(false)
@@ -2553,11 +2554,26 @@ test(
         comments: 1,
       }),
     )
-    await refreshPullRequest({
+    const refreshed = await refreshPullRequest({
       titan,
       key,
       checks: '0 passed, 0 failed, 1 total',
       comments: 1,
+    })
+    expect(refreshed.pendingChecksSince).toBe(pendingSince)
+    await until({
+      what: 'the worker to finish reading the review comment',
+      check: () => {
+        const worker = othrys.claude.sessions.find(session => session.env.OTHRYS_TASK === task.id
+          && session.received.some(text => text.includes('new review comment')))
+
+        return worker && worker.answered === worker.received.length
+      },
+    })
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: CI approval until 90',
     })
     await othrys.restart({ restored: titan })
     const titanSessions = () => othrys.claude.sessions
@@ -2583,11 +2599,22 @@ test(
     })
     await finishAlert()
     const count = alarms()
+    const pendingItems = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.task === task.id && note.wake?.kind === 'checks')
+    expect(pendingItems()).toHaveLength(1)
+    const pendingId = pendingItems()[0]!.id
+    expect(pendingItems()[0]?.deliveries).toBe(2)
+    await othrys.restart({ restored: titan })
     await observeStallChecks({ titan })
     expect(alarms()).toBe(count)
     vi.setSystemTime(Date.now() + 20 * MINUTE)
     await observeStallChecks({ titan })
     expect(alarms()).toBe(count)
+    expect(pendingItems()).toHaveLength(1)
+    expect(pendingItems()[0]).toMatchObject({
+      id: pendingId,
+      deliveries: 2,
+    })
     const repeated = alarms()
     // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
     await processAlarms({
