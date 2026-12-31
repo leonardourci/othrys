@@ -340,10 +340,10 @@ async function serveAgent() {
     return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
   }
 
-  const listed = () => {
-    if (shownWindow !== undefined && shownWindow !== 31) {
-      return read({ name: `window-${shownWindow}` }) ?? [
-        `Current view 0 · window ${shownWindow}`,
+  const listed = ({ window = shownWindow } = {}) => {
+    if (window !== undefined && window !== 31) {
+      return read({ name: `window-${window}` }) ?? [
+        `Current view 0 · window ${window}`,
         '- [0] AXWindow "New Tab"',
         '- [1] AXTextField "Address and search bar" = "news.example"',
         '- [2] AXTextField "Name"',
@@ -376,7 +376,10 @@ async function serveAgent() {
   }
 
   // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
-  const elements = ({ query } = {}) => {
+  const elements = ({
+    query,
+    window,
+  } = {}) => {
     const given = read({ name: 'elements' })
 
     if (given !== undefined) {
@@ -385,8 +388,13 @@ async function serveAgent() {
 
     const found = []
     let insideText = false
+    const windowButtons = [
+      'AXCloseButton',
+      'AXFullScreenButton',
+      'AXMinimizeButton',
+    ]
 
-    const lines = listed().split('\n')
+    const lines = listed({ window }).split('\n')
       .slice(1)
     const end = lines.findIndex(line => line.startsWith(NOT_READ))
 
@@ -405,6 +413,7 @@ async function serveAgent() {
         found.push({
           element_index: Number(number),
           role,
+          subrole: /^ - \[\d+\] AXButton(?: \[|$)/.test(line) ? windowButtons.shift() : undefined,
           title,
           value,
         })
@@ -948,7 +957,12 @@ async function serveAgent() {
       structuredContent: { tree_markdown: read({ name: 'tree' }) },
     } : format === 'elements' ? {
       ...answer({ texts: ['(tree is in structuredContent.elements)'] }),
-      structuredContent: { elements: elements({ query }) },
+      structuredContent: {
+        elements: elements({
+          query,
+          window,
+        }),
+      },
     } : read({ name: 'locked' }) === undefined ? {
       content: [
         {

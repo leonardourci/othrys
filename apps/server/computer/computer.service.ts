@@ -18,7 +18,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
@@ -38,6 +38,7 @@ const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const CUT_LIST = 'Partial accessibility context'
 const TAB_ROLE = 'AXRadioButton'
+const BUTTON_ROLE = 'AXButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
@@ -78,6 +79,8 @@ interface Use {
   }
   typedAddressWindow?: number
   addressBelowLongPage?: Row
+  // KEEP: Rows the driver's list left out, read from the window itself.
+  addedRows: Row[]
   whole: boolean
   wholeTerminal?: Row
   query?: string
@@ -307,6 +310,7 @@ export function createComputerService({
     whole: false,
     phase: 'works',
     allowed: [],
+    addedRows: [],
   })
 
   const letGo = ({ use }: { use: Use }) => {
@@ -1412,22 +1416,22 @@ export function createComputerService({
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
-    const addressBelowLongPage = use.rows.find(row => row === use.addressBelowLongPage)
+    const added = use.rows.filter(row => use.addedRows.includes(row))
     const rows = confirmedByWindow({
-      rows: use.rows.filter(row => row !== addressBelowLongPage),
+      rows: use.rows.filter(row => !added.includes(row)),
       elements: await elementsOf({
         use,
         query: use.query,
       }),
     })
 
-    return addressBelowLongPage ? [
+    return added.length ? [
       ...rows,
       ...confirmedByWindow({
-        rows: [addressBelowLongPage],
+        rows: added,
         elements: await elementsOf({
           use,
-          query: ADDRESS_QUERY,
+          query: `${ADDRESS_QUERY}|${BUTTON_ROLE}`,
         }),
       }),
     ] : rows
@@ -1459,6 +1463,33 @@ export function createComputerService({
 
     return elements.map(rowTextAsDriverWritesIt)
       .find(text => addressField({ rows: readRows({ text }) }))
+  }
+
+  // KEEP: The driver lists the three buttons of a window without a name, so a query for one finds nothing.
+  const windowButtonsFor = async ({
+    use,
+    query,
+    result,
+  }: {
+    use: Use
+    query: string
+    result: ToolResult
+  }): Promise<string[]> => {
+    const names = windowButtonNames({ query })
+    const window = windowOf({ result })
+
+    if (!names.length || window === undefined) {
+      return []
+    }
+
+    const buttons = await elementsOf({
+      use,
+      window,
+      query: BUTTON_ROLE,
+    })
+
+    return buttons.map(rowTextAsDriverWritesIt)
+      .filter(text => names.some(name => text.includes(`${BUTTON_ROLE} "${name}"`)))
   }
 
   const callComputer = async ({
@@ -1679,6 +1710,12 @@ export function createComputerService({
       }),
     }
 
+    const windowButtons = typeof args.query === 'string' ? await windowButtonsFor({
+      use,
+      query: args.query,
+      result,
+    }) : []
+
     // KEEP: Its turn ended, or the owner's word came, while the driver worked: nobody checked this view.
     if (!isLive({ use })) {
       throw new LinkClosed()
@@ -1707,10 +1744,15 @@ export function createComputerService({
       })
     }
 
-    use.addressBelowLongPage = readRows({ text: address })[0]
+    const rowsAdded = [
+      ...address ? [address] : [],
+      ...windowButtons,
+    ]
+    use.addedRows = readRows({ text: rowsAdded.join('\n') })
+    use.addressBelowLongPage = address ? use.addedRows[0] : undefined
     use.rows = [
       ...readRows({ text }),
-      ...use.addressBelowLongPage ? [use.addressBelowLongPage] : [],
+      ...use.addedRows,
     ]
     use.wholeTerminal = undefined
     use.pageName = query ? use.pageName : pageIn(use)
@@ -1770,9 +1812,9 @@ export function createComputerService({
     }
 
     const added = [
-      address,
-      isFirstPage && TOLD.pictureNext,
-    ].filter(part => typeof part === 'string' && part !== '') as string[]
+      ...rowsAdded,
+      ...isFirstPage ? [TOLD.pictureNext] : [],
+    ]
 
     if (tree !== undefined && use.wholeTerminal?.value) {
       added.push(TOLD.terminalEnd({ text: use.wholeTerminal.value.slice(-SHOWN_OF_TERMINAL) }))
