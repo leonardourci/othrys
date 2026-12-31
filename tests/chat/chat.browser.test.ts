@@ -14,8 +14,9 @@ import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { taskFolder } from '../setup/task-folder.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { focusFromPill, nextFrames, openTitan } from '../setup/browser/page.ts'
 import { chatLog, jumps, lastSampledFrame, offEnd, recordChatFrames } from '../setup/browser/chat-frames.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 
 let othrys: Othrys
 
@@ -967,6 +968,278 @@ const recordNativeToolMetadata = ({
     },
   ],
 })
+
+test(
+  'composer status badges stay on one row and use available title space at desktop, focused and phone widths',
+  async () => {
+    const titan = await othrys.titan()
+    await othrys.titan()
+    await setFocusMode({
+      titan,
+      on: true,
+    })
+    const title = 'Review the composer layout and keep every running badge on one row'
+    const { worker } = await titan.startTask({ key: 'composer-row' })
+    const task = await titan.task({ key: 'composer-row' })
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => writer.append({
+        event: {
+          v: 1,
+          id: crypto.randomUUID(),
+          seq: writer.state.seq + 1,
+          at: '2026-12-31T01:00:00Z',
+          actor: 'owner',
+          cardId: task.id,
+          type: 'task.edited',
+          data: {
+            key: task.key,
+            title,
+            tags: ['Trial'],
+          },
+          labelColors: [
+            {
+              label: 'Trial',
+              color: 'blue',
+            },
+          ],
+        },
+      }),
+    })
+    const original = savedSettings().global
+    editSettings({
+      change: ({ document }) => {
+        document.global.chatFontSize = 22
+        document.global.fontSize = 18
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.global.chatFontSize = original.chatFontSize
+        document.global.fontSize = original.fontSize
+      },
+    }))
+    const tool = {
+      id: 'toolu_composer_row',
+      name: 'Bash',
+      input: { command: `othrys send --task ${task.id} --text "Check layout"` },
+    }
+    const titanTurn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Check composer row',
+      tool,
+      hold: true,
+    })
+    const workerTurn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Check worker row'),
+      tool,
+      hold: true,
+    })
+    onTestFinished(() => {
+      titanTurn.release()
+      workerTurn.release()
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const session = await titan.chat({ text: 'Check composer row' })
+    await titan.owner({
+      args: [
+        'reply',
+        'composer-row',
+        '--text',
+        'Check worker row',
+      ],
+    })
+
+    for (const target of [
+      session,
+      worker,
+    ]) {
+      await recordNativeToolMetadata({
+        session: target,
+        tool,
+      })
+    }
+
+    const card = page.locator(`[data-task="${task.id}"]`)
+    await card.getByText(
+      title,
+      { exact: true },
+    ).first()
+      .click()
+    const lines = [
+      page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat .chat-running`),
+      card.locator('.chat-running'),
+    ]
+    const pictures = join(
+      othrysHome(),
+      'screenshots',
+    )
+    mkdirSync(
+      pictures,
+      { recursive: true },
+    )
+
+    for (const shape of [
+      {
+        name: 'desktop',
+        width: 2400,
+        recipients: [
+          0,
+          1,
+        ],
+      },
+      {
+        name: 'focused',
+        width: 1440,
+        recipients: [1],
+      },
+      {
+        name: 'phone',
+        width: 390,
+        recipients: [
+          1,
+          0,
+        ],
+      },
+    ]) {
+      if (shape.name === 'phone') {
+        await page.keyboard.press('Escape')
+      }
+
+      await page.setViewportSize({
+        width: shape.width,
+        height: 1000,
+      })
+
+      if (shape.name === 'focused') {
+        await focusFromPill({
+          page,
+          card,
+        })
+      }
+
+      if (shape.name === 'phone') {
+        await card.getByRole(
+          'tab',
+          {
+            name: 'Chat',
+            exact: true,
+          },
+        ).click()
+      }
+
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        await page.evaluate(
+          theme => document.documentElement.setAttribute(
+            'data-theme',
+            theme,
+          ),
+          theme,
+        )
+
+        if (shape.name === 'phone' && !await lines[1]!.isVisible()) {
+          await card.getByText(
+            title,
+            { exact: true },
+          ).first()
+            .click()
+          await card.getByRole(
+            'tab',
+            {
+              name: 'Chat',
+              exact: true,
+            },
+          ).click()
+        }
+
+        for (const index of shape.recipients) {
+          if (shape.name === 'phone' && index === 0) {
+            await card.getByRole(
+              'button',
+              {
+                name: 'Close',
+                exact: true,
+              },
+            ).click()
+          }
+
+          const line = lines[index]!
+          await line.waitFor({ state: 'visible' })
+
+          await expect.poll(() => line.innerText()).toContain(title)
+          expect.soft(await line.locator('.working-dots i').count()).toBe(3)
+          await page.screenshot({
+            path: join(
+              pictures,
+              `composer-row-${shape.name}-${theme}-${index}.png`,
+            ),
+            animations: 'disabled',
+          })
+          const geometry = await line.evaluate(
+            (
+              element,
+              title,
+            ) => {
+              const row = element.getBoundingClientRect()
+              const style = getComputedStyle(element)
+              const children = [...element.querySelector('.chat-running-status')!.children]
+              const boxes = children.map(child => child.getBoundingClientRect())
+              const words = [...element.querySelectorAll('.action-words')]
+                .find(word => word.textContent === title)!
+
+              const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+
+              return {
+                height: row.height,
+                singleHeight: Math.max(...boxes.map(box => box.height)) + padding,
+                centers: boxes.map(box => box.y + box.height / 2),
+                inside: boxes.every(box => box.x >= row.x - 1 && box.right <= row.right + 1),
+                titleFits: words.scrollWidth <= words.clientWidth + 1,
+                hint: element.querySelector('.chat-running-aside') !== null,
+              }
+            },
+            title,
+          )
+          expect.soft(geometry.height).toBeLessThanOrEqual(geometry.singleHeight + 1)
+          const centerSpread = Math.max(...geometry.centers) - Math.min(...geometry.centers)
+          expect.soft(centerSpread).toBeLessThanOrEqual(1)
+          expect.soft(geometry.inside).toBe(true)
+          expect.soft(geometry.hint).toBe(false)
+
+          if (shape.name === 'desktop' && index === 0) {
+            expect.soft(geometry.titleFits).toBe(true)
+          }
+
+          await line.locator('.chat-running-status').evaluate(element => {
+            const future = document.createElement('span')
+            future.dataset.futureStatus = ''
+            future.textContent = 'An additional status with a long explanation '.repeat(5)
+            element.append(future)
+          })
+          const future = line.locator('[data-future-status]')
+          const futureLines = await future.evaluate(element => {
+            const range = document.createRange()
+            range.selectNodeContents(element)
+
+            return range.getClientRects().length
+          })
+          expect.soft(futureLines).toBe(1)
+          const expanded = await line.boundingBox()
+          expect.soft(expanded!.height).toBeLessThanOrEqual(geometry.height + 1)
+          await future.evaluate(element => element.remove())
+        }
+      }
+    }
+  },
+)
 
 test(
   'Focus mode shows the current tool title in Titan and worker chats without tool history, and clears it when the call finishes',
