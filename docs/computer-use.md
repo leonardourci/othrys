@@ -62,7 +62,7 @@ An agent closes, minimizes and sizes only a window it opened. Closing or minimiz
 A card shows what its agent does with the computer. Press that line to watch. You see the newest picture of the window, one line in words and which task has which window.
 
 - **Stop** ends the agent's connection at once, also in the middle of a text. It stays stopped, also after a restart, until you press "Let it go on". A yes from before a Stop no longer counts.
-- **Take over** gives you the window. You press and type in the picture, or bring the real window up with "Open on the Mac". While another window of the same app is in front, macOS would give that one your keys, so Othrys asks you to bring yours up first. Neither this agent nor another one sees the window until you give it back, also after a restart of Othrys.
+- **Take over** gives you the window. You press and type in the picture, or bring the real window up with "Open on the Mac". While another window of the same app is in front, macOS would give that one your keys, so Othrys asks you to bring yours up first. Neither this agent nor another one sees the window until you give it back, also after a restart of Othrys. Until then the agent can still list the open apps, by name, and afterwards it goes on in that window.
 
 `othrys computer` prints the same state, and `othrys computer --task <task> --do stop` stops a task from a terminal.
 
