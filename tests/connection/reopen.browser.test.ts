@@ -73,7 +73,10 @@ test(
       name: string | RegExp
     }) => page.getByRole(
       role,
-      { name },
+      {
+        name,
+        exact: typeof name === 'string',
+      },
     ).first()
       .click()
     const escape = () => page.keyboard.press('Escape')

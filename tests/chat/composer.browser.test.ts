@@ -94,27 +94,28 @@ test(
       engine: 'chromium',
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
-    const effort = workspace.getByRole(
-      'combobox',
+    const settings = workspace.getByRole(
+      'button',
+      { name: /^Titan agent settings:.*No account/ },
+    )
+    await settings.click()
+    const menu = page.getByRole(
+      'listbox',
       {
-        name: 'Effort',
+        name: 'Settings',
         exact: true,
       },
     )
-    const permissions = workspace.getByRole(
-      'combobox',
-      {
-        name: 'Permissions',
-        exact: true,
-      },
+    const effort = menu.getByRole(
+      'option',
+      { name: /^Effort:/ },
     )
-    await workspace.getByText(
-      'No account',
-      { exact: true },
-    ).waitFor()
     await effort.waitFor()
-    expect(await effort.isDisabled()).toBe(true)
-    expect(await permissions.count()).toBe(0)
+    expect(await effort.getAttribute('aria-disabled')).toBe('true')
+    expect(await menu.getByRole(
+      'option',
+      { name: /^Permissions:/ },
+    ).count()).toBe(0)
     const sessions = othrys.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
     expect(sessions).toHaveLength(0)
   },
