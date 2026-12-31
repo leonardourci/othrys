@@ -988,6 +988,44 @@ test(
 )
 
 test(
+  'a page too long for one list keeps its address, wherever the browser lists it',
+  async () => {
+    const page = ({ address }: { address: string }) => show({
+      app: 'Safari',
+      rows: [
+        '- [1] AXStaticText = "Balance 1.234,56"',
+        '- [2] AXButton "Next"',
+        CUT,
+        `- [90] AXTextField "smart search field" = "${address}"`,
+      ],
+    })
+    const seen = await page({ address: 'news.example/long' })
+    expect(seen).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('[90] AXTextField "smart search field" = "news.example/long"'),
+      pictures: 1,
+    })
+    await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe(SENT)
+    await expect(sent({
+      actions: [
+        type({
+          row: 90,
+          value: 'news.example',
+        }),
+        ENTER,
+      ],
+    })).resolves.toBe(SENT)
+
+    const closed = await page({ address: 'app.nubank.com.br/conta' })
+    expect(closed).toMatchObject({
+      isError: true,
+      pictures: 0,
+    })
+    expect(closed.text).not.toContain('Balance')
+  },
+)
+
+test(
   'a browser window without an address passes on its address field, the window’s buttons and nothing else',
   async () => {
     for (const address of [

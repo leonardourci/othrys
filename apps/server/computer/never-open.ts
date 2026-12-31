@@ -77,6 +77,8 @@ export const withAddress = ({ query }: { query: string }) => [
   ...ADDRESS_NAMES,
 ].join('|')
 
+export const ADDRESS_QUERY = ADDRESS_NAMES.join('|')
+
 export const isAddressField = ({
   row,
   label,

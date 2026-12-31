@@ -10,14 +10,14 @@ import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolRes
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
-import { addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
+import { ADDRESS_QUERY, addressField, addressOf, hidesAddress, namesNoPage, holdsSites, hostOf, isClosedSite, showsOthrys, withAddress } from './never-open.ts'
 import { ownAddresses } from './running.ts'
 import { computerOn, neverOpenEntries } from './settings.ts'
 import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
 import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
@@ -1030,22 +1030,63 @@ export function createComputerService({
     return !front || front.pid === use.app?.pid && front.window !== use.window
   }
 
-  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
+  const elementsOf = async ({
+    use,
+    window = use.window,
+    query,
+  }: {
+    use: Use
+    window?: number
+    query?: string
+  }): Promise<Element[]> => {
     const { structuredContent } = await askViewer({
       name: 'get_window_state',
       args: {
         pid: use.app?.pid,
-        window_id: use.window,
+        window_id: window,
         include_screenshot: false,
         tree_format: 'elements',
-        ...use.query ? { query: use.query } : {},
+        ...query ? { query } : {},
       },
     })
 
-    return confirmedByWindow({
-      rows: use.rows,
-      elements: (structuredContent?.elements ?? []) as Element[],
+    return (structuredContent?.elements ?? []) as Element[]
+  }
+
+  const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => confirmedByWindow({
+    rows: use.rows,
+    elements: await elementsOf({
+      use,
+      query: use.query,
+    }),
+  })
+
+  // KEEP: Safari lists its address after the page, so a long page cuts it off.
+  const addressCutOff = async ({
+    use,
+    result,
+  }: {
+    use: Use
+    result: ToolResult
+  }): Promise<string | undefined> => {
+    const text = textOf({ result })
+    const isCutOff = text.includes(CUT_LIST) && hidesAddress({
+      app: use.app?.name,
+      rows: readRows({ text }),
     })
+
+    if (!isCutOff) {
+      return undefined
+    }
+
+    const elements = await elementsOf({
+      use,
+      window: windowOf({ result }),
+      query: ADDRESS_QUERY,
+    })
+
+    return elements.map(rowTextAsDriverWritesIt)
+      .find(text => addressField({ rows: readRows({ text }) }))
   }
 
   const callComputer = async ({
@@ -1218,6 +1259,10 @@ export function createComputerService({
       args: asked,
       before,
     })
+    const address = await addressCutOff({
+      use,
+      result: seen,
+    }) ?? ''
     const result = {
       ...seen,
       content: seen.content.map(part => part.text === undefined ? part : {
@@ -1247,7 +1292,10 @@ export function createComputerService({
     }
 
     use.window = windowOf({ result }) ?? use.window
-    use.rows = readRows({ text })
+    use.rows = [
+      ...readRows({ text }),
+      ...readRows({ text: address }),
+    ]
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
@@ -1261,7 +1309,7 @@ export function createComputerService({
     if (use.closed === TOLD.emptyAddress) {
       return onlyItsAddress({
         use,
-        text,
+        text: `${text}\n${address}`,
         isError: result.isError === true,
       })
     }
@@ -1275,10 +1323,13 @@ export function createComputerService({
 
     return {
       ...result,
-      content: result.content.map(part => part.text === undefined ? part : {
-        ...part,
-        text: withoutOthers({ text: part.text }),
-      }),
+      content: [
+        ...result.content.map(part => part.text === undefined ? part : {
+          ...part,
+          text: withoutOthers({ text: part.text }),
+        }),
+        ...address ? answer({ text: address }).content : [],
+      ],
     }
   }
 
