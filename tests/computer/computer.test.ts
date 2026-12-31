@@ -1,0 +1,1171 @@
+// Runs for: apps/server/computer, apps/server/cli/commands/computer.ts
+// Holds: what an agent may do with the owner's windows, asked at the address Othrys gives it.
+import { once } from 'node:events'
+import { readdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { localToken } from '#app/server-state.ts'
+import { installDriver } from '#computer/driver.ts'
+import { readEvents } from '#store/event-log.ts'
+import { othrysHome } from '#store/storage.ts'
+import { loadTitan } from '#store/store.ts'
+import { relevantUpdate, type TaskEvent } from '#tasks/updates.ts'
+import { agentsAtWork, askComputer, computerServer, fakeDriver, RECORDED, switchComputer } from '../setup/computer.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
+
+const LONG = 'a long text that a person can stop. '.repeat(20)
+const CONFIRM = { click: { name: 'Confirm booking' } }
+const driver = fakeDriver()
+let othrys: Othrys
+let titan: Titan
+let agents: ReturnType<typeof agentsAtWork>
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+beforeEach(async () => {
+  driver.clear()
+  titan = await othrys.titan()
+  agents = agentsAtWork({
+    othrys,
+    titan,
+  })
+})
+
+// Every test uses the same window, so each gives it back.
+afterEach(async () => {
+  agents.endTurns()
+  switchComputer({
+    titanId: titan.id,
+    on: false,
+  })
+  await until({
+    what: 'the tasks to let go of the window',
+    check: async () => {
+      const { uses } = await titan.owner({ args: ['computer'] })
+
+      return !(uses as Record<string, unknown>[]).some(({ titanId }) => titanId === titan.id)
+    },
+  })
+})
+
+const start = ({ key }: { key: string }) => agents.start({ key })
+
+const ownerWrites = ({
+  key,
+  text,
+}: {
+  key: string
+  text: string
+}) => titan.owner({
+  args: [
+    'reply',
+    key,
+    '--text',
+    text,
+  ],
+})
+
+// The buttons of the page.
+const ownerPresses = async ({
+  key,
+  action,
+}: {
+  key: string
+  action: string
+}) => {
+  const page = await titan.page()
+
+  try {
+    await expect(page.send({
+      name: 'computer',
+      args: [
+        '--task',
+        key,
+        '--do',
+        action,
+      ],
+    })).resolves.toMatchObject({ type: 'receipt' })
+  } finally {
+    page.close()
+  }
+}
+
+const use = async ({ key }: { key: string }) => {
+  const { id } = await titan.task({ key })
+  const { uses } = await titan.owner({ args: ['computer'] })
+
+  return (uses as Record<string, unknown>[]).find(({ task }) => task === id)
+}
+
+const pictureAddress = ({ id }: { id: string }) =>
+  `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/computer/tasks/${id}/picture`
+
+const picture = async ({ key }: { key: string }) => {
+  const { id } = await titan.task({ key })
+
+  return fetch(`${pictureAddress({ id })}?token=${localToken()}`)
+}
+
+const timesPressed = ({ label }: { label: string }) =>
+  driver.steps().filter(step => step.label === label).length
+
+const quoteOwner = ({
+  computer,
+  quote,
+  ...more
+}: {
+  computer: ReturnType<typeof askComputer>
+  quote: string
+  all?: boolean
+  until?: string
+}) => computer.tool({
+  name: 'owner_said',
+  args: {
+    press: 'Confirm booking',
+    quote,
+    ...more,
+  },
+})
+
+const activity = async ({ key }: { key: string }) => {
+  const { id } = await titan.task({ key })
+
+  return readEvents({
+    titanId: titan.id,
+    cardId: id,
+    types: ['card.noted'],
+  }).map(event => relevantUpdate({ event: event as TaskEvent })?.note)
+}
+
+test(
+  'a task gets the computer only while its Titan has it on, with the rules before Cua’s own words',
+  async () => {
+    const {
+      worker,
+      computer,
+    } = await start({ key: 'rules' })
+    const greeting = await computer.ask({ method: 'initialize' })
+    const cuas = greeting.result.instructions.indexOf(RECORDED.initialize.instructions)
+
+    expect(greeting.result.instructions.indexOf('owner_said')).toBeGreaterThan(0)
+    expect(cuas).toBeGreaterThan(greeting.result.instructions.indexOf('owner_said'))
+
+    const listed = await computer.ask({ method: 'tools/list' })
+    expect(listed.result.tools.map(({ name }) => name)).toEqual([
+      'apps',
+      'computer',
+      'owner_said',
+    ])
+
+    const other = await start({ key: 'other' })
+    const borrowed = askComputer({
+      session: worker,
+      key: other.worker.env.OTHRYS_COMPUTER_KEY,
+    })
+    await expect(borrowed.ask({ method: 'ping' })).resolves.toMatchObject({ status: 401 })
+
+    switchComputer({
+      titanId: titan.id,
+      on: false,
+    })
+    await until({
+      what: 'the switch to close the address',
+      check: async () => (await computer.ask({ method: 'ping' })).status === 403,
+    })
+    const { worker: later } = await titan.startTask({ key: 'later' })
+    expect(computerServer({ session: later })).toBeUndefined()
+  },
+)
+
+test(
+  'the line names the window’s own labels, never what is typed',
+  async () => {
+    const { computer } = await start({ key: 'line' })
+    await computer.look()
+    driver.write({ name: 'hold' })
+    const working = computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Guests',
+            value: 'four secret friends',
+          },
+        },
+        { click: { name: 'Reload' } },
+      ],
+    })
+    await until({
+      what: 'the first step in words',
+      check: async () => (await use({ key: 'line' }))?.line === 'Types in “Guests”',
+    })
+    expect(await use({ key: 'line' })).toMatchObject({
+      app: 'Google Chrome',
+      phase: 'works',
+    })
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":true}',
+    })
+    await titan.owner({ args: ['computer'] })
+    driver.clear()
+    await working
+    expect(await use({ key: 'line' })).toMatchObject({ line: 'Presses “Reload”' })
+  },
+)
+
+test(
+  'a press the owner decides on waits for their own words, and one yes is one press',
+  async () => {
+    const { computer } = await start({ key: 'yes' })
+    await computer.look()
+    const refused = await computer.act({ actions: [CONFIRM] })
+    expect(refused).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('“Confirm booking”'),
+    })
+    expect(await use({ key: 'yes' })).toMatchObject({
+      phase: 'asks',
+      asks: 'Confirm booking',
+    })
+    await expect(quoteOwner({
+      computer,
+      quote: 'yes, book it',
+    })).resolves.toMatchObject({ isError: true })
+
+    await ownerWrites({
+      key: 'yes',
+      text: 'Yes, book it.',
+    })
+    const yes = {
+      computer,
+      quote: 'yes, book it',
+    }
+    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: false })
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: false })
+    expect(await use({ key: 'yes' })).toMatchObject({ line: 'Presses “Confirm booking”, you said “yes, book it”' })
+    expect(await activity({ key: 'yes' })).toContain('You said “yes, book it”: allowed “Confirm booking” once')
+
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
+    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
+    await othrys.restart({ restored: titan })
+    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
+    expect(timesPressed({ label: 'Confirm booking' })).toBe(1)
+  },
+)
+
+test(
+  'only words that answer the question, or speak of such a press, allow it',
+  async () => {
+    const { computer } = await start({ key: 'words' })
+    await ownerWrites({
+      key: 'words',
+      text: 'yes',
+    })
+    await computer.look()
+    await computer.act({ actions: [CONFIRM] })
+    await expect(quoteOwner({
+      computer,
+      quote: 'yes',
+    })).resolves.toMatchObject({ isError: true })
+
+    for (const {
+      wrote,
+      quote,
+      allows,
+    } of [
+        {
+          wrote: 'It worked yesterday, look at my notes',
+          quote: 'yes',
+          allows: false,
+        },
+        {
+          wrote: 'It worked yesterday, look at my notes from June',
+          quote: 'ok',
+          allows: false,
+        },
+        {
+          wrote: 'Open the first video of the channel',
+          quote: 'open the first video',
+          allows: false,
+        },
+        {
+          wrote: 'Don’t press that yet, ok?',
+          quote: 'press that yet',
+          allows: false,
+        },
+        {
+          wrote: 'Look at the prices first. I can confirm the booking tomorrow myself.',
+          quote: 'no such words here',
+          allows: false,
+        },
+        {
+          wrote: 'Sim, pode confirmar a reserva',
+          quote: 'sim',
+          allows: true,
+        },
+      ]) {
+      await ownerWrites({
+        key: 'words',
+        text: wrote,
+      })
+      const answer = await quoteOwner({
+        computer,
+        quote,
+      })
+      expect({
+        wrote,
+        allows: !answer.isError,
+      }).toEqual({
+        wrote,
+        allows,
+      })
+    }
+  },
+)
+
+test(
+  'the owner’s words decide how far a yes goes, it stays in sight between turns, and they can take it back',
+  async () => {
+    const { computer } = await start({ key: 'far' })
+    await ownerWrites({
+      key: 'far',
+      text: 'Merge all the PRs please, open all the videos and do the rest tomorrow',
+    })
+    await computer.look()
+    await computer.act({ actions: [CONFIRM] })
+
+    for (const quote of [
+      'merge all the prs',
+      'open all the videos',
+      'do the rest tomorrow',
+    ]) {
+      await expect(quoteOwner({
+        computer,
+        quote,
+        all: true,
+      })).resolves.toMatchObject({ isError: true })
+    }
+
+    await titan.chat({ text: 'yes to all the buttons' })
+    await expect(quoteOwner({
+      computer,
+      quote: 'yes to all the buttons',
+      all: true,
+    })).resolves.toMatchObject({ isError: true })
+
+    await ownerWrites({
+      key: 'far',
+      text: 'Yes to all up to payment',
+    })
+    const yes = {
+      computer,
+      quote: 'yes to all',
+      all: true,
+    }
+    await expect(quoteOwner(yes)).resolves.toMatchObject({ isError: true })
+    await expect(quoteOwner({
+      ...yes,
+      until: 'paying',
+    })).resolves.toMatchObject({ isError: false })
+    await computer.act({ actions: [CONFIRM] })
+    await computer.act({ actions: [CONFIRM] })
+    expect(timesPressed({ label: 'Confirm booking' })).toBe(2)
+    await expect(computer.act({
+      actions: [
+        {
+          click: {
+            point: [
+              10,
+              10,
+            ],
+          },
+        },
+      ],
+    })).resolves.toMatchObject({ isError: false })
+
+    driver.write({
+      name: 'window',
+      text: [
+        'Current view 0 · window 31',
+        '- [1] AXTextField "Address and search bar" = "shop.example/checkout"',
+        '- [2] AXButton "Confirm booking"',
+        '- [3] AXButton "Pay now"',
+      ].join('\n'),
+    })
+    await computer.look()
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
+    await expect(computer.act({ actions: [{ click: { name: 'Pay now' } }] })).resolves.toMatchObject({ isError: true })
+    driver.clear()
+
+    await computer.ask({ method: 'notifications/cancelled' })
+    await until({
+      what: 'the yes to stand without a window',
+      check: async () => {
+        const { phase } = await use({ key: 'far' }) ?? {}
+
+        return phase === 'rests'
+      },
+    })
+    expect(await use({ key: 'far' })).toMatchObject({
+      yes: {
+        until: 'paying',
+        quote: 'yes to all',
+      },
+    })
+
+    await ownerPresses({
+      key: 'far',
+      action: 'take-yes-back',
+    })
+    expect(await use({ key: 'far' })).toBeUndefined()
+    await expect(quoteOwner({
+      ...yes,
+      until: 'paying',
+    })).resolves.toMatchObject({ isError: true })
+    await computer.look()
+    await expect(computer.act({ actions: [CONFIRM] })).resolves.toMatchObject({ isError: true })
+  },
+)
+
+test(
+  'an agent cannot quote itself or Titan, also when it signs as the owner',
+  async () => {
+    const {
+      worker,
+      computer,
+    } = await start({ key: 'quotes' })
+    await computer.look()
+    await computer.act({ actions: [CONFIRM] })
+    const agent = titan.as({ session: worker })
+    const words = 'yes, confirm the booking now'
+    await agent.run({
+      args: [
+        'task',
+        'note',
+        words,
+        '--about',
+        'update',
+      ],
+    })
+    await agent.run({
+      args: [
+        'reply',
+        'quotes',
+        '--text',
+        words,
+        '--actor',
+        'cli',
+      ],
+    }).catch(() => undefined)
+    await expect(quoteOwner({
+      computer,
+      quote: words,
+    })).resolves.toMatchObject({ isError: true })
+    expect(timesPressed({ label: 'Confirm booking' })).toBe(0)
+  },
+)
+
+test(
+  'a call is refused as a whole, so nothing before the refused step is sent',
+  async () => {
+    const { computer } = await start({ key: 'secrets' })
+    await computer.look()
+
+    await expect(computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: 'Ada',
+          },
+        },
+        {
+          type: {
+            name: 'Password',
+            value: 'hunter2',
+          },
+        },
+      ],
+    })).resolves.toMatchObject({ isError: true })
+    expect(driver.steps()).toEqual([])
+  },
+)
+
+test(
+  'a second task waits for the window and has to look again when it is its turn',
+  async () => {
+    const first = await start({ key: 'first' })
+    const second = await start({ key: 'second' })
+    const typing = [
+      {
+        type: {
+          name: 'Name',
+          value: 'Ada',
+        },
+      },
+    ]
+    await first.computer.look()
+    await first.computer.act({ actions: typing })
+    await second.computer.look()
+    const waiting = second.computer.act({ actions: typing })
+    const { id } = await titan.task({ key: 'first' })
+    await until({
+      what: 'the second task to wait',
+      check: async () => ((await use({ key: 'second' }))?.waitsFor as { task: string } | undefined)?.task === id,
+    })
+    expect((await picture({ key: 'second' })).status).toBe(200)
+
+    await first.computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    await expect(waiting).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Look again'),
+    })
+    expect(timesPressed({ label: 'Name' })).toBe(1)
+    const sent = await second.computer.act({ actions: typing })
+    expect(sent.isError).toBe(false)
+  },
+)
+
+test(
+  'Stop ends a text in the middle, holds over a restart and only the owner lifts it',
+  async () => {
+    const {
+      worker,
+      computer,
+    } = await start({ key: 'stop' })
+    await computer.look()
+    const typing = computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: LONG,
+          },
+        },
+      ],
+    })
+    await until({
+      what: 'the first letters',
+      check: () => driver.read({ name: 'typed' }).length > 5,
+    })
+    await ownerPresses({
+      key: 'stop',
+      action: 'stop',
+    })
+    await expect(typing).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('stopped'),
+    })
+    const typed = driver.read({ name: 'typed' })
+    expect(typed.length).toBeLessThan(LONG.length)
+    expect((await picture({ key: 'stop' })).status).toBe(404)
+
+    await othrys.restart({ restored: titan })
+    await expect(computer.look()).resolves.toMatchObject({ text: expect.stringContaining('stopped') })
+    expect(driver.read({ name: 'typed' })).toBe(typed)
+    await expect(titan.as({ session: worker }).refused({
+      args: [
+        'computer',
+        '--task',
+        'stop',
+        '--do',
+        'go-on',
+      ],
+    })).resolves.toMatchObject({ code: 'FORBIDDEN' })
+
+    await ownerPresses({
+      key: 'stop',
+      action: 'go-on',
+    })
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'a Stop while a call still starts holds, and so does one before the task used the computer',
+  async () => {
+    const { computer } = await start({ key: 'early' })
+    driver.write({ name: 'slow' })
+    const first = computer.look()
+    await until({
+      what: 'the call to wait for the Mac’s answer',
+      check: async () => driver.read({ name: 'asked' }) !== '',
+    })
+    await ownerPresses({
+      key: 'early',
+      action: 'stop',
+    })
+    driver.clear()
+    await expect(first).resolves.toMatchObject({ isError: true })
+    expect(await use({ key: 'early' })).toMatchObject({ phase: 'stopped' })
+    await expect(computer.look()).resolves.toMatchObject({ text: expect.stringContaining('stopped') })
+
+    const later = await start({ key: 'unused' })
+    await ownerPresses({
+      key: 'unused',
+      action: 'stop',
+    })
+    await expect(later.computer.look()).resolves.toMatchObject({ text: expect.stringContaining('stopped') })
+    switchComputer({
+      titanId: titan.id,
+      on: false,
+    })
+    await until({
+      what: 'the switch to count',
+      check: async () => (await later.computer.ask({ method: 'ping' })).status === 403,
+    })
+    switchComputer({
+      titanId: titan.id,
+      on: true,
+    })
+    await until({
+      what: 'the switch to count again',
+      check: async () => (await later.computer.ask({ method: 'ping' })).status === 200,
+    })
+    await expect(later.computer.look()).resolves.toMatchObject({ text: expect.stringContaining('stopped') })
+    await titan.owner({
+      args: [
+        'outcome',
+        'unused',
+        'done',
+      ],
+    })
+    expect(await use({ key: 'unused' })).toBeUndefined()
+    await ownerPresses({
+      key: 'early',
+      action: 'go-on',
+    })
+  },
+)
+
+test(
+  'while the owner has a window, no other task sees it',
+  async () => {
+    const mine = await start({ key: 'mine-now' })
+    const other = await start({ key: 'curious' })
+    await mine.computer.look()
+    await ownerPresses({
+      key: 'mine-now',
+      action: 'take-over',
+    })
+    const seen = await other.computer.look()
+    expect(seen.isError).toBe(true)
+    expect(seen.text).not.toContain('Book a table')
+    await ownerPresses({
+      key: 'mine-now',
+      action: 'give-back',
+    })
+    await expect(other.computer.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'the owner takes the window over, and the agent’s hands and eyes stay off until they give it back',
+  async () => {
+    const {
+      worker,
+      computer,
+    } = await start({ key: 'mine' })
+    await computer.look()
+    const typing = computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: LONG,
+          },
+        },
+      ],
+    })
+    await until({
+      what: 'the first letters',
+      check: () => driver.read({ name: 'typed' }).length > 5,
+    })
+    await expect(titan.as({ session: worker }).refused({
+      args: [
+        'computer',
+        '--task',
+        'mine',
+        '--do',
+        'take-over',
+      ],
+    }))
+      .resolves.toMatchObject({ code: 'FORBIDDEN' })
+    await ownerPresses({
+      key: 'mine',
+      action: 'take-over',
+    })
+    await expect(typing).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('took this window over'),
+    })
+    await expect(computer.look()).resolves.toMatchObject({ isError: true })
+    expect(await use({ key: 'mine' })).toMatchObject({
+      app: 'Google Chrome',
+      phase: 'owner',
+    })
+    expect((await picture({ key: 'mine' })).status).toBe(200)
+
+    await ownerPresses({
+      key: 'mine',
+      action: 'show',
+    })
+    expect(driver.read({ name: 'front' })).toBe('31')
+    await ownerPresses({
+      key: 'mine',
+      action: 'give-back',
+    })
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'the owner presses and types in the picture, past every rule, and only while they have the window',
+  async () => {
+    const { computer } = await start({ key: 'hands' })
+    await computer.look()
+    const { id } = await titan.task({ key: 'hands' })
+    const does = async ({
+      input,
+      token = localToken(),
+    }: {
+      input: unknown
+      token?: string
+    }) => (await fetch(
+      `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/computer/tasks/${id}/input`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify(input),
+      },
+    )).status
+    const press = {
+      press: {
+        x: 0.5,
+        y: 1,
+      },
+    }
+    await picture({ key: 'hands' })
+    expect(await does({ input: press })).toBe(409)
+
+    await ownerPresses({
+      key: 'hands',
+      action: 'take-over',
+    })
+    await picture({ key: 'hands' })
+    expect(await does({ input: press })).toBe(200)
+    expect(await does({ input: { text: 'my own password' } })).toBe(200)
+    expect(await does({
+      input: {
+        key: 'v',
+        modifiers: ['cmd'],
+      },
+    })).toBe(200)
+    expect(driver.hands()).toMatchObject([
+      {
+        name: 'click',
+        x: 500,
+        y: 673,
+      },
+      {
+        name: 'type_text',
+        text: 'my own password',
+      },
+      {
+        name: 'press_key',
+        key: 'v',
+        modifiers: ['cmd'],
+      },
+    ])
+    expect(await does({
+      input: press,
+      token: 'wrong',
+    })).toBe(401)
+    expect(await does({
+      input: {
+        press: {
+          x: 2,
+          y: 0,
+        },
+      },
+    })).toBe(400)
+  },
+)
+
+test(
+  'an agent that hangs up in the middle leaves the window alone',
+  async () => {
+    const { computer } = await start({ key: 'hangup' })
+    await computer.look()
+    const turn = new AbortController()
+    const typing = computer.act({
+      signal: turn.signal,
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: LONG,
+          },
+        },
+      ],
+    })
+    await until({
+      what: 'the first letters',
+      check: () => driver.read({ name: 'typed' }).length > 5,
+    })
+    turn.abort()
+    await expect(typing).rejects.toThrow()
+    await until({
+      what: 'the task to let go',
+      check: async () => await use({ key: 'hangup' }) === undefined,
+    })
+    expect(driver.read({ name: 'typed' }).length).toBeLessThan(LONG.length)
+  },
+)
+
+test(
+  'a list of suggestions that the browser opens does not take the agent out of its page',
+  async () => {
+    const { computer } = await start({ key: 'popup' })
+    await computer.look()
+    driver.write({ name: 'popup' })
+    const typed = await computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: 'Ada',
+          },
+        },
+      ],
+    })
+    expect(typed).toMatchObject({
+      isError: false,
+      text: expect.stringContaining('Book a table'),
+    })
+    expect(typed.text).toContain('Sent = outcome unconfirmed')
+    await expect(computer.act({ actions: [{ click: { name: 'Reload' } }] })).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'what the owner never wants opened stays closed, and a change of the list counts at once',
+  async () => {
+    const { computer } = await start({ key: 'closed' })
+    await computer.look()
+    expect(driver.starts().at(-1)).toMatchObject({
+      reports: 'false',
+      policy: { excluded_apps: { password_managers: true } },
+    })
+
+    driver.write({
+      name: 'address',
+      text: 'app.nubank.com.br/conta',
+    })
+    const bank = await computer.look()
+    expect(bank.isError).toBe(true)
+    expect(bank.text).not.toContain('Book a table')
+    await expect(computer.act({ actions: [{ key: 'tab' }] })).resolves.toMatchObject({ isError: true })
+    driver.clear()
+    await computer.look()
+    await expect(computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Address and search bar',
+            value: 'https://www.nubank.com.br',
+          },
+        },
+      ],
+    })).resolves.toMatchObject({ isError: true })
+    expect(driver.steps()).toEqual([])
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.neverOpen = [
+          'banks',
+          'WhatsApp',
+        ]
+      },
+    })
+    await until({
+      what: 'the driver to start with the new list',
+      check: async () => {
+        await computer.look()
+        const {
+          password_managers: hidesPasswords,
+          exclude_bundle_ids: hidden,
+        } = driver.starts().at(-1)!.policy.excluded_apps
+
+        return !hidesPasswords && hidden.includes('WhatsApp')
+      },
+    })
+  },
+)
+
+test(
+  'a driver that lost its rules is started again with them, without a restart of Othrys',
+  async () => {
+    const { computer } = await start({ key: 'unguarded' })
+    await computer.look()
+    const starts = driver.starts().length
+    driver.write({ name: 'unguarded' })
+    await computer.ask({ method: 'notifications/cancelled' })
+    await until({
+      what: 'the task to let go',
+      check: async () => await use({ key: 'unguarded' }) === undefined,
+    })
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+    expect(driver.starts()).toHaveLength(starts + 1)
+  },
+)
+
+test(
+  'half an answer of the driver ends that connection and not Othrys',
+  async () => {
+    const { computer } = await start({ key: 'garbled' })
+    await computer.look()
+    driver.write({ name: 'garble' })
+    await expect(computer.look()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('connection'),
+    })
+    driver.clear()
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'the owner hears when the switch goes on or the list gets shorter anywhere but on the page',
+  async () => {
+    editSettings({
+      change: ({ document }) => {
+        document.global.neverOpen = ['passwords']
+      },
+    })
+
+    const lines = () => {
+      const { titanMessages = [] } = loadTitan({ titanId: titan.id }).state
+
+      return titanMessages.map(({ text }) => text).join('\n')
+    }
+
+    await until({
+      what: 'the line about the shorter list',
+      check: () => lines().includes('may open this again'),
+    })
+    expect(lines()).toContain('switched on for this Titan')
+    editSettings({
+      change: ({ document }) => {
+        document.global.neverOpen = [
+          'passwords',
+          'banks',
+        ]
+      },
+    })
+  },
+)
+
+test(
+  'without the Mac’s two switches an agent is told, and nothing is tried',
+  async () => {
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":false}',
+    })
+    const { computer } = await start({ key: 'switches' })
+    await expect(computer.look()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Settings'),
+    })
+    const { permissions } = await titan.owner({ args: ['computer'] })
+    expect(permissions).toEqual({
+      accessibility: true,
+      screenRecording: false,
+    })
+  },
+)
+
+test(
+  'one press switches it on and waits for the Mac’s two switches, and another takes it away',
+  async () => {
+    const computer = async ({ flag }: { flag?: string } = {}) => titan.owner({
+      args: [
+        'computer',
+        ...flag ? [flag] : [],
+      ],
+    })
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":false}',
+    })
+    await computer({ flag: '--off' })
+    const off = await start({ key: 'before' }).catch((error: Error) => error)
+    expect(off).toMatchObject({ message: expect.stringContaining('no computer') })
+
+    await expect(computer({ flag: '--on' })).resolves.toMatchObject({ state: 'asking' })
+    const { computer: agents } = await start({ key: 'after' })
+    await expect(agents.look()).resolves.toMatchObject({ isError: true })
+    driver.write({
+      name: 'permissions.json',
+      text: '{"accessibility":true,"screen_recording":true}',
+    })
+    await until({
+      what: 'Othrys to notice both switches',
+      check: async () => (await computer()).state === 'ready',
+    })
+    await expect(agents.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'a download that is not the driver Othrys knows is not installed',
+  async () => {
+    const site = createServer((
+      _,
+      response,
+    ) => response.end('something else')).listen(0)
+    await once(
+      site,
+      'listening',
+    )
+
+    try {
+      await expect(installDriver({
+        release: {
+          version: '0.0.1',
+          bytes: 14,
+          sha256: 'ab79',
+          url: `http://127.0.0.1:${(site.address() as AddressInfo).port}/`,
+        },
+        progress: () => {},
+      })).rejects.toThrow('not the one Othrys knows')
+      expect(readdirSync(join(
+        othrysHome(),
+        'computer',
+      )).filter(name => name.startsWith('download-'))).toEqual([])
+    } finally {
+      site.close()
+    }
+  },
+)
+
+test(
+  'a driver that cannot start leaves Othrys running and works once it can',
+  async () => {
+    const { computer } = await start({ key: 'broken' })
+    await computer.look()
+    driver.breakDown({ broken: true })
+
+    try {
+      await othrys.restart({ restored: titan })
+      await expect(computer.look()).resolves.toMatchObject({ isError: true })
+    } finally {
+      driver.breakDown({ broken: false })
+    }
+
+    await expect(computer.look()).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'a driver that died is started again, and the agent goes on after it selects its app',
+  async () => {
+    const { computer } = await start({ key: 'died' })
+    await computer.look()
+    process.kill(
+      driver.starts().at(-1)!.pid,
+      'SIGKILL',
+    )
+    await until({
+      what: 'the agent to lose the window',
+      check: async () => (await use({ key: 'died' }))?.app === undefined,
+    })
+    await expect(computer.look()).resolves.toMatchObject({
+      isError: false,
+      text: expect.stringContaining('Book a table'),
+    })
+  },
+)
+
+test(
+  'a task keeps its window while the owner decides on a press',
+  async () => {
+    const asking = await start({ key: 'asking' })
+    const other = await start({ key: 'other' })
+    await asking.computer.look()
+    await asking.computer.act({ actions: [CONFIRM] })
+    await other.computer.look()
+    const turn = new AbortController()
+    const waiting = other.computer.act({
+      signal: turn.signal,
+      actions: [{ key: 'tab' }],
+    })
+    await until({
+      what: 'the other task to wait',
+      check: async () => (await use({ key: 'other' }))?.phase === 'waits',
+    })
+    turn.abort()
+    await expect(waiting).rejects.toThrow()
+    expect(driver.steps()).toEqual([])
+  },
+)
+
+test(
+  'a task that is stopped while it waits does not take the window when it becomes free',
+  async () => {
+    const first = await start({ key: 'has-it' })
+    const waits = await start({ key: 'waits-for-it' })
+    const third = await start({ key: 'comes-later' })
+    const tab = { actions: [{ key: 'tab' }] }
+    await first.computer.look()
+    await first.computer.act(tab)
+    await waits.computer.look()
+    const waiting = waits.computer.act(tab)
+    await until({
+      what: 'the second task to wait',
+      check: async () => (await use({ key: 'waits-for-it' }))?.phase === 'waits',
+    })
+    switchComputer({
+      titanId: titan.id,
+      on: false,
+    })
+    await expect(waiting).resolves.toMatchObject({ isError: true })
+    switchComputer({
+      titanId: titan.id,
+      on: true,
+    })
+    await until({
+      what: 'the switch to count again',
+      check: async () => (await third.computer.ask({ method: 'ping' })).status === 200,
+    })
+    await third.computer.look()
+    await expect(third.computer.act(tab)).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'the picture is the window as it is now, for the owner’s page alone',
+  async () => {
+    const { computer } = await start({ key: 'picture' })
+    expect((await picture({ key: 'picture' })).status).toBe(404)
+    await computer.look()
+    const seen = await picture({ key: 'picture' })
+    expect(seen.headers.get('content-type')).toBe('image/jpeg')
+    expect(seen.headers.get('cache-control')).toBe('no-store')
+
+    driver.write({ name: 'locked' })
+    await expect((await picture({ key: 'picture' })).json()).resolves.toEqual({ missing: 'locked' })
+
+    const { id } = await titan.task({ key: 'picture' })
+    const stranger = await fetch(pictureAddress({ id }))
+    expect(stranger.status).toBe(401)
+  },
+)
