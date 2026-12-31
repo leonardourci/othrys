@@ -90,7 +90,6 @@ export async function appendToolCalls({
 
 type SpendJob = Parameters<typeof queueSpend>[0]['jobs'][number]
 
-// Hands the spend ledger a session of its own with these transcript records.
 export function queueTranscript({
   records,
   ...job

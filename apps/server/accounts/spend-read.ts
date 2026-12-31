@@ -175,7 +175,6 @@ const ROWS = {
   agent: () => undefined,
 }
 
-// The MCP server through which agents control the computer.
 const COMPUTER_SERVER = 'computer'
 
 function claudeControlsComputer({ record }: { record: Record<string, unknown> }): boolean {
@@ -210,7 +209,6 @@ const CONTROLS_COMPUTER = {
 export interface SpendRead {
   rows: SpendRow[]
   cursor: SpendCursor
-  // When the agent last controlled the computer in what was read.
   computerAt?: string
 }
 
@@ -237,7 +235,6 @@ export function readSpend({
   provider: string
   path: string
   cursor?: SpendCursor
-  // Reading stops before the first record written after this time.
   until?: string
 }): SpendRead | undefined {
   const harness = harnessOf({ provider })

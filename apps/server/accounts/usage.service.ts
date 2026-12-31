@@ -773,7 +773,6 @@ export function spendJob({
 export { queueSpend } from './spend-ledger.ts'
 export { PERIODS, spentUsage } from './spent.ts'
 
-// A turn still at work is left whole for its end, which knows what it was for.
 function lastTurn({
   state,
   session,

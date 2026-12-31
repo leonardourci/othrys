@@ -18,7 +18,6 @@ export interface SpendJob {
   account?: string
   transcriptPath: string
   turnEnd?: true
-  // The session's last turn: what it was for, and its end when the next one may already have begun.
   turn?: {
     startedAt?: string
     endedAt?: string
@@ -97,7 +96,6 @@ export function readLedger({ from }: { from?: string } = {}): SpendLine[] {
 
 export type TaskUses = Partial<Record<TurnUse, number>>
 
-// The ledger only grows, so each file is read on from where the last read stopped.
 const marked = new Map<string, {
   identity: string
   pos: number

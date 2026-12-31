@@ -41,7 +41,6 @@ function putUpDrawing({
     .some(version => version.by === actor && version.at >= turnStartedAt)
 }
 
-// Whether the turn controlled the computer shows only in its transcript, so the spend ledger adds that.
 export function turnUses({
   state,
   session: { turnStartedAt },
@@ -49,7 +48,6 @@ export function turnUses({
 }: {
   state: TitanState
   session: AgentSession
-  // The session's task; Titan's own session has none.
   card?: Card
 }): TurnUse[] {
   if (!turnStartedAt) {

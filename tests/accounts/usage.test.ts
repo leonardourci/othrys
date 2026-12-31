@@ -348,7 +348,6 @@ const ledger = () => {
       })) : []
 }
 
-// The ledger takes jobs in order, so the line of a job queued now shows that those before it are done.
 async function ledgerCaughtUp() {
   const marker = queueTranscript({
     titan: 'ledger-marker',
