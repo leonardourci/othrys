@@ -55,6 +55,10 @@ const stateOf = ({ permissions }: { permissions?: Permissions }) => {
     return 'missing'
   }
 
+  if (!computerOnSomewhere()) {
+    return 'off'
+  }
+
   return bothAllowed({ permissions }) ? 'ready' : 'not-allowed'
 }
 
@@ -63,7 +67,9 @@ export const usesNow = () => runningComputer.service?.uses() ?? []
 export type ComputerStatus = Awaited<ReturnType<typeof computerStatus>>
 
 export async function computerStatus() {
-  const service = driverRunsHere() && driverInstalled() ? serviceHere() : undefined
+  // KEEP: Only a running driver knows what the Mac allows, and none runs while every switch is off.
+  const mayRun = driverRunsHere() && driverInstalled() && computerOnSomewhere()
+  const service = mayRun ? serviceHere() : undefined
   let permissions: Permissions | undefined
   let problem: string | undefined
 
@@ -129,6 +135,11 @@ export function setUpComputer({ mayAsk = true }: { mayAsk?: boolean } = {}): voi
           },
         })
         forgetGreeting()
+
+        // KEEP: The owner may have switched it off again during the download.
+        if (!computerOnSomewhere()) {
+          return
+        }
       }
 
       progress.step = 'asking'

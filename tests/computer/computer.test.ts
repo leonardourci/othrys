@@ -1853,6 +1853,42 @@ test(
 )
 
 test(
+  'nothing starts the driver while every Titan has it off, also not a look at its state',
+  async () => {
+    const state = () => titan.owner({ args: ['computer'] })
+    const { permissions } = await state()
+    expect(permissions).toEqual({
+      accessibility: true,
+      screenRecording: true,
+    })
+    await titan.owner({
+      args: [
+        'computer',
+        '--off',
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    const starts = driver.starts().length
+    const off = await state()
+    expect(off).toMatchObject({ state: 'off' })
+    expect(off).not.toHaveProperty('permissions')
+    expect(driver.starts()).toHaveLength(starts)
+
+    await titan.owner({
+      args: [
+        'computer',
+        '--on',
+      ],
+    })
+    await until({
+      what: 'the state with the switch on',
+      check: async () => (await state()).state === 'ready',
+    })
+    expect(driver.starts()).toHaveLength(starts + 1)
+  },
+)
+
+test(
   'one press switches it on and waits for the Mac’s two switches, and another takes it away',
   async () => {
     const computer = async ({ flag }: { flag?: string } = {}) => titan.owner({
@@ -1879,7 +1915,7 @@ test(
     await computer({ flag: '--off' })
     await until({
       what: 'the wait for the two switches to end',
-      check: async () => (await computer()).state === 'not-allowed',
+      check: async () => (await computer()).state === 'off',
     })
 
     await expect(computer({ flag: '--on' })).resolves.toMatchObject({ state: 'asking' })
