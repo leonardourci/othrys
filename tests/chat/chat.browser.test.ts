@@ -980,7 +980,7 @@ test(
     })
     await titan.owner({
       args: [
-        'settings',
+        'view',
         'set',
         '--json',
         JSON.stringify({ titanWidth: 900 }),
