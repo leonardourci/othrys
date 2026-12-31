@@ -1286,6 +1286,10 @@ export function createComputerService({
     const terminal = terminalText(use)
     const fullText = terminal && !use.whole && !query ? await wholeTerminal({ use }) : undefined
 
+    if (!isLive({ use })) {
+      throw new LinkClosed()
+    }
+
     if (fullText !== undefined) {
       use.rows = use.rows.map(row => row === terminal ? {
         ...row,
