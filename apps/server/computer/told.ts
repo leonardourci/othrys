@@ -18,7 +18,7 @@ You control windows on the owner's computer, and they may be working in others.
 
 export const WINDOW_TOOL = {
   name: 'window',
-  description: 'Get a window of the selected app: a new one of your own, or the open one your task is about. Of all others Othrys tells you nothing. Or give the one you opened another size.',
+  description: 'Get a window of the selected app: a new one of your own, or the open one your task is about. Of all others Othrys tells you nothing. With size, it gives the window you opened another size instead.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,

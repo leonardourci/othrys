@@ -354,7 +354,6 @@ export function checkSteps({
       return undefined
     }
 
-    // KEEP: Nobody can say yes to a control without a name.
     if (label === NAMELESS) {
       return { reason: 'nameless' }
     }

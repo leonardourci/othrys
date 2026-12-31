@@ -1167,6 +1167,8 @@ test(
     ])
 
     await expect(press({ name: 'Make window full screen' })).resolves.toMatchObject({ text: expect.stringContaining('needs the owner\'s own words') })
+    await expect(press({ name: 'Minimize window' })).resolves.toMatchObject({ isError: false })
+    expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 5 } })
     driver.write({ name: 'closes' })
     await expect(press({ name: 'Close window' })).resolves.toMatchObject({ text: expect.stringContaining('Your window is closed') })
     expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 3 } })

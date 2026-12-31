@@ -253,15 +253,14 @@ test(
       expect(refused.text).toContain(`“${name}” needs the owner's own words`)
     }
 
-    // KEEP: Four in a row are no window's three.
-    const others = await show({
+    const fourInARow = await show({
       rows: [
         SHOP,
         ...buttons({ first: 2 }),
         ' - [5] AXButton',
       ],
     })
-    expect(others.text).not.toContain('Close window')
+    expect(fourInARow.text).not.toContain('Close window')
     await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe('nameless')
 
     await show({

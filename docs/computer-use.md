@@ -16,7 +16,7 @@ The agent gets four tools from an MCP server named `computer`: `apps` and `compu
 
 Every call passes through Othrys, which checks it with fixed rules and no AI:
 
-- **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does. A control without a name is not pressed at all, and you are not asked about it.
+- **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does. A control without a name is refused and you are not asked about it, unless your yes already covers all the buttons.
 - **Your words count when they answer.** A short yes counts only in the task, after the agent asked. Older words, or words to Titan, count only when they speak of such a press. Each message allows a press once. "Later", "skip it" or "cancel that" is a no, also with a "please" or an "ok" in it.
 - **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, "yes to all up to payment" covers it until something is about paying, and "you can delete all of them" covers deleting and nothing else. Othrys reads that end from your words; when it cannot, the yes covers one press. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
 - **Passwords, codes and card numbers** are yours to type.
@@ -49,7 +49,7 @@ An app that is running is never opened again, since macOS would then bring back 
 
 What a step opens belongs to the agent too, such as a link that opens a window. A window you open in the same app meanwhile does not.
 
-An agent closes, minimizes and sizes only a window it opened. Closing one of yours, and making any window full screen, needs your own words.
+An agent closes, minimizes and sizes only a window it opened. Closing or minimizing one of yours, and making any window full screen, needs your own words.
 
 ## Watch, stop and take over
 
