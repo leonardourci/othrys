@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks, apps/server/projects, apps/server/workers
-// Holds: what a card's copy loses after a day without work and what stays in it, that every version of the card's drawings stays, that the project's install command or its lock file brings the packages back before the agent starts, that a copy Othrys took nothing from is left alone, and what the agent hears when packages are not back.
+// Holds: what a card's copy loses after a day without work and what stays in it, that a package with a plain folder named objects goes while a repository among packages stays, that every version of the card's drawings stays, that the project's install command or its lock file brings the packages back before the agent starts, that a copy Othrys took nothing from is left alone, and what the agent hears when packages are not back.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -298,6 +298,58 @@ test(
     })).toEqual([PACKAGE])
     expect(message).toContain('Not there now: dist.')
     expect(message).not.toContain('failed')
+  },
+)
+
+test(
+  'packages with a plain folder named objects go with the others, and packages that hold a Git repository without a checkout stay',
+  async () => {
+    const clock = startClock()
+    const titan = await othrys.titan()
+    const goes = [
+      'node_modules/axobject-query/lib/etc/objects/AlertRole.js',
+      'packages/ui/node_modules/pkg/index.js',
+    ]
+    const {
+      copy,
+      id,
+    } = await idleCard({
+      titan,
+      key: 'objects',
+      install: INSTALL,
+      files: goes,
+    })
+    const repository = 'tools/node_modules/history'
+    mkdirSync(
+      join(
+        copy,
+        repository,
+      ),
+      { recursive: true },
+    )
+    git({
+      cwd: join(
+        copy,
+        repository,
+      ),
+      args: [
+        'init',
+        '--bare',
+        '--quiet',
+      ],
+    })
+    await hoursLater({
+      clock,
+      titan,
+    })
+    await cleanedUp({ id })
+    expect(left({
+      root: copy,
+      files: [
+        ...goes,
+        `${repository}/HEAD`,
+      ],
+    })).toEqual([`${repository}/HEAD`])
   },
 )
 
