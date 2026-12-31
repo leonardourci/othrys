@@ -36,8 +36,7 @@ const LOCAL_STATE = z.object({
 interface Profile {
   id: string
   name: string
-  // KEEP: What the browser may write behind the title of a window: the name its owner gave, the one of the account, or both.
-  titles: string[]
+  namesInTitle: string[]
 }
 
 function profilesOf({ app }: { app: string }): Profile[] | undefined {
@@ -81,7 +80,7 @@ function profilesOf({ app }: { app: string }): Profile[] | undefined {
     return {
       id,
       name: isUnnamed ? account : both,
-      titles: [
+      namesInTitle: [
         name,
         fullName,
         givenName,
@@ -111,7 +110,7 @@ const profilesNamedIn = ({
 }: {
   title: string
   profiles: Profile[]
-}) => profiles.filter(({ titles }) => titles.some(name => title.endsWith(` - ${name}`)))
+}) => profiles.filter(({ namesInTitle }) => namesInTitle.some(name => title.endsWith(` - ${name}`)))
 
 export interface AgentsProfile {
   isIn({ title }: { title: string }): boolean

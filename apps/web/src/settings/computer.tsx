@@ -278,8 +278,6 @@ function BrowserLine({
   save: Save
   connected: boolean
 }) {
-  const isChosen = profiles.some(({ id }) => id === agentProfiles[app])
-
   if (profiles.length === 1) {
     return (
       <Line name={app}>
@@ -287,6 +285,8 @@ function BrowserLine({
       </Line>
     )
   }
+
+  const isChosen = profiles.some(({ id }) => id === agentProfiles[app])
 
   return (
     <Line name={app}>

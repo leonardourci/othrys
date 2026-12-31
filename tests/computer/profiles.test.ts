@@ -332,21 +332,25 @@ test(
     await choose({ profile: 'Default' })
     // KEEP: With a site on the list a look without rows is refused for its missing address already.
     await keepClosed({ entries: [] })
-    await select()
-    await openTitled(WORK)
-    await expect(computer.tool({
-      name: 'computer',
-      args: { image_only: true },
-    })).resolves.toMatchObject({
-      isError: true,
-      pictures: 0,
-      text: expect.stringContaining('not surely in the profile'),
-    })
-    await keepClosed({
-      entries: [
-        'passwords',
-        'banks',
-      ],
-    })
+
+    try {
+      await select()
+      await openTitled(WORK)
+      await expect(computer.tool({
+        name: 'computer',
+        args: { image_only: true },
+      })).resolves.toMatchObject({
+        isError: true,
+        pictures: 0,
+        text: expect.stringContaining('not surely in the profile'),
+      })
+    } finally {
+      await keepClosed({
+        entries: [
+          'passwords',
+          'banks',
+        ],
+      })
+    }
   },
 )
