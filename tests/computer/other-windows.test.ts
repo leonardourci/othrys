@@ -169,7 +169,7 @@ test(
         ' - [1] AXMenuBarItem "Window"',
         '  - [2] AXMenu',
         '   - [3] AXMenuItem "Minimize"',
-        `   - [4] AXMenuItem "Draft\n${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
+        `   - [4] AXMenuItem "Draft\n- ${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
         `   - [5] AXMenuItem "${PRIVATE.title}" [id=makeKeyAndOrderFront:]`,
         '- [6] AXWindow "New Tab"',
         '  - [7] AXTextField "Address and search bar" = "news.example"',
@@ -185,6 +185,20 @@ test(
     expect(narrowed.text).toContain('The news')
     expect(narrowed.text).toContain('AXMenuButton "Sort the news"')
     expect(narrowed.text).not.toMatch(/AXMenu(?!Button)/)
+  },
+)
+
+test(
+  'a list of apps that cannot be read is answered plainly and passes nothing on',
+  async () => {
+    driver.write({
+      name: 'scrambled',
+      text: `[{"app":"Terminal","windows":[{"title":"${PRIVATE.title}"}]`,
+    })
+    await expect(call({ name: 'apps' })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('could not be read'),
+    })
   },
 )
 
@@ -254,10 +268,6 @@ test(
           window_id: OWN,
           title: 'Build of the site',
         },
-        {
-          ...PRIVATE,
-          is_on_screen: false,
-        },
       ],
     })
     await select()
@@ -298,7 +308,7 @@ test(
 
     for (const args of [
       {},
-      { query: 'build' },
+      { query: 'invoice' },
     ]) {
       await expect(look({ args })).resolves.toMatchObject({
         isError: true,

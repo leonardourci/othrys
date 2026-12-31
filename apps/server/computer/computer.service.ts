@@ -38,6 +38,7 @@ const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const CUT_LIST = 'Partial accessibility context'
 const TAB_ROLE = 'AXRadioButton'
+const TAB_SUBROLE = 'AXTabButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
@@ -413,8 +414,7 @@ export function createComputerService({
   const isTheirs = ({ use }: { use: Use }) => ({ window }: { window: number }) =>
     window === use.window || ownWindows.get(keyOf(use))?.has(window) === true
 
-  // KEEP: Opened by the agent, not named by it.
-  const isOwnWindow = ({ use }: { use: Use }) => use.window !== undefined
+  const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
   const addOwn = ({
@@ -720,7 +720,7 @@ export function createComputerService({
     size: unknown
   }): Promise<ToolResult> => {
     const wanted = readSize({ size })
-    const own = isOwnWindow({ use }) && use.app
+    const own = isOpenedByAgent({ use }) && use.app
       ? (await windowsOf(use.app)).find(({ window_id: window }) => window === use.window)
       : undefined
 
@@ -1355,15 +1355,11 @@ export function createComputerService({
     return (structuredContent?.elements ?? []) as Element[]
   }
 
-  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all. macOS hides every one but the tab in front. The tabs of a browser belong to its one window.
+  // KEEP: Each tab in the tab bar of macOS is a window of its own, and the bar names them all, also in the picture. The tabs of a browser belong to its one window.
   const sharesTabBar = async ({ use }: { use: Use }): Promise<boolean> => {
-    if (!use.app || isBrowser({ app: use.app.name })) {
-      return false
-    }
+    const listsNoTab = use.whole && !use.rows.some(({ role }) => role === TAB_ROLE)
 
-    const windows = await windowsOf(use.app)
-
-    if (windows.every(({ is_on_screen: isShown }) => isShown)) {
+    if (!use.app || isBrowser({ app: use.app.name }) || listsNoTab) {
       return false
     }
 
@@ -1372,7 +1368,7 @@ export function createComputerService({
       query: TAB_ROLE,
     })
 
-    return buttons.filter(({ subrole }) => subrole === 'AXTabButton').length > 1
+    return buttons.filter(({ subrole }) => subrole === TAB_SUBROLE).length > 1
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
@@ -1489,7 +1485,7 @@ export function createComputerService({
       whole: use.whole,
       terminal: use.wholeTerminal,
       isOthrys,
-      isOwnWindow: isOwnWindow({ use }),
+      isOwnWindow: isOpenedByAgent({ use }),
     })
 
     if (refusal) {

@@ -3,15 +3,14 @@ import type { ToolResult } from './driver-link.ts'
 const VIEW = /^Current view \d+/
 const WINDOW_LISTS = /^(?:Windows|Apps with visible windows[^:]*): /
 const MENU_BAR = /^- (?:\[\d+\] )?AXMenuBar\b/
-const OUTERMOST_ROW = /^- /
+const OUTERMOST_ROW = /^- (?:\[\d+\] )?AX[A-Z]/
 
 // KEEP: The driver names other windows in what it says before the view: the list of all of them, and in a refused key the one that has the keyboard, each title in quotes.
 const saidBefore = ({ lines }: { lines: string[] }) => lines
   .filter(line => !WINDOW_LISTS.test(line))
   .map(line => line.split('"')[0]!)
 
-// KEEP: While its owner has the Window menu open, the list holds the title of every window of the app. An agent cannot use the menu bar anyway.
-// A title can hold line breaks, so the menu bar ends only where the next outermost row begins.
+// KEEP: While its owner has the Window menu open, the list holds the title of every window of the app. An agent cannot use the menu bar anyway. A title can hold line breaks, so the menu bar ends only where the next outermost row begins.
 function withoutMenuBar({ lines }: { lines: string[] }): string[] {
   let isInBar = false
 
