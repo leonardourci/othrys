@@ -184,6 +184,18 @@ for (const {
 }
 
 test(
+  'a browser with one profile opens a window without a choice',
+  async () => {
+    writeBrowserProfiles({
+      browser: BROWSER,
+      profiles: { Default: { name: 'Home' } },
+    })
+    await expect(open()).resolves.toMatchObject({ isError: false })
+    expect(driver.hands()).toEqual([expect.objectContaining({ name: 'press_key' })])
+  },
+)
+
+test(
   'without a window of the chosen profile nothing opens, and the agent hears which one is missing',
   async () => {
     const told = {

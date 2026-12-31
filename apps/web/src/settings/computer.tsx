@@ -295,7 +295,7 @@ export function BrowserProfile({
           <Select
             label={`Profile of ${app}`}
             value={agentProfiles[app] ?? ''}
-            display={agentProfiles[app] ? undefined : 'Choose'}
+            display={profiles.some(({ id }) => id === agentProfiles[app]) ? undefined : 'Choose'}
             options={profiles.map(({
               id,
               name,

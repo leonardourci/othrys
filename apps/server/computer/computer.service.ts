@@ -981,7 +981,8 @@ export function createComputerService({
       return TOLD.noProfile({ app })
     }
 
-    const title = use.rows.find(({ role }) => role === WINDOW_ROLE)?.label
+    // KEEP: In a part of the list a text of the page may have written a row that looks like the window's own.
+    const title = use.whole ? use.rows.find(({ role }) => role === WINDOW_ROLE)?.label : undefined
     const isInIt = title === undefined
       ? (await windowsInProfile({
         use,

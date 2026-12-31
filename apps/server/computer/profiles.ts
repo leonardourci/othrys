@@ -38,16 +38,21 @@ interface Profile {
   titles: string[]
 }
 
-export function profilesOf({ app }: { app: string }): Profile[] {
+function profilesOf({ app }: { app: string }): Profile[] {
   const folder = FOLDERS[app]
+
+  if (!folder) {
+    return []
+  }
+
   const file = join(
     homedir(),
     'Library/Application Support',
-    folder ?? '',
+    folder,
     'Local State',
   )
 
-  if (!folder || !existsSync(file)) {
+  if (!existsSync(file)) {
     return []
   }
 
@@ -103,7 +108,6 @@ const profilesNamedIn = ({
   profiles: Profile[]
 }) => profiles.filter(({ titles }) => titles.some(name => title.endsWith(` - ${name}`)))
 
-// The profile agents use in a browser, without an id until its owner chose one. Nothing for a browser with a single profile.
 export function agentsProfile({ app }: { app: string }) {
   const profiles = profilesOf({ app })
 
