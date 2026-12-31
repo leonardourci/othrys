@@ -55,7 +55,7 @@ export const QUEUE_UNAVAILABLE = 'Only for agents Othrys runs'
 
 const ENTER_KEY = '⏎'
 
-export const OTHER_WAY: Record<SendWay, SendWay> = {
+const OTHER_WAY: Record<SendWay, SendWay> = {
   now: 'queue',
   queue: 'now',
 }
