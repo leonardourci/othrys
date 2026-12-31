@@ -18,10 +18,10 @@ Every call passes through Othrys, which checks it with fixed rules and no AI:
 
 - **You decide** about paying, sending to people, deleting, creating accounts and accepting terms. Othrys refuses such a press until the agent quotes your own words, and it looks for the quote in what you wrote. A press on a point of the picture is yours too, since nobody can tell what it does.
 - **Your words count when they answer.** A short yes counts only in the task, after the agent asked. Older words, or words to Titan, count only when they speak of such a press. Each message allows a press once.
-- **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, and "yes to all up to payment" covers it until something is about paying. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
+- **Your words say how far a yes goes.** "Yes, book it" is one press. "Yes to all the buttons" covers the task, and "yes to all up to payment" covers it until something is about paying. Othrys reads that end from your words; when it cannot, the yes covers one press. Only words in the task itself can go that far. The page shows such a yes for as long as it stands, and you can take it back there.
 - **Passwords, codes and card numbers** are yours to type.
 - **Enter, Space and Delete** work in a text the agent is typing. Elsewhere they press or delete whatever the window has in focus, so the agent has to press the button itself.
-- **Never open** in Settings lists apps and sites that agents leave alone. It starts with password managers and banks. The driver hides those apps. A site is told by the address the browser window shows, and a browser window without a readable address stays closed while the list holds a site.
+- **Never open** in Settings lists apps and sites that agents leave alone. It starts with password managers and banks. The driver hides those apps. A site is told by the address the browser window shows, and a browser window without a readable address stays closed while the list holds a site. In a new tab the agent gets only the address field.
 - Two tasks never act in the same window at once: the second waits. A task keeps its window while you decide.
 
 The rules read what the window lists, in English and Portuguese. They stop mistakes, not every trick. Other languages are not covered, and an agent that sets out to go around them could do so with its shell.
