@@ -6,8 +6,8 @@ const SMALLEST_SIDE = 60
 const FEWEST_LETTERS = 4
 // KEEP: Cmd+N opens a window in these. Elsewhere it may write a note, a message or an event.
 const OPENS_WINDOWS = /^(?:terminal|iterm2?|ghostty|warp|finder|textedit)$/i
-const APP_LIST = /^Apps with visible windows, frontmost first: (\[.*\])\. (Selected: [^\n]*)$/m
-const WINDOW_LIST = /^Windows: (\{.*\})$/m
+const APP_LIST = /^Apps with visible windows, frontmost first: (\[.*\])\. Selected: (none|\d+)\./m
+const DEFAULT_APPS = /^default_apps: \{.*\}$/m
 
 const WINDOWS = z.array(z.object({
   window_id: z.number(),
@@ -152,7 +152,8 @@ export function appsWithoutTitles({
     pid,
     windows,
   }) => {
-    const theirs = windows.filter(({ window_id: window }) => isTheirs({ window }))
+    const theirs = windows.map(({ window_id: window }) => window)
+      .filter(window => isTheirs({ window }))
 
     return {
       app,
@@ -161,30 +162,9 @@ export function appsWithoutTitles({
       ...theirs.length ? { yours: theirs } : {},
     }
   })
-  const [
-    , rest = '',
-  ] = text.split(line)
 
-  return `Apps with visible windows: ${JSON.stringify(apps)}. ${selected}${rest}`
-}
-
-export function onlyTheirWindows({
-  text,
-  isTheirs,
-}: {
-  text: string
-  isTheirs({ window }: { window: number }): boolean
-}): string {
-  return text.replace(
-    WINDOW_LIST,
-    (
-      _,
-      list: string,
-    ) => {
-      const theirs = Object.entries(JSON.parse(list) as Record<string, unknown>)
-        .filter(([window]) => isTheirs({ window: Number(window) }))
-
-      return `Windows: ${JSON.stringify(Object.fromEntries(theirs))}`
-    },
-  )
+  return [
+    `Apps with visible windows: ${JSON.stringify(apps)}. Selected: ${selected}. Select one with {"select":PID}.`,
+    ...DEFAULT_APPS.exec(text) ?? [],
+  ].join('\n')
 }

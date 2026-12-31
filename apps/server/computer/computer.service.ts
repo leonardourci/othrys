@@ -19,10 +19,11 @@ import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
 import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
-import { appNamed, appsIn, appsWithoutTitles, onlyTheirWindows, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
+import { appNamed, appsIn, appsWithoutTitles, opensWindows, readSize, windowsIn, windowsTitled, type AppWindow, type KnownApp } from './windows.ts'
 import { quoted, stepWords } from './words.ts'
 
 const WAIT_FOR_WINDOW_MS = 45_000
@@ -142,6 +143,24 @@ const viewOf = ({ result }: { result: ToolResult }) => {
 
   return view === undefined ? undefined : Number(view)
 }
+
+// KEEP: No other way leads from the driver's windows to an agent.
+const inWindows = async ({
+  link,
+  args,
+  stepped,
+}: {
+  link: DriverLink
+  args: AskedOfDriver
+  stepped?({ done }: { done: number }): void
+}): Promise<ToolResult> => ofItsWindow({
+  result: await link.tool({
+    name: 'computer',
+    args,
+    stepped,
+  }),
+  isNarrowed: args.query !== undefined,
+})
 
 export type ComputerService = ReturnType<typeof createComputerService>
 
@@ -632,7 +651,7 @@ export function createComputerService({
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      return result
+      return ofItsWindow({ result })
     }
 
     turns.free({ by: keyOf(use) })
@@ -694,16 +713,18 @@ export function createComputerService({
       height,
     ] = wanted
 
-    return await askViewer({
-      name: 'set_window_frame',
-      args: {
-        pid: use.app?.pid,
-        window_id: use.window,
-        x: own.bounds.x,
-        y: own.bounds.y,
-        width,
-        height,
-      },
+    return ofItsWindow({
+      result: await askViewer({
+        name: 'set_window_frame',
+        args: {
+          pid: use.app?.pid,
+          window_id: use.window,
+          x: own.bounds.x,
+          y: own.bounds.y,
+          width,
+          height,
+        },
+      }),
     })
   }
 
@@ -948,8 +969,8 @@ export function createComputerService({
     args?: Record<string, unknown>
     receipt?: string
   }): Promise<ToolResult | undefined> => {
-    const page = await link.tool({
-      name: 'computer',
+    const page = await inWindows({
+      link,
       args: {
         window: use.window,
         ...query === undefined ? {} : { query },
@@ -1075,8 +1096,8 @@ export function createComputerService({
         return latest
       }
 
-      latest = await link.tool({
-        name: 'computer',
+      latest = await inWindows({
+        link,
         args: {
           ...asked,
           view,
@@ -1135,8 +1156,8 @@ export function createComputerService({
     }
 
     if (at && use.typedAddressWindow === use.window) {
-      await link.tool({
-        name: 'computer',
+      await inWindows({
+        link,
         args: {
           view: at.view,
           actions: [
@@ -1472,12 +1493,13 @@ export function createComputerService({
     const lookedAt = isLook ? { window: asksFor } : {}
     const asked: AskedOfDriver = {
       ...args,
+      replay: undefined,
       ...lookedAt,
       ...query ? { query } : {},
       ...actions,
     }
-    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => link.tool({
-      name: 'computer',
+    const sendOnce = ({ asked }: { asked: AskedOfDriver }) => inWindows({
+      link,
       args: asked,
       stepped: ({ done }) => {
         const step = steps[done]
@@ -1591,10 +1613,6 @@ export function createComputerService({
       throw new LinkClosed()
     }
 
-    const withoutOthers = ({ text }: { text: string }) => onlyTheirWindows({
-      text,
-      isTheirs: isTheirs({ use }),
-    })
     const text = textOf({ result })
 
     if (text.endsWith(TOLD.windowGone)) {
@@ -1646,7 +1664,7 @@ export function createComputerService({
       const isUnsettled = use.rows.length === 0 && text.includes('Observe again before continuing')
       use.rows = []
 
-      return answer({ text: isUnsettled ? withoutOthers({ text }) : use.closed })
+      return answer({ text: isUnsettled ? text : use.closed })
     }
 
     const listed = query ? undefined : readTerminal({ text })
@@ -1675,10 +1693,7 @@ export function createComputerService({
     return {
       ...result,
       content: [
-        ...result.content.map(part => part.text === undefined ? part : {
-          ...part,
-          text: withoutOthers({ text: part.text }),
-        }),
+        ...result.content,
         ...added.map(text => ({
           type: 'text',
           text,
@@ -1967,7 +1982,11 @@ export function createComputerService({
         ms: performance.now() - started,
       })
 
-      return result
+      // KEEP: An agent's program may show it any other field as well.
+      return {
+        content: result.content,
+        isError: result.isError,
+      }
     } catch (error) {
       if (error instanceof LinkClosed) {
         return answer({ text: heldBecause(use) ?? TOLD.lost })
