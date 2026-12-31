@@ -1,8 +1,10 @@
 export const TITAN_ACTOR = 'titan'
 export const OTHRYS_ACTOR = 'othrys'
 
+export const PAGE_ACTOR = 'web'
+
 export const OWNER_ACTORS = [
-  'web',
+  PAGE_ACTOR,
   'cli',
 ]
 

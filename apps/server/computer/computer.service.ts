@@ -4,7 +4,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
-import { OTHRYS_ACTOR } from '#titan/actors.ts'
+import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
@@ -807,7 +807,10 @@ export function createComputerService({
       wide,
       asked: use.asks?.label === press ? use.asks.at : undefined,
       from: decisionFor(use).wordsFrom,
-      typedByAgent: ({ at }) => typedInOthrys.some(({
+      typedByAgent: ({
+        at,
+        actor,
+      }) => actor === PAGE_ACTOR && typedInOthrys.some(({
         from,
         to,
       }) => at >= from && (to === undefined || at <= to)),

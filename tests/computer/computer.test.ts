@@ -1,5 +1,6 @@
 // Runs for: apps/server/computer, apps/server/cli/commands/computer.ts
 // Holds: what an agent may do with the owner's windows, asked at the address Othrys gives it.
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -626,9 +627,19 @@ test(
       what: 'the agent to type',
       check: async () => (await use({ key: 'in-othrys' }))?.line === 'Types in “Name”',
     })
+    const page = await titan.page()
+    await expect(page.send({
+      name: 'reply',
+      args: [
+        'in-othrys',
+        'You can confirm the booking now',
+        randomUUID(),
+      ],
+    })).resolves.toMatchObject({ type: 'receipt' })
+    page.close()
     await ownerWrites({
       key: 'in-othrys',
-      text: 'You can confirm the booking now',
+      text: 'You can confirm the booking from my terminal',
     })
     driver.clear()
     await typing
@@ -638,10 +649,16 @@ test(
       computer,
       quote: 'confirm the booking now',
     })).resolves.toMatchObject({ isError: true })
-    await expect(quoteOwner({
-      computer,
-      quote: 'confirm the booking for Friday',
-    })).resolves.toMatchObject({ isError: false })
+
+    for (const quote of [
+      'confirm the booking for Friday',
+      'confirm the booking from my terminal',
+    ]) {
+      await expect(quoteOwner({
+        computer,
+        quote,
+      })).resolves.toMatchObject({ isError: false })
+    }
   },
 )
 

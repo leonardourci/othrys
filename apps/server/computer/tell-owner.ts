@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sayInChat } from '#messages/say-in-chat.ts'
 import type { SettingsDocument } from '#settings/file.ts'
-
-const PAGE = 'web'
+import { PAGE_ACTOR } from '#titan/actors.ts'
 
 // KEEP: Agents may edit the settings too, so what gives them more of the computer never happens unseen.
 export async function tellOwner({
@@ -16,7 +15,7 @@ export async function tellOwner({
   actor: string
   titans: string[]
 }): Promise<void> {
-  if (actor === PAGE) {
+  if (actor === PAGE_ACTOR) {
     return
   }
 

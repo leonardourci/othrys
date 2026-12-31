@@ -144,6 +144,7 @@ interface Message {
   id: string
   text: string
   at: string
+  actor?: string
 }
 
 const fromOwner = ({ actor }: { actor?: string }) => ownerActor({ actor })
@@ -165,6 +166,7 @@ const repliesIn = ({
       id: event.data.reply,
       text: event.data.text,
       at: event.at,
+      actor: event.actor,
     },
   ]
   : [])
@@ -200,7 +202,10 @@ export function ownerSaid({
   wide: boolean
   asked?: string
   from?: string
-  typedByAgent({ at }: { at: string }): boolean
+  typedByAgent({
+    at,
+    actor,
+  }: Pick<Message, 'at' | 'actor'>): boolean
 }): Message | undefined {
   const { state } = loadTitan({ titanId })
   const card = state.cards[task]
@@ -221,6 +226,7 @@ export function ownerSaid({
       id,
       text,
       at,
+      actor,
     },
     answers,
   }: {
@@ -238,7 +244,10 @@ export function ownerSaid({
       words,
     })
 
-    if (at < from || !isThere || DENIES.test(passage) || typedByAgent({ at })) {
+    if (at < from || !isThere || DENIES.test(passage) || typedByAgent({
+      at,
+      actor,
+    })) {
       return false
     }
 
@@ -285,6 +294,7 @@ export function ownerSaid({
       id: message ?? at,
       text,
       at,
+      actor,
     },
   ] : [])
   const toTitan = (state.titanMessages ?? []).filter(({
