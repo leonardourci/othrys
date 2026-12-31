@@ -8,7 +8,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { AddMenu } from '#web-shared/ui/add-menu.tsx'
 import { Chip, ChipButton } from '#web-shared/ui/chip.tsx'
-import { Switch } from '#web-shared/ui/controls.tsx'
+import { Select, Switch } from '#web-shared/ui/controls.tsx'
 import { NameChips } from '#web-shared/ui/name-chips.tsx'
 import { usePageTitans } from './shared-settings.ts'
 import type { Save } from './titan-settings.tsx'
@@ -83,6 +83,23 @@ function SetUpLines({
   ))
 }
 
+const useComputerStatus = ({
+  command,
+  connected,
+}: {
+  command: Command
+  connected: boolean
+}) => useCachedList<ComputerStatus>({
+  key: KEY,
+  connected,
+  open: true,
+  // KEEP: Any Titan knows it, and this page's own is the one that is connected.
+  fetch: async () => await command({
+    name: 'computer',
+    args: [],
+  }) as unknown as ComputerStatus,
+})
+
 export function ComputerUseSettings({
   titans,
   command,
@@ -103,15 +120,9 @@ export function ComputerUseSettings({
     error,
     reloading,
     reload,
-  } = useCachedList<ComputerStatus>({
-    key: KEY,
+  } = useComputerStatus({
+    command,
     connected,
-    open: true,
-    // KEEP: Any Titan knows it, and this page's own is the one that is connected.
-    fetch: async () => await command({
-      name: 'computer',
-      args: [],
-    }) as unknown as ComputerStatus,
   })
   const underWay = status?.state === 'downloading' || status?.state === 'asking'
   // KEEP: It was switched on since, here or in a terminal, and the state from before knows nothing of what the Mac allows.
@@ -251,4 +262,63 @@ export function NeverOpen({
       />
     </NameChips>
   )
+}
+
+export function BrowserProfile({
+  settings: { agentProfiles },
+  save,
+  command,
+  connected,
+}: {
+  settings: Settings
+  save: Save
+  command: Command
+  connected: boolean
+}) {
+  const { value: status } = useComputerStatus({
+    command,
+    connected,
+  })
+
+  if (status && !status.browsers.length) {
+    return <Chip look="empty">No browser with profiles</Chip>
+  }
+
+  return status?.browsers.map(({
+    app,
+    profiles,
+  }) => {
+    const [
+      first,
+      ...others
+    ] = profiles
+    const isOnly = !others.length
+
+    return (
+      <Line key={app} name={app}>
+        <Select
+          label={`Profile of ${app}`}
+          value={isOnly ? first.id : agentProfiles[app] ?? ''}
+          display={isOnly || agentProfiles[app] ? undefined : 'Choose'}
+          options={profiles.map(({
+            id,
+            name,
+          }) => ({
+            value: id,
+            label: name,
+          }))}
+          disabled={!connected || isOnly}
+          title={isOnly ? 'This browser has one profile' : undefined}
+          onChange={({ value }) => void save({
+            patch: {
+              agentProfiles: {
+                ...agentProfiles,
+                [app]: value,
+              },
+            },
+          })}
+        />
+      </Line>
+    )
+  })
 }
