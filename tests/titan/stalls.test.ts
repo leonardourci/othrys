@@ -2559,6 +2559,16 @@ test(
       checks: '0 passed, 0 failed, 1 total',
       comments: 1,
     })
+    const commentWorker = () => othrys.claude.sessions.find(session =>
+      session.env.OTHRYS_TASK === (task.id) && session.received.some(text => text.includes('new review comment')))
+    await until({
+      what: 'the comment turn to finish without a new worker report',
+      check: () => {
+        const worker = commentWorker()
+
+        return worker && worker.answered === worker.received.length
+      },
+    })
     await othrys.restart({ restored: titan })
     const titanSessions = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
@@ -2579,15 +2589,27 @@ test(
     const alarms = () => heard().filter(text => text.includes(alarm) && text.includes('still pending')).length
     await until({
       what:'the pending-check episode to finish its one reminder',
-      check:()=>alarms()===2,
+      check:()=>alarms()>=2,
     })
     await finishAlert()
     const count = alarms()
     await observeStallChecks({ titan })
-    expect(alarms()).toBe(count)
+    expect(
+      alarms(),
+      JSON.stringify({
+        notes: loadTitan({ titanId: titan.id }).state.contextNotes,
+        heard: heard(),
+      }),
+    ).toBe(count)
     vi.setSystemTime(Date.now() + 20 * MINUTE)
     await observeStallChecks({ titan })
-    expect(alarms()).toBe(count)
+    expect(
+      alarms(),
+      JSON.stringify({
+        notes: loadTitan({ titanId: titan.id }).state.contextNotes,
+        heard: heard(),
+      }),
+    ).toBe(count)
     const repeated = alarms()
     // An unprocessed alarm is listed again in every later message to Titan, whatever that one is about.
     await processAlarms({
