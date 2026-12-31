@@ -78,6 +78,11 @@ async function openModelPicker({ workspace }: { workspace: Locator }) {
       exact: true,
     },
   )
+  const providers = workspace.page().getByRole(
+    'listbox',
+    { name: 'Providers' },
+  )
+  await settings.or(providers).waitFor()
 
   if (await settings.isVisible()) {
     await settings.getByRole(
