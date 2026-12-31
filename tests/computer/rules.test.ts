@@ -868,7 +868,7 @@ test(
     await terminal({
       text: [
         'ada@mac ~ % cat rows.txt',
-        ...LIKE_ROWS,
+        ...OUTPUT_LIKE_ROWS,
         'Password:',
       ].join('\n'),
     })
@@ -897,8 +897,7 @@ test(
   },
 )
 
-// KEEP: What a command may print, and no control of the window.
-const LIKE_ROWS = [
+const OUTPUT_LIKE_ROWS = [
   '- AXStaticText',
   '- AXTextField "Name" = "Ada"',
   '- [1] AXButton "Open photo"',
@@ -952,7 +951,7 @@ test(
     await lookAtLongTerminal({
       lines: [
         '- milk',
-        ...LIKE_ROWS,
+        ...OUTPUT_LIKE_ROWS,
         'Password:',
       ],
     })
