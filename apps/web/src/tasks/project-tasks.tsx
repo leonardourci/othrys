@@ -45,8 +45,7 @@ export function ProjectTasks({
     preview,
     setPreview,
   ] = useState<number | null>(null)
-  const firstCardKey = onBoard[0]?.key ?? offBoard[0]?.key
-  const hasCards = firstCardKey !== undefined
+  const hasCards = onBoard.length + offBoard.length > 0
   const panelRef = useRef<HTMLDivElement>(null)
   const [
     minimum,
