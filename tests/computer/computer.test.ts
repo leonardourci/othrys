@@ -1191,6 +1191,118 @@ test(
   },
 )
 
+for (const {
+  when,
+  file,
+  after,
+} of [
+    {
+      when: 'stays open without a window',
+      file: 'closes',
+      after: 'no visible window',
+    },
+    {
+      when: 'ends with it',
+      file: 'quits',
+      after: 'No app with this number runs',
+    },
+  ]) {
+  test(
+    `a query finds the button that closes the window, and the press counts as done when the app ${when}`,
+    async () => {
+      const { computer } = await start({ key: `closes-${file}` })
+      driver.write({
+        name: 'app',
+        text: 'Activity Monitor',
+      })
+      driver.windows({
+        windows: [
+          {
+            window_id: 50,
+            title: 'Activity Monitor',
+          },
+        ],
+      })
+      await computer.tool({
+        name: 'apps',
+        args: { launch: 'Rechner' },
+      })
+      const found = await computer.tool({
+        name: 'computer',
+        args: { query: 'Close' },
+      })
+      expect(found.text).toContain('- [3] AXButton "Close window"')
+      expect(found.text).not.toContain('Minimize window')
+
+      driver.write({ name: file })
+      const closed = await computer.act({ actions: [{ click: { name: 'Close window' } }] })
+      expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 3 } })
+      expect(closed).toMatchObject({
+        isError: false,
+        text: 'Your window is closed.',
+        pictures: 0,
+      })
+      await expect(computer.tool({
+        name: 'apps',
+        args: { select: 1369 },
+      })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining(after),
+      })
+    },
+  )
+}
+
+for (const {
+  app,
+  isBrowser,
+} of [
+    {
+      app: 'Activity Monitor',
+      isBrowser: false,
+    },
+    {
+      app: 'Google Chrome',
+      isBrowser: true,
+    },
+  ]) {
+  test(
+    `an agent that minimized its only window of ${app} hears that, and not that something failed`,
+    async () => {
+      const { computer } = await start({ key: `minimizes-${isBrowser}` })
+      const own = {
+        window_id: 50,
+        title: app,
+      }
+      driver.write({
+        name: 'app',
+        text: app,
+      })
+      driver.windows({ windows: [isBrowser ? PRIVATE : own] })
+      await computer.tool({
+        name: 'apps',
+        args: { launch: 'Rechner' },
+      })
+
+      if (isBrowser) {
+        await computer.tool({
+          name: 'window',
+          args: { new: true },
+        })
+        driver.windows({ windows: [own] })
+      }
+
+      await computer.tool({ name: 'computer' })
+      driver.write({ name: 'hides' })
+      await expect(computer.act({ actions: [{ click: { name: 'Minimize window' } }] })).resolves.toMatchObject({
+        isError: false,
+        text: expect.stringContaining('Your window is minimized'),
+        pictures: 0,
+      })
+    },
+  )
+}
+
 test(
   'an app that has just one window and opens no other is chosen with it',
   async () => {
@@ -1630,6 +1742,112 @@ test(
       isError: false,
       pictures: 1,
     })
+  },
+)
+
+test(
+  'while the owner has its window, an agent can still list the apps and choose none',
+  async () => {
+    const { computer } = await start({ key: 'lists-only' })
+    driver.windows({ windows: [PRIVATE] })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    await computer.tool({ name: 'computer' })
+    await expect(computer.tool({ name: 'apps' })).resolves.toMatchObject({ text: expect.stringContaining('"yours":[50]') })
+    await ownerPresses({
+      key: 'lists-only',
+      action: 'take-over',
+    })
+    await expect(computer.tool({ name: 'apps' })).resolves.toMatchObject({
+      isError: false,
+      text: expect.stringMatching(/"app":"Google Chrome","pid":1369,"windows":\d\}/),
+    })
+
+    for (const args of [
+      { select: 1369 },
+      { launch: 'Google Chrome' },
+    ]) {
+      await expect(computer.tool({
+        name: 'apps',
+        args,
+      })).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('took this window over'),
+      })
+    }
+
+    await ownerPresses({
+      key: 'lists-only',
+      action: 'give-back',
+    })
+  },
+)
+
+test(
+  'an agent that selects its app again goes on in the window it used last, or in the one its owner gave back',
+  async () => {
+    const { computer } = await start({ key: 'goes-on' })
+    const call = ({
+      name,
+      args,
+    }: {
+      name: string
+      args?: Record<string, unknown>
+    }) => computer.tool({
+      name,
+      args,
+    })
+
+    const selectAndLook = async () => {
+      await call({
+        name: 'apps',
+        args: { select: 1369 },
+      })
+
+      return await call({ name: 'computer' })
+    }
+
+    driver.windows({ windows: [PRIVATE] })
+    await selectAndLook()
+
+    for (const window of [
+      50,
+      62,
+    ]) {
+      await call({
+        name: 'window',
+        args: { new: true },
+      })
+      await expect(call({ name: 'computer' })).resolves.toMatchObject({ text: expect.stringContaining(`window ${window}`) })
+    }
+
+    await call({
+      name: 'computer',
+      args: { window: 50 },
+    })
+    await expect(selectAndLook()).resolves.toMatchObject({ text: expect.stringContaining('window 50') })
+
+    await call({
+      name: 'window',
+      args: { titled: PRIVATE.title },
+    })
+    await call({ name: 'computer' })
+    await ownerPresses({
+      key: 'goes-on',
+      action: 'take-over',
+    })
+    await ownerPresses({
+      key: 'goes-on',
+      action: 'give-back',
+    })
+    await expect(selectAndLook()).resolves.toMatchObject({ text: expect.stringContaining(`window ${PRIVATE.window_id}`) })
+    await expect(selectAndLook()).resolves.toMatchObject({ text: expect.stringContaining('window 50') })
   },
 )
 

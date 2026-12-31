@@ -6,7 +6,7 @@ const SMALLEST_SIDE = 60
 const FEWEST_LETTERS = 4
 // KEEP: Cmd+N opens a window in these. Elsewhere it may write a note, a message or an event.
 const OPENS_WINDOWS = /^(?:terminal|iterm2?|ghostty|warp|finder|textedit)$/i
-const APP_LIST = /^Apps with visible windows, frontmost first: (\[.*\])\. Selected: (none|\d+)\./m
+const APP_LIST = /^Apps with visible windows, frontmost first: (\[.*\])\. Selected/m
 const DEFAULT_APPS = /^default_apps: \{.*\}$/m
 
 const WINDOWS = z.array(z.object({
@@ -141,15 +141,16 @@ function listedApps({ list }: { list: string }): z.infer<typeof LISTED> | undefi
 
 export function appsWithoutTitles({
   text,
+  selected = 'none',
   isTheirs,
 }: {
   text: string
+  selected?: number | 'none'
   isTheirs({ window }: { window: number }): boolean
 }): string | undefined {
   const [
     line,
     list = '',
-    selected,
   ] = APP_LIST.exec(text) ?? []
 
   if (!line) {

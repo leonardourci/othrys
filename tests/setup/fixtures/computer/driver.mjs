@@ -5,7 +5,7 @@
 // Rows below a line that begins with “Partial accessibility context” were cut off the list: only the window's elements have them.
 // Rows below one that begins with “⚠️ PARTIAL TREE” the driver did not even read: only a look with a query finds and presses them.
 // elements gives the window's elements themselves, for names that a line cannot tell apart from the rest of its row.
-// windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own.
+// windows holds the app's windows, the front one last, and window-<id> what one other than 31 shows. opens makes the next step open a window with that title, closes makes it close its own, quits ends the app with it and hides minimizes it.
 // returns names a window that macOS brings back a few reads of the list later.
 // While a new window opens by Cmd+N, alongside names another that comes with it, tabbed makes it a tab that hides the ones before, and visited lets the owner switch to the app, which entered notes.
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
@@ -273,6 +273,8 @@ async function serveAgent() {
   // KEEP: As the real one has them, the front one last. sister adds one in front of all others.
   const isWorkedIn = () => read({ name: 'sister' }) !== undefined && read({ name: 'front' }) !== '31'
 
+  const hasQuit = () => read({ name: 'quits' }) !== undefined
+
   const windowsNow = () => [
     ...JSON.parse(read({ name: 'windows' }) ?? '[{"window_id":31,"title":"Casa Oliva"}]'),
     ...read({ name: 'sister' }) === undefined ? [] : [
@@ -340,10 +342,10 @@ async function serveAgent() {
     return asked ?? left ?? (opened.length === 1 ? opened[0] : stays) ?? now.at(-1)
   }
 
-  const listed = () => {
-    if (shownWindow !== undefined && shownWindow !== 31) {
-      return read({ name: `window-${shownWindow}` }) ?? [
-        `Current view 0 · window ${shownWindow}`,
+  const listed = ({ window = shownWindow } = {}) => {
+    if (window !== undefined && window !== 31) {
+      return read({ name: `window-${window}` }) ?? [
+        `Current view 0 · window ${window}`,
         '- [0] AXWindow "New Tab"',
         '- [1] AXTextField "Address and search bar" = "news.example"',
         '- [2] AXTextField "Name"',
@@ -376,7 +378,10 @@ async function serveAgent() {
   }
 
   // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
-  const elements = ({ query } = {}) => {
+  const elements = ({
+    query,
+    window,
+  } = {}) => {
     const given = read({ name: 'elements' })
 
     if (given !== undefined) {
@@ -385,8 +390,13 @@ async function serveAgent() {
 
     const found = []
     let insideText = false
+    const windowButtons = [
+      'AXCloseButton',
+      'AXFullScreenButton',
+      'AXMinimizeButton',
+    ]
 
-    const lines = listed().split('\n')
+    const lines = listed({ window }).split('\n')
       .slice(1)
     const end = lines.findIndex(line => line.startsWith(NOT_READ))
 
@@ -405,6 +415,7 @@ async function serveAgent() {
         found.push({
           element_index: Number(number),
           role,
+          subrole: /^ - \[\d+\] AXButton(?: \[|$)/.test(line) ? windowButtons.shift() : undefined,
           title,
           value,
         })
@@ -415,7 +426,13 @@ async function serveAgent() {
       }
     }
 
-    return found
+    const terms = typeof query === 'string' ? query.toLowerCase().split('|') : undefined
+
+    return terms ? found.filter(({
+      role,
+      title = '',
+      value = '',
+    }) => terms.some(term => `${role}\n${title}\n${value}`.toLowerCase().includes(term))) : found
   }
 
   const seen = ({
@@ -589,6 +606,13 @@ async function serveAgent() {
     scroll: ownersHand({ name: 'scroll' }),
     set_window_frame: ownersHand({ name: 'set_window_frame' }),
     list_windows: ({ given: { pid } }) => {
+      if (hasQuit()) {
+        return answer({
+          texts: ['no such process'],
+          isError: true,
+        })
+      }
+
       const returns = read({ name: 'returns' })
       readsBefore = returns === undefined ? READS_BEFORE : readsBefore - 1
 
@@ -611,7 +635,7 @@ async function serveAgent() {
           {
             name: appName(),
             pid: 1369,
-            running: true,
+            running: !hasQuit(),
             active: isWorkedIn() || read({ name: 'entered' }) !== undefined,
             bundle_id: 'com.example.browser',
             launch_path: `/Applications/${appName()}.app`,
@@ -646,6 +670,13 @@ async function serveAgent() {
       }
 
       const pid = launch === undefined ? select : 1369
+
+      if (pid !== undefined && hasQuit()) {
+        return answer({
+          texts: ['window discovery failed: permission_denied: An excluded application or an unverified target cannot be read or controlled. Nothing was done.'],
+          isError: true,
+        })
+      }
 
       if (pid !== undefined && !windowsNow().some(window => window.is_on_screen)) {
         return answer({
@@ -900,6 +931,36 @@ async function serveAgent() {
           keepWindows({ windows: windowsNow().filter(({ window_id: id }) => id !== shownWindow) })
         }
 
+        if (read({ name: 'hides' }) !== undefined) {
+          rmSync(at({ name: 'hides' }))
+          keepWindows({
+            windows: windowsNow().map(window => ({
+              ...window,
+              is_on_screen: window.is_on_screen && window.window_id !== shownWindow,
+            })),
+          })
+        }
+
+        if (hasQuit()) {
+          return answer({
+            texts: [
+              '0/1 OK, 0 unattempted. Missing receipt. Last action may have run.',
+              'authorized process ended or identity unavailable. Use apps to select an app.',
+            ],
+            isError: true,
+          })
+        }
+
+        if (!windowsNow().some(window => window.is_on_screen)) {
+          return answer({
+            texts: [
+              '1/1 OK, 0 unattempted. Check effects before retrying.\nOutcome unconfirmed. Do not repeat one-time actions.',
+              'authorized app has no visible windows. Observe again before deciding whether to retry.',
+            ],
+            isError: true,
+          })
+        }
+
         shownWindow = windowToShow({})
       }
 
@@ -948,7 +1009,12 @@ async function serveAgent() {
       structuredContent: { tree_markdown: read({ name: 'tree' }) },
     } : format === 'elements' ? {
       ...answer({ texts: ['(tree is in structuredContent.elements)'] }),
-      structuredContent: { elements: elements({ query }) },
+      structuredContent: {
+        elements: elements({
+          query,
+          window,
+        }),
+      },
     } : read({ name: 'locked' }) === undefined ? {
       content: [
         {

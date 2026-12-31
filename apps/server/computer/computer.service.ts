@@ -18,7 +18,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
@@ -38,12 +38,14 @@ const LIVE = 'ai.cua/live'
 const LONGEST_QUERY = 256
 const TAB_ROLE = 'AXRadioButton'
 const TAB_SUBROLE = 'AXTabButton'
+const BUTTON_ROLE = 'AXButton'
 const WINDOW_OPENS_MS = 4_000
 const WINDOW_POLL_MS = 150
 const WINDOWS_SETTLED_MS = 600
 const WINDOWS_SETTLE_WITHIN_MS = 6_000
 const WITHOUT_EARLIER_PICTURES = { replay: undefined }
-const WINDOW_GONE = 'window outside authorized app'
+const WINDOW_GONE = /window outside authorized app|authorized app has no visible windows|authorized process ended/
+const ALL_SENT = /, 0 unattempted\b/
 const UNSETTLED = 'Windows are still changing. Observe again before continuing.'
 const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
 const SHOWN_VIEW = /^Current view (\d+)/m
@@ -78,6 +80,7 @@ interface Use {
   }
   typedAddressWindow?: number
   addressBelowLongPage?: Row
+  rowsFromWindow: Row[]
   whole: boolean
   wholeTerminal?: Row
   query?: string
@@ -193,6 +196,7 @@ export function createComputerService({
     to?: string
   }[] = []
   const ownWindows = new Map<string, Set<number>>()
+  const windowGivenBack = new Map<string, number>()
   let viewer: Promise<DriverLink> | undefined
   let viewing = 0
   let viewerRest: NodeJS.Timeout | undefined
@@ -305,6 +309,7 @@ export function createComputerService({
     whole: false,
     phase: 'works',
     allowed: [],
+    rowsFromWindow: [],
   })
 
   const letGo = ({ use }: { use: Use }) => {
@@ -416,7 +421,7 @@ export function createComputerService({
   const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
-  const addOwn = ({
+  const keepAsLatestOwn = ({
     use,
     window,
   }: {
@@ -424,6 +429,7 @@ export function createComputerService({
     window: number
   }) => {
     const own = ownWindows.get(keyOf(use)) ?? new Set()
+    own.delete(window)
     own.add(window)
     ownWindows.set(
       keyOf(use),
@@ -556,7 +562,7 @@ export function createComputerService({
       return TOLD.notSureWhose
     }
 
-    addOwn({
+    keepAsLatestOwn({
       use,
       window,
     })
@@ -580,19 +586,23 @@ export function createComputerService({
     }
 
     const windows = await windowsOf(app)
-    const own = windows.findLast(({ window_id: window }) => ownWindows.get(keyOf(use))?.has(window))
+    const known = [
+      ...ownWindows.get(keyOf(use)) ?? [],
+      windowGivenBack.get(keyOf(use)),
+    ]
+    const own = known.findLast(window => windows.some(({ window_id: open }) => open === window))
 
-    if (own || opensWindows({ app: app.name })) {
-      use.window = own?.window_id
+    if (own !== undefined || opensWindows({ app: app.name })) {
+      use.window = own
 
-      return own ? undefined : TOLD.noWindow
+      return own === undefined ? TOLD.noWindow : undefined
     }
 
     const shown = await shownWindows(app)
     use.window = shown.length === 1 ? shown[0] : undefined
 
     if (use.window !== undefined && isFresh) {
-      addOwn({
+      keepAsLatestOwn({
         use,
         window: use.window,
       })
@@ -632,6 +642,37 @@ export function createComputerService({
     }
   }
 
+  const choosesApp = ({ args }: { args: Record<string, unknown> }) => args.select !== undefined
+    || args.launch !== undefined
+
+  const listAppNames = async ({
+    titanId,
+    task,
+    app,
+    window,
+  }: Place & Partial<Pick<Use, 'app' | 'window'>>): Promise<ToolResult> => {
+    const place = {
+      titanId,
+      task,
+    }
+    const { ownersWindow } = decisionFor(place)
+    const result = await askViewer({
+      name: 'apps',
+      args: {},
+    })
+    const list = appsWithoutTitles({
+      text: textOf({ result }),
+      selected: app?.pid,
+      isTheirs: ({ window: listed }) => listed !== ownersWindow
+        && (listed === window || ownWindows.get(keyOf(place))?.has(listed) === true),
+    })
+
+    return answer({
+      text: list ?? TOLD.unreadableApps,
+      isError: !list || result.isError,
+    })
+  }
+
   const callApps = async ({
     use,
     args: asked,
@@ -639,11 +680,20 @@ export function createComputerService({
     use: Use
     args: Record<string, unknown>
   }): Promise<ToolResult> => {
-    const chooses = asked.select !== undefined || asked.launch !== undefined
+    if (!choosesApp({ args: asked })) {
+      show({
+        use,
+        phase: 'works',
+        line: 'Looks at the open apps',
+      })
+
+      return await listAppNames(use)
+    }
+
     show({
       use,
       phase: 'works',
-      line: chooses ? 'Opens an app' : 'Looks at the open apps',
+      line: 'Opens an app',
     })
     const {
       args = asked,
@@ -663,25 +713,16 @@ export function createComputerService({
     })
     const text = textOf({ result })
 
-    if (!chooses) {
-      const list = appsWithoutTitles({
-        text,
-        isTheirs: isTheirs({ use }),
-      })
-
-      return answer({
-        text: list ?? TOLD.unreadableApps,
-        isError: !list || result.isError,
-      })
-    }
-
     const [
       , name,
       pid,
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      return ofItsWindow({ result })
+      const isRunning = args.select === undefined
+        || (await appsNow()).some(known => known.running && known.pid === args.select)
+
+      return isRunning ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
     }
 
     turns.free({ by: keyOf(use) })
@@ -993,8 +1034,16 @@ export function createComputerService({
     return holder && holder !== use ? named(holder) : undefined
   }
 
-  const isStillOpen = async ({ use }: { use: Use }): Promise<boolean> => use.app !== undefined
-    && (await windowsOf(use.app)).some(({ window_id: window }) => window === use.window)
+  const whereItWent = async ({ use }: { use: Use }): Promise<string> => {
+    const windows = use.app ? await windowsOf(use.app) : []
+    const own = windows.find(({ window_id: window }) => window === use.window)
+
+    if (!own) {
+      return TOLD.windowGone
+    }
+
+    return own.is_on_screen ? UNSETTLED : TOLD.windowHidden
+  }
 
   const inItsPage = async ({
     use,
@@ -1039,8 +1088,14 @@ export function createComputerService({
     const text = textOf({ result })
     const window = windowOf({ result })
 
-    if (result.isError && text.includes(WINDOW_GONE)) {
-      return answer({ text: await isStillOpen({ use }) ? UNSETTLED : TOLD.windowGone })
+    // KEEP: The driver fails its look at a window that a step closed or minimized, though the step worked.
+    if (result.isError && WINDOW_GONE.test(text)) {
+      const told = await whereItWent({ use })
+
+      return answer({
+        text: told,
+        isError: told === UNSETTLED || !ALL_SENT.test(text),
+      })
     }
 
     if (window === undefined || window === use.window) {
@@ -1068,7 +1123,7 @@ export function createComputerService({
     }
 
     return answer({
-      text: `${receipt}${await isStillOpen({ use }) ? UNSETTLED : TOLD.windowGone}`,
+      text: `${receipt}${await whereItWent({ use })}`,
       isError: result.isError,
     })
   }
@@ -1373,22 +1428,22 @@ export function createComputerService({
   }
 
   const rowsStillThere = async ({ use }: { use: Use }): Promise<Row[]> => {
-    const addressBelowLongPage = use.rows.find(row => row === use.addressBelowLongPage)
+    const added = use.rows.filter(row => use.rowsFromWindow.includes(row))
     const rows = confirmedByWindow({
-      rows: use.rows.filter(row => row !== addressBelowLongPage),
+      rows: use.rows.filter(row => !added.includes(row)),
       elements: await elementsOf({
         use,
         query: use.query,
       }),
     })
 
-    return addressBelowLongPage ? [
+    return added.length ? [
       ...rows,
       ...confirmedByWindow({
-        rows: [addressBelowLongPage],
+        rows: added,
         elements: await elementsOf({
           use,
-          query: ADDRESS_QUERY,
+          query: `${ADDRESS_QUERY}|${BUTTON_ROLE}`,
         }),
       }),
     ] : rows
@@ -1420,6 +1475,35 @@ export function createComputerService({
 
     return elements.map(rowTextAsDriverWritesIt)
       .find(text => addressField({ rows: readRows({ text }) }))
+  }
+
+  const namelessWindowButtonsFor = async ({
+    use,
+    query,
+    result,
+  }: {
+    use: Use
+    query: string
+    result: ToolResult
+  }): Promise<string[]> => {
+    const names = windowButtonNames({ query })
+    const window = windowOf({ result })
+
+    if (!names.length || window === undefined) {
+      return []
+    }
+
+    const buttons = await elementsOf({
+      use,
+      window,
+      query: BUTTON_ROLE,
+    })
+
+    const shown = textOf({ result })
+    const namedLike = ({ text }: { text: string }) => names.some(name => text.includes(`${BUTTON_ROLE} "${name}"`))
+
+    return buttons.map(rowTextAsDriverWritesIt)
+      .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
   const callComputer = async ({
@@ -1644,6 +1728,12 @@ export function createComputerService({
       }),
     }
 
+    const windowButtons = typeof args.query === 'string' ? await namelessWindowButtonsFor({
+      use,
+      query: args.query,
+      result,
+    }) : []
+
     // KEEP: Its turn ended, or the owner's word came, while the driver worked: nobody checked this view.
     if (!isLive({ use })) {
       throw new LinkClosed()
@@ -1662,10 +1752,25 @@ export function createComputerService({
     }
 
     use.window = windowOf({ result }) ?? use.window
-    use.addressBelowLongPage = readRows({ text: address })[0]
+
+    windowGivenBack.delete(keyOf(use))
+
+    if (isOpenedByAgent({ use }) && use.window !== undefined) {
+      keepAsLatestOwn({
+        use,
+        window: use.window,
+      })
+    }
+
+    const rowsAdded = [
+      ...address ? [address] : [],
+      ...windowButtons,
+    ]
+    use.rowsFromWindow = readRows({ text: rowsAdded.join('\n') })
+    use.addressBelowLongPage = address ? use.rowsFromWindow[0] : undefined
     use.rows = [
       ...readRows({ text }),
-      ...use.addressBelowLongPage ? [use.addressBelowLongPage] : [],
+      ...use.rowsFromWindow,
     ]
     use.wholeTerminal = undefined
     use.pageName = query ? use.pageName : pageIn(use)
@@ -1701,10 +1806,14 @@ export function createComputerService({
     }
 
     if (use.closed) {
-      const isUnsettled = use.rows.length === 0 && text.includes('Observe again before continuing')
+      const isWindowNews = use.rows.length === 0
+        && (text.includes('Observe again before continuing') || text.endsWith(TOLD.windowHidden))
       use.rows = []
 
-      return answer({ text: isUnsettled ? text : use.closed })
+      return isWindowNews ? answer({
+        text,
+        isError: result.isError === true,
+      }) : answer({ text: use.closed })
     }
 
     const isPictureBehindList = use.startPage !== undefined && use.startPage.window === use.window
@@ -1723,7 +1832,7 @@ export function createComputerService({
       use.wholeTerminal = listed
     }
 
-    const added = address ? [address] : []
+    const added = [...rowsAdded]
 
     if (isPictureBehindList) {
       added.push(TOLD.pictureNext)
@@ -1951,6 +2060,40 @@ export function createComputerService({
     return { missing: textOf({ result }).includes('screen_locked') ? 'locked' : 'none' }
   }
 
+  const failed = ({
+    titanId,
+    task,
+    name,
+    error,
+    started,
+    lost = TOLD.lost,
+  }: Place & {
+    name: string
+    error: unknown
+    started: number
+    lost?: string
+  }): ToolResult => {
+    if (error instanceof LinkClosed) {
+      return answer({ text: lost })
+    }
+
+    if (error instanceof DriverRefused) {
+      return answer({ text: `The driver did not take this call: ${error.message}` })
+    }
+
+    log({
+      operation: 'computer.call',
+      level: 'error',
+      name,
+      titanId,
+      taskId: task,
+      error,
+      ms: performance.now() - started,
+    })
+
+    return answer({ text: TOLD.broken })
+  }
+
   const handle = async ({
     titanId,
     task,
@@ -1989,8 +2132,23 @@ export function createComputerService({
       return answer({ text: TOLD.stopped })
     }
 
+    const started = performance.now()
+
     if (decided.ownersWindow !== undefined) {
-      return answer({ text: TOLD.ownerHasIt })
+      if (name !== 'apps' || choosesApp({ args })) {
+        return answer({ text: TOLD.ownerHasIt })
+      }
+
+      try {
+        return await listAppNames(place)
+      } catch (error) {
+        return failed({
+          ...place,
+          name,
+          error,
+          started,
+        })
+      }
     }
 
     const use = useOf(place)
@@ -2001,7 +2159,6 @@ export function createComputerService({
     }
 
     clearTimeout(use.rest)
-    const started = performance.now()
 
     try {
       if (!use.link && !await allowedByMac()) {
@@ -2035,25 +2192,13 @@ export function createComputerService({
         isError: result.isError,
       }
     } catch (error) {
-      if (error instanceof LinkClosed) {
-        return answer({ text: heldBecause(use) ?? TOLD.lost })
-      }
-
-      if (error instanceof DriverRefused) {
-        return answer({ text: `The driver did not take this call: ${error.message}` })
-      }
-
-      log({
-        operation: 'computer.call',
-        level: 'error',
+      return failed({
+        ...place,
         name,
-        titanId,
-        taskId: task,
         error,
-        ms: performance.now() - started,
+        started,
+        lost: heldBecause(use),
       })
-
-      return answer({ text: TOLD.broken })
     } finally {
       restUse({ use })
     }
@@ -2355,6 +2500,10 @@ export function createComputerService({
         computer: decided,
         meta,
       })
+      windowGivenBack.set(
+        keyOf(place),
+        ownersWindow,
+      )
       const use = uses.get(keyOf(place))
 
       if (use) {
@@ -2397,6 +2546,7 @@ export function createComputerService({
           closeLink({ use })
           yeses.delete(keyOf(use))
           ownWindows.delete(keyOf(use))
+          windowGivenBack.delete(keyOf(use))
           uses.delete(keyOf(use))
         }
       }

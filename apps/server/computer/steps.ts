@@ -80,6 +80,14 @@ const NAMELESS_BUTTONS = /^ - \[\d+\] AXButton(?: \[.*)?(?:\n - \[\d+\] AXButton
 
 export const isWindowButton = ({ label = '' }: { label?: string }) => WINDOW_BUTTON_NAMES.includes(label)
 
+export const windowButtonNames = ({ query }: { query: string }): string[] => {
+  const terms = query.toLowerCase().split('|')
+    .map(term => term.trim())
+    .filter(Boolean)
+
+  return WINDOW_BUTTON_NAMES.filter(name => terms.some(term => name.toLowerCase().includes(term)))
+}
+
 export const withWindowButtons = ({ text }: { text: string }): string => text.replace(
   NAMELESS_BUTTONS,
   found => {
