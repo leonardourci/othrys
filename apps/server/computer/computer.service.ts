@@ -423,8 +423,7 @@ export function createComputerService({
   const isOpenedByAgent = ({ use }: { use: Use }) => use.window !== undefined
     && ownWindows.get(keyOf(use))?.has(use.window) === true
 
-  // KEEP: The one it used last stands last, so selecting the app again leads back to it.
-  const keepAsOwn = ({
+  const keepAsLatestOwn = ({
     use,
     window,
   }: {
@@ -604,7 +603,7 @@ export function createComputerService({
       return TOLD.notSureWhose
     }
 
-    keepAsOwn({
+    keepAsLatestOwn({
       use,
       window,
     })
@@ -644,7 +643,7 @@ export function createComputerService({
     use.window = shown.length === 1 ? shown[0] : undefined
 
     if (use.window !== undefined && isFresh) {
-      keepAsOwn({
+      keepAsLatestOwn({
         use,
         window: use.window,
       })
@@ -694,8 +693,7 @@ export function createComputerService({
   const choosesApp = ({ args }: { args: Record<string, unknown> }) => args.select !== undefined
     || args.launch !== undefined
 
-  // KEEP: Names and numbers only, so an agent gets this also while its owner has a window of it.
-  const listApps = async ({
+  const listAppNames = async ({
     titanId,
     task,
     app,
@@ -737,7 +735,7 @@ export function createComputerService({
         line: 'Looks at the open apps',
       })
 
-      return await listApps(use)
+      return await listAppNames(use)
     }
 
     show({
@@ -769,12 +767,10 @@ export function createComputerService({
     ] = (result.isError ? undefined : SELECTED.exec(text)) ?? []
 
     if (!name) {
-      const runs = args.select === undefined || (await appsNow()).some(({
-        pid,
-        running,
-      }) => running && pid === args.select)
+      const isRunning = args.select === undefined
+        || (await appsNow()).some(known => known.running && known.pid === args.select)
 
-      return runs ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
+      return isRunning ? ofItsWindow({ result }) : answer({ text: TOLD.notRunning })
     }
 
     turns.free({ by: keyOf(use) })
@@ -1546,8 +1542,7 @@ export function createComputerService({
       .find(text => addressField({ rows: readRows({ text }) }))
   }
 
-  // KEEP: The driver lists the three buttons of a window without a name, so a query for one finds nothing.
-  const windowButtonsFor = async ({
+  const namelessWindowButtonsFor = async ({
     use,
     query,
     result,
@@ -1798,7 +1793,7 @@ export function createComputerService({
       }),
     }
 
-    const windowButtons = typeof args.query === 'string' ? await windowButtonsFor({
+    const windowButtons = typeof args.query === 'string' ? await namelessWindowButtonsFor({
       use,
       query: args.query,
       result,
@@ -1826,7 +1821,7 @@ export function createComputerService({
     windowGivenBack.delete(keyOf(use))
 
     if (isOpenedByAgent({ use }) && use.window !== undefined) {
-      keepAsOwn({
+      keepAsLatestOwn({
         use,
         window: use.window,
       })
@@ -2212,7 +2207,7 @@ export function createComputerService({
       }
 
       try {
-        return await listApps(place)
+        return await listAppNames(place)
       } catch (error) {
         return failed({
           ...place,
