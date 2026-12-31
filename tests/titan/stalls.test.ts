@@ -2603,11 +2603,13 @@ test(
     })
     await finishAlert()
     const count = alarms()
+
     const wakeItems = ({ kind }: { kind: string }) => {
       const notes = loadTitan({ titanId: titan.id }).state.contextNotes ?? []
 
       return notes.filter(note => note.task === task.id && note.wake?.kind === kind)
     }
+
     const pendingItems = () => wakeItems({ kind: 'checks' })
     expect(wakeItems({ kind: 'stopped' })).toHaveLength(0)
     expect(pendingItems()).toHaveLength(1)
