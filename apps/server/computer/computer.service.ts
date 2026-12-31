@@ -1438,7 +1438,8 @@ export function createComputerService({
     })
 
     const send = async () => {
-      const isApart = use.addressBelowLongPage !== undefined || use.typedAddressWindow === use.window
+      const hasTypedAddress = use.typedAddressWindow === use.window
+      const isApart = use.addressBelowLongPage !== undefined || hasTypedAddress
       const typesAddress = isApart && typesOnlyAddress({
         steps,
         rows,
