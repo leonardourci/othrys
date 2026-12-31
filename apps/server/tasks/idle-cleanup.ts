@@ -3,9 +3,9 @@ import { join, relative } from 'node:path'
 import { installBrings, installOf, type Install } from '#projects/install.ts'
 import { cleanTask, type Cleaned } from './cleanup-folder.ts'
 import { removedPackages, removingFrom, saveRemovedPackages, type RemovedPackages } from './idle-copy.ts'
-import type { Leftover, TaskFolder } from './leftovers.ts'
+import { NOT_IGNORED_REASON, type Leftover, type TaskFolder } from './leftovers.ts'
 
-function idleReasonToStay({
+const comesBack = ({
   leftover,
   root,
   install,
@@ -13,10 +13,44 @@ function idleReasonToStay({
   leftover: Leftover
   root: string
   install?: Install
-}): string | undefined {
+}): boolean => {
   const {
     kind,
     path,
+  } = leftover
+
+  return (kind === 'packages' || kind === 'python environment') && installBrings({
+    install,
+    root,
+    path,
+    installs: kind,
+  })
+}
+
+const holdsItsInstall = ({ leftover }: { leftover: Leftover }): boolean => {
+  const {
+    keep,
+    save,
+  } = leftover
+  // KEEP: packages Git does not ignore are the repository's own files and no part of an install.
+  const ownFiles = keep === NOT_IGNORED_REASON
+
+  return !ownFiles && (keep !== undefined || save !== undefined)
+}
+
+function idleReasonToStay({
+  leftover,
+  leftovers,
+  root,
+  install,
+}: {
+  leftover: Leftover
+  leftovers: Leftover[]
+  root: string
+  install?: Install
+}): string | undefined {
+  const {
+    kind,
     save,
   } = leftover
 
@@ -25,14 +59,22 @@ function idleReasonToStay({
   }
 
   if (kind === 'packages' || kind === 'python environment') {
-    const comesBack = installBrings({
-      install,
+    if (!comesBack({
+      leftover,
       root,
-      path,
-      installs: kind,
-    })
+      install,
+    })) {
+      return 'no install command puts it back'
+    }
 
-    return comesBack ? undefined : 'no install command puts it back'
+    // KEEP: pnpm takes an install whose main folder is there for complete, and leaves the smaller folders missing.
+    const installStays = leftovers.some(other => other.kind === kind && comesBack({
+      leftover: other,
+      root,
+      install,
+    }) && holdsItsInstall({ leftover: other }))
+
+    return installStays ? 'other packages of its install stay' : undefined
   }
 
   const madeAgain = kind === 'build' || kind === 'cache' || kind === 'cut-off cleanup'
@@ -75,8 +117,12 @@ export async function cleanIdleCopy({
     card,
     idle: {
       copy,
-      reasonToStay: ({ leftover }) => idleReasonToStay({
+      reasonToStay: ({
         leftover,
+        leftovers,
+      }) => idleReasonToStay({
+        leftover,
+        leftovers,
         root,
         install,
       }),
