@@ -1136,10 +1136,11 @@ export function createComputerService({
         return false
       }
 
-      const ownerHasIt = uses.get(keyOf(place))?.phase === 'owner' || decisionFor(place).ownersWindow !== undefined
+      const isTheirs = decisionFor(place).ownersWindow !== undefined
+        || uses.get(keyOf(place))?.phase === 'owner'
       yeses.delete(keyOf(place))
 
-      if (!ownerHasIt) {
+      if (!isTheirs) {
         const use = useOf(place)
         use.phase = 'stopped'
         use.line = undefined
@@ -1171,17 +1172,29 @@ export function createComputerService({
         task,
       }
 
-      if (!decisionFor(place).stopped) {
+      const {
+        stopped,
+        ...decided
+      } = decisionFor(place)
+
+      if (!stopped) {
         return false
       }
 
       await keepDecision({
         ...place,
         text: 'You let it use the computer again',
-        computer: { wordsFrom: meta.at },
+        computer: {
+          ...decided,
+          wordsFrom: meta.at,
+        },
         meta,
       })
-      uses.delete(keyOf(place))
+
+      if (decided.ownersWindow === undefined) {
+        uses.delete(keyOf(place))
+      }
+
       changed()
 
       return true
@@ -1451,9 +1464,15 @@ export function createComputerService({
         title,
         phase: 'owner' as const,
       }))
+      // KEEP: A stopped task may still have a window that is the owner's, and shows as theirs until they give it back.
       const before = [
-        ...stoppedBefore,
-        ...ownersBefore,
+        ...new Map([
+          ...stoppedBefore,
+          ...ownersBefore,
+        ].map(use => [
+          keyOf(use),
+          use,
+        ])).values(),
       ].filter(use => !uses.has(keyOf(use)))
 
       return [

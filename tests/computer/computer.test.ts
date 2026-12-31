@@ -1218,7 +1218,10 @@ test(
         'stop',
       ],
     })
-    expect(await use({ key: 'stop-theirs' })).toMatchObject({ phase: 'owner' })
+    await othrys.restart({ restored: titan })
+    const { id } = await titan.task({ key: 'stop-theirs' })
+    const { uses } = await titan.owner({ args: ['computer'] })
+    expect((uses as Record<string, unknown>[]).filter(({ task }) => task === id)).toMatchObject([{ phase: 'owner' }])
     await expect(other.computer.look()).resolves.toMatchObject({
       isError: true,
       text: expect.stringContaining('took this window over'),
@@ -1237,6 +1240,23 @@ test(
       action: 'go-on',
     })
     await expect(computer.look()).resolves.toMatchObject({ isError: false })
+
+    for (const action of [
+      'take-over',
+      'stop',
+      'go-on',
+    ]) {
+      await ownerPresses({
+        key: 'stop-theirs',
+        action,
+      })
+    }
+
+    await expect(computer.look()).resolves.toMatchObject({ text: expect.stringContaining('took this window over') })
+    await ownerPresses({
+      key: 'stop-theirs',
+      action: 'give-back',
+    })
   },
 )
 
