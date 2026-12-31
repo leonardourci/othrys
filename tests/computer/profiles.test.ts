@@ -1,6 +1,7 @@
 // Runs for: apps/server/computer
 // Holds: that an agent opens and sees browser windows only in the profile their owner chose for agents.
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { loadTitan } from '#store/store.ts'
 import { agentsAtWork, fakeDriver, removeBrowser, writeBrowserProfiles, writeBrowserState, type askComputer } from '../setup/computer.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -219,6 +220,21 @@ test(
       })
       await expect(titan.owner({ args: ['computer'] })).resolves.toMatchObject({ browsers: [] })
     }
+  },
+)
+
+test(
+  'the owner hears when a profile is chosen anywhere but on the page',
+  async () => {
+    await choose({ profile: 'Profile 1' })
+    await until({
+      what: 'the line about the profile',
+      check: () => {
+        const { titanMessages = [] } = loadTitan({ titanId: titan.id }).state
+
+        return titanMessages.some(({ text }) => text.includes(`${WORK_NAME} in ${CHROME}`))
+      },
+    })
   },
 )
 
