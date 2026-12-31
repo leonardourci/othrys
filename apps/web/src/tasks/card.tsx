@@ -1119,15 +1119,6 @@ export const TitanCard = memo(function TitanCard({
               title={card.title}
               use={use}
               phone={phoneTabs}
-              act={({ action }) => void command({
-                name: 'computer',
-                args: [
-                  '--task',
-                  card.id,
-                  '--do',
-                  action,
-                ],
-              }).catch((error: Error) => notify({ text: error.message }))}
               notify={notify}
               showChat={showChatOverDrawing}
               close={() => setComputerOpen(false)}

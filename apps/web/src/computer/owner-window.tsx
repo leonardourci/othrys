@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { OwnerInput } from '#computer/owner-input.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { Button, Input } from '#web-shared/ui/controls.tsx'
+import { isEditing } from '#web-shared/ui/focus.ts'
 import { Form } from '#web-shared/ui/form.tsx'
 
 type Does = ({ input }: { input: OwnerInput }) => void
@@ -100,15 +101,23 @@ export function OwnerWindow({
   address,
   app,
   does,
+  children,
 }: {
-  address: string
+  address?: string
   app: string
   does: Does
+  children?: ReactNode
 }) {
+  const hands = useRef<HTMLDivElement>(null)
   const picture = useRef<HTMLImageElement>(null)
   const scrolledAt = useRef(0)
   useEffect(
-    () => picture.current?.focus({ preventScroll: true }),
+    () => {
+      // KEEP: Never out of a text they are writing, as when they took the window over on another screen.
+      if (!isEditing({ target: document.activeElement ?? document.body })) {
+        hands.current?.focus({ preventScroll: true })
+      }
+    },
     [],
   )
 
@@ -148,15 +157,12 @@ export function OwnerWindow({
   }
 
   return (
-    <img
-      ref={picture}
-      src={address}
-      alt={`${app}, yours now`}
+    <div
+      ref={hands}
       role="application"
+      aria-label={`${app}, yours now`}
       tabIndex={0}
-      draggable={false}
-      className="max-h-full max-w-full cursor-default rounded-md outline-3 outline-offset-2 outline-gold-line"
-      onClick={event => press({ event })}
+      className="flex min-h-0 flex-1 cursor-default items-center outline-none"
       onKeyDown={event => type({ event })}
       onPaste={event => {
         const text = event.clipboardData.getData('text/plain')
@@ -165,26 +171,37 @@ export function OwnerWindow({
           does({ input: { text } })
         }
       }}
-      onWheel={event => {
-        if (event.timeStamp - scrolledAt.current < SCROLL_PAUSE_MS || !event.deltaY) {
-          return
-        }
+    >
+      {address ? (
+        <img
+          ref={picture}
+          src={address}
+          alt=""
+          draggable={false}
+          className="max-h-full max-w-full rounded-md outline-3 outline-offset-2 outline-gold-line"
+          onClick={event => press({ event })}
+          onWheel={event => {
+            if (event.timeStamp - scrolledAt.current < SCROLL_PAUSE_MS || !event.deltaY) {
+              return
+            }
 
-        scrolledAt.current = event.timeStamp
-        does({
-          input: {
-            scroll: {
-              ...shareOf({
-                picture: picture.current!,
-                clientX: event.clientX,
-                clientY: event.clientY,
-              }),
-              direction: event.deltaY > 0 ? 'down' : 'up',
-            },
-          },
-        })
-      }}
-    />
+            scrolledAt.current = event.timeStamp
+            does({
+              input: {
+                scroll: {
+                  ...shareOf({
+                    picture: picture.current!,
+                    clientX: event.clientX,
+                    clientY: event.clientY,
+                  }),
+                  direction: event.deltaY > 0 ? 'down' : 'up',
+                },
+              },
+            })
+          }}
+        />
+      ) : children}
+    </div>
   )
 }
 
@@ -220,6 +237,10 @@ export function TouchKeys({ does }: { does: Does }) {
         aria-label="Text for the window"
         placeholder="Type into the window"
         className="min-w-0 flex-1"
+        autoCapitalize="off"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         value={text}
         onChange={({ target }) => setText(target.value)}
       />

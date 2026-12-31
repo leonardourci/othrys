@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { TaskAction } from '#computer/task-actions.ts'
 import { sessionView, useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from '#web-tasks/task-view.ts'
 
@@ -26,10 +27,23 @@ export const useOpenComputer = ({ ...place }: Place) => useSessionView({
   initial: false,
 })
 
-export const OpenAnyTask = createContext<({
-  titanId,
-  id,
-}: {
-  titanId: string
-  id: string
-}) => void>(() => {})
+interface AnyTask {
+  openCard({
+    titanId,
+    id,
+  }: {
+    titanId: string
+    id: string
+  }): void
+  actOnComputer({
+    titanId,
+    task,
+    action,
+  }: Place & { action: TaskAction }): void
+}
+
+// KEEP: A task may wait for one of another Titan, so what is done from its view goes to any task.
+export const AnyTaskContext = createContext<AnyTask>({
+  openCard: () => {},
+  actOnComputer: () => {},
+})

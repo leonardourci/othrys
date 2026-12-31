@@ -154,6 +154,137 @@ test(
   },
 )
 
+test(
+  'Stop beside another task’s picture stops the task in the picture',
+  async () => {
+    const first = await agent({ key: 'in-picture' })
+    const second = await agent({ key: 'beside-it' })
+    await first.look()
+    await first.act({ actions: NAME })
+    await second.look()
+    const waiting = second.act({ actions: NAME })
+    const page = await open()
+    await page.getByRole(
+      'button',
+      { name: 'Watch Google Chrome' },
+    ).filter({ hasText: 'Waits its turn' })
+      .click()
+    const view = page.getByRole(
+      'region',
+      { name: 'Computer: Task beside-it' },
+    )
+    await view.getByRole(
+      'button',
+      { name: 'Watch “Task in-picture”' },
+    ).click()
+    await view.getByText('“Task in-picture”: Types in “Name”').waitFor()
+    await view.getByRole(
+      'button',
+      {
+        name: 'Stop',
+        exact: true,
+      },
+    ).click()
+
+    await expect(waiting).resolves.toMatchObject({ text: expect.stringContaining('Look again') })
+    await expect(first.look()).resolves.toMatchObject({ text: expect.stringContaining('stopped') })
+    await expect(second.look()).resolves.toMatchObject({ isError: false })
+    await titan.owner({
+      args: [
+        'computer',
+        '--task',
+        'in-picture',
+        '--do',
+        'go-on',
+      ],
+    })
+  },
+)
+
+test(
+  'what the owner types arrives whole while a picture is missing',
+  async () => {
+    const computer = await agent({ key: 'whole' })
+    await computer.look()
+    const page = await open()
+    await page.getByRole(
+      'button',
+      { name: 'Watch Google Chrome' },
+    ).click()
+    const view = page.getByRole(
+      'region',
+      { name: 'Computer: Task whole' },
+    )
+    await view.getByRole(
+      'img',
+      { name: 'Google Chrome now' },
+    ).waitFor()
+    await view.getByRole(
+      'button',
+      { name: 'Take over' },
+    ).click()
+    const picture = view.getByRole(
+      'application',
+      { name: 'Google Chrome, yours now' },
+    ).locator('img')
+    await picture.waitFor()
+    const typed = () => driver.hands().map(({ text }) => text)
+      .join('')
+    await page.keyboard.type('one ')
+    await expect.poll(typed).toBe('one ')
+    driver.write({ name: 'locked' })
+    await view.getByText('The Mac is locked').waitFor()
+    await page.keyboard.type('two ')
+    await expect.poll(typed).toBe('one two ')
+    driver.unlock()
+    await picture.waitFor()
+    await page.keyboard.type('three')
+    await expect.poll(typed).toBe('one two three')
+  },
+)
+
+test(
+  'the keys stay in the message the owner writes, whatever happens to the picture beside it',
+  async () => {
+    const computer = await agent({ key: 'beside' })
+    await computer.look()
+    const page = await open()
+    await page.getByRole(
+      'button',
+      { name: 'Watch Google Chrome' },
+    ).click()
+    const view = page.getByRole(
+      'region',
+      { name: 'Computer: Task beside' },
+    )
+    const picture = view.getByRole(
+      'application',
+      { name: 'Google Chrome, yours now' },
+    )
+    const message = page.locator('[data-floating-card] .task-chat .composer-text')
+    await message.click()
+    await page.keyboard.type('Please ')
+    await titan.owner({
+      args: [
+        'computer',
+        '--task',
+        'beside',
+        '--do',
+        'take-over',
+      ],
+    })
+    await picture.waitFor()
+    await page.keyboard.type('wait ')
+    driver.write({ name: 'locked' })
+    await view.getByText('The Mac is locked').waitFor()
+    driver.clear()
+    await picture.locator('img').waitFor()
+    await page.keyboard.type('for me')
+    await expect.poll(() => message.innerText()).toBe('Please wait for me')
+    expect(driver.hands()).toEqual([])
+  },
+)
+
 test.for([
   {
     name: 'computer',

@@ -4,7 +4,8 @@ import { revealSkyComposer } from '#web-hypnos/sky-composer.tsx'
 import { useNotifications } from '#web-notifications/use-notifications.ts'
 import { DocumentWindow } from '#web-memory/document-window.tsx'
 import { UsageWindow } from '#web-accounts/usage-window.tsx'
-import { OpenAnyTask } from '#web-computer/open-computer.ts'
+import { AnyTaskContext } from '#web-computer/open-computer.ts'
+import type { TaskAction } from '#computer/task-actions.ts'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
 import { openWorkspaceTarget } from './workspace-target.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
@@ -814,10 +815,35 @@ export function App() {
     }).catch((error: Error) => rootNotify({ text: error.message }))
   }
 
-  const { openCard: openAnyTask } = useStableActions({ actions: { openCard } })
+  const actOnComputer = ({
+    titanId,
+    task,
+    action,
+  }: {
+    titanId: string
+    task: string
+    action: TaskAction
+  }) => {
+    titan.commandFor({ id: titanId })({
+      name: 'computer',
+      args: [
+        '--task',
+        task,
+        '--do',
+        action,
+      ],
+    }).catch((error: Error) => rootNotify({ text: error.message }))
+  }
+
+  const anyTask = useStableActions({
+    actions: {
+      openCard,
+      actOnComputer,
+    },
+  })
 
   return (
-    <OpenAnyTask value={openAnyTask}>
+    <AnyTaskContext value={anyTask}>
       <HypnosViewContext value={hypnos}>
         <MotionConfig
           reducedMotion={duration === 0 ? 'always' : 'user'}
@@ -908,6 +934,6 @@ export function App() {
           />
         </MotionConfig>
       </HypnosViewContext>
-    </OpenAnyTask>
+    </AnyTaskContext>
   )
 }

@@ -9,7 +9,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { StateDot } from '#web-tasks/card-state.tsx'
 import { AppIcon } from './app-icon.tsx'
-import { OpenAnyTask, openComputer } from './open-computer.ts'
+import { AnyTaskContext, openComputer } from './open-computer.ts'
 import { OwnerWindow, TouchKeys } from './owner-window.tsx'
 import { useHands } from './use-hands.ts'
 import { usePicture } from './use-picture.ts'
@@ -28,7 +28,7 @@ const sameUse = ({
 
 function UsePicker({ use }: { use: ComputerUse }) {
   const control = useRef<HTMLButtonElement>(null)
-  const openTask = useContext(OpenAnyTask)
+  const { openCard } = useContext(AnyTaskContext)
   const uses = useComputerUses()
   const [
     open,
@@ -66,7 +66,7 @@ function UsePicker({ use }: { use: ComputerUse }) {
               }) || undefined}
               onClick={() => {
                 openComputer(other)
-                openTask({
+                openCard({
                   titanId: other.titanId,
                   id: other.task,
                 })
@@ -116,12 +116,12 @@ const actionsOf = ({ phase }: ComputerUse): (keyof typeof ACTIONS)[] => {
 }
 
 const UseActions = ({
-  use,
+  actions,
   act,
 }: {
-  use: ComputerUse
+  actions: (keyof typeof ACTIONS)[]
   act: Act
-}) => actionsOf(use).map(action => (
+}) => actions.map(action => (
   <Button
     key={action}
     className={`shrink-0 border-line max-phone:min-h-11 max-phone:px-3 ${action === 'stop' ? 'font-bold text-red' : ''}`}
@@ -154,6 +154,13 @@ const Strip = ({
 
 const Center = ({ children }: { children: ReactNode }) => (
   <div className="flex max-w-floating-card flex-col items-center gap-2.5 text-center text-muted">{children}</div>
+)
+
+const NoPicture = ({ missing }: { missing: 'locked' | 'none' }) => (
+  <Center>
+    <Icon name={missing === 'locked' ? 'lock' : 'client'} size={ICON_SIZE.brand} />
+    <b className="text-ink">{missing === 'locked' ? 'The Mac is locked' : 'No window to show'}</b>
+  </Center>
 )
 
 const Released = () => <Center>Nothing under control now</Center>
@@ -230,6 +237,7 @@ function Stage({
   refused({ reason }: { reason: string }): void
 }) {
   const waits = use.phase === 'waits'
+  const isTheirs = use.phase === 'owner'
   const seen = usePicture({
     titanId: use.titanId,
     task: use.task,
@@ -255,47 +263,39 @@ function Stage({
   }
 
   if (waits && !watching) {
-    const holder = quoted({ text: use.waitsFor?.title ?? 'Another task' })
+    const holder = use.waitsFor && quoted({ text: use.waitsFor.title })
 
     return (
       <Center>
         <b className="text-pane text-ink">Waits for its turn</b>
-        <span className="flex items-center gap-2"><AppIcon use={use} />{holder} is using this window.</span>
-        <Button variant="primary" onClick={watch}>Watch {holder}</Button>
+        <span className="flex items-center gap-2"><AppIcon use={use} />{holder ? `${holder} is using this window.` : 'The window is free again.'}</span>
+        {holder && <Button variant="primary" onClick={watch}>Watch {holder}</Button>}
       </Center>
     )
   }
 
-  if (!seen) {
-    return null
-  }
+  const missing = seen && 'missing' in seen ? <NoPicture missing={seen.missing} /> : undefined
+  const address = seen && 'address' in seen ? seen.address : undefined
 
-  if ('missing' in seen) {
+  // KEEP: It stays in place while a picture is missing: put up again it would take the keys from where they are typing.
+  if (isTheirs) {
     return (
-      <Center>
-        <Icon name={seen.missing === 'locked' ? 'lock' : 'client'} size={ICON_SIZE.brand} />
-        <b className="text-ink">{seen.missing === 'locked' ? 'The Mac is locked' : 'No window to show'}</b>
-      </Center>
-    )
-  }
-
-  return use.phase === 'owner'
-    ? (
       <>
-        <div className="flex min-h-0 flex-1 items-center">
-          <OwnerWindow address={seen.address} app={use.app ?? 'The window'} does={does} />
-        </div>
+        <OwnerWindow address={address} app={use.app ?? 'The window'} does={does}>{missing}</OwnerWindow>
         <TouchKeys does={does} />
       </>
     )
-    : <img src={seen.address} alt={`${use.app ?? 'The window'} now`} className="max-h-full max-w-full rounded-md shadow-notice" />
+  }
+
+  return address
+    ? <img src={address} alt={`${use.app ?? 'The window'} now`} className="max-h-full max-w-full rounded-md shadow-notice" />
+    : missing
 }
 
 export function ComputerView({
   title,
   use,
   phone,
-  act,
   notify,
   showChat,
   close,
@@ -303,7 +303,6 @@ export function ComputerView({
   title: string
   use?: ComputerUse
   phone: boolean
-  act: Act
   notify({ text }: { text: string }): void
   showChat(): void
   close(): void
@@ -313,10 +312,30 @@ export function ComputerView({
     setWatching,
   ] = useState(false)
   const uses = useComputerUses()
+  const { actOnComputer } = useContext(AnyTaskContext)
   const watched = watching ? uses.find(({
     titanId,
     task,
   }) => titanId === use?.waitsFor?.titanId && task === use.waitsFor.task) : undefined
+  const isStoppable = watched && actionsOf(watched).includes('stop')
+
+  const act: Act = ({ action }) => use && actOnComputer({
+    titanId: use.titanId,
+    task: use.task,
+    action,
+  })
+
+  // KEEP: Stop is for the agent in the picture, which is another task's while the owner watches that one.
+  const actions = use && (watched ? (
+    <UseActions
+      actions={isStoppable ? ['stop'] : []}
+      act={({ action }) => actOnComputer({
+        titanId: watched.titanId,
+        task: watched.task,
+        action,
+      })}
+    />
+  ) : <UseActions actions={actionsOf(use)} act={act} />)
 
   return (
     <section aria-label={`Computer: ${title}`} className="flex min-w-0 flex-1 flex-col bg-surface">
@@ -328,7 +347,7 @@ export function ComputerView({
           </h2>
           {use ? <UsePicker use={use} /> : <span className="truncate text-muted">{title}</span>}
         </div>
-        {use && !phone && <UseActions use={use} act={act} />}
+        {!phone && actions}
         <IconButton
           icon="close"
           label="Close computer view"
@@ -348,7 +367,7 @@ export function ComputerView({
         {use ? (
           <Stage
             use={use}
-            watching={watching}
+            watching={watched !== undefined}
             watch={() => setWatching(true)}
             act={act}
             refused={({ reason }) => notify({ text: reason })}
@@ -357,7 +376,7 @@ export function ComputerView({
       </div>
       {phone && (
         <footer className="flex items-center gap-2 border-t border-line px-3 pt-2 pb-screen-card-bottom">
-          {use && <UseActions use={use} act={act} />}
+          {actions}
           <Button className="ml-auto min-h-11 px-3" aria-label="Chat" onClick={showChat}><Icon name="comments" size={ICON_SIZE.control} /></Button>
         </footer>
       )}
