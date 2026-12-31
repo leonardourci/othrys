@@ -284,8 +284,12 @@ async function serveAgent() {
         title: 'Mail',
       },
     ],
-  ].map(window => ({
+  ].map((
+    window,
+    order,
+  ) => ({
     pid: 1369,
+    z_index: order,
     app_name: appName(),
     is_on_screen: true,
     layer: 0,
@@ -610,6 +614,27 @@ async function serveAgent() {
       }
     }
 
+    if (name === 'set_window_frame') {
+      const {
+        window_id: moved,
+        x,
+        y,
+        width,
+        height,
+      } = given
+      keepWindows({
+        windows: windowsNow().map(window => window.window_id === moved ? {
+          ...window,
+          bounds: {
+            x,
+            y,
+            width,
+            height,
+          },
+        } : window),
+      })
+    }
+
     const { text = '' } = given
 
     if (text.length > LONG_TEXT) {
@@ -649,7 +674,7 @@ async function serveAgent() {
         openWindow({ title: returns })
       }
 
-      const windows = windowsNow().filter(window => window.pid === pid)
+      const windows = windowsNow().filter(window => pid === undefined || window.pid === pid)
 
       return {
         ...answer({ texts: ['Found windows'] }),
