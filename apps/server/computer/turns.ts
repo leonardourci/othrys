@@ -42,6 +42,7 @@ export function windowTurns() {
 
   return {
     free,
+    take,
     holderOf: ({ window }: { window: number }) => holders.get(window),
     async takeWithin({
       window,

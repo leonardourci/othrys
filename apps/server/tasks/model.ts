@@ -80,6 +80,8 @@ export interface ReminderRepeat {
 }
 
 export interface ComputerDecision {
+  // KEEP: The window they took over and did not give back yet.
+  ownersWindow?: number
   stopped?: true
   // KEEP: Since when their words may allow a press.
   wordsFrom?: string

@@ -5,6 +5,8 @@ import { readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+// eslint-disable-next-line othrys/test-determinism -- see the one use.
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { installDriver } from '#computer/driver.ts'
@@ -16,7 +18,8 @@ import { agentsAtWork, askComputer, computerServer, fakeDriver, RECORDED, switch
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
-const LONG = 'a long text that a person can stop. '.repeat(20)
+const LONG = 'a long text that a person can stop. '.repeat(100)
+const REST_OF_A_CONNECTION_MS = 3_500
 const CONFIRM = { click: { name: 'Confirm booking' } }
 const driver = fakeDriver()
 let othrys: Othrys
@@ -127,6 +130,31 @@ const picture = async ({ key }: { key: string }) => {
 
 const timesPressed = ({ label }: { label: string }) =>
   driver.steps().filter(step => step.label === label).length
+
+const ownersHand = async ({
+  key,
+  input,
+  token = localToken(),
+}: {
+  key: string
+  input: unknown
+  token?: string
+}) => {
+  const { id } = await titan.task({ key })
+  const response = await fetch(
+    `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/computer/tasks/${id}/input`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify(input),
+    },
+  )
+
+  return {
+    status: response.status,
+    ...await response.json() as { refused?: string },
+  }
+}
 
 const quoteOwner = ({
   computer,
@@ -1012,13 +1040,82 @@ test(
       action: 'take-over',
     })
     const seen = await other.computer.look()
-    expect(seen.isError).toBe(true)
+    expect(seen).toMatchObject({
+      isError: true,
+      pictures: 0,
+    })
     expect(seen.text).not.toContain('Book a table')
     await ownerPresses({
       key: 'mine-now',
       action: 'give-back',
     })
-    await expect(other.computer.look()).resolves.toMatchObject({ isError: false })
+    await expect(other.computer.look()).resolves.toMatchObject({
+      isError: false,
+      pictures: 1,
+    })
+  },
+)
+
+test(
+  'the owner gets the window from every task that looked at it or works in it',
+  async () => {
+    const mine = await start({ key: 'only-looked' })
+    const other = await start({ key: 'at-work' })
+    const typing = {
+      type: {
+        name: 'Name',
+        value: LONG,
+      },
+    }
+    await mine.computer.look()
+    await other.computer.look()
+    const third = await start({ key: 'in-line' })
+    await third.computer.look()
+    const working = other.computer.act({ actions: [typing] })
+    await until({
+      what: 'the first letters',
+      check: () => driver.read({ name: 'typed' }).length > 5,
+    })
+    const turn = new AbortController()
+    const inLine = third.computer.act({
+      signal: turn.signal,
+      actions: [{ key: 'tab' }],
+    })
+    await until({
+      what: 'the third task to wait',
+      check: async () => (await use({ key: 'in-line' }))?.phase === 'waits',
+    })
+    await ownerPresses({
+      key: 'only-looked',
+      action: 'take-over',
+    })
+    const { id } = await titan.task({ key: 'only-looked' })
+    expect(await use({ key: 'in-line' })).toMatchObject({ waitsFor: { task: id } })
+    turn.abort()
+    await expect(inLine).rejects.toThrow()
+    await expect(working).resolves.toMatchObject({ isError: true })
+    expect(driver.read({ name: 'typed' }).length).toBeLessThan(LONG.length)
+    await ownerPresses({
+      key: 'only-looked',
+      action: 'give-back',
+    })
+
+    await other.computer.look()
+    await mine.computer.look()
+    await ownerPresses({
+      key: 'only-looked',
+      action: 'take-over',
+    })
+    const reload = other.computer.act({ actions: [{ click: { name: 'Reload' } }] })
+    await expect(reload).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('took this window over'),
+    })
+    expect(driver.steps()).toEqual([])
+    await ownerPresses({
+      key: 'only-looked',
+      action: 'give-back',
+    })
   },
 )
 
@@ -1062,6 +1159,8 @@ test(
       isError: true,
       text: expect.stringContaining('took this window over'),
     })
+    const typed = driver.read({ name: 'typed' })
+    expect(typed.length).toBeLessThan(LONG.length)
     await expect(computer.look()).resolves.toMatchObject({ isError: true })
     expect(await use({ key: 'mine' })).toMatchObject({
       app: 'Google Chrome',
@@ -1074,11 +1173,28 @@ test(
       action: 'show',
     })
     expect(driver.read({ name: 'front' })).toBe('31')
+
+    // KEEP: The agent goes on by itself after a restart, and what the owner typed may still be in the window.
+    await othrys.restart({ restored: titan })
+    const other = await start({ key: 'later-on' })
+
+    for (const agent of [
+      computer,
+      other.computer,
+    ]) {
+      await expect(agent.look()).resolves.toMatchObject({
+        isError: true,
+        text: expect.stringContaining('took this window over'),
+      })
+    }
+
+    expect(await use({ key: 'mine' })).toMatchObject({ phase: 'owner' })
     await ownerPresses({
       key: 'mine',
       action: 'give-back',
     })
     await expect(computer.look()).resolves.toMatchObject({ isError: false })
+    expect(driver.read({ name: 'typed' })).toBe(typed)
   },
 )
 
@@ -1087,21 +1203,13 @@ test(
   async () => {
     const { computer } = await start({ key: 'hands' })
     await computer.look()
-    const { id } = await titan.task({ key: 'hands' })
-    const does = async ({
-      input,
-      token = localToken(),
-    }: {
+    const does = async ({ ...how }: {
       input: unknown
       token?: string
-    }) => (await fetch(
-      `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/computer/tasks/${id}/input`,
-      {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify(input),
-      },
-    )).status
+    }) => (await ownersHand({
+      key: 'hands',
+      ...how,
+    })).status
     const press = {
       press: {
         x: 0.5,
@@ -1151,6 +1259,178 @@ test(
         },
       },
     })).toBe(400)
+  },
+)
+
+test(
+  'what the owner types waits until their window is the one that gets the keys',
+  async () => {
+    const { computer } = await start({ key: 'sister-hands' })
+    await computer.look()
+    await ownerPresses({
+      key: 'sister-hands',
+      action: 'take-over',
+    })
+    driver.write({ name: 'sister' })
+    const text = { text: 'my own password' }
+    const enter = {
+      key: 'enter',
+      modifiers: [],
+    }
+
+    for (const input of [
+      text,
+      enter,
+    ]) {
+      await expect(ownersHand({
+        key: 'sister-hands',
+        input,
+      })).resolves.toMatchObject({ refused: expect.stringContaining('Open on the Mac') })
+    }
+
+    expect(driver.hands()).toEqual([])
+    await ownersHand({
+      key: 'sister-hands',
+      input: {
+        press: {
+          x: 0.5,
+          y: 0.5,
+        },
+      },
+    })
+    await ownerPresses({
+      key: 'sister-hands',
+      action: 'show',
+    })
+    await ownersHand({
+      key: 'sister-hands',
+      input: text,
+    })
+    expect(driver.hands().map(({ name }) => name)).toEqual([
+      'click',
+      'type_text',
+    ])
+  },
+)
+
+test(
+  'a long text of the owner is typed to its end, and what waits when they give the window back is not',
+  async () => {
+    const { computer } = await start({ key: 'long-hands' })
+    await computer.look()
+    await ownerPresses({
+      key: 'long-hands',
+      action: 'take-over',
+    })
+    driver.write({ name: 'hold' })
+    const long = ownersHand({
+      key: 'long-hands',
+      input: { text: LONG },
+    })
+    await until({
+      what: 'the long text to be on its way',
+      check: () => driver.read({ name: 'asked' }) === 'type_text',
+    })
+    const late = ownersHand({
+      key: 'long-hands',
+      input: { text: 'too late' },
+    })
+
+    await delay(REST_OF_A_CONNECTION_MS)
+    await ownerPresses({
+      key: 'long-hands',
+      action: 'give-back',
+    })
+    driver.clear()
+    await expect(long).resolves.toEqual({
+      status: 200,
+      refused: undefined,
+    })
+    await expect(late).resolves.toMatchObject({ status: 409 })
+    expect(driver.hands()).toMatchObject([{ text: LONG }])
+  },
+)
+
+test(
+  'the owner’s keys follow the call that another task has running in the same app',
+  async () => {
+    const mine = await start({ key: 'keys-after' })
+    const other = await start({ key: 'keys-before' })
+    await mine.computer.look()
+    await other.computer.look({ window: 32 })
+    const letters = 'b'.repeat(150)
+    const typing = other.computer.act({
+      actions: [
+        {
+          type: {
+            name: 'Name',
+            value: letters,
+          },
+        },
+      ],
+    })
+    await until({
+      what: 'the first letters',
+      check: () => driver.read({ name: 'typed' }).length > 5,
+    })
+    await ownerPresses({
+      key: 'keys-after',
+      action: 'take-over',
+    })
+    await expect(ownersHand({
+      key: 'keys-after',
+      input: { text: 'mine' },
+    })).resolves.toMatchObject({ status: 200 })
+    expect(driver.read({ name: 'typed' })).toBe(letters)
+    await expect(typing).resolves.toMatchObject({ isError: false })
+  },
+)
+
+test(
+  'two tasks work in two windows of one app at once, and their keys follow each other',
+  async () => {
+    const one = await start({ key: 'window-one' })
+    const two = await start({ key: 'window-two' })
+
+    const work = async ({
+      computer,
+      window,
+      letter,
+    }: {
+      computer: ReturnType<typeof askComputer>
+      window: number
+      letter: string
+    }) => {
+      await computer.look({ window })
+
+      return computer.act({
+        actions: [
+          {
+            type: {
+              name: 'Name',
+              value: letter.repeat(150),
+            },
+          },
+        ],
+      })
+    }
+
+    await expect(Promise.all([
+      work({
+        computer: one.computer,
+        window: 31,
+        letter: 'a',
+      }),
+      work({
+        computer: two.computer,
+        window: 32,
+        letter: 'b',
+      }),
+    ])).resolves.toMatchObject([
+      { isError: false },
+      { isError: false },
+    ])
+    expect(driver.read({ name: 'typed' })).toMatch(/^(?:a{150}b{150}|b{150}a{150})$/)
   },
 )
 

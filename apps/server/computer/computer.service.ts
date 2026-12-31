@@ -24,7 +24,7 @@ const WAIT_FOR_WINDOW_MS = 45_000
 const UNUSED_WINDOW_MS = 2 * 60_000
 const OWNERS_TURN_MS = 30 * 60_000
 const DRIVER_REST_MS = 60_000
-const VIEWER_REST_MS = 10_000
+const VIEWER_REST_MS = 3_000
 const PICTURE_SIDE = 1400
 const SELECTED = /^Selected (.+) \(pid (\d+)\)\./
 const LIVE = 'ai.cua/live'
@@ -33,6 +33,8 @@ const CUT_LIST = 'Partial accessibility context'
 const UNSETTLED = 'Observe again before continuing'
 const SHOWN_WINDOW = /^Current view \d+ · window (\d+)/m
 const WINDOW_LIST = /^Windows: .*$/m
+
+const OTHER_WINDOW_IN_FRONT = 'Another window of this app is in front on the Mac, and what you type would land there. Press “Open on the Mac” first'
 
 interface Use {
   titanId: string
@@ -119,6 +121,7 @@ export function createComputerService({
   const inCalls = oneAtATime()
   let starting: Promise<void> | undefined
   let viewer: Promise<DriverLink> | undefined
+  let viewing = 0
   let viewerRest: NodeJS.Timeout | undefined
   let driverRest: NodeJS.Timeout | undefined
   let closed = false
@@ -348,13 +351,31 @@ export function createComputerService({
     return result
   }
 
+  // KEEP: What the owner took over is kept with its task, so it stays theirs over a restart.
+  const takenOver = () => titans().filter(titanId => computerOn({ titanId }))
+    .flatMap(titanId => Object.values(loadTitan({ titanId }).state.cards)
+      .filter(card => card.computer?.ownersWindow !== undefined && !taskDone({ card }))
+      .map(({
+        id,
+        title,
+        computer,
+      }) => ({
+        titanId,
+        task: id,
+        title,
+        window: computer?.ownersWindow,
+      })))
+
+  const isWithOwner = ({ use }: { use: Use }) => use.window !== undefined && [
+    ...[...uses.values()].filter(({ phase }) => phase === 'owner'),
+    ...takenOver(),
+  ].some(other => keyOf(other) !== keyOf(use) && other.window === use.window)
+
   const closedBecause = ({ use }: { use: Use }): string | undefined => {
     const entries = neverOpenEntries()
     const host = addressOf(use)
-    const ownersWindow = [...uses.values()].some(other => other !== use
-      && other.phase === 'owner' && other.window !== undefined && other.window === use.window)
 
-    if (ownersWindow) {
+    if (isWithOwner({ use })) {
       return TOLD.ownerHasIt
     }
 
@@ -535,9 +556,8 @@ export function createComputerService({
 
   // KEEP: Seen on a Mac: while an app is in front, its keys go to its front window, whatever window an agent works in.
   const keysGoElsewhere = async ({ use }: { use: Use }): Promise<boolean> => {
-    const { tool } = await viewerLink()
     const text = textOf({
-      result: await tool({
+      result: await askViewer({
         name: 'apps',
         args: {},
       }),
@@ -578,8 +598,10 @@ export function createComputerService({
       return answer({ text: TOLD.unreadable })
     }
 
-    if (steps.length && use.closed) {
-      return answer({ text: use.closed })
+    const isShut = isWithOwner({ use }) ? TOLD.ownerHasIt : use.closed
+
+    if (steps.length && isShut) {
+      return answer({ text: isShut })
     }
 
     if (goesToClosedSite({ steps })) {
@@ -618,10 +640,6 @@ export function createComputerService({
 
       if (waited) {
         return waited
-      }
-
-      if (steps.some(usesCaret) && await keysGoElsewhere({ use })) {
-        return answer({ text: TOLD.otherWindow })
       }
     }
 
@@ -667,10 +685,29 @@ export function createComputerService({
         }
       },
     })
+
+    const sendInTurn = async (): Promise<ToolResult | undefined> => {
+      if (steps.some(usesCaret) && await keysGoElsewhere({ use })) {
+        return undefined
+      }
+
+      // KEEP: The owner may have taken the window over while this call waited for its turn.
+      if (use.window !== undefined && turns.holderOf({ window: use.window }) !== keyOf(use)) {
+        throw new LinkClosed()
+      }
+
+      return await send()
+    }
+
     const shown = steps.length && use.app ? await inTurn({
       key: use.app.pid,
-      run: send,
+      run: sendInTurn,
     }) : await send()
+
+    if (!shown) {
+      return answer({ text: TOLD.otherWindow })
+    }
+
     const result = await inItsPage({
       use,
       link,
@@ -835,16 +872,33 @@ export function createComputerService({
 
         throw error
       })
-    clearTimeout(viewerRest)
-    viewerRest = setTimeout(
-      () => void viewer?.then(
-        ({ close }) => close(),
-        () => undefined,
-      ),
-      VIEWER_REST_MS,
-    ).unref()
 
     return viewer
+  }
+
+  // KEEP: The connection rests after its last call has ended. A long text of the owner takes longer than any pause between two pictures.
+  const askViewer = async ({ ...call }: Parameters<DriverLink['tool']>[0]): Promise<ToolResult> => {
+    clearTimeout(viewerRest)
+    viewing++
+
+    try {
+      const { tool } = await viewerLink()
+
+      return await tool(call)
+    } finally {
+      viewing--
+
+      if (!viewing) {
+        clearTimeout(viewerRest)
+        viewerRest = setTimeout(
+          () => void viewer?.then(
+            ({ close }) => close(),
+            () => undefined,
+          ),
+          VIEWER_REST_MS,
+        ).unref()
+      }
+    }
   }
 
   const readPicture = async ({
@@ -856,9 +910,8 @@ export function createComputerService({
     pid: number
     window: number
   }): Promise<ComputerPicture> => {
-    const { tool } = await viewerLink()
     const forLookingOnly = use.phase !== 'owner'
-    const result = await tool({
+    const result = await askViewer({
       name: 'get_window_state',
       args: {
         pid,
@@ -927,8 +980,14 @@ export function createComputerService({
       return answer({ text: TOLD.lost })
     }
 
-    if (decisionFor(place).stopped) {
+    const decided = decisionFor(place)
+
+    if (decided.stopped) {
       return answer({ text: TOLD.stopped })
+    }
+
+    if (decided.ownersWindow !== undefined) {
+      return answer({ text: TOLD.ownerHasIt })
     }
 
     const use = useOf(place)
@@ -1097,19 +1156,49 @@ export function createComputerService({
         letGo({ use })
       }
     },
-    takeOver({ ...place }: Place): boolean {
+    async takeOver({
+      titanId,
+      task,
+      meta,
+    }: Place & { meta: Meta }): Promise<boolean> {
+      const place = {
+        titanId,
+        task,
+      }
       const use = uses.get(keyOf(place))
 
-      if (!use?.app || use.window === undefined || use.phase === 'waits') {
+      if (!use?.app || use.window === undefined || use.phase === 'waits' || isWithOwner({ use })) {
         return false
       }
 
+      // KEEP: A task that only looked has no turn, and another one may be at work in this window right now.
+      const holder = uses.get(turns.holderOf({ window: use.window }) ?? '')
+
+      if (holder && holder !== use) {
+        holder.line = undefined
+        closeLink({ use: holder })
+      }
+
+      turns.take({
+        window: use.window,
+        by: keyOf(use),
+      })
       clearTimeout(use.rest)
       use.phase = 'owner'
       use.line = undefined
       use.asks = undefined
       hangUpOn({ use })
       changed()
+      // KEEP: With the task, since an agent goes on by itself after a restart and what the owner typed may still be in the window.
+      await keepDecision({
+        ...place,
+        text: 'You took the window over',
+        computer: {
+          ...decisionFor(place),
+          ownersWindow: use.window,
+        },
+        meta,
+      })
 
       return true
     },
@@ -1126,8 +1215,7 @@ export function createComputerService({
         return false
       }
 
-      const { tool } = await viewerLink()
-      const { isError } = await tool({
+      const { isError } = await askViewer({
         name: 'bring_to_front',
         args: {
           pid: use.app.pid,
@@ -1152,51 +1240,107 @@ export function createComputerService({
         return undefined
       }
 
-      if (!use.seen) {
-        await readPicture({
-          use,
-          pid: use.app.pid,
-          window: use.window,
+      const {
+        app: { pid },
+        window,
+      } = use
+      const isTheirs = () => uses.get(keyOf(use)) === use && use.phase === 'owner'
+      const isTyped = 'text' in input || 'key' in input
+
+      const send = async () => {
+        const strays = isTyped && await keysGoElsewhere({ use })
+
+        if (!use.seen) {
+          await readPicture({
+            use,
+            pid,
+            window,
+          })
+        }
+
+        // KEEP: They may have given the window back while this waited.
+        if (!isTheirs()) {
+          return undefined
+        }
+
+        if (strays) {
+          return { refused: OTHER_WINDOW_IN_FRONT }
+        }
+
+        if (!use.seen) {
+          return { refused: 'The window cannot be seen now' }
+        }
+
+        const {
+          name,
+          args,
+        } = callFor({
+          input,
+          ...use.seen,
         })
-      }
-
-      if (!use.seen) {
-        return { refused: 'The window cannot be seen now' }
-      }
-
-      const { tool } = await viewerLink()
-      const call = callFor({
-        input,
-        ...use.seen,
-      })
-      const result = await tool({
-        name: call.name,
-        args: {
-          target: {
-            kind: 'window',
-            pid: use.app.pid,
-            window_id: use.window,
+        const result = await askViewer({
+          name,
+          args: {
+            target: {
+              kind: 'window',
+              pid,
+              window_id: window,
+            },
+            ...args,
           },
-          ...call.args,
-        },
-      })
+        })
 
-      return { refused: result.isError ? textOf({ result }) : undefined }
+        return { refused: result.isError ? textOf({ result }) : undefined }
+      }
+
+      try {
+        return await inTurn({
+          key: pid,
+          run: send,
+        })
+      } catch (error) {
+        if (error instanceof LinkClosed) {
+          return { refused: 'The connection to the window ended. Try again' }
+        }
+
+        if (error instanceof DriverRefused) {
+          return { refused: error.message }
+        }
+
+        throw error
+      }
     },
-    giveBack({
+    async giveBack({
       titanId,
       task,
-    }: Place): boolean {
-      const use = uses.get(keyOf({
+      meta,
+    }: Place & { meta: Meta }): Promise<boolean> {
+      const place = {
         titanId,
         task,
-      }))
+      }
+      const {
+        ownersWindow,
+        ...decided
+      } = decisionFor(place)
 
-      if (use?.phase !== 'owner') {
+      if (ownersWindow === undefined) {
         return false
       }
 
-      letGo({ use })
+      await keepDecision({
+        ...place,
+        text: 'You gave the window back',
+        computer: decided,
+        meta,
+      })
+      const use = uses.get(keyOf(place))
+
+      if (use) {
+        letGo({ use })
+      } else {
+        changed()
+      }
 
       return true
     },
@@ -1245,7 +1389,7 @@ export function createComputerService({
         waitsFor: use.waitsFor && named(use.waitsFor),
         yes: yeses.get(keyOf(use)),
       }))
-      // KEEP: From before a restart: the stop is on the task, and nothing of it is in memory.
+      // KEEP: From before a restart: a stop is on the task, and nothing of it is in memory.
       const stoppedBefore = titans().flatMap(titanId => {
         const cards = Object.values(loadTitan({ titanId }).state.cards)
 
@@ -1259,11 +1403,24 @@ export function createComputerService({
           phase: 'stopped' as const,
         }))
       })
-        .filter(use => !uses.has(keyOf(use)))
+      const ownersBefore = takenOver().map(({
+        titanId,
+        task,
+        title,
+      }) => ({
+        titanId,
+        task,
+        title,
+        phase: 'owner' as const,
+      }))
+      const before = [
+        ...stoppedBefore,
+        ...ownersBefore,
+      ].filter(use => !uses.has(keyOf(use)))
 
       return [
         ...shown,
-        ...stoppedBefore,
+        ...before,
       ]
     },
     async takeYesBack({
