@@ -1216,8 +1216,10 @@ export function createComputerService({
     }
 
     // KEEP: With its own window gone or minimized the driver shows one that was there before, so nothing came up.
+    const failedSteps = result.isError ? receiptOf({ text }) : ''
+
     return answer({
-      text: `${result.isError ? receiptOf({ text }) : ''}${told}`,
+      text: `${failedSteps}${told}`,
       isError: result.isError,
     })
   }
