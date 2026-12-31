@@ -1648,7 +1648,17 @@ test(
   'while the owner has its window, an agent can still list the apps and choose none',
   async () => {
     const { computer } = await start({ key: 'lists-only' })
-    await computer.look()
+    driver.windows({ windows: [PRIVATE] })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    await computer.tool({ name: 'computer' })
+    await expect(computer.tool({ name: 'apps' })).resolves.toMatchObject({ text: expect.stringContaining('"yours":[50]') })
     await ownerPresses({
       key: 'lists-only',
       action: 'take-over',
