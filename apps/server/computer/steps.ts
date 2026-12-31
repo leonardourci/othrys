@@ -187,7 +187,7 @@ export function readRows({ text }: { text: string }): Row[] {
 export const isRow = ({ line }: { line: string }) => ROW.test(line)
 
 // KEEP: All that stands between the first and the last quote of a field, whatever its lines look like.
-export const valueOf = ({ text }: { text: string }) => cleaned({
+export const valueOf = ({ text }: { text: string }) => VALUE_START.test(text) ? cleaned({
   text: text.replace(
     VALUE_START,
     '',
@@ -195,7 +195,7 @@ export const valueOf = ({ text }: { text: string }) => cleaned({
     VALUE_END,
     '',
   ),
-})
+}) : undefined
 
 export interface Element {
   element_index: number

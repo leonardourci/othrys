@@ -29,9 +29,11 @@ export function readTerminal({ text }: { text: string }): Row | undefined {
     start,
     end + 1,
   ).join('\n')
+  const [first] = readRows({ text: lines[start]! })
 
   return holdsOtherText ? undefined : {
     role: 'AXTextArea',
+    label: first?.label,
     value: valueOf({ text: field }),
   }
 }

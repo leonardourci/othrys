@@ -880,6 +880,14 @@ test(
       ],
     })
     await expect(sent({ actions: [INSERT] })).resolves.toBe('caret')
+    await show({
+      app: 'Terminal',
+      rows: [
+        '- [0] AXWindow "ada — -zsh"',
+        '  - AXTextArea "Password" = "ada@mac ~ %"',
+      ],
+    })
+    await expect(sent({ actions: [INSERT] })).resolves.toBe('secret')
   },
 )
 
