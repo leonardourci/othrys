@@ -61,7 +61,6 @@ export interface Settings extends SharedView {
   voice: VoiceSettings
   machines: MachinesSettings
   neverOpen: string[]
-  agentProfiles: Record<string, string>
   doneAfterHours: DoneAfterHours
   reviewMinutes: number
   helper: HelperSetting
@@ -108,7 +107,6 @@ export const SETTING_KEYS = [
   'voice',
   'machines',
   'neverOpen',
-  'agentProfiles',
   'doneAfterHours',
   'reviewMinutes',
   'helper',

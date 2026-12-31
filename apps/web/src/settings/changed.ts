@@ -23,7 +23,6 @@ const NON_VIEW_KEYS = [
   'logMaxMB',
   'allowedHosts',
   'neverOpen',
-  'agentProfiles',
   'upgradeChannel',
   'desktopRefreshOnUpgrade',
   'desktopUpdates',

@@ -47,7 +47,7 @@ const SIZE = z.tuple([
 export type AppWindow = z.infer<typeof WINDOWS>[number]
 export type KnownApp = z.infer<typeof APPS>[number]
 
-const folded = ({ text }: { text: string }) => text.normalize('NFD').replaceAll(
+export const folded = ({ text }: { text: string }) => text.normalize('NFD').replaceAll(
   ACCENTS,
   '',
 )

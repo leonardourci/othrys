@@ -2,10 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { BrowserProfiles } from './model.ts'
 import { parsed } from './parsed.ts'
-import { agentProfiles } from './settings.ts'
-import { TOLD } from './told.ts'
+import { folded } from './windows.ts'
 
 const CHROMIUM_FOLDERS: Record<string, string> = {
   'Google Chrome': 'Google/Chrome',
@@ -18,6 +16,9 @@ const CHROMIUM_FOLDERS: Record<string, string> = {
   Vivaldi: 'Vivaldi',
 }
 
+// KEEP: The menu bar is in the browser's language: Profiles, Profile, Perfis, Perfiles, Profils, Profili. Where it starts with other letters the agent asks its owner.
+export const PROFILES_MENU = /^(?:profi|perfi)/i
+
 const LOCAL_STATE = z.object({
   profile: z.object({
     info_cache: z.record(
@@ -26,19 +27,17 @@ const LOCAL_STATE = z.object({
         name: z.string(),
         gaia_name: z.string().default(''),
         gaia_given_name: z.string().default(''),
-        is_using_default_name: z.boolean().default(false),
       }),
     ),
   }),
 })
 
-interface Profile {
-  id: string
+export interface BrowserProfile {
   name: string
   namesInTitle: string[]
 }
 
-function profilesOf({ app }: { app: string }): Profile[] | undefined {
+export function profilesOf({ app }: { app: string }): BrowserProfile[] {
   const folder = CHROMIUM_FOLDERS[app]
 
   if (!folder) {
@@ -64,21 +63,16 @@ function profilesOf({ app }: { app: string }): Profile[] | undefined {
     schema: LOCAL_STATE,
   })
 
-  return state && Object.entries(state.profile.info_cache).map(([
-    id,
-    {
-      name,
-      gaia_name: fullName,
-      gaia_given_name: givenName,
-      is_using_default_name: isUnnamed,
-    },
-  ]) => {
+  return Object.values(state?.profile.info_cache ?? {}).map(({
+    name,
+    gaia_name: fullName,
+    gaia_given_name: givenName,
+  }) => {
     const account = givenName || fullName || name
     const both = account === name ? name : `${account} (${name})`
 
     return {
-      id,
-      name: isUnnamed ? account : both,
+      name: both,
       namesInTitle: [
         name,
         fullName,
@@ -89,67 +83,47 @@ function profilesOf({ app }: { app: string }): Profile[] | undefined {
   })
 }
 
-export const browsersWithProfiles = (): BrowserProfiles[] => Object.keys(CHROMIUM_FOLDERS)
-  .map(app => ({
-    app,
-    profiles: (profilesOf({ app }) ?? []).map(({
-      id,
-      name,
-    }) => ({
-      id,
-      name,
-    })),
-  }))
-  .filter(({ profiles }) => profiles.length)
+export function profileNamed({
+  profiles,
+  name = '',
+}: {
+  profiles: BrowserProfile[]
+  name?: string
+}): BrowserProfile | undefined {
+  const asked = folded({ text: name })
+  const [
+    named,
+    ...others
+  ] = profiles.filter(({ namesInTitle }) => namesInTitle
+    .some(known => folded({ text: known }) === asked))
+
+  return others.length ? undefined : named
+}
 
 // KEEP: Behind the page's title, which a site chooses, the browser writes its own name and the profile's.
-const profilesNamedIn = ({
+export function profileInTitle({
   title,
   profiles,
 }: {
   title: string
-  profiles: Profile[]
-}) => profiles.filter(({ namesInTitle }) => namesInTitle.some(name => title.endsWith(` - ${name}`)))
+  profiles: BrowserProfile[]
+}): BrowserProfile | undefined {
+  const [
+    named,
+    ...others
+  ] = profiles.filter(({ namesInTitle }) => namesInTitle.some(name => title.endsWith(` - ${name}`)))
 
-export interface AgentsProfile {
-  isIn({ title }: { title: string }): boolean
-  noWindow: string
-  notShown: string
+  return others.length ? undefined : named
 }
 
-const shutProfile = ({ why }: { why: string }): AgentsProfile => ({
-  isIn: () => false,
-  noWindow: why,
-  notShown: why,
-})
-
-export function agentsProfile({ app }: { app: string }): AgentsProfile | undefined {
-  const profiles = profilesOf({ app })
-
-  if (!profiles) {
-    return shutProfile({ why: TOLD.unreadableProfiles({ app }) })
-  }
-
-  if (profiles.length < 2) {
-    return undefined
-  }
-
-  const chosen = profiles.find(({ id }) => id === agentProfiles()[app])
-
-  if (!chosen) {
-    return shutProfile({ why: TOLD.noProfile({ app }) })
-  }
-
-  return {
-    isIn({ title }) {
-      const named = profilesNamedIn({
-        title,
-        profiles,
-      })
-
-      return named.length === 1 && named[0] === chosen
-    },
-    noWindow: TOLD.profileClosed({ name: chosen.name }),
-    notShown: TOLD.otherProfile,
-  }
-}
+// KEEP: The browser's menu shows one of a profile's names, and one that another profile has too could open the wrong one.
+export const namesOnlyOf = ({
+  profile,
+  profiles,
+}: {
+  profile: BrowserProfile
+  profiles: BrowserProfile[]
+}): string[] => profile.namesInTitle.filter(name => profileNamed({
+  profiles,
+  name,
+}) === profile)

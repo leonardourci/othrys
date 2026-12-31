@@ -27,6 +27,10 @@ export const WINDOW_TOOL = {
         type: 'boolean',
         description: 'Open one of your own behind the owner’s windows, in a browser, a terminal, Finder or TextEdit.',
       },
+      profile: {
+        type: 'string',
+        description: 'With new, in a browser that has several profiles: the name of the one the owner said, in your task or in their saved preferences.',
+      },
       titled: {
         type: 'string',
         description: 'Words of its title, only when your task is about a window that is open.',
@@ -113,10 +117,17 @@ export const TOLD = {
   notSureWhose: 'Nothing was chosen. More than one window came up, or the owner began to work in this app, so nobody can tell which one is yours. Try again.',
   openedAsTab: 'Nothing was chosen. This app opened the new window as a tab beside the owner’s windows, and a tab bar shows their names. Tell the owner, and use another app.',
   sharesTabBar: 'Nothing of this window was passed on. It shares a tab bar with other windows of the owner, and the bar shows their names. Ask them to give it a window of its own, with Move Tab to New Window in the Window menu, or open one of your own with window({"new":true}).',
-  noProfile: ({ app }: { app: string }) => `Nothing was opened. ${app} has several profiles, and its owner has not said which one agents may use. Ask them to choose it in Settings, under Computer use, or use another browser.`,
-  unreadableProfiles: ({ app }: { app: string }) => `Nothing was opened. The list of profiles of ${app} could not be read, so nobody can tell whether a window is in one that agents may use. Use another browser.`,
-  profileClosed: ({ name }: { name: string }) => `Nothing was opened. Agents may use only the profile ${name} here, and it has no window. Ask the owner to open one in it, or use another browser.`,
-  otherProfile: 'Nothing of this window was passed on. It is not surely in the profile its owner lets agents use. Open one of your own with window({"new":true}).',
+  whichProfile: ({
+    app,
+    names,
+  }: {
+    app: string
+    names: string[]
+  }) => names.length
+    ? `Nothing was opened. ${app} has these profiles: ${names.join(', ')}. Name one with window({"new":true,"profile":"…"}): the one the owner said, in your task or in their saved preferences. If they said none, ask them.`
+    : `Nothing was opened. Othrys knows no profiles of ${app}. Leave the profile out, or use another browser.`,
+  profileClosed: ({ name }: { name: string }) => `Nothing was opened. Othrys sees no window of the profile ${name} and cannot open its first one. Ask the owner to open or show one.`,
+  ownerIsBusy: ({ name }: { name: string }) => `Nothing was opened. The first window of the profile ${name} takes the keyboard for a moment, and the owner is using keyboard or mouse. Try again in a moment.`,
   anotherCame: 'Another window of this app came up. It counts as somebody else’s. When your task is about it, name it with window({"titled":"words of its title"}).\n',
   noTitle: 'No window of this app has these words in its title. Ask the owner which one they mean, or open one of your own.',
   manyTitles: 'More than one window of this app has these words in its title. Use more of them.',
