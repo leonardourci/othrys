@@ -17,7 +17,6 @@ export function receiveComputer({ uses }: { uses: Uses }) {
     ...Object.keys(received),
     ...Object.keys(uses),
   ])
-  // KEEP: Each home arrives as new objects, also for a task that did nothing.
   const next = shareUnchangedBranches({
     previous: received,
     next: uses,
