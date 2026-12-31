@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { TITAN_ACTOR } from '#titan/actors.ts'
+import { OWNER_ACTORS, TITAN_ACTOR } from '#titan/actors.ts'
 import { readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
@@ -62,14 +62,29 @@ export const requestEnv = (): NodeJS.ProcessEnv => current.getStore()?.env ?? pr
 export const titanActor = ({ actor }: { actor?: string }) =>
   actor === TITAN_ACTOR || requestEnv().OTHRYS_ACTOR === TITAN_ACTOR
 
+const isAgent = ({ env }: { env: NodeJS.ProcessEnv }) => {
+  const actor = env.OTHRYS_ACTOR ?? ''
+
+  return actor === TITAN_ACTOR || actor.startsWith('worker:') || actor.startsWith('helper:') || Boolean(env.OTHRYS_TASK)
+}
+
 // A helper sometimes makes up its own name; OTHRYS_HELPER holds the one its grant and lease use.
-export const trueHelper = ({
+// An agent that signs as the owner is still that agent, since the owner's words allow what an agent's do not.
+export function trueActor({
   actor,
   env = requestEnv(),
 }: {
   actor?: string
   env?: NodeJS.ProcessEnv
-}) => env.OTHRYS_HELPER && actor?.startsWith('helper:') ? env.OTHRYS_HELPER : actor
+}): string | undefined {
+  if (env.OTHRYS_HELPER && actor?.startsWith('helper:')) {
+    return env.OTHRYS_HELPER
+  }
+
+  const signsAsOwner = OWNER_ACTORS.includes(actor ?? '')
+
+  return signsAsOwner && isAgent({ env }) ? env.OTHRYS_ACTOR ?? `worker:${env.OTHRYS_TASK}` : actor
+}
 
 export const requestCwd = (): string => current.getStore()?.cwd ?? process.cwd()
 
@@ -95,7 +110,7 @@ export function runForClient<T>({
   }
 
   if (env.OTHRYS_ACTOR !== undefined) {
-    env.OTHRYS_ACTOR = trueHelper({
+    env.OTHRYS_ACTOR = trueActor({
       actor: env.OTHRYS_ACTOR,
       env,
     })
@@ -132,9 +147,4 @@ export function readInput({ file }: { file: string }): string {
   )
 }
 
-export function agentRequest(): boolean {
-  const env = requestEnv()
-  const actor = env.OTHRYS_ACTOR ?? ''
-
-  return actor === 'titan' || actor.startsWith('worker:') || actor.startsWith('helper:') || Boolean(env.OTHRYS_TASK)
-}
+export const agentRequest = (): boolean => isAgent({ env: requestEnv() })

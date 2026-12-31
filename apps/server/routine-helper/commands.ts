@@ -11,7 +11,7 @@ import { loadTitan } from '#store/store.ts'
 import { helperGrant } from './route.ts'
 import { HELPER_TASK_WRITES, helperReads } from '#cli/command-registry.ts'
 import { isHelper, taskLease } from './leases.ts'
-import { requestEnv, trueHelper } from '#cli/request-context.ts'
+import { requestEnv, trueActor } from '#cli/request-context.ts'
 
 const TASK_READS = helperReads({ name: 'task' })
 const TASK_WRITES = HELPER_TASK_WRITES
@@ -53,7 +53,7 @@ function commandLease({
     allowPositionals: true,
     strict: false,
   })
-  const requestedActor = trueHelper({
+  const requestedActor = trueActor({
     actor: values.actor?.toString(),
     env,
   })

@@ -1,7 +1,7 @@
 export const TITAN_ACTOR = 'titan'
 export const OTHRYS_ACTOR = 'othrys'
 
-const OWNER_ACTORS = [
+export const OWNER_ACTORS = [
   'web',
   'cli',
 ]
