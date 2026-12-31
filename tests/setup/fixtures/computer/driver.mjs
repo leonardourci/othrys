@@ -2,10 +2,11 @@
 // KEEP: Stands in for Cua Driver and answers with what the real one said, kept in recorded.json.
 // In $COMPUTER_FIXTURE it notes each start in starts.jsonl and each step that reached a window in steps.jsonl.
 // While the file hold exists there, a step waits. A long text goes letter by letter into typed, as on a real Mac.
+// Rows below a line that begins with “Partial accessibility context” were cut off the list: only the window's elements have them.
 // app changes the name of the app, address the address its window shows, window the whole list of its controls, and permissions.json what the Mac allows.
-// sister puts another window of the same app in front of all others.
+// sister puts another window of the same app in front of all others, until front names the one that was brought up.
 // popup makes it show the browser's list of suggestions, a window of its own, unless a window is asked for.
-// While slow exists there, it waits before it says what the Mac allows, and notes in asked that it was asked.
+// While slow exists there, it waits before it says what the Mac allows. In asked it notes that question, or which hand of the owner it was given.
 // unguarded makes it run without its policy, which refuses every connection as the real one does; garble makes it answer half a line.
 // Like the real one it takes a view once, filters by query, and presses a control when a word of its label starts with the name.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,6 +17,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 5
 const LONG_TEXT = 100
+const SHORTCUTS = [
+  'find',
+  'select_all',
+  'save',
+  'undo',
+]
 const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAFA3PEY8MlBGQUZaVVBfeMiCeG5uePWvuZHI////////////////////////////////////////////////////wAALCAAiADIBAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/ALQAAAAAAAAAAB//2Q=='
 const recorded = JSON.parse(readFileSync(
   new URL(
@@ -166,6 +173,7 @@ async function serveAgent() {
   }
 
   let app
+  let shownWindow = 31
   let view = 0
   let fields = {}
   const say = ({ message }) => process.stdout.write(`${JSON.stringify({
@@ -176,11 +184,21 @@ async function serveAgent() {
     texts,
     isError = false,
     meta,
+    picture = false,
   }) => ({
-    content: texts.map(text => ({
-      type: 'text',
-      text,
-    })),
+    content: [
+      ...texts.map(text => ({
+        type: 'text',
+        text,
+      })),
+      ...picture ? [
+        {
+          type: 'image',
+          mimeType: 'image/jpeg',
+          data: JPEG,
+        },
+      ] : [],
+    ],
     isError,
     _meta: meta,
   })
@@ -210,17 +228,53 @@ async function serveAgent() {
     return text
   }
 
+  // KEEP: What the window holds, not what its texts say: a line inside a text of several lines is no control.
+  const elements = () => {
+    const found = []
+    let insideText = false
+
+    for (const line of listed().split('\n')
+      .slice(1)) {
+      const [
+        , number,
+        role,
+        title,
+        value,
+      ] = insideText ? [] : /^\s*- \[(\d+)\] (\S+)(?: "(.*?)")?(?: = "(.*?)")?/.exec(line) ?? []
+
+      if (number !== undefined) {
+        found.push({
+          element_index: Number(number),
+          role,
+          title,
+          value,
+        })
+      }
+
+      if (line.split('"').length % 2 === 0) {
+        insideText = !insideText
+      }
+    }
+
+    return found
+  }
+
   const seen = ({
     query,
     image_only: imageOnly,
   } = {}) => {
     const terms = query?.toLowerCase().split('|')
-    const rows = listed().split('\n')
+    const lines = listed().split('\n')
       .slice(1)
+    const cut = lines.findIndex(line => line.startsWith('Partial accessibility context'))
+    const rows = lines.slice(
+      0,
+      cut === -1 ? undefined : cut + 1,
+    )
       .filter(row => !imageOnly && (!terms || terms.some(term => row.toLowerCase().includes(term))))
 
     return [
-      `Current view ${++view} · window 31`,
+      `Current view ${++view} · window ${shownWindow}`,
       ...rows,
     ].join('\n')
   }
@@ -294,7 +348,16 @@ async function serveAgent() {
     })
   }
 
-  const ownersHand = ({ name }) => ({ given }) => {
+  const ownersHand = ({ name }) => async ({ given }) => {
+    writeFileSync(
+      at({ name: 'asked' }),
+      name,
+    )
+
+    while (existsSync(at({ name: 'hold' }))) {
+      await delay(POLL_MS)
+    }
+
     note({
       name: 'hands.jsonl',
       line: {
@@ -319,7 +382,9 @@ async function serveAgent() {
         read({ name: 'app' }) ?? 'Google Chrome',
       )
 
-      const inFront = read({ name: 'sister' }) === undefined ? recorded.apps : `Apps with visible windows, frontmost first: ${JSON.stringify([
+      const wasBroughtUp = read({ name: 'front' }) === '31'
+      const isInFront = wasBroughtUp || read({ name: 'sister' }) === undefined
+      const inFront = isInFront ? recorded.apps : `Apps with visible windows, frontmost first: ${JSON.stringify([
         {
           app: 'Google Chrome',
           pid: 1369,
@@ -363,6 +428,22 @@ async function serveAgent() {
         return new Promise(() => {})
       }
 
+      if (!Number.isInteger(how.wait_ms ?? 0)) {
+        throw new Error('invalid type: string, expected u64')
+      }
+
+      if (actions.some(({ shortcut = 'find' }) => !SHORTCUTS.includes(shortcut))) {
+        return answer({
+          texts: [
+            'No actions sent.\nunsupported shortcut',
+            seen(how),
+          ],
+          isError: true,
+        })
+      }
+
+      shownWindow = how.window ?? shownWindow
+
       if (actions.length && from !== view) {
         return answer({
           texts: [
@@ -398,7 +479,13 @@ async function serveAgent() {
           ...actions.length ? [recorded.sent] : [],
           popsUp ? `Windows: {"31":{"title":"Casa Oliva"},"90":{"title":""}}\nCurrent view ${++view} · window 90\n- [0] AXWindow\n - [1] AXList "Autofill"` : seen(how),
         ],
-        meta: popsUp ? undefined : recorded.meta,
+        meta: popsUp ? undefined : {
+          'ai.cua/live': {
+            ...recorded.meta['ai.cua/live'],
+            window: shownWindow,
+          },
+        },
+        picture: true,
       })
     },
     bring_to_front: ({ given: { window_id: window } }) => {
@@ -413,8 +500,12 @@ async function serveAgent() {
       given: {
         pid,
         window_id: window,
+        tree_format: format,
       },
-    }) => read({ name: 'locked' }) === undefined ? {
+    }) => format === 'elements' ? {
+      ...answer({ texts: ['(tree is in structuredContent.elements)'] }),
+      structuredContent: { elements: elements() },
+    } : read({ name: 'locked' }) === undefined ? {
       content: [
         {
           type: 'image',
@@ -467,6 +558,13 @@ async function serveAgent() {
 
     try {
       return { result: await methods['tools/call'](params) }
+    } catch ({ message }) {
+      return {
+        error: {
+          code: -32602,
+          message,
+        },
+      }
     } finally {
       busy = false
     }

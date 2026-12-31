@@ -18,6 +18,7 @@ interface Content {
 
 interface Start {
   pid: number
+  args: string[]
   reports: string
   policy: {
     excluded_apps: {
@@ -37,6 +38,7 @@ export interface Heard {
     isError?: boolean
   }
   text: string
+  pictures: number
   isError?: boolean
 }
 
@@ -109,11 +111,13 @@ export function fakeDriver() {
       at({ name }),
       text,
     ),
+    unlock: () => rmSync(at({ name: 'locked' })),
     clear: () => {
       for (const name of [
         'address',
         'app',
         'asked',
+        'front',
         'garble',
         'hands.jsonl',
         'hold',
@@ -198,6 +202,7 @@ export function askComputer({
       status: response.status,
       result,
       text: result?.content?.map(({ text }) => text).join('\n') ?? '',
+      pictures: result?.content?.filter(({ type }) => type === 'image').length ?? 0,
       isError: result?.isError,
     }
   }

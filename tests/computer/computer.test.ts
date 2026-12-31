@@ -1193,6 +1193,7 @@ test(
     })
     await expect(computer.look()).resolves.toMatchObject({ isError: false })
     expect(driver.starts()).toHaveLength(starts + 1)
+    expect(driver.starts().at(-1)?.args).toContain('--no-permissions-gate')
   },
 )
 
