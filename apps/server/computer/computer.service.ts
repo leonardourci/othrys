@@ -1620,12 +1620,16 @@ export function createComputerService({
       return true
     }
 
-    // KEEP: A window of the owner stays where they put it, so there the agent only hears why it may be empty.
-    const isOwn = ownWindows.get(keyOf(use))?.has(window) === true
-    const spot = isOwn ? spotBehindCorner({
+    const agentOpenedIt = ownWindows.get(keyOf(use))?.has(window) === true
+
+    if (!agentOpenedIt) {
+      return false
+    }
+
+    const spot = spotBehindCorner({
       ...scene,
       screens,
-    }) : undefined
+    })
 
     if (!spot) {
       return false
