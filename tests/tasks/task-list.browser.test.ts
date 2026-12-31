@@ -1263,6 +1263,10 @@ test(
             width,
             height: 1000,
           })
+          if (width === 390) {
+            await ideas.locator('[data-column-heading]').scrollIntoViewIfNeeded()
+          }
+
           await page.screenshot({
             path: join(
               pictures,
@@ -1449,6 +1453,7 @@ test(
         })
 
         if (width === 390) {
+          await ideas.locator('[data-column-heading]').scrollIntoViewIfNeeded()
           expect(await edge.isVisible()).toBe(false)
           expect(await height()).toBeGreaterThan(cardHeight + 32)
         }
