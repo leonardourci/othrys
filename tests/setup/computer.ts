@@ -117,6 +117,7 @@ export function fakeDriver() {
         'address',
         'app',
         'asked',
+        'elements',
         'front',
         'garble',
         'hands.jsonl',
