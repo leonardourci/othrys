@@ -711,6 +711,10 @@ test(
 
     expect(notices).not.toContainEqual(expect.objectContaining({ reason: expect.stringContaining('outside the worker') }))
     expect(await use({ key: 'self-stop' })).toMatchObject({ phase: 'stopped' })
+    await ownerPresses({
+      key: 'self-stop',
+      action: 'go-on',
+    })
   },
 )
 
