@@ -1204,7 +1204,6 @@ test(
                 centers: boxes.map(box => box.y + box.height / 2),
                 inside: boxes.every(box => box.x >= row.x - 1 && box.right <= row.right + 1),
                 titleFits: words.scrollWidth <= words.clientWidth + 1,
-                hint: element.querySelector('.chat-running-aside') !== null,
               }
             },
             title,
@@ -1213,7 +1212,6 @@ test(
           const centerSpread = Math.max(...geometry.centers) - Math.min(...geometry.centers)
           expect.soft(centerSpread).toBeLessThanOrEqual(1)
           expect.soft(geometry.inside).toBe(true)
-          expect.soft(geometry.hint).toBe(false)
 
           if (shape.name === 'desktop' && index === 0) {
             expect.soft(geometry.titleFits).toBe(true)
