@@ -45,6 +45,15 @@ const VALUE_END = /"(?: \([^"]*\))?(?: \[.*\])?$/
 const DESCRIPTION = / \((.*?)\)(?= \[|$)/
 const PLACEHOLDER = / \[.*?placeholder="(.*?)"/
 const INVISIBLE_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const UNTARGETED = new Set([
+  'insert',
+  'shortcut',
+  'scroll',
+  'drag',
+  'menu',
+  'hover',
+  'expect',
+])
 const TARGETED = new Set([
   'click',
   'double_click',
@@ -147,6 +156,52 @@ export function readRows({ text }: { text: string }): Row[] {
   return markDoubtful({ rows })
 }
 
+export interface Element {
+  element_index: number
+  role: string
+  title?: string
+  description?: string
+  placeholder?: string
+  value?: string
+}
+
+// KEEP: A look through a query, or one the driver cut, may show a line of a page's text and not the row whose number it bears.
+// So each row is told again by the window's own elements, which no text can add to.
+export function toldByWindow({
+  rows,
+  elements,
+}: {
+  rows: Row[]
+  elements: Element[]
+}): Row[] {
+  const byNumber = new Map(elements.map(element => [
+    element.element_index,
+    element,
+  ]))
+
+  return rows.map(row => {
+    const element = row.row === undefined ? undefined : byNumber.get(row.row)
+
+    if (row.row === undefined) {
+      return row
+    }
+
+    return element ? {
+      row: row.row,
+      role: element.role,
+      label: cleaned({ text: element.title })
+        ?? cleaned({ text: element.description })
+        ?? cleaned({ text: element.placeholder }),
+      value: cleaned({ text: element.value }),
+    } : {
+      ...row,
+      doubtful: true,
+    }
+  })
+}
+
+export const namesControl = ({ target }: Step) => target !== undefined && !('point' in target)
+
 function readTarget({ value }: { value: unknown }): Target | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined
@@ -215,11 +270,15 @@ function readStep({ value }: { value: unknown }): Step | undefined {
     } : undefined
   }
 
-  if (!TARGETED.has(kind)) {
+  if (UNTARGETED.has(kind)) {
     return {
       kind,
       value: typeof content === 'string' ? content : undefined,
     }
+  }
+
+  if (!TARGETED.has(kind)) {
+    return undefined
   }
 
   const target = readTarget({ value: content })

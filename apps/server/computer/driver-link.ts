@@ -46,6 +46,9 @@ export class LinkClosed extends Error {
   }
 }
 
+// KEEP: The driver read the call and did not take it, as with a shortcut it does not know. It says why.
+export class DriverRefused extends Error {}
+
 export type DriverLink = Awaited<ReturnType<typeof connectDriver>>
 
 export async function connectDriver({
@@ -116,7 +119,7 @@ export async function connectDriver({
       waiting.delete(id)
 
       if (message.error) {
-        answer?.reject(new Error(message.error.message))
+        answer?.reject(new DriverRefused(message.error.message))
       } else {
         answer?.resolve(message.result)
       }

@@ -5,7 +5,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR } from '#titan/actors.ts'
-import { connectDriver, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
+import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
 import { driverInstalled, readPermissions, startDriver, stopDriver } from './driver.ts'
 import type { ComputerPicture, ComputerUse, WideYes } from './model.ts'
 import { readIcon } from './icons.ts'
@@ -15,7 +15,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, readRows, readSteps, usesCaret, windowInFront, type Row, type Step } from './steps.ts'
+import { byRow, namesControl, readRows, readSteps, toldByWindow, usesCaret, windowInFront, type Element, type Row, type Step } from './steps.ts'
 import { answer, refused, TOLD } from './told.ts'
 import { oneAtATime, windowTurns } from './turns.ts'
 import { quoted, stepWords } from './words.ts'
@@ -46,6 +46,7 @@ interface Use {
   window?: number
   rows: Row[]
   whole: boolean
+  query?: string
   closed?: string
   phase: ComputerUse['phase']
   line?: string
@@ -546,6 +547,24 @@ export function createComputerService({
     return !front || front.pid === use.app?.pid && front.window !== use.window
   }
 
+  const rowsToldByWindow = async ({ use }: { use: Use }): Promise<Row[]> => {
+    const { structuredContent } = await askViewer({
+      name: 'get_window_state',
+      args: {
+        pid: use.app?.pid,
+        window_id: use.window,
+        include_screenshot: false,
+        tree_format: 'elements',
+        ...use.query ? { query: use.query } : {},
+      },
+    })
+
+    return toldByWindow({
+      rows: use.rows,
+      elements: (structuredContent?.elements ?? []) as Element[],
+    })
+  }
+
   const callComputer = async ({
     use,
     args,
@@ -573,7 +592,8 @@ export function createComputerService({
       return answer({ text: TOLD.longQuery })
     }
 
-    const { rows } = use
+    const isPart = !use.whole && use.window !== undefined && steps.some(namesControl)
+    const rows = isPart ? await rowsToldByWindow({ use }) : use.rows
     const {
       refusal,
       said,
@@ -666,6 +686,7 @@ export function createComputerService({
     const text = textOf({ result })
     use.window = windowOf({ result }) ?? use.window
     use.rows = readRows({ text })
+    use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app ? undefined : closedBecause({ use })
 
@@ -950,6 +971,10 @@ export function createComputerService({
     } catch (error) {
       if (error instanceof LinkClosed) {
         return answer({ text: heldBecause(use) ?? TOLD.lost })
+      }
+
+      if (error instanceof DriverRefused) {
+        return answer({ text: `The driver did not take this call: ${error.message}` })
       }
 
       log({

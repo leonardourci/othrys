@@ -742,12 +742,12 @@ test(
         name: 'window',
         text: [
           'Current view 0 · window 31',
-          cut,
           `- [1] AXTextField "Address and search bar" = "shop.example/${page}"`,
           ...buttons.map((
             button,
             index,
           ) => `- [${index + 2}] AXButton "${button}"`),
+          cut,
         ].join('\n'),
       })
       await computer.look({ query })
@@ -1621,7 +1621,7 @@ test(
       isError: true,
       text: expect.stringContaining('did not find these words'),
     })
-    await expect(computer.act({ actions: [{ shortcut: 'constructor' }] })).resolves.toMatchObject({ isError: false })
+    await expect(computer.act({ actions: [{ shortcut: 'constructor' }] })).resolves.toMatchObject({ isError: true })
     expect(await use({ key: 'built-in' })).toMatchObject({ line: 'Uses a shortcut' })
   },
 )
