@@ -118,6 +118,10 @@ The routine helper cannot be turned off. `titans.<id>.helper` in `settings.json`
 
 Each routine helper turn has a 10-minute time limit by default. Set `titans.<id>.helperTurnMinutes` in `settings.json` to a whole number of minutes from 1 to 35,791 to change it for that Titan. Changes apply to the next turn, including a resumed conversation. A helper batch that fails, reaches its time limit or returns unreadable output goes back to Titan. After two consecutive agent failures, Othrys sends all work to Titan for 5 minutes. Once the pause ends, the helper tries one batch. Each failed try doubles the pause up to an hour, and a successful batch clears it. Interruptions such as an Othrys restart preserve the failure count. `othrys debug health` shows the pause under `helper.cooldown`, and the log records a `helper.cooldown` warning when the pause starts or extends.
 
+## Project card lists
+
+On a computer, drag a project card list's bottom edge to set its height, or focus the edge and use the arrow keys. A resized list keeps at least one row of cards and remembers its height for that project on this device. Double-click the edge to restore automatic sizing. Automatic lists show at least four cards when available and share the free height between open projects. Phone lists keep their automatic layout.
+
 ## Isolated checks
 
 Use a temporary `OTHRYS_HOME` for trials. When portless is installed, use `OTHRYS_HOME=<temporary-dir> portless <unique-name>.othrys othrys serve` and the URL it prints. Otherwise use `--port 0`. Setup changes hooks, skills or the login service beyond the selected home; use `--preview` to inspect those targets. On server startup after an upgrade, Othrys replaces its own old global CLI skill links with `othrys-use-cli`, preserving custom skills. Titan refreshes its shipped skills before each turn and removes the old settings skill name.
