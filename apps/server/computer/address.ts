@@ -66,11 +66,12 @@ export const leavesAddress = ({
     rows,
   }
 
-  // KEEP: Nobody knows how far a call came that ended early, and emptying the field once too often harms nothing.
-  return isError === true ? steps.some(step => isOnAddress({
+  const mayHaveTypedInAddress = steps.some(step => isOnAddress({
     step,
     rows,
-  })) : isInAddress(sent) && !opensAddress(sent)
+  }))
+
+  return isError === true ? mayHaveTypedInAddress : isInAddress(sent) && !opensAddress(sent)
 }
 
 export const typesOnlyAddress = ({
