@@ -23,17 +23,17 @@ const STOP_REASONS: Record<StopCause, string> = {
   died: 'the agent died',
 }
 const FAILED_REASON_SIZE = 300
-const WAIT_TIME =/\s*\buntil\s+\S.*$/i
+const WAIT_TIME = /\s*\buntil\s+\S.*$/i
 const WAIT_PARTY = /^(Titan|owner):/
 
-const failedReason = ({ card }: { card: Card }) => card.turnError
+export const providerFailure = ({ card }: { card: Card }) => card.stopCause === 'failed' && card.turnError
   ? clip({
     text: card.turnError,
     size: FAILED_REASON_SIZE,
   })
-  : STOP_REASONS.failed
+  : undefined
 
-export const isParked =({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
+export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
 
 export function cardStatus({
   card,
@@ -105,7 +105,7 @@ export function cardStatus({
     return {
       kind: cause === 'failed' || cause === 'died' ? 'failed' : 'stopped',
       text: 'stopped',
-      reason: cause === 'failed' ? failedReason({ card }) : cause && STOP_REASONS[cause],
+      reason: providerFailure({ card }) ?? (cause && STOP_REASONS[cause]),
       at: card.stoppedAt ?? card.turnEndedAt,
     }
   }

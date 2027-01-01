@@ -1,8 +1,5 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
 // Holds: what a card says while its worker does not work: what it waits for and until when, also when that time is over, what blocks it, finished, idle, and who or what stopped it; red only for what went wrong.
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { othrysHome } from '#store/paths.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
@@ -212,21 +209,6 @@ test(
           `${text} uses ${tones[key]} throughout in ${theme}`,
         ).toEqual(colorsShown.map(() => colors[tones[key]!]))
       }
-
-      const pictures = join(
-        othrysHome(),
-        'screenshots',
-      )
-      mkdirSync(
-        pictures,
-        { recursive: true },
-      )
-      await (await badge({ key: 'failed' })).screenshot({
-        path: join(
-          pictures,
-          `failed-turn-reason-${theme}.png`,
-        ),
-      })
     }
 
     const { state } = othrys.home().scopes[titan.id]!

@@ -24,7 +24,7 @@ import { taskProjectGroup } from '#tasks/order.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { fullModelName } from '#accounts/model-catalog.ts'
 import { declaredWaitDeadline } from '#tasks/worker-wait.ts'
-import { cardStatus, currentState, type CardStatus } from '#tasks/card-status.ts'
+import { cardStatus, currentState, providerFailure, type CardStatus } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
 const TASK_LIMIT = 40
@@ -147,6 +147,7 @@ export function taskStateLines({
     activity,
   })}` : 'no worker'
   const unwatched = unwatchedPullRequests({ card })
+  const failure = providerFailure({ card })
   const waiting = [
     ...taskReadiness({
       state,
@@ -176,12 +177,7 @@ export function taskStateLines({
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
-    ...(card.turnError && card.stopCause === 'failed' ? [
-      `turn failed: ${clip({
-        text: card.turnError,
-        size: 300,
-      })}`,
-    ] : []),
+    ...(failure ? [`turn failed: ${failure}`] : []),
     ...(card.outcome ? [outcomeLine({ outcome: card.outcome })] : []),
     ...(card.pause ? [`paused: ${card.pause.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
