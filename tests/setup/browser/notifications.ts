@@ -232,6 +232,7 @@ export async function browserNotifications({
       const deviceChanges: (() => void)[] = []
 
       if (delayDeviceChanges) {
+        const DEVICE_CHANNEL = 'othrys:notification-device'
         const channels = new Set<DeviceChannel>()
 
         class DeviceChannel extends BroadcastChannel {
@@ -241,25 +242,24 @@ export async function browserNotifications({
           constructor(name: string) {
             super(name)
 
-            if (name === 'othrys:notification-device') {
+            if (name === DEVICE_CHANNEL) {
               channels.add(this)
             }
           }
 
           // eslint-disable-next-line othrys/object-params -- BroadcastChannel owns its message argument.
           postMessage(value: unknown) {
-            if (this.closed || !holdDeviceChanges || this.name !== 'othrys:notification-device') {
+            if (this.closed || !holdDeviceChanges || this.name !== DEVICE_CHANNEL) {
               super.postMessage(value)
 
               return
             }
 
             const data = structuredClone(value)
-            const recipients = [...channels].filter(channel => channel !== this)
+            const recipientsAtSend = [...channels].filter(channel => channel !== this)
 
-            // Closing a recipient drops its queued message; a replacement never inherits it.
             deviceChanges.push(() => {
-              for (const channel of recipients) {
+              for (const channel of recipientsAtSend) {
                 if (!channel.closed) {
                   channel.dispatchEvent(new MessageEvent(
                     'message',
