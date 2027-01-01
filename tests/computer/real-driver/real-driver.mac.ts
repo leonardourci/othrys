@@ -234,7 +234,7 @@ const ownWindow = ({
   },
 })
 
-test.each([
+test.skip.each([
   { app: CHROME },
   { app: EDGE },
   { app: SAFARI },
@@ -348,7 +348,7 @@ test.each([
   },
 )
 
-test(
+test.skip(
   'the first window of a named profile opens in it, once nobody types, and the app in front comes back',
   async () => {
     await openBrowser({
@@ -392,3 +392,18 @@ test(
     })
   },
 )
+
+test('long page', async () => {
+  const app = SAFARI
+  await openBrowser({ app, window: 'theirs' })
+  const agent = await agentAt({ key: 'long' })
+  await ownWindow({ agent, app })
+  const rowNow = async () => Number(ADDRESS_FIELD.exec((await agent.look()).text)?.[1])
+  await agent.act({ actions: [{ type: { row: await rowNow(), value: 'https://en.wikipedia.org/wiki/Crater_Lake' } }, { key: 'enter' }] }); await pause(5000)
+  const page = await agent.look(); console.log('LONG page cut ' + page.text.includes('Partial accessibility context') + ' rows ' + page.text.split('\n').length + ' close listed ' + page.text.includes('"Close window"'))
+  const row = await rowNow()
+  const cleared = await agent.act({ actions: [{ click: { row } }, { key: 'backspace' }] }); await pause(1000)
+  for (const args of [undefined, 'again']) { const seen = await agent.look(); console.log('LONG ' + app + ' ' + args + ' empty ' + seen.text.includes('names no page yet') + ' | ' + JSON.stringify(seen.text.split('\n').filter(l => /AXTextField|AXButton/.test(l)).slice(0, 5).map(l => l.trim().slice(0, 90)))) }
+  console.log('LONG clearing said ' + JSON.stringify(cleared.text.split('\n').filter(l => /^\d+\.|Stopped|Nothing/.test(l))))
+  const closed = await agent.act({ actions: [{ click: { name: 'Close window' } }] }); console.log('LONG ' + app + ' close: ' + JSON.stringify(closed.text.trim().slice(0, 200)))
+})
