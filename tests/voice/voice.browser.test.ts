@@ -407,10 +407,7 @@ test.each([
       composer,
       stop,
       workspace,
-    } = await openChat({
-      mock: false,
-      touch: true,
-    })
+    } = await openChat({ mock: false })
     await stubWakeLock({ page })
     const { answer } = await holdClips({ page })
     await composer.press('Alt+KeyT')
@@ -508,7 +505,7 @@ test(
       composer,
       workspace,
       stop,
-    } = await openChat({ touch: true })
+    } = await openChat({})
     await stubWakeLock({
       page,
       mode: 'delayed',
@@ -1066,7 +1063,7 @@ test(
       workspace,
       composer,
       stop,
-    } = await openChat({ touch: true })
+    } = await openChat({})
     await composer.fill('keep this')
     await workspace.getByRole(
       'button',

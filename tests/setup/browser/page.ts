@@ -28,7 +28,19 @@ const launch = ({ engine }: { engine: Engine }) => engine === 'webkit'
 const browsers = new Map<Engine, Promise<Browser>>()
 const contexts = new Set<BrowserContext>()
 
+function ignoreRoutesStillAnswering() {
+  const routed = [...contexts].flatMap(context => [
+    context,
+    ...context.pages(),
+  ])
+
+  for (const target of routed) {
+    target.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined)
+  }
+}
+
 afterEach(async () => {
+  ignoreRoutesStillAnswering()
   await Promise.all([...contexts].map(context => context.close()))
   contexts.clear()
 })
