@@ -1140,6 +1140,18 @@ test(
           )
           expect(await trigger.innerText()).toBe('')
           expect(await trigger.locator('svg').count()).toBe(2)
+          await expect.poll(async () => {
+            const attach = await composer.locator('.composer-add').boundingBox()
+            const icon = await trigger.locator('svg').first()
+              .boundingBox()
+
+            if (!attach || !icon) {
+              throw new Error('Composer controls are hidden')
+            }
+
+            return icon.x - (attach.x + attach.width)
+          }).toBeLessThan(24)
+
           await trigger.click()
           const menu = page.getByRole(
             'listbox',
