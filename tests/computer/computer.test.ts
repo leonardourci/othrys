@@ -2654,6 +2654,63 @@ test(
   },
 )
 
+for (const {
+  what,
+  before,
+} of [
+    {
+      what: 'other buttons without a name stand before its own',
+      before: [
+        ' - [3] AXButton',
+        ' - [4] AXButton',
+      ],
+    },
+    {
+      what: 'the list ends before its buttons',
+      before: [
+        'Partial accessibility context. Use query to find omitted controls by text.',
+        '- [3] AXLink "Another favourite of the owner"',
+        '- [4] AXLink "A third favourite of the owner"',
+      ],
+    },
+  ]) {
+  test(
+    `an agent can close its window while the address is empty, also when ${what}`,
+    async () => {
+      const { computer } = await start({ key: `close-empty-${before.length}` })
+      await computer.tool({
+        name: 'apps',
+        args: { select: 1369 },
+      })
+      const opened = await computer.tool({
+        name: 'window',
+        args: { new: true },
+      })
+      const own = /Window (\d+)/.exec(opened.text)?.[1]
+      driver.write({
+        name: `window-${own}`,
+        text: [
+          `Current view 0 · window ${own}`,
+          '- [0] AXWindow "Start Page"',
+          '- [1] AXTextField "Address and search bar"',
+          '- [2] AXLink "Favourite of the owner"',
+          ...before,
+          ' - [5] AXButton',
+          ' - [6] AXButton [help="this button also has an action to zoom the window"]',
+          ' - [7] AXButton',
+        ].join('\n'),
+      })
+      const seen = await computer.tool({ name: 'computer' })
+      expect(seen.text).toContain('names no page yet')
+      expect(seen.text).toContain('[5] AXButton "Close window"')
+      expect(seen.text).not.toContain('avourite')
+      driver.write({ name: 'closes' })
+      await expect(computer.act({ actions: [{ click: { name: 'Close window' } }] })).resolves.toMatchObject({ text: expect.stringContaining('Your window is closed') })
+      expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 5 } })
+    },
+  )
+}
+
 test(
   'a call the driver stopped goes on by itself only in the address field, and not once the owner works in that app',
   async () => {
