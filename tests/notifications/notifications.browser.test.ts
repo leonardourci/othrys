@@ -507,7 +507,7 @@ test(
 )
 
 test(
-  'the real notification worker uses device time, replaces redeliveries silently, shows unreadable pushes and never intercepts page requests',
+  'the real notification worker uses device time, replaces redeliveries silently, shows unreadable pushes, never intercepts page requests and opens Othrys when a click cannot reach a window',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
