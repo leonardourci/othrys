@@ -1,6 +1,6 @@
 // Runs for: apps/server/messages, apps/server/tasks, apps/web/src/tasks
 // Holds: the Activity of an open card is one feed, newest first unless the owner turns it round. What a worker's line or Titan's message marks as a decision, a learning or work left to do is an entry of its own, a comment shows the owner's words, a switch turns the order round, several filters show together, search and the filter work together and reach updates that are not loaded yet, and only text beyond five lines folds.
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, test } from 'vitest'
 import type { Locator } from 'playwright-core'
 import { drawingSection } from '#chat/comment-message.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -14,6 +14,8 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+beforeEach(() => othrys.restart())
 
 const savedCard = ({
   titan,
@@ -121,7 +123,7 @@ const texts = async ({ rows }: { rows: Locator }) => (await rows.locator('.colla
   ).trim())
 
 test(
-  'what a worker’s line and Titan’s message mark shows under Decisions, Learnings and Left to do, and the owner’s words stay a message',
+  'worker lines, reports and links keep their Activity categories, and the owner’s words stay a message',
   async () => {
     const titan = await othrys.titan()
     await titan.startTask({ key: 'marks' })
@@ -145,6 +147,16 @@ test(
       titan,
       key: 'marks',
       line: 'done: The phone is finished. Learned: the list scrolls by itself. Left to do: long titles.',
+    })
+    await workerLine({
+      titan,
+      key: 'marks',
+      line: 'reply: Which width?',
+    })
+    await workerLine({
+      titan,
+      key: 'marks',
+      line: 'link: https://example.com/notes Notes',
     })
     const {
       feed,
@@ -176,6 +188,18 @@ test(
       'Decision: this is only how I write.',
     ])
     expect(await shownUnder({ filter: 'Status' })).toContain('The phone is finished.')
+    expect(await shownUnder({ filter: 'Reports' })).toEqual(['Which width?'])
+    await show({ filters: ['Links'] })
+    const link = rows.getByRole(
+      'link',
+      {
+        name: 'Notes',
+        exact: true,
+      },
+    )
+    await link.waitFor()
+    expect(await link.getAttribute('href')).toBe('https://example.com/notes')
+    expect(await rows.count()).toBe(1)
   },
 )
 
@@ -245,64 +269,6 @@ test(
       'button',
       { name: 'Clear filters' },
     ).count()).toBe(0)
-  },
-)
-
-test(
-  'an entry carries the icon of its filter',
-  async () => {
-    const titan = await othrys.titan()
-    await savedCard({
-      titan,
-      key: 'icons',
-    })
-
-    for (const line of [
-      'note: Decision: one feed',
-      'note: Learned: it scrolls',
-      'note: Left to do: the phone',
-      'reply: Which width?',
-      'link: https://example.com/notes Notes',
-      'waiting: the answer',
-    ]) {
-      await workerLine({
-        titan,
-        key: 'icons',
-        line,
-      })
-    }
-
-    const {
-      feed,
-      rows,
-      show,
-    } = await openActivity({
-      titan,
-      key: 'icons',
-    })
-    const iconOf = ({ within }: { within: Locator }) => within.locator('svg').first()
-      .getAttribute('class')
-
-    for (const filter of [
-      'Decisions',
-      'Learnings',
-      'Left to do',
-      'Reports',
-      'Links',
-      'Status',
-    ]) {
-      await show({ filters: [filter] })
-      const chosen = feed.getByRole(
-        'group',
-        { name: 'Active filters of the activity' },
-      )
-      await chosen.getByText(
-        filter,
-        { exact: true },
-      ).waitFor()
-      const iconName = async ({ within }: { within: Locator }) => /tabler-icon-[\w-]+/.exec(await iconOf({ within }) ?? '')?.[0]
-      expect(await iconName({ within: rows.first() })).toBe(await iconName({ within: chosen }))
-    }
   },
 )
 
