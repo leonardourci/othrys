@@ -237,6 +237,7 @@ async function serveAgent() {
 
   let app
   let shownWindow
+  let boundsAtLook
   let known
   let view = 0
   let looksBefore
@@ -483,10 +484,14 @@ async function serveAgent() {
     }) => terms.some(term => `${role}\n${title}\n${value}`.toLowerCase().includes(term))) : found
   }
 
+  const boundsOfShown = () => JSON.stringify(windowsNow()
+    .find(({ window_id: id }) => id === shownWindow)?.bounds)
+
   const seen = ({
     query,
     image_only: imageOnly,
   } = {}) => {
+    boundsAtLook = boundsOfShown()
     // KEEP: As a real browser does it: the page before, then for a moment none, then the new one.
     const arrives = read({ name: 'arrives' })
     const loads = {
@@ -967,6 +972,16 @@ async function serveAgent() {
         return answer({
           texts: [
             'This view was used or replaced. Nothing was sent.',
+            seen(how),
+          ],
+          isError: true,
+        })
+      }
+
+      if (actions.length && boundsOfShown() !== boundsAtLook) {
+        return answer({
+          texts: [
+            'No actions sent.\nTarget window bounds changed before input.',
             seen(how),
           ],
           isError: true,

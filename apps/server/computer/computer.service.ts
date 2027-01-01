@@ -22,7 +22,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowOf, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
@@ -62,6 +62,7 @@ const PAGE_POLL_MS = 300
 const SHOWN_OF_TERMINAL = 2_000
 
 type DriverCall = Parameters<DriverLink['tool']>[0]
+type Sight = 'seen' | 'moved' | 'covered'
 
 interface AskedOfDriver extends Record<string, unknown> {
   view?: unknown
@@ -1678,15 +1679,15 @@ export function createComputerService({
   }
 
   // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough.
-  const isInSight = async ({
+  const broughtInSight = async ({
     use,
     window,
   }: {
     use: Use
     window: number
-  }): Promise<boolean> => {
+  }): Promise<Sight> => {
     if (!use.app) {
-      return true
+      return 'seen'
     }
 
     const look = async () => {
@@ -1707,11 +1708,11 @@ export function createComputerService({
 
     // KEEP: On another desktop, as while the owner is in a full-screen app, no place helps.
     if (scene && !scene.isShown) {
-      return false
+      return 'covered'
     }
 
     if (!scene?.above.length) {
-      return true
+      return 'seen'
     }
 
     const screens = await screensNow()
@@ -1720,13 +1721,13 @@ export function createComputerService({
       ...scene,
       screens,
     })) {
-      return true
+      return 'seen'
     }
 
     const agentOpenedIt = ownWindows.get(keyOf(use))?.has(window) === true
 
     if (!agentOpenedIt) {
-      return false
+      return 'covered'
     }
 
     const spot = spotBehindCorner({
@@ -1735,7 +1736,7 @@ export function createComputerService({
     })
 
     if (!spot) {
-      return false
+      return 'covered'
     }
 
     await askViewer({
@@ -1752,7 +1753,35 @@ export function createComputerService({
     return moved !== undefined && isSeen({
       ...moved,
       screens,
+    }) ? 'moved' : 'covered'
+  }
+
+  // KEEP: The driver refuses steps when the window moved since the look they belong to. So Othrys looks again itself, and they go on only while every control they name is still the same.
+  const viewAfterMove = async ({
+    use,
+    link,
+    steps,
+  }: {
+    use: Use
+    link: DriverLink
+    steps: Step[]
+  }): Promise<number | undefined> => {
+    const page = await inItsPage({
+      use,
+      link,
+      args: { query: use.query },
     })
+    const rows = await rowsStillThere({ use })
+    const isSame = steps.every(({ target }) => {
+      const row = rowOf({
+        target,
+        rows,
+      })
+
+      return target === undefined || row !== undefined && !row.doubtful
+    })
+
+    return page && isSame ? viewOf({ result: page }) : undefined
   }
 
   // KEEP: A browser's bookmarks bar is its owner's, like its start page. It can only be switched off for all windows at once, so its rows go and its place in the picture is painted over.
@@ -1916,12 +1945,16 @@ export function createComputerService({
     })
     const link = await linkOf({ use })
 
-    if (asksFor !== undefined && args.stop !== true) {
-      use.isCovered = !await isInSight({
-        use,
-        window: asksFor,
-      })
-    }
+    const sight = asksFor === undefined || args.stop === true ? 'seen' : await broughtInSight({
+      use,
+      window: asksFor,
+    })
+    use.isCovered = sight === 'covered'
+    const view = steps.length && sight === 'moved' ? await viewAfterMove({
+      use,
+      link,
+      steps,
+    }) : undefined
 
     const actions = Array.isArray(args.actions) ? {
       actions: withScheme({
@@ -1942,6 +1975,7 @@ export function createComputerService({
       ...WITHOUT_EARLIER_PICTURES,
       ...lookedAt,
       ...query ? { query } : {},
+      ...view === undefined ? {} : { view },
       ...actions,
     }
     const sendOnce = ({ asked }: { asked: AskedOfDriver }) => askForItsWindow({
