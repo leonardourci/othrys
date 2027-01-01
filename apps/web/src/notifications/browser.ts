@@ -63,9 +63,9 @@ const currentIntent = ({ saved }: { saved: DevicePreference }) => {
 }
 
 // KEEP: Never saves anything. Another tab's newer choice can still be on its way here, and a save would undo it.
-function announceDevice() {
+function announceDevice({ saved }: { saved: DevicePreference }) {
   const channel = new BroadcastChannel(DEVICE_CHANGED)
-  channel.postMessage(null)
+  channel.postMessage(saved.intent)
   channel.close()
 }
 
@@ -75,7 +75,14 @@ export function onNotificationDeviceChange({ changed }: { changed(): void }) {
   }
 
   const channel = new BroadcastChannel(DEVICE_CHANGED)
-  channel.onmessage = changed
+
+  channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (typeof data !== 'string' || data !== preference()?.intent) {
+      return
+    }
+
+    changed()
+  }
 
   return () => channel.close()
 }
@@ -317,7 +324,7 @@ async function enrollNotifications({
           }),
         ],
       })
-      announceDevice()
+      announceDevice({ saved })
     },
   )
 }
@@ -376,7 +383,7 @@ async function removeEnrollment({
           saved.id,
         ],
       })
-      announceDevice()
+      announceDevice({ saved })
     },
   )
 }
