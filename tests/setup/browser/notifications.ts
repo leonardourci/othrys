@@ -426,11 +426,7 @@ export async function browserNotifications({
               id?: string
             }
 
-            if (message.type === 'othrys:notification-check') {
-              if (arrivalMode === 'silent') {
-                return
-              }
-
+            if (message.type === 'othrys:notification-check' && arrivalMode !== 'silent') {
               const shown = localStorage.getItem(`notification-test-shown:${message.id}`) === 'true'
               const port = ports?.[0] as MessagePort | undefined
               port?.postMessage(arrivalMode === 'unknown' ? {} : { shown })
