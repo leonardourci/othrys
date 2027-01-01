@@ -512,6 +512,14 @@ export async function browserNotifications({
           permissionRequests: () => requests,
           permissionInGesture: () => gesture,
           subscribed: async () => Boolean((await push()).endpoint),
+          loseWorker: async () => {
+            await push({
+              change: {
+                worker: false,
+                endpoint: '',
+              },
+            })
+          },
           holdUnsubscribe: () => {
             holdUnsubscribe = true
           },
