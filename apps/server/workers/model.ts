@@ -243,6 +243,7 @@ export interface AgentSession {
   turnEndedSeq?: number
   turnEndedAt?: string
   stopCause?: import('./activity.ts').StopCause
+  turnError?: string
   id: string
   agent: AgentRef
   launch?: AgentLaunch
@@ -262,6 +263,7 @@ export interface AgentSession {
 }
 
 export interface SessionObservation {
+  turnError?: string
   activity?: string
   attention?: Attention[]
 }

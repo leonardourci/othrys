@@ -5,19 +5,22 @@ import { beforeAll, expect, test } from 'vitest'
 import { queueChatWrite } from '#chat/log.ts'
 import { captureTaskChat } from '#chat/task-chat.ts'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
-import { nativeHome } from '#store/native-home.ts'
+import { nativeHome, openedNativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
+import { daysFilled } from '#tasks/times.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { transcriptPath } from '#agents/claude.ts'
 import { othrys, startOthrys, until, type AgentSession, type Othrys, type Output, type Titan } from '../setup/othrys.ts'
+import { removeScratch } from '../setup/scratch.ts'
 import { scratchHome, taskFolder } from '../setup/task-folder.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 const SUITE_MS = 30_000
+const CALM_LONGER_THAN_THE_TEST_MS = 60 * 60_000
 
 let app: Othrys
 
@@ -1058,5 +1061,29 @@ test(
     await app.restart()
     expect(await turnsOf()).toEqual(before)
     expect(linesOfTask()).toHaveLength(1)
+  },
+)
+
+test(
+  'a server stopped while the day files still wait to be filled leaves its home closed',
+  async () => {
+    await app.restart({
+      calmAfterStartMs: CALM_LONGER_THAN_THE_TEST_MS,
+      whileStopped: () => removeScratch({
+        path: join(
+          othrysHome(),
+          'ran',
+        ),
+      }),
+    })
+    const filled = daysFilled()
+    await app.stop()
+
+    try {
+      await filled
+      expect(openedNativeHome()).toBeUndefined()
+    } finally {
+      await app.restart()
+    }
   },
 )

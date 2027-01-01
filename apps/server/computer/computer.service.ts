@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withoutClickOnAddress, withScheme } from './address.ts'
 import { barQuery, bookmarksBar, mayHoldBar, paintedOver, withoutBar } from './bookmarks.ts'
 import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
@@ -22,7 +22,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowOf, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
@@ -62,6 +62,7 @@ const PAGE_POLL_MS = 300
 const SHOWN_OF_TERMINAL = 2_000
 
 type DriverCall = Parameters<DriverLink['tool']>[0]
+type Sight = 'seen' | 'moved' | 'covered'
 
 interface AskedOfDriver extends Record<string, unknown> {
   view?: unknown
@@ -88,7 +89,6 @@ interface Use {
     window: number
     page?: Row
   }
-  typedAddressWindow?: number
   addressBelowLongPage?: Row
   rowsFromWindow: Row[]
   whole: boolean
@@ -1361,7 +1361,9 @@ export function createComputerService({
     return latest
   }
 
-  // KEEP: What is typed there is added to what the agent left, while a call of its own empties the field in every browser tried.
+  const showsAnAddress = ({ rows }: { rows: Row[] }) => Boolean(addressField({ rows })?.value)
+
+  // KEEP: Edge adds what is typed to the address of the open page, and every browser adds it to a text the agent left. A call of its own empties the field in every browser tried.
   // The driver knows only the rows of its last look, so the field below a long page needs one of its own.
   const inFrontOfAddress = async ({
     use,
@@ -1403,7 +1405,7 @@ export function createComputerService({
       row: addressField({ rows })?.row,
     }
 
-    if (at && use.typedAddressWindow === use.window) {
+    if (at && showsAnAddress({ rows })) {
       await askForItsWindow({
         link,
         args: {
@@ -1677,16 +1679,33 @@ export function createComputerService({
       .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
+  // KEEP: The driver ends a long list before the window's own buttons, as on a start page full of favourites. Asked the same way as for the look, the window numbers them as in the list.
+  const windowButtonsAfterListEnd = async ({
+    use,
+    query,
+  }: {
+    use: Use
+    query?: string
+  }): Promise<string[]> => {
+    const elements = await elementsOf({
+      use,
+      query,
+    })
+
+    return elements.map(rowTextAsDriverWritesIt)
+      .filter(line => readRows({ text: line }).some(isWindowButton))
+  }
+
   // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough.
-  const isInSight = async ({
+  const broughtInSight = async ({
     use,
     window,
   }: {
     use: Use
     window: number
-  }): Promise<boolean> => {
+  }): Promise<Sight> => {
     if (!use.app) {
-      return true
+      return 'seen'
     }
 
     const look = async () => {
@@ -1707,11 +1726,11 @@ export function createComputerService({
 
     // KEEP: On another desktop, as while the owner is in a full-screen app, no place helps.
     if (scene && !scene.isShown) {
-      return false
+      return 'covered'
     }
 
     if (!scene?.above.length) {
-      return true
+      return 'seen'
     }
 
     const screens = await screensNow()
@@ -1720,13 +1739,13 @@ export function createComputerService({
       ...scene,
       screens,
     })) {
-      return true
+      return 'seen'
     }
 
     const agentOpenedIt = ownWindows.get(keyOf(use))?.has(window) === true
 
     if (!agentOpenedIt) {
-      return false
+      return 'covered'
     }
 
     const spot = spotBehindCorner({
@@ -1735,7 +1754,7 @@ export function createComputerService({
     })
 
     if (!spot) {
-      return false
+      return 'covered'
     }
 
     await askViewer({
@@ -1752,7 +1771,35 @@ export function createComputerService({
     return moved !== undefined && isSeen({
       ...moved,
       screens,
+    }) ? 'moved' : 'covered'
+  }
+
+  // KEEP: The driver refuses steps when the window moved since the look they belong to. So Othrys looks again itself, and they go on only while every control they name is still the same. A point in the picture names none, and what is there now nobody has seen, so it never goes on.
+  const viewAfterMove = async ({
+    use,
+    link,
+    steps,
+  }: {
+    use: Use
+    link: DriverLink
+    steps: Step[]
+  }): Promise<number | undefined> => {
+    const page = await inItsPage({
+      use,
+      link,
+      args: { query: use.query },
     })
+    const rows = await rowsStillThere({ use })
+    const isSame = steps.every(({ target }) => {
+      const row = rowOf({
+        target,
+        rows,
+      })
+
+      return target === undefined || row !== undefined && !row.doubtful
+    })
+
+    return page && isSame ? viewOf({ result: page }) : undefined
   }
 
   // KEEP: A browser's bookmarks bar is its owner's, like its start page. It can only be switched off for all windows at once, so its rows go and its place in the picture is painted over.
@@ -1916,12 +1963,16 @@ export function createComputerService({
     })
     const link = await linkOf({ use })
 
-    if (asksFor !== undefined && args.stop !== true) {
-      use.isCovered = !await isInSight({
-        use,
-        window: asksFor,
-      })
-    }
+    const sight = asksFor === undefined || args.stop === true ? 'seen' : await broughtInSight({
+      use,
+      window: asksFor,
+    })
+    use.isCovered = sight === 'covered'
+    const view = steps.length && sight === 'moved' ? await viewAfterMove({
+      use,
+      link,
+      steps,
+    }) : undefined
 
     const actions = Array.isArray(args.actions) ? {
       actions: withScheme({
@@ -1942,6 +1993,7 @@ export function createComputerService({
       ...WITHOUT_EARLIER_PICTURES,
       ...lookedAt,
       ...query ? { query } : {},
+      ...view === undefined ? {} : { view },
       ...actions,
     }
     const sendOnce = ({ asked }: { asked: AskedOfDriver }) => askForItsWindow({
@@ -1960,8 +2012,7 @@ export function createComputerService({
     })
 
     const send = async () => {
-      const hasTypedAddress = use.typedAddressWindow === use.window
-      const needsOwnLook = use.addressBelowLongPage !== undefined || hasTypedAddress
+      const needsOwnLook = use.addressBelowLongPage !== undefined || showsAnAddress({ rows })
       const typesAddress = needsOwnLook && typesOnlyAddress({
         steps,
         rows,
@@ -2111,14 +2162,6 @@ export function createComputerService({
     use.wholeTerminal = undefined
     use.pageName = query ? use.pageName : pageIn(use)
 
-    if (steps.length) {
-      const isLeft = leavesAddress({
-        ...typed,
-        isError: result.isError,
-      })
-      use.typedAddressWindow = isLeft ? use.window : undefined
-    }
-
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)
     use.closed = args.stop === true || !use.app
@@ -2136,9 +2179,26 @@ export function createComputerService({
     }
 
     if (use.closed === TOLD.emptyAddress) {
+      const isListed = use.rows.some(row => !row.doubtful && isWindowButton(row))
+      const unlisted = isListed ? [] : await windowButtonsAfterListEnd({
+        use,
+        query,
+      })
+
+      if (!isLive({ use })) {
+        throw new LinkClosed()
+      }
+
+      use.rows.push(...readRows({ text: unlisted.join('\n') }))
+
       return onlyItsAddress({
         use,
-        text: `${text}\n${address}`,
+        text: [
+          text,
+          address,
+          ...windowButtons,
+          ...unlisted,
+        ].join('\n'),
         isError: result.isError === true,
       })
     }
@@ -2307,7 +2367,10 @@ export function createComputerService({
     use.isCovered = false
     const result = await callComputer({
       use,
-      args,
+      args: withoutClickOnAddress({
+        args,
+        rows: use.rows,
+      }),
     })
 
     return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {

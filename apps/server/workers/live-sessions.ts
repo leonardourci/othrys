@@ -471,7 +471,10 @@ export function createLiveSessions({
           record({
             writer,
             agent: card.agent,
-            input: { activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished' },
+            input: {
+              activity: outcome.status === 'interrupted' ? 'interrupted' : 'finished',
+              turnError: outcome.status === 'failed' ? outcome.error : undefined,
+            },
             actor: 'othrys',
             eventId: `native:${outcome.turn}:${outcome.status}`,
             details: outcome.stoppedProcesses?.length
@@ -482,9 +485,9 @@ export function createLiveSessions({
       })
 
       const isTitan = card.id === TITAN_CARD
-      const hasNotice = isTitan ? !outcome.errorShown : advice !== undefined
+      const hasNotice = !isTitan || !outcome.errorShown
       const titanFailure = `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`
-      const noticeText = isTitan ? advice ?? titanFailure : `${card.title} stopped. ${advice}`
+      const noticeText = isTitan ? advice ?? titanFailure : `${card.title} stopped. ${advice ?? outcome.error}`
 
       if (hasNotice && outcome.status === 'failed' && outcome.error && !entry.replaced && !entry.stopping) {
         const owner = currentOwner()

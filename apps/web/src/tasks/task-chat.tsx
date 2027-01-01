@@ -1,4 +1,3 @@
-import { useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#chat/message-parts.ts'
@@ -7,8 +6,8 @@ import { shareUnchangedBranches } from '#web-shared/stable.ts'
 import { liveStatusLabel, observedStatus } from './observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { useCardAgent, RepositoryPicker } from '#web-agents/card-agent.tsx'
-import { useRef, useState, useMemo } from 'react'
+import { useCardAgent } from '#web-agents/card-agent.tsx'
+import { useRef, useMemo } from 'react'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { neverStarted } from '#tasks/card-status.ts'
@@ -118,25 +117,7 @@ export function TaskChat({
     command,
     connected,
   })
-  const project = state.projects?.find(project =>
-    !project.detached && project.name === card.project)
-  const [
-    chosenRepository,
-    chooseRepository,
-  ] = useState('')
-  const [
-    assigning,
-    ,
-    closeAssigning,
-    showAssigning,
-  ] = useDisclosure({ initial: false })
   const answeringTitan = card.needsYou?.audience === 'owner'
-  const showRepository = !answeringTitan && !outside && !project
-  const repositories = (state.projects ?? []).filter(project => !project.detached)
-    .map(project => ({
-      value: project.name,
-      label: project.name,
-    }))
 
   const confirmedEntries = useMemo(
     () => joinMessageParts({ entries: live?.entries ?? [] }),
@@ -329,43 +310,6 @@ export function TaskChat({
           },
         }}
       />
-      {showRepository && (
-        <div className="mx-(--chat-inset) mb-2">
-          <RepositoryPicker
-            value={chosenRepository}
-            repositories={repositories}
-            disabled={!connected || assigning || card.createdSeq === 0}
-            change={async ({ value }) => {
-              chooseRepository(value)
-              showAssigning()
-
-              try {
-                const receipt = await command({
-                  name: 'task',
-                  args: [
-                    'project',
-                    card.id,
-                    '--project',
-                    value,
-                    '--event-id',
-                    crypto.randomUUID(),
-                  ],
-                })
-
-                if (receipt && typeof receipt === 'object' && 'worker' in receipt
-                  && typeof receipt.worker === 'string' && receipt.worker.startsWith('not moved:')) {
-                  notify({ text: receipt.worker })
-                }
-              } catch (error) {
-                chooseRepository('')
-                notify({ text: error instanceof Error ? error.message : String(error) })
-              } finally {
-                closeAssigning()
-              }
-            }}
-          />
-        </div>
-      )}
       <DrawingNotes drafts={drafts} />
       <Composer
         showFocusShortcut
@@ -405,7 +349,7 @@ export function TaskChat({
         fieldLabel={`Message ${receiver}`}
         placeholder={answeringTitan ? `Message ${receiver}…` : firstWords}
         sendLabel={`Send to ${receiver}`}
-        unavailable={assigning || card.createdSeq === 0}
+        unavailable={card.createdSeq === 0}
         loadComment={thread.loadComment}
         command={async ({
           name,

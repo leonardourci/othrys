@@ -1,4 +1,4 @@
-// Runs for: apps/server/agents, apps/server/workers, apps/server/store, apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
+// Runs for: apps/server/agents, apps/server/workers, apps/server/store, apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/tasks
 // Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, keeps the model and effort chosen for the worker after a restart and sends the next message with them, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took. A tool call opened in a running turn stays open as its next steps arrive.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
@@ -52,6 +52,10 @@ test(
       titan,
       key: 'fence',
     })
+    expect(await card.getByRole(
+      'combobox',
+      { name: 'Repository' },
+    ).count()).toBe(0)
     const settings = card.getByRole(
       'button',
       { name: /^Worker agent:/ },

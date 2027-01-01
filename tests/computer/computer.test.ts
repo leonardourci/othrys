@@ -1182,6 +1182,7 @@ test(
       }),
     ])
 
+    await computer.tool({ name: 'computer' })
     await expect(press({ name: 'Make window full screen' })).resolves.toMatchObject({ text: expect.stringContaining('needs the owner\'s own words') })
     await expect(press({ name: 'Minimize window' })).resolves.toMatchObject({ isError: false })
     expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 5 } })
@@ -2520,7 +2521,7 @@ test(
 )
 
 test(
-  'an address takes the place of what was typed before, past the list of suggestions, and the page that comes is shown',
+  'an address takes the place of the one before and of what was typed, past the list of suggestions, and the page that comes is shown',
   async () => {
     const { computer } = await start({ key: 'address' })
     const address = 'Address and search bar'
@@ -2551,6 +2552,12 @@ test(
       type: {
         row,
         value,
+      },
+    })
+    const emptied = ({ row }: { row: number }) => ({
+      set: {
+        row,
+        value: '',
       },
     })
     const enter = { key: 'enter' }
@@ -2595,6 +2602,7 @@ test(
         enter,
       ],
     })).resolves.toEqual([
+      emptied({ row: 5 }),
       typedAt({
         row: 5,
         value: 'news.example',
@@ -2620,13 +2628,7 @@ test(
         enter,
       ],
     })).resolves.toEqual([
-      {
-        set: {
-          row: 5,
-          value: '',
-        },
-      },
-      { click: { row: 7 } },
+      emptied({ row: 5 }),
       typedAt({
         row: 7,
         value: 'shop.example',
@@ -2641,12 +2643,88 @@ test(
         enter,
       ],
     })).resolves.toEqual([
+      emptied({ row: 7 }),
       typedAt({
         row: 7,
         value: 'news.example',
       }),
       enter,
     ])
+  },
+)
+
+test(
+  'an address is typed though the agent presses the field first and that press swaps it',
+  async () => {
+    const { computer } = await start({ key: 'pressed-address' })
+    const address = 'Address and search bar'
+    await computer.look()
+    driver.write({
+      name: 'swaps',
+      text: address,
+    })
+
+    for (const target of [
+      { name: address },
+      { row: 5 },
+    ]) {
+      const heard = await computer.act({
+        actions: [
+          { click: target },
+          {
+            type: {
+              ...target,
+              value: 'news.example',
+            },
+          },
+          { key: 'enter' },
+        ],
+      })
+      expect(heard).toMatchObject({ isError: false })
+      expect(driver.steps().slice(-2)
+        .map(({ kind }) => kind)).toEqual([
+        'type',
+        'key',
+      ])
+    }
+
+    await computer.act({ actions: [{ click: { name: address } }] })
+    expect(driver.steps().at(-1)?.kind).toBe('click')
+  },
+)
+
+test(
+  'an agent can close its window while the address is empty, also when the list ends before the buttons',
+  async () => {
+    const { computer } = await start({ key: 'close-empty' })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    const opened = await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    const own = /Window (\d+)/.exec(opened.text)?.[1]
+    driver.write({
+      name: `window-${own}`,
+      text: [
+        `Current view 0 · window ${own}`,
+        '- [0] AXWindow "Start Page"',
+        '- [1] AXTextField "Address and search bar"',
+        '- [2] AXLink "Favourite of the owner"',
+        'Partial accessibility context. Use query to find omitted controls by text.',
+        ' - [3] AXButton',
+        ' - [4] AXButton [help="this button also has an action to zoom the window"]',
+        ' - [5] AXButton',
+      ].join('\n'),
+    })
+    const seen = await computer.tool({ name: 'computer' })
+    expect(seen.text).toContain('names no page yet')
+    expect(seen.text).toContain('[3] AXButton "Close window"')
+    expect(seen.text).not.toContain('Favourite')
+    driver.write({ name: 'closes' })
+    await expect(computer.act({ actions: [{ click: { name: 'Close window' } }] })).resolves.toMatchObject({ text: expect.stringContaining('Your window is closed') })
   },
 )
 

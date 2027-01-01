@@ -37,7 +37,7 @@ import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion, readBuildVersion, runningVersion } from '#cli/version.ts'
 import { recordStart } from '#changelog/last-start.ts'
 import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
-import { nativeHome, openNativeHome, openedNativeHome } from '#store/native-home.ts'
+import { keepNativeHomeClosed, nativeHome, openNativeHome, openedNativeHome } from '#store/native-home.ts'
 import { trackChildren } from '#agents/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from '#cli/confirmations.ts'
@@ -1928,6 +1928,7 @@ export async function startServer({
   const close = async ({ restarting }: { restarting?: boolean } = {}) => {
     const stopping = performance.now()
     closed = true
+    keepNativeHomeClosed()
     log({
       operation: 'server.stop',
       status: 'started',

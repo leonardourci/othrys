@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { agentsAtWork, fakeDriver, type askComputer } from '../setup/computer.ts'
-import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const SCREEN = {
   x: 0,
@@ -111,6 +111,141 @@ test(
     ])
     await look()
     expect(moves()).toHaveLength(1)
+  },
+)
+
+for (const {
+  what,
+  query,
+  action,
+} of [
+    {
+      what: 'text for a field',
+      action: {
+        type: {
+          row: 2,
+          value: 'Ana',
+        },
+      },
+    },
+    {
+      what: 'text for a field of a narrowed look',
+      query: 'Name',
+      action: {
+        type: {
+          row: 2,
+          value: 'Ana',
+        },
+      },
+    },
+    {
+      what: 'a key',
+      action: { key: 'pagedown' },
+    },
+  ]) {
+  test(
+    `a step is sent though the window had to come back into sight for it: ${what}`,
+    async () => {
+      await openOwn()
+      await computer.tool({
+        name: 'computer',
+        args: { query },
+      })
+      driver.windows({
+        windows: [
+          OWN,
+          COVER,
+        ],
+      })
+      await expect(computer.act({ actions: [action] })).resolves.toMatchObject({ isError: false })
+      expect(moves()).toHaveLength(1)
+      expect(driver.steps()).toEqual([expect.objectContaining({ action })])
+    },
+  )
+}
+
+test(
+  'no step is sent after such a move when another control has the number the agent saw',
+  async () => {
+    await openOwn()
+    await look()
+    driver.windows({
+      windows: [
+        OWN,
+        COVER,
+      ],
+    })
+    driver.write({
+      name: `window-${OWN.window_id}`,
+      text: `Current view 0 · window ${OWN.window_id}\n- [0] AXWindow "New Tab"\n- [1] AXTextField "Address and search bar" = "news.example"\n- [2] AXTextField "Amount"`,
+    })
+    const heard = await computer.act({
+      actions: [
+        {
+          type: {
+            row: 2,
+            value: 'Ana',
+          },
+        },
+      ],
+    })
+    expect(heard).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Amount'),
+    })
+    expect(moves()).toHaveLength(1)
+    expect(driver.steps()).toEqual([])
+  },
+)
+
+test(
+  'a press on a point is not sent after such a move, though the owner allowed it',
+  async () => {
+    const press = {
+      click: {
+        point: [
+          10,
+          10,
+        ],
+      },
+    }
+    await openOwn()
+    await look()
+    const { text } = await computer.act({ actions: [press] })
+    await titan.owner({
+      args: [
+        'reply',
+        'covered',
+        '--text',
+        'Yes, press that point in the window',
+      ],
+    })
+    await until({
+      what: 'the owner\'s words to count',
+      check: async () => {
+        const said = await computer.tool({
+          name: 'owner_said',
+          args: {
+            press: /“(.+?)”/.exec(text)?.[1],
+            quote: 'Yes, press that point in the window',
+          },
+        })
+
+        return said.isError === false
+      },
+    })
+    driver.windows({
+      windows: [
+        OWN,
+        COVER,
+      ],
+    })
+    await expect(computer.act({ actions: [press] })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Nothing was sent'),
+    })
+    expect(moves()).toHaveLength(1)
+    expect(driver.steps()).toEqual([])
   },
 )
 

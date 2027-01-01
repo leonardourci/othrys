@@ -467,10 +467,12 @@ export function AgentSettingsMenu({
     fastText,
   ].filter(Boolean).join(' · ')
 
+  const triggerAlignment = compact ? '[&>.button]:justify-start' : ''
+
   return (
     <ModelPicker
       label={`${label}: ${summary}`}
-      className="agent-settings-menu max-w-full min-w-0 flex-1 [&>.button]:w-full"
+      className={`agent-settings-menu max-w-full min-w-0 flex-1 [&>.button]:w-full ${triggerAlignment}`}
       chevronSize={ICON_SIZE.inline}
       disabled={disabled && !compact}
       trigger={(

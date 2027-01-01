@@ -29,6 +29,13 @@ export const REPORT_OPTIONS: Options = {
   about: { type: 'string' },
 }
 
+const LINE_BREAKS = /\s*[\r\n]+\s*/g
+
+const joinLines = ({ text }: { text: string }) => text.trim().replace(
+  LINE_BREAKS,
+  ' ',
+)
+
 const USAGE: Record<string, string> = {
   status: `othrys task status <${STATES.join('|')}> "<text>" --about <kind> [--until <ISO time|minutes>]`,
   note: 'othrys task note "<text>" --about <kind>',
@@ -137,17 +144,14 @@ function reportLine({
     })
   }
 
-  const line = `${code}: ${lineText}`
-  const oneLine = said.trim() !== '' && !line.includes('\n')
-
-  if (!oneLine) {
+  if (said.trim() === '') {
     throw invalid({
-      message: 'the report needs one line of text',
+      message: 'the report needs some text',
       verb,
     })
   }
 
-  return line
+  return joinLines({ text: `${code}: ${lineText}` })
 }
 
 export function reportCommand({
