@@ -1,0 +1,29 @@
+name: Computer use try
+on:
+  push:
+    branches: [try/5741f278-b-click]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  breaks:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: corepack enable && pnpm install --frozen-lockfile && pnpm run build > /tmp/build.log 2>&1 || (cat /tmp/build.log; exit 1)
+      - if: matrix.part == -1
+        run: pnpm exec playwright-core install --with-deps chromium
+      - if: matrix.part == -2
+        run: node try/order.mjs
+      - if: matrix.part > -2
+        run: node try/breaks.mjs ${{ matrix.part }} 1

@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withoutClickOnAddress, withScheme } from './address.ts'
 import { barQuery, bookmarksBar, mayHoldBar, paintedOver, withoutBar } from './bookmarks.ts'
 import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
@@ -2162,9 +2162,24 @@ export function createComputerService({
     }
 
     if (use.closed === TOLD.emptyAddress) {
+      // KEEP: A start page full of favourites can end the list before them. Asked the same way as for this look, the window gives them the numbers they have in it.
+      const isListed = use.rows.some(isWindowButton)
+      const elements = isListed ? [] : await elementsOf({
+        use,
+        query,
+      })
+      const unlisted = elements.map(rowTextAsDriverWritesIt)
+        .filter(line => readRows({ text: line }).some(isWindowButton))
+      use.rows.push(...readRows({ text: unlisted.join('\n') }))
+
       return onlyItsAddress({
         use,
-        text: `${text}\n${address}`,
+        text: [
+          text,
+          address,
+          ...windowButtons,
+          ...unlisted,
+        ].join('\n'),
         isError: result.isError === true,
       })
     }
@@ -2333,7 +2348,10 @@ export function createComputerService({
     use.isCovered = false
     const result = await callComputer({
       use,
-      args,
+      args: withoutClickOnAddress({
+        args,
+        rows: use.rows,
+      }),
     })
 
     return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {
