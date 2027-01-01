@@ -209,6 +209,7 @@ export interface Card {
   turnEndedSeq?: number
   turnEndedAt?: string
   stopCause?: import('#workers/activity.ts').StopCause
+  turnError?: string
   stoppedAt?: string
   agent?: AgentRef
   launch?: AgentLaunch
@@ -259,6 +260,7 @@ export interface PushFields {
   computer?: ComputerDecision | null
   hidden?: boolean
   activity?: string | null
+  turnError?: string
   agent?: AgentRef
   settings?: AgentSettings | null
   terminal?: TerminalFacts
