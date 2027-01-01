@@ -681,7 +681,7 @@ test(
       const fallback = await page.context().newPage()
 
       try {
-        await fallback.goto(result.opened[0]!)
+        await fallback.goto(url)
         await shownSchedule({
           page: fallback,
           title: 'Fallback notice target',
