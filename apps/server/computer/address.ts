@@ -60,26 +60,25 @@ export function withoutClickOnAddress({
     return args
   }
 
-  const needed = actions.filter((
-    _action,
-    index,
-  ) => {
+  const isPressBeforeTyping = ({ index }: { index: number }) => {
     const step = steps[index]!
     const next = steps[index + 1]
-    const isOnTheSameField = next !== undefined && [
+
+    return step.kind === 'click' && next?.kind === 'type' && [
       step,
       next,
     ].every(each => isOnAddress({
       step: each,
       rows,
     }))
-
-    return !(step.kind === 'click' && next?.kind === 'type' && isOnTheSameField)
-  })
+  }
 
   return {
     ...args,
-    actions: needed,
+    actions: actions.filter((
+      _action,
+      index,
+    ) => !isPressBeforeTyping({ index })),
   }
 }
 

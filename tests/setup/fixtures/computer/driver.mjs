@@ -1016,8 +1016,9 @@ async function serveAgent() {
         const opensList = suggests !== undefined && labelAt(field) === suggests
 
         const swapped = read({ name: 'swaps' })
+        const swapsField = action.click && swapped !== undefined && labelAt(field) === swapped
 
-        if (action.click && labelAt(field) === swapped && index + 1 < actions.length) {
+        if (swapsField && index + 1 < actions.length) {
           stopped = [
             `${index + 1}/${actions.length} OK, ${actions.length - index - 1} unattempted. Check effects before retrying.`,
             `Stopped before action ${index + 2}: control changed or is no longer visible.`,
