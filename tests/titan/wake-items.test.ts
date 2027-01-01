@@ -73,15 +73,6 @@ const heard = ({ titan }: { titan: Titan }) =>
     && !session.env.OTHRYS_TASK && !session.env.OTHRYS_ACTOR?.startsWith('helper:'))
     .flatMap(session => session.received)
 
-const waitChecks = ({
-  titan,
-  text,
-}: {
-  titan: Titan
-  text: string
-}) =>
-  heard({ titan }).filter(input => input.includes('wait recheck:') && input.includes(text))
-
 test(
   'repeated reports update one open item for the same card and topic while paused',
   async () => {
@@ -644,7 +635,7 @@ test(
 )
 
 test(
-  'first start coalesces hundreds of legacy alarms on one card and persists its one wait delivery',
+  'first start coalesces legacy alarms, stops waking after their reminders and retains the pending wait across restart',
   async () => {
     const {
       titan,
@@ -831,25 +822,34 @@ test(
       args: ['resume'],
     })
     await until({
-      what: 'one check for the legacy pile-up',
-      check: () => waitChecks({
-        titan,
-        text: 'Synthetic legacy alarm pile-up',
-      }).length === 1,
+      what: 'the legacy wait check and the other items to finish their reminders',
+      check: () => {
+        const notes = reports({
+          titan,
+          task: task.id,
+        })
+
+        return notes.some(note => note.episode === alarm && note.shown)
+          && notes.some(note => note.text.includes('Synthetic pending result') && note.deliveries === 2)
+          && notes.some(note => note.wake?.kind === 'not confirmed' && note.deliveries === 2)
+      },
     })
+    const afterReminders = heard({ titan }).length
     clock += 5 * HOUR
     await observeStallChecks({ titan })
+    expect(heard({ titan })).toHaveLength(afterReminders)
     await app.restart({ restored: { id: titan.id } })
     await observeStallChecks({ titan })
+    expect(heard({ titan })).toHaveLength(afterReminders)
     expect(reports({
       titan,
       task:task.id,
     }).some(note=>note.wake?.kind==='not confirmed'
       && note.text.includes('Synthetic terminal reply was not confirmed'))).toBe(true)
-    expect(waitChecks({
-      titan,
-      text: 'Synthetic legacy alarm pile-up',
-    })).toHaveLength(1)
+    const ownerTurn = await titan.chat({ text: 'Show the pending legacy work.' })
+    const listed = ownerTurn.received.find(input => input.includes('Show the pending legacy work.'))!
+    expect(listed).toContain('wait recheck:')
+    expect(listed).toContain('Synthetic legacy alarm pile-up')
     await workerLine({
       titan,
       key: task.id,
