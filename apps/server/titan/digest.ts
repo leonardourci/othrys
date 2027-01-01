@@ -176,10 +176,12 @@ export function taskStateLines({
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
-    ...(card.turnError && card.stopCause === 'failed' ? [`turn failed: ${clip({
-      text: card.turnError,
-      size: 300,
-    })}`] : []),
+    ...(card.turnError && card.stopCause === 'failed' ? [
+      `turn failed: ${clip({
+        text: card.turnError,
+        size: 300,
+      })}`,
+    ] : []),
     ...(card.outcome ? [outcomeLine({ outcome: card.outcome })] : []),
     ...(card.pause ? [`paused: ${card.pause.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
