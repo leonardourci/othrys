@@ -11,6 +11,7 @@
 // refuses is why the next step reaches nobody, interrupted makes the next look a picture without a view, and aside holds other fields of an answer.
 // unsettled is what the next look answers while windows open or close.
 // launched.jsonl notes each app that was opened by name, which brings its hidden windows back.
+// swaps names a field that a click swaps for another one, as Safari does with its address field, so nothing after the click in that call reaches it.
 // profiles names the browser profile of each window by its id. A window opened by Cmd+N gets the one of the window that took the keys, and one from the menu bar the one chosen there.
 // menu holds the title of a menu and then its entries: choosing one opens a window in that profile.
 // scrambled is a list of apps that nobody can read.
@@ -1013,6 +1014,18 @@ async function serveAgent() {
         const suggests = read({ name: 'suggests' })
         const field = action.click ?? action.type ?? {}
         const opensList = suggests !== undefined && labelAt(field) === suggests
+
+        const swapped = read({ name: 'swaps' })
+        const swapsField = action.click && swapped !== undefined && labelAt(field) === swapped
+
+        if (swapsField && index + 1 < actions.length) {
+          stopped = [
+            `${index + 1}/${actions.length} OK, ${actions.length - index - 1} unattempted. Check effects before retrying.`,
+            `Stopped before action ${index + 2}: control changed or is no longer visible.`,
+          ].join('\n')
+
+          break
+        }
 
         if (opensList && index + 1 < actions.length) {
           rmSync(at({ name: 'suggests' }))
