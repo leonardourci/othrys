@@ -307,7 +307,8 @@ export async function browserNotifications({
               event => {
                 const frame = JSON.parse(String(event.data))
                 const waitsForCompletion = removalArmed && !completionCaptured
-                const holdsFrame = waitsForCompletion && HOME_FRAMES.has(frame.type) && !redelivered.has(event)
+                const isHomeFrame = HOME_FRAMES.has(frame.type)
+                const holdsFrame = waitsForCompletion && isHomeFrame && !redelivered.has(event)
                 let devices: unknown
 
                 if (holdsFrame) {
