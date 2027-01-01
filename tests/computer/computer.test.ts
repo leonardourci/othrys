@@ -2629,7 +2629,6 @@ test(
       ],
     })).resolves.toEqual([
       emptied({ row: 5 }),
-      { click: { row: 7 } },
       typedAt({
         row: 7,
         value: 'shop.example',
@@ -2651,6 +2650,81 @@ test(
       }),
       enter,
     ])
+  },
+)
+
+test(
+  'an address is typed though the agent presses the field first and that press swaps it',
+  async () => {
+    const { computer } = await start({ key: 'pressed-address' })
+    const address = 'Address and search bar'
+    await computer.look()
+    driver.write({
+      name: 'swaps',
+      text: address,
+    })
+
+    for (const target of [
+      { name: address },
+      { row: 5 },
+    ]) {
+      const heard = await computer.act({
+        actions: [
+          { click: target },
+          {
+            type: {
+              ...target,
+              value: 'news.example',
+            },
+          },
+          { key: 'enter' },
+        ],
+      })
+      expect(heard).toMatchObject({ isError: false })
+      expect(driver.steps().slice(-2)
+        .map(({ kind }) => kind)).toEqual([
+        'type',
+        'key',
+      ])
+    }
+
+    await computer.act({ actions: [{ click: { name: address } }] })
+    expect(driver.steps().at(-1)?.kind).toBe('click')
+  },
+)
+
+test(
+  'an agent can close its window while the address is empty, also when the list ends before the buttons',
+  async () => {
+    const { computer } = await start({ key: 'close-empty' })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    const opened = await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    const own = /Window (\d+)/.exec(opened.text)?.[1]
+    driver.write({
+      name: `window-${own}`,
+      text: [
+        `Current view 0 · window ${own}`,
+        '- [0] AXWindow "Start Page"',
+        '- [1] AXTextField "Address and search bar"',
+        '- [2] AXLink "Favourite of the owner"',
+        'Partial accessibility context. Use query to find omitted controls by text.',
+        ' - [3] AXButton',
+        ' - [4] AXButton [help="this button also has an action to zoom the window"]',
+        ' - [5] AXButton',
+      ].join('\n'),
+    })
+    const seen = await computer.tool({ name: 'computer' })
+    expect(seen.text).toContain('names no page yet')
+    expect(seen.text).toContain('[3] AXButton "Close window"')
+    expect(seen.text).not.toContain('Favourite')
+    driver.write({ name: 'closes' })
+    await expect(computer.act({ actions: [{ click: { name: 'Close window' } }] })).resolves.toMatchObject({ text: expect.stringContaining('Your window is closed') })
   },
 )
 
