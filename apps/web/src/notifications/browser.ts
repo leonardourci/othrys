@@ -77,7 +77,9 @@ export function onNotificationDeviceChange({ changed }: { changed(): void }) {
   const channel = new BroadcastChannel(DEVICE_CHANGED)
 
   channel.onmessage = ({ data }: MessageEvent<unknown>) => {
-    if (data !== preference()?.intent) {
+    const intent = preference()?.intent
+
+    if (!intent || data !== intent) {
       return
     }
 
