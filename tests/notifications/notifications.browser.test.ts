@@ -1562,6 +1562,44 @@ test(
   },
 )
 
+const holdAndWatchDevice = ({
+  page,
+  id,
+  present,
+}: {
+  page: Page
+  id: string
+  present: boolean
+}) => page.evaluate(
+  ({
+    id,
+    present,
+  }) => {
+    const browser = Reflect.get(
+      window,
+      'notificationTest',
+    ) as {
+      holdDeviceChanges(): void
+      watchDevice({
+        id,
+        present,
+      }: {
+        id: string
+        present: boolean
+      }): void
+    }
+    browser.holdDeviceChanges()
+    browser.watchDevice({
+      id,
+      present,
+    })
+  },
+  {
+    id,
+    present,
+  },
+)
+
 test(
   'Off survives an unconfirmed server removal and cleanup retries without enrolling again',
   async () => {
@@ -1603,29 +1641,11 @@ test(
       check: () => Boolean(enrollment.release),
     })
     const id = enrollment.id!
-    await page.evaluate(
-      ({ id }) => {
-        const browser = Reflect.get(
-          window,
-          'notificationTest',
-        ) as {
-          holdDeviceChanges(): void
-          watchDevice({
-            id,
-            present,
-          }: {
-            id: string
-            present: boolean
-          }): void
-        }
-        browser.holdDeviceChanges()
-        browser.watchDevice({
-          id,
-          present: true,
-        })
-      },
-      { id },
-    )
+    await holdAndWatchDevice({
+      page,
+      id,
+      present: true,
+    })
     enrollment.release!()
     await until({
       what: 'device enabled',
@@ -1692,29 +1712,11 @@ test(
     })
     expect(notificationPage()?.devices).toContain(id)
     expect(await page.getByRole('alert').isVisible()).toBe(true)
-    await page.evaluate(
-      ({ id }) => {
-        const browser = Reflect.get(
-          window,
-          'notificationTest',
-        ) as {
-          holdDeviceChanges(): void
-          watchDevice({
-            id,
-            present,
-          }: {
-            id: string
-            present: boolean
-          }): void
-        }
-        browser.holdDeviceChanges()
-        browser.watchDevice({
-          id,
-          present: false,
-        })
-      },
-      { id },
-    )
+    await holdAndWatchDevice({
+      page,
+      id,
+      present: false,
+    })
     removal.release!()
     await until({
       what: 'unconfirmed removal cleaned on return',

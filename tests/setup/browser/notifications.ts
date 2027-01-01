@@ -309,19 +309,15 @@ export async function browserNotifications({
               'message',
               event => {
                 const frame = JSON.parse(String(event.data))
-                const isHomeFrame = HOME_FRAMES.has(frame.type)
-                const holdsFrame = holdHomeFrames && isHomeFrame
+                const holdsFrame = holdHomeFrames && HOME_FRAMES.has(frame.type)
                 let devices: unknown
 
                 if (holdsFrame) {
                   event.stopImmediatePropagation()
-                  heldFrames.push(() => {
-                    const again = new MessageEvent(
-                      'message',
-                      { data: event.data },
-                    )
-                    this.dispatchEvent(again)
-                  })
+                  heldFrames.push(() => this.dispatchEvent(new MessageEvent(
+                    'message',
+                    { data: event.data },
+                  )))
 
                   return
                 }
