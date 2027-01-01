@@ -567,6 +567,14 @@ test(
     shown = (await workerNotifications({ worker })).filter(item => item.tag === id)
     expect(shown).toHaveLength(1)
     expect(shown[0]?.silent).toBe(true)
+    readNotification({
+      titanId: titan.id,
+      id,
+    })
+    await until({
+      what: 'a read on another device closes the open notification',
+      check: async () => (await workerNotifications({ worker })).every(item => item.tag !== id),
+    })
     const arrivingSchedule = await noticeSchedule({
       titan,
       title: 'Arriving notice target',
@@ -610,10 +618,6 @@ test(
         what: 'the arriving notice to be on its way to the screen',
         check: async () => (await display.progress()).started,
       })
-      readNotification({
-        titanId: titan.id,
-        id,
-      })
       await markWorkerNotificationRead({
         page,
         id,
@@ -623,10 +627,6 @@ test(
       await pushed
     }
 
-    await until({
-      what: 'a read on another device closes the open notification',
-      check: async () => (await workerNotifications({ worker })).every(item => item.tag !== id),
-    })
     expect((await workerNotifications({ worker })).map(item => item.tag)).toEqual([arriving])
     const clicked = await clickWorkerNotification({
       worker,
