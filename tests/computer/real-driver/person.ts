@@ -37,12 +37,13 @@ const pageFile = join(
   'page.html',
 )
 
-// KEEP: A window that closes can cut off what its page is just telling.
-const toldBy = async ({ request }: { request: IncomingMessage }): Promise<Told[]> => {
+const wholeReportsIn = async ({ request }: { request: IncomingMessage }): Promise<Told[]> => {
   try {
     return [JSON.parse(await text(request)) as Told]
   } catch (error) {
-    if (!request.complete) {
+    const wasCutOff = !request.complete
+
+    if (wasCutOff) {
       return []
     }
 
@@ -55,7 +56,7 @@ const pages = createServer(async (
   response,
 ) => {
   if (request.method === 'POST') {
-    told.push(...await toldBy({ request }))
+    told.push(...await wholeReportsIn({ request }))
     response.end()
 
     return
