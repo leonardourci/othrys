@@ -302,14 +302,15 @@ export async function browserNotifications({
               url,
               protocols,
             )
-            // Registered first, so it can keep a home frame from the page until the completion has captured its recipients.
             this.addEventListener(
               'message',
               event => {
                 const frame = JSON.parse(String(event.data))
+                const waitsForCompletion = removalArmed && !completionCaptured
+                const holdsFrame = waitsForCompletion && HOME_FRAMES.has(frame.type) && !redelivered.has(event)
                 let devices: unknown
 
-                if (!redelivered.has(event) && removalArmed && !completionCaptured && HOME_FRAMES.has(frame.type)) {
+                if (holdsFrame) {
                   event.stopImmediatePropagation()
                   heldFrames.push(() => {
                     const again = new MessageEvent(
