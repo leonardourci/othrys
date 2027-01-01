@@ -1,5 +1,5 @@
 import { createECDH } from 'node:crypto'
-import { WebSocket } from 'ws'
+import { WebSocket as ServerWebSocket } from 'ws'
 import type { BrowserContext, Page } from 'playwright-core'
 import { onTestFinished } from 'vitest'
 
@@ -26,6 +26,8 @@ export async function browserNotifications({
   failTest,
   holdTest,
   holdEnroll,
+  holdRemove,
+  delayDeviceChanges = false,
 }: {
   page: Page
   port: number
@@ -41,9 +43,14 @@ export async function browserNotifications({
     id?: string
     release?(): void
   }
-  holdEnroll?: { release?(): void }
+  holdEnroll?: {
+    id?: string
+    release?(): void
+  }
+  holdRemove?: { release?(): void }
+  delayDeviceChanges?: boolean
 }) {
-  const sockets = new Set<WebSocket>()
+  const sockets = new Set<ServerWebSocket>()
   onTestFinished(() => {
     sockets.forEach(socket => socket.close())
   })
@@ -59,7 +66,7 @@ export async function browserNotifications({
     'wss://othrys.example/**',
     route => {
       const requested = new URL(route.url())
-      const socket = new WebSocket(
+      const socket = new ServerWebSocket(
         `ws://127.0.0.1:${port}${requested.pathname}${requested.search}`,
         { origin: 'https://othrys.example' },
       )
@@ -84,6 +91,7 @@ export async function browserNotifications({
         }
 
         if (holdEnroll && request.name === 'notifications' && request.args?.[0] === 'enroll') {
+          holdEnroll.id = JSON.parse(request.args[1]).id
           holdEnroll.release = () => socket.send(message)
           holdEnroll = undefined
 
@@ -144,7 +152,14 @@ export async function browserNotifications({
           return
         }
 
-        if (socket.readyState === WebSocket.OPEN) {
+        if (holdRemove && request.name === 'notifications' && request.args?.[0] === 'remove') {
+          holdRemove.release = () => socket.send(message)
+          holdRemove = undefined
+
+          return
+        }
+
+        if (socket.readyState === ServerWebSocket.OPEN) {
           socket.send(message)
         } else {
           pending.push(message)
@@ -195,6 +210,7 @@ export async function browserNotifications({
       shared,
       failRegistration,
       failArrival,
+      delayDeviceChanges,
     }) => {
       if (failRegistration) {
         localStorage.setItem(
@@ -212,6 +228,127 @@ export async function browserNotifications({
       let holdUnsubscribe = false
       let unsubscribePending = false
       let letUnsubscribe = () => {}
+      let statusRead = false
+      let deviceStatusRead = false
+      let watchedDevice = ''
+      let wantedPresence = false
+      let projectedDevice = false
+      let holdHomeFrames = false
+      let watchGeneration = 0
+      let holdDeviceChanges = delayDeviceChanges
+      const deviceChanges: (() => void)[] = []
+
+      if (delayDeviceChanges) {
+        const DEVICE_CHANNEL = 'othrys:notification-device'
+        const HOME_FRAMES = new Set([
+          'home.snapshot',
+          'home.delta',
+          'home.ready',
+        ])
+        const channels = new Set<DeviceChannel>()
+        const heldFrames: (() => void)[] = []
+
+        class DeviceChannel extends BroadcastChannel {
+          closed = false
+
+          // eslint-disable-next-line othrys/object-params -- BroadcastChannel owns its constructor arguments.
+          constructor(name: string) {
+            super(name)
+
+            if (name === DEVICE_CHANNEL) {
+              channels.add(this)
+            }
+          }
+
+          // eslint-disable-next-line othrys/object-params -- BroadcastChannel owns its message argument.
+          postMessage(value: unknown) {
+            if (this.closed || !holdDeviceChanges || this.name !== DEVICE_CHANNEL) {
+              super.postMessage(value)
+
+              return
+            }
+
+            const data = structuredClone(value)
+            const recipientsAtSend = [...channels].filter(channel => channel !== this)
+
+            if (holdHomeFrames) {
+              holdHomeFrames = false
+              queueMicrotask(() => heldFrames.splice(0).forEach(deliver => deliver()))
+            }
+
+            deviceChanges.push(() => {
+              for (const channel of recipientsAtSend) {
+                if (!channel.closed) {
+                  channel.dispatchEvent(new MessageEvent(
+                    'message',
+                    { data },
+                  ))
+                }
+              }
+            })
+          }
+
+          close() {
+            this.closed = true
+            channels.delete(this)
+            super.close()
+          }
+        }
+
+        class ObservedSocket extends WebSocket {
+          // eslint-disable-next-line othrys/object-params -- WebSocket owns its constructor arguments.
+          constructor(
+            url: string | URL,
+            protocols?: string | string[],
+          ) {
+            super(
+              url,
+              protocols,
+            )
+            this.addEventListener(
+              'message',
+              event => {
+                const frame = JSON.parse(String(event.data))
+                const holdsFrame = holdHomeFrames && HOME_FRAMES.has(frame.type)
+                let devices: unknown
+
+                if (holdsFrame) {
+                  event.stopImmediatePropagation()
+                  heldFrames.push(() => this.dispatchEvent(new MessageEvent(
+                    'message',
+                    { data: event.data },
+                  )))
+
+                  return
+                }
+
+                if (frame.type === 'home.snapshot') {
+                  devices = frame.home?.notifications?.devices
+                } else if (frame.type === 'home.delta') {
+                  const notificationSet = frame.changes?.set?.notifications
+                  const notificationPatch = frame.changes?.nested?.notifications
+                  devices = notificationSet?.devices ?? notificationPatch?.set?.devices
+                }
+
+                if (watchedDevice && Array.isArray(devices)) {
+                  projectedDevice = devices.includes(watchedDevice) === wantedPresence
+                }
+              },
+            )
+          }
+        }
+
+        Reflect.set(
+          window,
+          'BroadcastChannel',
+          DeviceChannel,
+        )
+        Reflect.set(
+          window,
+          'WebSocket',
+          ObservedSocket,
+        )
+      }
 
       const push = async ({ change = {} }: { change?: Partial<PushState> } = {}) => {
         if (!shared) {
@@ -290,7 +427,21 @@ export async function browserNotifications({
           },
         },
         pushManager: {
-          getSubscription: async () => subscriptionOf(await push()),
+          getSubscription: async () => {
+            const afterProjection = projectedDevice
+            const generation = watchGeneration
+            const subscription = subscriptionOf(await push())
+
+            if (generation > 0 && generation === watchGeneration) {
+              statusRead = true
+
+              if (afterProjection) {
+                deviceStatusRead = true
+              }
+            }
+
+            return subscription
+          },
           subscribe: async ({ applicationServerKey }: PushSubscriptionOptionsInit) => {
             const change = {
               endpoint: `https://fcm.googleapis.com/wp/${crypto.randomUUID()}`,
@@ -369,6 +520,34 @@ export async function browserNotifications({
             holdUnsubscribe = false
             letUnsubscribe()
           },
+          holdDeviceChanges: () => {
+            holdDeviceChanges = true
+            holdHomeFrames = true
+          },
+          deviceChangePending: () => deviceChanges.length > 0,
+          releaseDeviceChanges: () => {
+            holdDeviceChanges = false
+            deviceChanges.splice(0).forEach(deliver => deliver())
+          },
+          watchDevice: ({
+            id,
+            present,
+          }: {
+            id: string
+            present: boolean
+          }) => {
+            watchedDevice = id
+            wantedPresence = present
+            projectedDevice = false
+            deviceStatusRead = false
+            watchGeneration += 1
+          },
+          watchStatusRead: () => {
+            watchGeneration += 1
+            statusRead = false
+          },
+          statusRead: () => statusRead,
+          deviceStatusRead: () => deviceStatusRead,
           shown: ({ id }: { id: string }) => {
             localStorage.setItem(
               `notification-test-shown:${id}`,
@@ -400,6 +579,7 @@ export async function browserNotifications({
       shared,
       failRegistration,
       failArrival,
+      delayDeviceChanges,
     },
   )
 }

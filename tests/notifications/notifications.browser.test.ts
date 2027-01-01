@@ -14,7 +14,7 @@ import { othrysHome } from '#store/storage.ts'
 import { changeNotifications, readNotifications } from '#notifications/files.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
-import { openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { browserNotifications } from '../setup/browser/notifications.ts'
 import { workerTimers } from '../setup/clock.ts'
 import { androidNotifications } from '../setup/browser/android-notifications.ts'
@@ -1562,17 +1562,72 @@ test(
   },
 )
 
+const holdAndWatchDevice = ({
+  page,
+  id,
+  present,
+}: {
+  page: Page
+  id: string
+  present: boolean
+}) => page.evaluate(
+  ({
+    id,
+    present,
+  }) => {
+    const browser = Reflect.get(
+      window,
+      'notificationTest',
+    ) as {
+      holdDeviceChanges(): void
+      watchDevice({
+        id,
+        present,
+      }: {
+        id: string
+        present: boolean
+      }): void
+    }
+    browser.holdDeviceChanges()
+    browser.watchDevice({
+      id,
+      present,
+    })
+  },
+  {
+    id,
+    present,
+  },
+)
+
 test(
   'Off survives an unconfirmed server removal and cleanup retries without enrolling again',
   async () => {
     const titan = await othrys.titan()
+    const enrollment: {
+      id?: string
+      release?(): void
+    } = {}
+    const removal: { release?(): void } = {}
+    const pictures = join(
+      othrysHome(),
+      'screenshots',
+    )
+    mkdirSync(
+      pictures,
+      { recursive: true },
+    )
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      recordVideo: { dir: pictures },
       beforeLoad: ({ page }) => browserNotifications({
         page,
         port: othrys.port(),
         loseRemove: true,
+        holdEnroll: enrollment,
+        holdRemove: removal,
+        delayDeviceChanges: true,
       }),
     })
     await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
@@ -1582,24 +1637,146 @@ test(
     )
     await toggle.click()
     await until({
+      what: 'enrollment held before confirmation',
+      check: () => Boolean(enrollment.release),
+    })
+    const id = enrollment.id!
+    await holdAndWatchDevice({
+      page,
+      id,
+      present: true,
+    })
+    enrollment.release!()
+    await until({
       what: 'device enabled',
       check: async () => await page.getByRole(
         'button',
         { name: 'Send a test notice' },
       ).isEnabled(),
     })
-    const id = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    await until({
+      what: 'the page refreshed after confirmed enrollment',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceStatusRead(): boolean }).deviceStatusRead()),
+    })
+    await until({
+      what: 'enrollment completion ready',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceChangePending(): boolean }).deviceChangePending()),
+    })
     await toggle.click()
     await page.getByRole('alert').filter({ hasText: 'could not be confirmed' })
       .waitFor()
     expect(await toggle.getAttribute('aria-checked')).toBe('false')
     expect(notificationPage()?.devices).toContain(id)
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { subscribed(): Promise<boolean> }).subscribed())).toBe(false)
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(notificationPage()?.devices).toContain(id)
+    expect(await page.getByRole('alert').isVisible()).toBe(true)
     await page.evaluate(() => dispatchEvent(new Event('focus')))
+    await until({
+      what: 'cleanup retry held before server confirmation',
+      check: () => Boolean(removal.release),
+    })
+    await page.evaluate(() => {
+      (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { watchStatusRead(): void }).watchStatusRead()
+      dispatchEvent(new StorageEvent('storage'))
+    })
+    await until({
+      what: 'settings refreshed while removal is unconfirmed',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { statusRead(): boolean }).statusRead()),
+    })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(notificationPage()?.devices).toContain(id)
+    expect(await page.getByRole('alert').isVisible()).toBe(true)
+    await holdAndWatchDevice({
+      page,
+      id,
+      present: false,
+    })
+    removal.release!()
     await until({
       what: 'unconfirmed removal cleaned on return',
       check: () => !notificationPage()?.devices.includes(id),
     })
+    await until({
+      what: 'the page refreshed after receiving the confirmed removal',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceStatusRead(): boolean }).deviceStatusRead()),
+    })
+    await until({
+      what: 'cleanup completion ready after the page refresh',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceChangePending(): boolean }).deviceChangePending()),
+    })
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
     expect(await toggle.getAttribute('aria-checked')).toBe('false')
+
+    for (const theme of [
+      'light',
+      'dark',
+    ]) {
+      editSettings({
+        change: ({ document }) => {
+          document.global.theme = theme
+        },
+      })
+      await until({
+        what: `the removal result in ${theme} theme`,
+        check: async () => await page.locator('html').getAttribute('data-theme') === theme,
+      })
+
+      for (const width of [
+        390,
+        1440,
+      ]) {
+        await page.setViewportSize({
+          width,
+          height: 900,
+        })
+        await nextFrames({
+          page,
+          count: 2,
+        })
+        await page.screenshot({
+          path: join(
+            pictures,
+            `notifications-removal-confirmed-${width}-${theme}.png`,
+          ),
+        })
+      }
+    }
+
     await page.getByRole('alert').waitFor({ state: 'hidden' })
     expect(await page.evaluate(() => (Reflect.get(
       window,
