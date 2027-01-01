@@ -275,6 +275,11 @@ async function fillDays({
   missingFrom?: number
   stopped(): boolean
 }): Promise<void> {
+  // KEEP: A stop ends the wait before this, and reading the cards would open the closed home again.
+  if (stopped()) {
+    return
+  }
+
   const started = performance.now()
   let count = 0
 
