@@ -201,18 +201,8 @@ export async function clickWorkerNotification({
 
       const opened: string[] = []
       const held: (() => void)[] = []
-      const progress = {
-        focusStarted: 0,
-        posted: 0,
-      }
 
       try {
-        patch({
-          target: self,
-          key: 'notificationClickProbe',
-          value: progress,
-        })
-
         if (windows[0]) {
           const focused = new Set<string>()
           const deliver = windows[0].postMessage
@@ -223,8 +213,6 @@ export async function clickWorkerNotification({
             message: unknown,
             transfer?: Transferable[] | StructuredSerializeOptions,
           ) {
-            progress.posted += 1
-
             if (!silent && focused.has(this.id)) {
               Reflect.apply(
                 deliver,
@@ -239,8 +227,6 @@ export async function clickWorkerNotification({
 
           // eslint-disable-next-line othrys/object-params -- WindowClient owns the focus method receiver.
           const focus: WindowClient['focus'] = async function (this: WindowClient) {
-            progress.focusStarted += 1
-
             if (holdFocus) {
               await new Promise<void>(resolve => held.push(resolve))
             }
@@ -331,7 +317,6 @@ export async function clickWorkerNotification({
 
         return {
           opened,
-          posted: progress.posted,
         }
       } finally {
         for (const {

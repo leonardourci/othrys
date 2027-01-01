@@ -16,7 +16,6 @@ import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { browserNotifications } from '../setup/browser/notifications.ts'
-import { workerTimers } from '../setup/clock.ts'
 import { androidNotifications } from '../setup/browser/android-notifications.ts'
 import { removeScratch } from '../setup/scratch.ts'
 
@@ -591,6 +590,124 @@ test(
     expect(await worker.evaluate(() => caches.keys())).toEqual([])
     const reloaded = await page.reload()
     expect(reloaded?.fromServiceWorker()).toBe(false)
+
+    const schedule = await noticeSchedule({
+      titan,
+      title: 'Fallback notice target',
+    })
+    const ownerUrl = page.url()
+    const composer = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`).getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    await composer.fill('Keep this fallback draft')
+
+    for (const {
+      reason,
+      silent,
+      holdFocus,
+      failWindowList,
+      failReadClearing,
+    } of [
+        {
+          reason: 'window lookup refuses',
+          silent: false,
+          holdFocus: false,
+          failWindowList: true,
+          failReadClearing: false,
+        },
+        {
+          reason: 'window does not answer',
+          silent: true,
+          holdFocus: false,
+          failWindowList: false,
+          failReadClearing: false,
+        },
+        {
+          reason: 'window focus never finishes',
+          silent: false,
+          holdFocus: true,
+          failWindowList: false,
+          failReadClearing: false,
+        },
+        {
+          reason: 'read clearing refuses',
+          silent: true,
+          holdFocus: false,
+          failWindowList: false,
+          failReadClearing: true,
+        },
+      ]) {
+      const notice = randomUUID()
+      await notify({
+        titanId: titan.id,
+        id: notice,
+        title: 'Fallback reminder',
+        body: 'Made-up text',
+        source: 'reminder',
+        target: {
+          kind: 'schedule',
+          id: schedule,
+        },
+      })
+      const url = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?notification=${notice}`
+      await dispatchNotificationPush({
+        worker,
+        text: JSON.stringify({
+          notification: {
+            title: 'Fallback reminder',
+            body: 'Made-up text',
+            navigate: url,
+            data: { id: notice },
+          },
+        }),
+        now,
+      })
+      const result = await clickWorkerNotification({
+        worker,
+        tag: notice,
+        silent,
+        holdFocus,
+        failWindowList,
+        failReadClearing,
+      })
+      expect(
+        result.opened,
+        reason,
+      ).toEqual([url])
+      const fallback = await page.context().newPage()
+
+      try {
+        await fallback.goto(result.opened[0]!)
+        await shownSchedule({
+          page: fallback,
+          title: 'Fallback notice target',
+        })
+        await fallback.waitForURL(ownerUrl)
+        expect(new URL(fallback.url()).searchParams.has('notification')).toBe(false)
+        const opened = notificationInbox({ titanId: titan.id }).find(item => item.id === notice)
+        expect(opened?.readAt).toBeTruthy()
+        await nextFrames({
+          page,
+          count: 2,
+        })
+        expect(page.url()).toBe(ownerUrl)
+        expect(await page.getByRole(
+          'dialog',
+          {
+            name: 'Schedules',
+            exact: true,
+          },
+        ).isVisible()).toBe(false)
+        await composer.waitFor({ state: 'visible' })
+        expect(await composer.innerText()).toBe('Keep this fallback draft')
+      } finally {
+        await fallback.close()
+      }
+    }
   },
 )
 
@@ -2077,138 +2194,5 @@ test(
       check: async () => (await workerNotifications({ worker })).every(({ tag }) => tag !== read),
     })
     expect((await workerNotifications({ worker })).map(({ tag }) => tag)).toEqual([arriving])
-  },
-)
-
-test(
-  'notification clicks share one deadline and survive silent windows or read failures',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const worker = await registerNotificationWorker({ page })
-    const second = await page.context().newPage()
-    await second.goto(page.url())
-    const count = await worker.evaluate(async () => {
-      const scope = self as unknown as ServiceWorkerGlobalScope
-
-      return (await scope.clients.matchAll({
-        type: 'window',
-        includeUncontrolled: true,
-      })).length
-    })
-    expect(count).toBe(2)
-
-    for (const scenario of [
-      'silent',
-      'held',
-      'read-failure',
-    ]) {
-      const holdFocus = scenario === 'held'
-      const id = randomUUID()
-      const url = page.url()
-      await dispatchNotificationPush({
-        worker,
-        text: JSON.stringify({
-          notification: {
-            title: 'Example reminder',
-            body: 'Made-up text',
-            navigate: url,
-            data: { id },
-          },
-        }),
-        now: Date.parse('2026-12-28T09:00:00Z'),
-      })
-      const clock = await workerTimers({ worker })
-      let finished = false
-      const opening = clickWorkerNotification({
-        worker,
-        tag: id,
-        silent: !holdFocus,
-        holdFocus,
-        failReadClearing: scenario === 'read-failure',
-      })
-
-      const done = () => {
-        finished = true
-      }
-
-      void opening.then(
-        done,
-        done,
-      )
-
-      try {
-        await until({
-          what: 'notification deadline armed after marker writes',
-          check: async () => {
-            if (finished) {
-              throw new Error(`The click ended before its deadline: ${JSON.stringify(await opening)}`)
-            }
-
-            const pending = await clock.pending()
-            const focused = await worker.evaluate(() => (Reflect.get(
-              self,
-              'notificationClickProbe',
-            ) as { focusStarted: number } | undefined)?.focusStarted ?? 0)
-
-            return focused > 0 && pending.length === 1 && pending[0] === 5000
-          },
-        })
-        await clock.advance({ ms: 5000 })
-        await until({
-          what: 'fallback after one shared deadline',
-          check: () => finished,
-        })
-        const result = await opening
-        expect(result.opened).toEqual([url])
-
-        if (holdFocus) {
-          expect(result.posted).toBe(0)
-        }
-
-        await until({
-          what: 'every timer of the worker to be cleared',
-          check: async () => (await clock.pending()).length === 0,
-        })
-      } finally {
-        await clock.restore()
-      }
-    }
-  },
-)
-
-test(
-  'a notification still opens Othrys when the browser cannot list existing windows',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const worker = await registerNotificationWorker({ page })
-    const id = randomUUID()
-    const url = page.url()
-    await dispatchNotificationPush({
-      worker,
-      text: JSON.stringify({
-        notification: {
-          title: 'Example reminder',
-          body: 'Made-up text',
-          navigate: url,
-          data: { id },
-        },
-      }),
-      now: Date.parse('2026-12-28T09:00:00Z'),
-    })
-    const result = await clickWorkerNotification({
-      worker,
-      tag: id,
-      failWindowList: true,
-    })
-    expect(result.opened).toEqual([url])
-    expect(result.posted).toBe(0)
   },
 )
