@@ -546,13 +546,20 @@ const testNoticeResults = async ({
   const receivedWhileClosed = await send({ delivery: 'accepted' })
   await afterWait()
   await status.filter({ hasText: delayed }).waitFor({ state: 'visible' })
+  await page.route(
+    'https://othrys.example/notification-receiver.html',
+    route => route.fulfill({
+      contentType: 'text/html',
+      body: '<title>Synthetic notification receiver</title>',
+    }),
+  )
+  await page.goto('https://othrys.example/notification-receiver.html')
   statusFailure.active = true
   await shown({
     id: receivedWhileClosed,
     announce: false,
   })
-  await status.filter({ hasText: delayed }).waitFor({ state: 'visible' })
-  await page.reload()
+  await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
   await status.filter({ hasText: 'Test notice arrived' }).waitFor({ state: 'visible' })
   await page.getByText(systemHelp).waitFor({ state: 'visible' })
 
