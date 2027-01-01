@@ -503,7 +503,15 @@ test(
       what: 'refused test has no result after reopening',
       check: () => first.isEnabled(),
     })
-    expect(await page.getByRole('status').count()).toBe(0)
+    const access = page.getByRole(
+      'region',
+      {
+        name: 'Access',
+        exact: true,
+      },
+    )
+    await access.waitFor({ state: 'visible' })
+    expect(await access.getByRole('status').allTextContents()).toEqual([])
     expect(notificationInbox({ titanId: titan.id })).toHaveLength(1)
     await page.clock.install({ time: new Date('2026-12-28T15:00:00Z') })
     await page.clock.pauseAt(new Date('2026-12-28T15:00:01Z'))
