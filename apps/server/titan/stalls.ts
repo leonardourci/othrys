@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { log } from '#diagnostics/diagnostics.ts'
+import { clip } from '#oracle/text.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from '#tasks/model.ts'
 import type { TitanState } from '#store/model.ts'
@@ -487,7 +488,10 @@ export function createStallChecks({
     const stopped = latest
       ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
       : 'the worker stopped without writing to its worker.log'
-    const reason = card.stopCause === 'failed' ? card.turnError : undefined
+    const reason = card.stopCause === 'failed' && card.turnError ? clip({
+      text: card.turnError,
+      size: 300,
+    }) : undefined
 
     return [
       {
