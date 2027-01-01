@@ -2162,9 +2162,24 @@ export function createComputerService({
     }
 
     if (use.closed === TOLD.emptyAddress) {
+      const isListed = use.rows.some(row => !row.doubtful && isWindowButton(row))
+      // KEEP: The driver ends a long list before the window's own buttons, as on a start page full of favourites. Asked the same way as for this look, the window gives them the numbers they have in it.
+      const elements = isListed ? [] : await elementsOf({
+        use,
+        query,
+      })
+      const unlisted = elements.map(rowTextAsDriverWritesIt)
+        .filter(line => readRows({ text: line }).some(isWindowButton))
+      use.rows.push(...readRows({ text: unlisted.join('\n') }))
+
       return onlyItsAddress({
         use,
-        text: `${text}\n${address}`,
+        text: [
+          text,
+          address,
+          ...windowButtons,
+          ...unlisted,
+        ].join('\n'),
         isError: result.isError === true,
       })
     }
