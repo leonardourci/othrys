@@ -329,7 +329,7 @@ beforeEach(() => othrys.restart({
 }))
 
 test(
-  'this device keeps newer test results, retries a lost reply once, restores a missing worker and keeps Off after reopening',
+  'this device asks permission on a press, keeps newer test results, leaves no result after a refused test, retries a lost reply once, restores a missing worker and keeps Off after reopening',
   async () => {
     const titan = await othrys.titan()
     const held: {
@@ -500,7 +500,7 @@ test(
       .waitFor({ state: 'visible' })
     await page.reload()
     await until({
-      what: 'refused test has no result after reopening',
+      what: 'test device ready after reopening',
       check: () => first.isEnabled(),
     })
     const access = page.getByRole(
