@@ -184,7 +184,7 @@ export async function markWorkerNotificationRead({
           type: readMessage,
           ids: [id],
         })
-        // The following check waits behind the read's marker transaction.
+        // KEEP: The following check waits behind the read's marker transaction.
         active.postMessage(
           {
             type: checkMessage,
