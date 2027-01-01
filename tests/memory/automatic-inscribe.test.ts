@@ -534,10 +534,13 @@ test(
           const operations = compactions({ titan }).slice(1)
           const passesEnded = automaticPass?.state === 'failed' && manualPass?.state === 'finished'
           const compactedOnce = operations.length === 1 && operations[0]?.state === 'done'
+          const operationId = operations[0]?.id
           const chat = othrys.home().scopes[titan.id]?.queue?.chat
           const queueSettled = chat !== undefined && !chat.working && !chat.holding
+          const pageCompacted = chat?.compactOperations.some(operation =>
+            operation.id === operationId && operation.trigger === 'manual' && operation.state === 'done')
 
-          return passesEnded && compactedOnce && queueSettled
+          return passesEnded && compactedOnce && queueSettled && pageCompacted
         },
       })
     } catch (error) {
@@ -573,6 +576,7 @@ test(
             holding: chat.holding,
             held: chat.held,
             compactInputs: chat.compactInputs,
+            compactOperations: chat.compactOperations,
           },
           checkpoint: hasCheckpoint ? savedCheckpoint({ titan }) : undefined,
         }),
