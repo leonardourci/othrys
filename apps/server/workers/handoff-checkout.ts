@@ -11,6 +11,7 @@ import { loadTitan, reloadTitan } from '#store/store.ts'
 import { readEvents } from '#store/event-log.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
+import { within } from '#store/paths.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { nativeFact, nativeReferences, reduceNative, type NativeState } from '#store/native-state.ts'
 import { taskFiles } from '#store/file-home.ts'
@@ -166,6 +167,26 @@ export async function restoreCheckout({
   }
 }
 
+function usesFolderOfRemovedCopy({
+  state,
+  session,
+}: {
+  state: TitanState
+  session: AgentSession
+}): boolean {
+  const cwd = session.agent.cwd
+  const copy = session.taskId ? state.cards[session.taskId]?.copy : undefined
+
+  if (!cwd || copy?.state !== 'removed') {
+    return false
+  }
+
+  return within({
+    root: copy.path,
+    path: cwd,
+  })
+}
+
 export const otherWorkers = ({
   titanId,
   state,
@@ -179,6 +200,10 @@ export const otherWorkers = ({
 
   return Object.values(current.sessions ?? {})
     .filter(s => (id !== titanId || s.id !== session.id) && s.taskId && s.agent.cwd && s.activity !== 'ended')
+    .filter(other => !usesFolderOfRemovedCopy({
+      state: current,
+      session: other,
+    }))
 })
 
 interface HandoffIntent {

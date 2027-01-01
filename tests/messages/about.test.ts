@@ -1,5 +1,5 @@
 // Runs for: apps/server/cli, apps/server/messages, apps/server/workers
-// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that is missing or does not exist is refused with the list, an ordinary update stays as it was written, a worker is asked to record what the owner decides with it, and an agent reads the decisions, learnings and open work of a card with one command.
+// Holds: a worker's report and Titan's message to a worker can say what they are about, a kind that is missing or does not exist is refused with the list, an ordinary update stays as it was written, a report of several lines is saved as one, a worker is asked to record what the owner decides with it, and an agent reads the decisions, learnings and open work of a card with one command.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -118,6 +118,34 @@ test(
       'note: Halfway through',
       'note: Decision: One feed',
     ])
+  },
+)
+
+test(
+  'a report written over several lines reaches its card as one line, and an empty one is refused',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'long-report' })
+    const caller = titan.as({ session: worker })
+    const reply = ({ text }: { text: string }) => [
+      'task',
+      'reply',
+      text,
+      '--about',
+      'decision',
+    ]
+
+    await caller.run({ args: reply({ text: 'Two things are ready:\n\n- the list\r\n- done: the search\n' }) })
+    const blank = await caller.refused({ args: reply({ text: ' \n ' }) })
+    expect(blank.code).toBe('VALIDATION_ERROR')
+    expect(readFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')).toEqual(['reply: Decision: Two things are ready: - the list - done: the search'])
   },
 )
 
