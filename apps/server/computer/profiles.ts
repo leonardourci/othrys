@@ -50,7 +50,7 @@ const isNamedLikeAccount = ({
   account,
 }: ProfileNames) => local.toLowerCase() === account.toLowerCase()
 
-// KEEP: Chrome's own rule, from ProfileAttributesEntry::GetName, since its titles and its menu show exactly this. “Person 1” comes from Chrome, and it leaves that out where the account's name is enough.
+// KEEP: Chrome's own rule, from ProfileAttributesEntry::GetName: its window titles and its Profiles menu show exactly this name.
 function shownName({
   names,
   all,
@@ -141,11 +141,12 @@ function onlyOneWith({
   fits: ({ name }: { name: string }) => boolean
 }): BrowserProfile | undefined {
   const byShownName = profiles.filter(({ name }) => fits({ name }))
+  const byOtherName = profiles.filter(({ otherNames }) => otherNames.some(name => fits({ name })))
+  const candidates = byShownName.length ? byShownName : byOtherName
   const [
     found,
     ...others
-  ] = byShownName.length ? byShownName : profiles
-    .filter(({ otherNames }) => otherNames.some(name => fits({ name })))
+  ] = candidates
 
   return others.length ? undefined : found
 }
@@ -184,10 +185,10 @@ export const namesOnlyOf = ({
 }: {
   profile: BrowserProfile
   profiles: BrowserProfile[]
-}): string[] => [
+}): string[] => [...new Set([
   profile.name,
   ...profile.otherNames,
-].filter(name => profileNamed({
+])].filter(name => profileNamed({
   profiles,
   name,
 }) === profile)
