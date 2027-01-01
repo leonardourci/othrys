@@ -23,6 +23,7 @@ const RESTORED_TURN_FIELDS = [
   'turnEndedSeq',
   'turnEndedAt',
   'stopCause',
+  'turnError',
   'transcriptPos',
   'activity',
   'sessionActivity',
