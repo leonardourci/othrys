@@ -1,6 +1,8 @@
 // Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/draft-store.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app, apps/mobile, apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/web/src/schedules
 import { randomUUID } from 'node:crypto'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { NOTIFICATION_TEST_POLL_MS, NOTIFICATION_TEST_WAIT_MS } from '#notifications/browser-contract.ts'
+import { NOTICE_RETENTION_MS } from '#notifications/model.ts'
 import { notificationInbox, notificationPage, notify, readNotification, testNotification } from '#notifications/notifications.service.ts'
 import { clickWorkerNotification, dispatchNotificationPush, holdWorkerDisplay, markWorkerNotificationRead, registerNotificationWorker, workerNotifications } from '../setup/browser/notification-worker.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -17,7 +19,7 @@ import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { browserNotifications } from '../setup/browser/notifications.ts'
 import { androidNotifications } from '../setup/browser/android-notifications.ts'
 import { removeScratch } from '../setup/scratch.ts'
-import { freezePageDate, useFakeClock } from '../setup/clock.ts'
+import { useFakeClock } from '../setup/clock.ts'
 
 const noticeSchedule = async ({
   titan,
@@ -334,10 +336,6 @@ const testNoticeResults = async ({
   picturesPrefix: string
   statusFailure: { active: boolean }
 }) => {
-  const clock = useFakeClock({
-    now: '2026-12-28T15:00:00Z',
-    dateOnly: true,
-  })
   const outbound: { result: 'accepted' | 'offline' | 'failed' } = { result: 'accepted' }
   const upstream = await vi.importActual<typeof import('web-push')>('web-push')
   // eslint-disable-next-line othrys/object-params -- web-push owns this callback's positional arguments.
@@ -392,10 +390,7 @@ const testNoticeResults = async ({
   ).getByRole('status')
 
   const send = async ({ delivery }: { delivery: 'accepted' | 'queued' | 'failed' }) => {
-    await freezePageDate({
-      page,
-      at: '2026-12-28T15:00:00Z',
-    })
+    await page.clock.setSystemTime('2026-12-28T15:00:00Z')
     const previous = new Set(notificationInbox({ titanId: titan.id }).map(notice => notice.id))
     await button.click()
     await until({
@@ -419,10 +414,7 @@ const testNoticeResults = async ({
   }
 
   const afterWait = async () => {
-    await freezePageDate({
-      page,
-      at: '2026-12-28T15:00:20Z',
-    })
+    await page.clock.fastForward(NOTIFICATION_TEST_WAIT_MS)
     await page.evaluate(() => dispatchEvent(new Event('focus')))
   }
 
@@ -581,6 +573,17 @@ const testNoticeResults = async ({
   await send({ delivery: 'failed' })
   await status.filter({ hasText: 'Othrys could not send the test notice.' }).waitFor({ state: 'visible' })
   expect(await page.getByText(systemHelp).count()).toBe(0)
+
+  outbound.result = 'accepted'
+  statusFailure.active = true
+  await send({ delivery: 'accepted' })
+  await status.filter({ hasText: 'The test notice status could not be checked.' }).waitFor({ state: 'visible' })
+  await page.clock.setSystemTime('2026-12-28T15:00:00Z')
+  statusFailure.active = false
+  await page.clock.runFor(NOTIFICATION_TEST_POLL_MS)
+  await status.filter({ hasText: waiting }).waitFor({ state: 'visible' })
+  expect(await page.getByText(systemHelp).count()).toBe(0)
+
   outbound.result = 'offline'
   const offline = await send({ delivery: 'queued' })
   await afterWait()
@@ -604,7 +607,11 @@ const testNoticeResults = async ({
       schedule,
     ],
   })
-  clock.set({ at: '2027-01-04T15:00:00Z' })
+  const expiring = notificationInbox({ titanId: titan.id }).find(notice => notice.id === offline)!
+  const clock = useFakeClock({
+    now: expiring.expiresAt,
+    dateOnly: true,
+  })
   await nudge()
   await until({
     what: 'offline notice expires through delivery',
@@ -614,19 +621,11 @@ const testNoticeResults = async ({
   await status.filter({ hasText: 'The test notice expired before it was sent.' }).waitFor({ state: 'visible' })
   expect(await page.getByText(systemHelp).count()).toBe(0)
 
-  clock.set({ at: '2027-01-28T15:00:01Z' })
+  clock.set({ at: new Date(Date.parse(expiring.expiresAt) + NOTICE_RETENTION_MS).toISOString() })
   await nudge()
   expect(notificationInbox({ titanId: titan.id }).some(notice => notice.id === offline)).toBe(false)
   await page.evaluate(() => dispatchEvent(new Event('focus')))
   await status.filter({ hasText: 'The test notice is no longer available.' }).waitFor({ state: 'visible' })
-  expect(await page.getByText(systemHelp).count()).toBe(0)
-
-  outbound.result = 'accepted'
-  statusFailure.active = true
-  await send({ delivery: 'accepted' })
-  await status.filter({ hasText: 'The test notice status could not be checked.' }).waitFor({ state: 'visible' })
-  statusFailure.active = false
-  await status.filter({ hasText: waiting }).waitFor({ state: 'visible' })
   expect(await page.getByText(systemHelp).count()).toBe(0)
 }
 
