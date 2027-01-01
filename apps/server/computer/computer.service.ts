@@ -1360,6 +1360,8 @@ export function createComputerService({
     return latest
   }
 
+  const showsAnAddress = ({ rows }: { rows: Row[] }) => Boolean(addressField({ rows })?.value)
+
   // KEEP: Edge adds what is typed to the address of the open page, and every browser adds it to a text the agent left. A call of its own empties the field in every browser tried.
   // The driver knows only the rows of its last look, so the field below a long page needs one of its own.
   const inFrontOfAddress = async ({
@@ -1402,7 +1404,7 @@ export function createComputerService({
       row: addressField({ rows })?.row,
     }
 
-    if (at && addressField({ rows })?.value) {
+    if (at && showsAnAddress({ rows })) {
       await askForItsWindow({
         link,
         args: {
@@ -1959,7 +1961,7 @@ export function createComputerService({
     })
 
     const send = async () => {
-      const needsOwnLook = use.addressBelowLongPage ?? addressField({ rows })?.value
+      const needsOwnLook = use.addressBelowLongPage !== undefined || showsAnAddress({ rows })
       const typesAddress = needsOwnLook && typesOnlyAddress({
         steps,
         rows,

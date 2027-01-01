@@ -512,7 +512,6 @@ test(
       await expect(sent({ actions })).resolves.toBe(SENT)
     }
 
-    // KEEP: The address field is emptied first.
     await expect(sent({
       actions: [
         type({ row: 1 }),
