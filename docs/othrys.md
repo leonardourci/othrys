@@ -156,6 +156,8 @@ For a cooperative script, run `othrys pause --task <id> --check`. It reads only 
 
 A script should check before starting a queued command and while its command runs, leave its queue or stop only its own command process group when paused, release its resources, and report what stopped through its normal completion channel. The completion message waits with the task's other inputs. The owner's machine-local heavy-run helper follows this contract, using a separate process group and SIGTERM followed by SIGKILL after a grace period; it treats a missing older check command as not paused. Othrys does not ship that helper, inspect its jobs or stop other tmux sessions.
 
+When an agent turn fails, the card and the task's `state.md` show the provider's reason. Titan receives the failure notice too. The reason survives a restart and clears when a new turn starts.
+
 ## Keeping memory small
 
 A Titan's session starts with `owner.md` and the Titan's own file, which share one limit of 7,500 estimated tokens. Each project's file has its own limit of 5,000 and arrives once per session or compaction, when a supplied card or incoming message names the project, its folder or one of its task IDs. Column counts alone do not load notes; a session that has them keeps following their changes until it compacts. Tokens are the UTF-8 bytes of the text divided by three, without the date markers of its notes. Raise or lower a limit with `titans.<id>.memoryTokens` or `projects.<name>.memoryTokens` in `settings.json`.

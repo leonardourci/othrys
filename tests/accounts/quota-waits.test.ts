@@ -4190,7 +4190,7 @@ test(
     await expect.poll(() => badgeReason({
       titan,
       key,
-    })).toBe('the turn failed')
+    })).toBe('API Error: 529 Overloaded')
   },
 )
 

@@ -25,7 +25,7 @@ import { taskDone } from '#tasks/select.ts'
 import { checksGreen, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { currentWorkerLine, owesReport } from '#messages/final-report.ts'
-import { isParked, neverStarted } from '#tasks/card-status.ts'
+import { isParked, neverStarted, providerFailure } from '#tasks/card-status.ts'
 import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 
 const MINUTE_MS = 60_000
@@ -484,14 +484,17 @@ export function createStallChecks({
       return []
     }
 
+    const stopped = latest
+      ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
+      : 'the worker stopped without writing to its worker.log'
+    const reason = providerFailure({ card })
+
     return [
       {
         id: `stopped:${card.id}:${seen}`,
         card: card.id,
         kind: 'stopped',
-        detail: latest
-          ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
-          : 'the worker stopped without writing to its worker.log',
+        detail: reason ? `${stopped}. The turn failed: ${reason}` : stopped,
       },
     ]
   }

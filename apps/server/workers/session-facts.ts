@@ -76,18 +76,21 @@ function sessionActivity({
   at,
   seq,
   cause,
+  error,
 }: {
-  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stopCause' | 'stoppedAt'>
+  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stopCause' | 'stoppedAt' | 'turnError'>
   activity: string
   at: string
   seq: number
   cause?: StopCause
+  error?: string
 }): void {
   target.activity = activity
 
   if (activity === 'working') {
     delete target.turnEndedAt
     delete target.stopCause
+    delete target.turnError
 
     if (target.sessionActivity !== 'working' || !target.workingSince) {
       target.workingSince = at
@@ -102,6 +105,10 @@ function sessionActivity({
     delete target.workingSince
 
     target.stopCause ??= cause
+
+    if (cause === 'failed' && error) {
+      target.turnError = error
+    }
   }
 
   if (activity === 'ended') {
@@ -503,6 +510,7 @@ export function applySessionFacts({
     })
     sessionActivity({
       target: session,
+      error: fields.turnError,
       activity: fields.activity,
       at: event.at,
       seq: event.seq,

@@ -139,7 +139,7 @@ test(
       blocked: 'Blocked · no access to the shop',
       finished: 'Finished',
       noted: 'Idle',
-      failed: 'Stopped · the turn failed',
+      failed: 'Stopped · API Error: 529 Overloaded',
       'owner-stops': 'Stopped · by you',
       'titan-stops': 'Stopped · by Titan',
     }

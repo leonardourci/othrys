@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/connection/commands, apps/server/messages, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/connection/commands, apps/server/store, apps/server/tasks, apps/server/titan, apps/server/messages, apps/server/workers
 // Holds: what Othrys says when an agent is not installed or its login is missing or expired: in Titan's chat, for a worker, in place of the model list and in the log.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -6,6 +6,9 @@ import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { loadTitan } from '#store/store.ts'
+import { cardStatus } from '#tasks/card-status.ts'
+import { taskStateText } from '../setup/task-folder.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
@@ -416,6 +419,91 @@ test.each([
     })).toMatchObject({
       type: 'error',
       error: `${advice}, then reload.`,
+    })
+  },
+)
+
+test.each([
+  { harness: 'codex' },
+  { harness: 'claude' },
+] as const)(
+  'a failed $harness worker keeps the provider reason on its card and in state.md after restart, and tells Titan',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+    const title = `Account refuses the model on ${harness}`
+    const reason = 'The gpt-6.1-sol model is not supported when using Codex with a ChatGPT account.'
+    const match = ({ text }: { text: string }) => text.includes(title)
+    othrys.codex.plan({
+      titan: titan.id,
+      match,
+      codexTurnError: reason,
+      codexErrorInfo: 'model_not_found',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match,
+      claudeErrorResult: reason,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'refused-model',
+        '--title',
+        title,
+        '--harness',
+        harness,
+        '--folder',
+        titan.folder({ name: 'refused-model' }),
+      ],
+    })
+    const { id } = await titan.task({ key: 'refused-model' })
+
+    const status = async () => {
+      const { state } = loadTitan({ titanId: titan.id })
+
+      return cardStatus({
+        card: state.cards[id]!,
+        sessions: state.sessions,
+      })
+    }
+
+    await until({
+      what: 'the provider reason on the stopped card',
+      check: async () => (await status()).reason === reason,
+    })
+    await until({
+      what: 'the provider reason in state.md',
+      check: () => taskStateText({ task: id }).includes(reason),
+    })
+    await saysInChat({
+      titan,
+      text: `${title} stopped. ${reason}`,
+    })
+    await othrys.restart({ restored: titan })
+    expect((await status()).reason).toBe(reason)
+    expect(taskStateText({ task: id })).toContain(reason)
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        'Continue with another turn',
+      ],
+    })
+    await until({
+      what: 'the next turn to clear the old failure',
+      check: async () => {
+        const card = loadTitan({ titanId: titan.id }).state.cards[id]!
+        const { kind } = await status()
+
+        return kind !== 'failed'
+          && (card.activity === 'working' || card.activity === 'finished')
+          && card.turnError === undefined
+          && card.stopCause !== 'failed'
+      },
     })
   },
 )
