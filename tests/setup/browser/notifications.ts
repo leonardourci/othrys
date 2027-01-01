@@ -1,5 +1,5 @@
 import { createECDH } from 'node:crypto'
-import { WebSocket } from 'ws'
+import { WebSocket as ServerWebSocket } from 'ws'
 import type { BrowserContext, Page } from 'playwright-core'
 import { onTestFinished } from 'vitest'
 
@@ -47,7 +47,7 @@ export async function browserNotifications({
   holdRemove?: { release?(): void }
   delayDeviceChanges?: boolean
 }) {
-  const sockets = new Set<WebSocket>()
+  const sockets = new Set<ServerWebSocket>()
   onTestFinished(() => {
     sockets.forEach(socket => socket.close())
   })
@@ -63,7 +63,7 @@ export async function browserNotifications({
     'wss://othrys.example/**',
     route => {
       const requested = new URL(route.url())
-      const socket = new WebSocket(
+      const socket = new ServerWebSocket(
         `ws://127.0.0.1:${port}${requested.pathname}${requested.search}`,
         { origin: 'https://othrys.example' },
       )
@@ -155,7 +155,7 @@ export async function browserNotifications({
           return
         }
 
-        if (socket.readyState === WebSocket.OPEN) {
+        if (socket.readyState === ServerWebSocket.OPEN) {
           socket.send(message)
         } else {
           pending.push(message)
