@@ -275,7 +275,7 @@ async function fillDays({
   missingFrom?: number
   stopped(): boolean
 }): Promise<void> {
-  // KEEP: A stop ends the wait before this, and reading the cards would open the closed home again.
+  // KEEP: A stop ends the wait before this, and the home it closed gives no more cards.
   if (stopped()) {
     return
   }

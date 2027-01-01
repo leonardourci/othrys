@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { checkAccountsAtWork } from '#accounts/running-out.ts'
 import { prepareEvents, readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
 import { nativeHome, openedNativeHome } from '#store/native-home.ts'
@@ -727,6 +728,23 @@ test(
     } finally {
       await othrys.restart()
     }
+  },
+)
+
+test(
+  'a job that goes on after the server stopped cannot open the home again, and the next server can',
+  async () => {
+    const titan = await othrys.titan()
+    await othrys.stop()
+
+    try {
+      await expect(checkAccountsAtWork()).rejects.toMatchObject({ code: 'STORE_CLOSED' })
+      expect(openedNativeHome()).toBeUndefined()
+    } finally {
+      await othrys.start()
+    }
+
+    expect(nativeHome().files.titans()).toContain(titan.id)
   },
 )
 

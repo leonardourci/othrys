@@ -1169,6 +1169,7 @@ export class NativeHome {
 export async function closeNativeHomes(): Promise<void> {
   await Promise.all([...homes.values()].map(home => home.close()))
   closedHomes.clear()
+  keptClosed.clear()
 }
 
 export function closedRecord({ titan }: { titan: string }): NativeHeld | undefined {
