@@ -1,4 +1,3 @@
-// The person at the throwaway Mac: their apps, browsers, bookmark and keys.
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'

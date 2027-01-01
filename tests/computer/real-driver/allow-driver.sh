@@ -1,8 +1,12 @@
 #!/bin/bash
-# allow-driver.sh <CuaDriver.app>: gives the driver its two permissions, and answers the question macOS asks about pictures of the screen.
 set -euo pipefail
 if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
   echo "allow-driver.sh runs only on a throwaway GitHub Mac" >&2
+  exit 2
+fi
+
+if [[ ! -d "${1:-}" ]]; then
+  echo "usage: allow-driver.sh <CuaDriver.app>" >&2
   exit 2
 fi
 
@@ -23,3 +27,4 @@ mkdir -p "$(dirname "$approvals")"
 defaults write "$approvals" com.trycua.driver -dict kScreenCaptureApprovalLastAlerted -date "$long_ahead" kScreenCaptureApprovalLastUsed -date "$long_ahead"
 sudo killall tccd || true
 killall -HUP replayd || true
+echo "Gave $1 the Accessibility and screen recording permissions."

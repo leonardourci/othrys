@@ -1,4 +1,3 @@
-// Holds, with the real driver and real browsers on a throwaway Mac: what the stand-in of the other tests cannot know. Started by hand, see docs/testing.md.
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -11,6 +10,8 @@ const PICTURES = process.env.REAL_DRIVER_PICTURES ?? '/tmp/real-driver-pictures'
 const DRIVER_COMES_MS = 90_000
 const SWITCHES_COUNT_MS = 30_000
 const IDLE_MS = 3_500
+const TYPING_BEGINS_MS = 500
+const SCREEN_NAME_LENGTH = 40
 const OWN_SIZE = [
   800,
   500,
@@ -113,13 +114,20 @@ beforeAll(async () => {
   })
 })
 afterEach(({ task }) => {
+  const testName = task.name.replaceAll(
+    /\W+/g,
+    '-',
+  )
   run({
     command: 'screencapture',
     args: [
       '-x',
       join(
         PICTURES,
-        `screen-${task.name.split(/\W/)[0]}.jpg`,
+        `screen-${testName.slice(
+          0,
+          SCREEN_NAME_LENGTH,
+        )}.jpg`,
       ),
     ],
   })
@@ -185,7 +193,7 @@ const agentAt = async ({ key }: { key: string }) => {
     goTo: async ({ window }: { window: string }) => {
       const field = ADDRESS_FIELD.exec((await look()).text)?.[1]
 
-      return await act({
+      return act({
         actions: [
           {
             type: {
@@ -360,7 +368,7 @@ test(
     expect(second).toBeDefined()
 
     const typing = typeForAWhile()
-    await pause(500)
+    await pause(TYPING_BEGINS_MS)
     await expect(agent.window({
       new: true,
       profile: second,
