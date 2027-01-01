@@ -149,6 +149,122 @@ for (const {
   )
 }
 
+for (const {
+  what,
+  first,
+  second,
+  names,
+} of [
+    {
+      what: 'one is called like the account of both',
+      first: { name: 'Work' },
+      second: { name: 'ana' },
+      names: [
+        'Ana (Work)',
+        'Ana',
+      ],
+    },
+    {
+      what: 'the browser numbered one of them',
+      first: {
+        name: 'Person 1',
+        is_using_default_name: true,
+      },
+      second: { name: 'Work' },
+      names: [
+        'Ana',
+        'Ana (Work)',
+      ],
+    },
+    {
+      what: 'the browser numbered both',
+      first: {
+        name: 'Person 1',
+        is_using_default_name: true,
+      },
+      second: {
+        name: 'Person 2',
+        is_using_default_name: true,
+      },
+      names: [
+        'Ana (Person 1)',
+        'Ana (Person 2)',
+      ],
+    },
+    {
+      what: 'a company named one of them',
+      first: {
+        name: 'Person 1',
+        is_using_default_name: true,
+        enterprise_label: WORK_NAME,
+      },
+      second: { name: 'Home' },
+      names: [
+        `Ana (${WORK_NAME})`,
+        HOME_NAME,
+      ],
+    },
+  ]) {
+  test(
+    `two profiles with one first name are told apart as the browser shows them: ${what}`,
+    async () => {
+      const account = { gaia_given_name: 'Ana' }
+      writeBrowserProfiles({
+        browser: BROWSER,
+        profiles: {
+          Default: {
+            ...first,
+            ...account,
+          },
+          'Profile 1': {
+            ...second,
+            ...account,
+          },
+        },
+      })
+      const profiles = {
+        [HOME.window_id]: names[0]!,
+        [WORK.window_id]: names[1]!,
+      }
+      await opensNothing({ told: `these profiles: ${names.join(', ')}.` })
+
+      for (const name of names) {
+        showWindows({
+          windows: [
+            HOME,
+            WORK,
+          ],
+          profiles,
+        })
+        await expect(open({ profile: name })).resolves.toMatchObject({ isError: false })
+        await expect(computer.tool({ name: 'computer' })).resolves.toMatchObject({
+          isError: false,
+          text: expect.stringContaining(`New Tab - Google Chrome - ${name}"`),
+        })
+      }
+
+      showWindows({
+        windows: [HOME],
+        profiles,
+      })
+      showMenu({
+        menu: [
+          'Profiles',
+          ...names,
+        ],
+      })
+      await expect(open({ profile: names[1] })).resolves.toMatchObject({ isError: false })
+      expect(driver.hands().at(-1)).toMatchObject({
+        name: 'invoke_menu',
+        path: [
+          'Profiles',
+          names[1],
+        ],
+      })
+    },
+  )
+}
+
 test(
   'without a name, or with one that fits no profile, nothing opens and the agent hears the names',
   async () => {

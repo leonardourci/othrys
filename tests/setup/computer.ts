@@ -394,7 +394,7 @@ export const writeBrowserProfiles = ({
   profiles,
 }: {
   browser: string
-  profiles: Record<string, Record<string, string>>
+  profiles: Record<string, Record<string, string | boolean>>
 }) => writeBrowserState({
   browser,
   text: JSON.stringify({ profile: { info_cache: profiles } }),
