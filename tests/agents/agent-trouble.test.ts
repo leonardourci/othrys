@@ -495,7 +495,15 @@ test.each([
     })
     await until({
       what: 'the next turn to clear the old failure',
-      check: async () => (await status()).reason !== reason,
+      check: async () => {
+        const card = loadTitan({ titanId: titan.id }).state.cards[id]!
+        const { kind } = await status()
+
+        return kind !== 'failed'
+          && (card.activity === 'working' || card.activity === 'finished')
+          && card.turnError === undefined
+          && card.stopCause !== 'failed'
+      },
     })
   },
 )
