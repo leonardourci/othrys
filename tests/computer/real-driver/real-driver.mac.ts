@@ -7,6 +7,7 @@ import { startOthrys, until, type Titan } from '../../setup/othrys.ts'
 import { appInFront, askDriver, bringToFront, CHROME, closePages, COVER, coverAll, EDGE, giveBookmark, openBrowser, openPages, pageAt, pidOf, PRIVATE, quit, run, SAFARI, supportFile, told, typeForAWhile } from './person.ts'
 
 const PICTURES = process.env.REAL_DRIVER_PICTURES ?? '/tmp/real-driver-pictures'
+const PERSONS_APP = 'Calculator'
 const DRIVER_COMES_MS = 90_000
 const SWITCHES_COUNT_MS = 30_000
 const IDLE_MS = 3_500
@@ -210,7 +211,7 @@ const agentAt = async ({ key }: { key: string }) => {
 
 type Agent = Awaited<ReturnType<typeof agentAt>>
 
-// KEEP: A browser may drop a key it gets in the background. Othrys then tells the agent to try again, so this one does, and the same for an address and a button.
+// KEEP: A browser may drop a key it gets in the background, and Edge comes to the front by itself when it starts. Othrys then tells the agent to try again, so this one does, with the person back in their own app.
 const ownWindow = ({
   agent,
   app,
@@ -222,6 +223,7 @@ const ownWindow = ({
 }) => until({
   what: 'a window of the agent\'s own',
   check: async () => {
+    await bringToFront({ app: PERSONS_APP })
     await agent.select({ app })
     const opened = await agent.window({
       new: true,
@@ -246,7 +248,6 @@ test.each([
       window: PRIVATE,
     })
     const agent = await agentAt({ key: window.toLowerCase() })
-    await bringToFront({ app: 'Calculator' })
     const opened = await ownWindow({
       agent,
       app,
@@ -255,7 +256,7 @@ test.each([
       pid: pidOf({ app }),
       window_id: Number(/Window (\d+)/.exec(opened.text)?.[1]),
     }
-    expect(appInFront()).toBe('Calculator')
+    expect(appInFront()).toBe(PERSONS_APP)
     await expect(agent.look()).resolves.toMatchObject({ pictures: 0 })
 
     await until({
@@ -361,7 +362,7 @@ test(
       window: 'first',
     })
     const agent = await agentAt({ key: 'profiles' })
-    await bringToFront({ app: 'Calculator' })
+    await bringToFront({ app: PERSONS_APP })
     await agent.select({ app: CHROME })
     const { text: list } = await agent.window({ new: true })
     const second = /has these profiles: [^,]+, (.+?)\. Name one/.exec(list)?.[1]
@@ -384,7 +385,7 @@ test(
       app: CHROME,
       profile: second,
     })
-    expect(appInFront()).toBe('Calculator')
+    expect(appInFront()).toBe(PERSONS_APP)
     await until({
       what: `a page in ${second}`,
       check: async () => (await agent.goTo({ window: 'named' })).text.includes(`"named - ${CHROME} - ${second}"`),
