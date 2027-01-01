@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-**Notification tests.** Fallback clicks check their real target and preserved draft, replacing the worker timer assertions.
+- **Notification tests.** Fallback clicks check their real target and preserved draft, replacing the worker timer assertions.
