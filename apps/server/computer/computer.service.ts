@@ -1679,6 +1679,23 @@ export function createComputerService({
       .filter(text => namedLike({ text }) && !shown.includes(text))
   }
 
+  // KEEP: The driver ends a long list before the window's own buttons, as on a start page full of favourites. Asked the same way as for the look, the window numbers them as in the list.
+  const windowButtonsAfterListEnd = async ({
+    use,
+    query,
+  }: {
+    use: Use
+    query?: string
+  }): Promise<string[]> => {
+    const elements = await elementsOf({
+      use,
+      query,
+    })
+
+    return elements.map(rowTextAsDriverWritesIt)
+      .filter(line => readRows({ text: line }).some(isWindowButton))
+  }
+
   // KEEP: An app stops drawing a window that others cover completely: Chrome then lists no page at all, and Safari draws nothing new. A few points behind the round corner of a window in front are enough.
   const broughtInSight = async ({
     use,
@@ -2163,13 +2180,15 @@ export function createComputerService({
 
     if (use.closed === TOLD.emptyAddress) {
       const isListed = use.rows.some(row => !row.doubtful && isWindowButton(row))
-      // KEEP: The driver ends a long list before the window's own buttons, as on a start page full of favourites. Asked the same way as for this look, the window gives them the numbers they have in it.
-      const elements = isListed ? [] : await elementsOf({
+      const unlisted = isListed ? [] : await windowButtonsAfterListEnd({
         use,
         query,
       })
-      const unlisted = elements.map(rowTextAsDriverWritesIt)
-        .filter(line => readRows({ text: line }).some(isWindowButton))
+
+      if (!isLive({ use })) {
+        throw new LinkClosed()
+      }
+
       use.rows.push(...readRows({ text: unlisted.join('\n') }))
 
       return onlyItsAddress({
