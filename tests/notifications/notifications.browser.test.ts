@@ -1567,9 +1567,18 @@ test(
   async () => {
     const titan = await othrys.titan()
     const removal: { release?(): void } = {}
+    const pictures = join(
+      othrysHome(),
+      'screenshots',
+    )
+    mkdirSync(
+      pictures,
+      { recursive: true },
+    )
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      recordVideo: { dir: pictures },
       beforeLoad: ({ page }) => browserNotifications({
         page,
         port: othrys.port(),
@@ -1675,6 +1684,42 @@ test(
       'notificationTest',
     ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
     expect(await toggle.getAttribute('aria-checked')).toBe('false')
+
+    for (const theme of [
+      'light',
+      'dark',
+    ]) {
+      editSettings({
+        change: ({ document }) => {
+          document.global.theme = theme
+        },
+      })
+      await until({
+        what: `the removal result in ${theme} theme`,
+        check: async () => await page.locator('html').getAttribute('data-theme') === theme,
+      })
+
+      for (const width of [
+        390,
+        1440,
+      ]) {
+        await page.setViewportSize({
+          width,
+          height: 900,
+        })
+        await nextFrames({
+          page,
+          count: 2,
+        })
+        await page.screenshot({
+          path: join(
+            pictures,
+            `notifications-removal-confirmed-${width}-${theme}.png`,
+          ),
+        })
+      }
+    }
+
     await page.getByRole('alert').waitFor({ state: 'hidden' })
     expect(await page.evaluate(() => (Reflect.get(
       window,
