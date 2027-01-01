@@ -14,7 +14,7 @@ import { othrysHome } from '#store/storage.ts'
 import { changeNotifications, readNotifications } from '#notifications/files.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
-import { openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { browserNotifications } from '../setup/browser/notifications.ts'
 import { workerTimers } from '../setup/clock.ts'
 import { androidNotifications } from '../setup/browser/android-notifications.ts'
@@ -1630,6 +1630,10 @@ test(
         window,
         'notificationTest',
       ) as { statusRead(): boolean }).statusRead()),
+    })
+    await nextFrames({
+      page,
+      count: 2,
     })
     expect(notificationPage()?.devices).toContain(id)
     expect(await page.getByRole('alert').isVisible()).toBe(true)

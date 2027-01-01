@@ -227,13 +227,23 @@ export async function browserNotifications({
       let statusRead = false
       let removedStatusRead = false
       let removedDevice = ''
+      let removalArmed = false
       let projectedRemoval = false
+      let watchGeneration = 0
       let holdDeviceChanges = delayDeviceChanges
       const deviceChanges: (() => void)[] = []
 
       if (delayDeviceChanges) {
         const DEVICE_CHANNEL = 'othrys:notification-device'
+        const HOME_FRAMES = new Set([
+          'home.snapshot',
+          'home.delta',
+          'home.ready',
+        ])
         const channels = new Set<DeviceChannel>()
+        const heldFrames: (() => void)[] = []
+        const redelivered = new WeakSet<Event>()
+        let completionCaptured = false
 
         class DeviceChannel extends BroadcastChannel {
           closed = false
@@ -257,6 +267,11 @@ export async function browserNotifications({
 
             const data = structuredClone(value)
             const recipientsAtSend = [...channels].filter(channel => channel !== this)
+
+            if (removalArmed) {
+              completionCaptured = true
+              queueMicrotask(() => heldFrames.splice(0).forEach(deliver => deliver()))
+            }
 
             deviceChanges.push(() => {
               for (const channel of recipientsAtSend) {
@@ -287,11 +302,26 @@ export async function browserNotifications({
               url,
               protocols,
             )
+            // Registered first, so it can keep a home frame from the page until the completion has captured its recipients.
             this.addEventListener(
               'message',
               event => {
                 const frame = JSON.parse(String(event.data))
                 let devices: unknown
+
+                if (!redelivered.has(event) && removalArmed && !completionCaptured && HOME_FRAMES.has(frame.type)) {
+                  event.stopImmediatePropagation()
+                  heldFrames.push(() => {
+                    const again = new MessageEvent(
+                      'message',
+                      { data: event.data },
+                    )
+                    redelivered.add(again)
+                    this.dispatchEvent(again)
+                  })
+
+                  return
+                }
 
                 if (frame.type === 'home.snapshot') {
                   devices = frame.home?.notifications?.devices
@@ -400,8 +430,12 @@ export async function browserNotifications({
         pushManager: {
           getSubscription: async () => {
             const afterRemoval = projectedRemoval
+            const generation = watchGeneration
             const subscription = subscriptionOf(await push())
-            statusRead = true
+
+            if (generation > 0 && generation === watchGeneration) {
+              statusRead = true
+            }
 
             if (afterRemoval) {
               removedStatusRead = true
@@ -497,8 +531,10 @@ export async function browserNotifications({
           },
           watchRemoval: ({ id }: { id: string }) => {
             removedDevice = id
+            removalArmed = true
           },
           watchStatusRead: () => {
+            watchGeneration += 1
             statusRead = false
           },
           statusRead: () => statusRead,
