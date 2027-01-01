@@ -75,7 +75,7 @@ const WINDOW_BUTTONS: Record<string, string> = {
   AXFullScreenButton: FULL_SCREEN,
   AXMinimizeButton: 'Minimize window',
 }
-const WINDOW_BUTTON_NAMES = Object.values(WINDOW_BUTTONS)
+export const WINDOW_BUTTON_NAMES = Object.values(WINDOW_BUTTONS)
 const NAMELESS_BUTTONS = /^ - \[\d+\] AXButton(?: \[.*)?(?:\n - \[\d+\] AXButton(?: \[.*)?)*$/gm
 
 export const isWindowButton = ({ label = '' }: { label?: string }) => WINDOW_BUTTON_NAMES.includes(label)

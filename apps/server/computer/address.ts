@@ -1,5 +1,5 @@
 import { isAddressField } from './never-open.ts'
-import { rowOf, type Row, type Step } from './steps.ts'
+import { readSteps, rowOf, type Row, type Step } from './steps.ts'
 
 const STOPPED_FOR_WINDOW = /^Stopped before action (\d+): window changed/m
 const LOCAL_ADDRESS = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:[/?#]\S*)?$/i
@@ -43,6 +43,45 @@ const isInAddress = ({
     step: last,
     rows,
   })
+}
+
+// KEEP: A click swaps Safari's address field for another one while a page is open, and the driver then stops before the text. Typing reaches the field without a click, in every browser tried.
+export function withoutClickOnAddress({
+  args,
+  rows,
+}: {
+  args: Record<string, unknown>
+  rows: Row[]
+}): Record<string, unknown> {
+  const { actions } = args
+  const steps = readSteps({ actions })
+
+  if (!steps || !Array.isArray(actions)) {
+    return args
+  }
+
+  const typesThereNext = steps.map((
+    { kind },
+    index,
+  ) => {
+    const next = steps[index + 1]
+
+    return kind === 'click' && next?.kind === 'type' && [
+      steps[index]!,
+      next,
+    ].every(step => isOnAddress({
+      step,
+      rows,
+    }))
+  })
+
+  return {
+    ...args,
+    actions: actions.filter((
+      _action,
+      index,
+    ) => !typesThereNext[index]),
+  }
 }
 
 // KEEP: Safari sometimes searches for an address on this computer instead of opening it, unless it is written out.

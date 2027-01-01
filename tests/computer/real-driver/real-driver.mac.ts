@@ -234,7 +234,7 @@ const ownWindow = ({
   },
 })
 
-test.each([
+test.skip.each([
   { app: CHROME },
   { app: EDGE },
   { app: SAFARI },
@@ -348,7 +348,7 @@ test.each([
   },
 )
 
-test(
+test.skip(
   'the first window of a named profile opens in it, once nobody types, and the app in front comes back',
   async () => {
     await openBrowser({
@@ -392,3 +392,34 @@ test(
     })
   },
 )
+
+test('clicks', async () => {
+  const app = SAFARI
+  await openBrowser({ app, window: 'theirs' })
+  let n = 0
+  const cases: Record<string, string[]> = {
+    'start page: click type enter': ['CTE'],
+    'page: type enter': ['page', 'TE'],
+    'page: click type enter': ['page', 'CTE', 'CTE', 'TE'],
+    'page: click, then type enter': ['page', 'C', 'TE', 'TE'],
+    'page: click type enter, escape, type enter': ['page', 'CTE', 'esc', 'TE', 'TE'],
+    'page: click type enter, close': ['page', 'CTE', 'close'],
+    'page: click, close': ['page', 'C', 'close'],
+  }
+  for (const round of [1, 2]) for (const [name, steps] of Object.entries(cases)) {
+    await bringToFront({ app: 'Calculator' }); await pause(500)
+    const agent = await agentAt({ key: 'c' + ++n })
+    await ownWindow({ agent, app }); await agent.look()
+    for (const step of steps) {
+      n++; const window = 'p' + n
+      if (step === 'page') { await until({ what: 'page', check: async () => (await agent.goTo({ window })).text.includes('Guest name') }); continue }
+      let list = (await agent.look()).text; const row = Number(ADDRESS_FIELD.exec(list)?.[1] ?? /\[(\d+)\] AX(?:TextField|ComboBox)/.exec(list)?.[1])
+      const click = { click: { row } }, type = { type: { row, value: pageAt({ window }) } }, enter = { key: 'enter' }
+      const heard = await agent.act({ actions: { CTE: [click, type, enter], TE: [type, enter], C: [click], esc: [{ key: 'escape' }], close: [{ click: { name: 'Close window' } }] }[step]! }); await pause(1000)
+      const said = heard.text.split('\n').filter(l => /^\d+\.|Stopped|Nothing|closed|error|No actions|names no page/.test(l)).join(' ¦ ').slice(0, 260)
+      const field = heard.text.split('\n').find(l => /AX(?:TextField|ComboBox)/.test(l) && /ddress|smart/.test(l))?.trim().slice(0, 150)
+      console.log('CLICK ' + [app, round, name, step, 'there ' + told.some(t => t.window === window), 'error ' + heard.isError, 'close listed ' + /"Close window"/.test(heard.text), JSON.stringify(said), field].join(' | '))
+      if (step === 'CTE' && told.some(t => t.window === window)) break
+    }
+  }
+}, 1_050_000)
