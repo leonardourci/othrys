@@ -3586,3 +3586,43 @@ test.each([
     })
   },
 )
+
+test(
+  'a failed Codex turn gives Titan the provider reason in its stopped wake',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'model-refused',
+    })
+    const { id } = await titan.task({ key: 'model-refused' })
+    const reason = 'The gpt-6.1-sol model is not supported when using Codex with a ChatGPT account.'
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for model-refused'),
+      codexTurnError: reason,
+      codexErrorInfo: 'model_not_found',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        id,
+        '--harness',
+        'codex',
+      ],
+    })
+    await until({
+      what: 'Codex to finish the failed turn',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.stopCause === 'failed',
+    })
+    stallClockOffsetMs = MINUTE
+    await until({
+      what: 'Titan to receive the stopped wake with the provider reason',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${id}) stopped:`) && text.includes(reason)),
+    })
+  },
+)

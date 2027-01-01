@@ -484,14 +484,17 @@ export function createStallChecks({
       return []
     }
 
+    const stopped = latest
+      ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
+      : 'the worker stopped without writing to its worker.log'
+    const reason = card.stopCause === 'failed' ? card.turnError : undefined
+
     return [
       {
         id: `stopped:${card.id}:${seen}`,
         card: card.id,
         kind: 'stopped',
-        detail: latest
-          ? `the worker stopped after "${latest.code}: ${latest.text}" without a done, needs-you, blocked or waiting line`
-          : 'the worker stopped without writing to its worker.log',
+        detail: reason ? `${stopped}. The turn failed: ${reason}` : stopped,
       },
     ]
   }

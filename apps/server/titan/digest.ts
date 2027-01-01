@@ -176,6 +176,7 @@ export function taskStateLines({
       }).map(c => c.id)
         .join(', ') || 'none'}`,
     ] : []),
+    ...(card.turnError && card.stopCause === 'failed' ? [`turn failed: ${card.turnError}`] : []),
     ...(card.outcome ? [outcomeLine({ outcome: card.outcome })] : []),
     ...(card.pause ? [`paused: ${card.pause.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
