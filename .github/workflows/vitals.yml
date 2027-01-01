@@ -44,7 +44,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - name: Fill the machine with real jobs that wait for each other
+      - name: Keep concurrent requests in queue order
         run: cargo test --locked --test when -- --ignored --test-threads 1
       - name: Share it with another computer on a pretended Tailscale
         if: runner.os == 'Linux'
