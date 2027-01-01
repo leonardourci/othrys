@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { leavesAddress, opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
 import { barQuery, bookmarksBar, mayHoldBar, paintedOver, withoutBar } from './bookmarks.ts'
 import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
@@ -88,7 +88,6 @@ interface Use {
     window: number
     page?: Row
   }
-  typedAddressWindow?: number
   addressBelowLongPage?: Row
   rowsFromWindow: Row[]
   whole: boolean
@@ -1361,7 +1360,7 @@ export function createComputerService({
     return latest
   }
 
-  // KEEP: What is typed there is added to what the agent left, while a call of its own empties the field in every browser tried.
+  // KEEP: Edge adds what is typed to the address of the open page, and every browser adds it to a text the agent left. A call of its own empties the field in every browser tried.
   // The driver knows only the rows of its last look, so the field below a long page needs one of its own.
   const inFrontOfAddress = async ({
     use,
@@ -1403,7 +1402,7 @@ export function createComputerService({
       row: addressField({ rows })?.row,
     }
 
-    if (at && use.typedAddressWindow === use.window) {
+    if (at && addressField({ rows })?.value) {
       await askForItsWindow({
         link,
         args: {
@@ -1960,8 +1959,7 @@ export function createComputerService({
     })
 
     const send = async () => {
-      const hasTypedAddress = use.typedAddressWindow === use.window
-      const needsOwnLook = use.addressBelowLongPage !== undefined || hasTypedAddress
+      const needsOwnLook = use.addressBelowLongPage ?? addressField({ rows })?.value
       const typesAddress = needsOwnLook && typesOnlyAddress({
         steps,
         rows,
@@ -2110,14 +2108,6 @@ export function createComputerService({
     ]
     use.wholeTerminal = undefined
     use.pageName = query ? use.pageName : pageIn(use)
-
-    if (steps.length) {
-      const isLeft = leavesAddress({
-        ...typed,
-        isError: result.isError,
-      })
-      use.typedAddressWindow = isLeft ? use.window : undefined
-    }
 
     use.query = query
     use.whole = !query && args.image_only !== true && !text.includes(CUT_LIST)

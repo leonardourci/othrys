@@ -2520,7 +2520,7 @@ test(
 )
 
 test(
-  'an address takes the place of what was typed before, past the list of suggestions, and the page that comes is shown',
+  'an address takes the place of the one before and of what was typed, past the list of suggestions, and the page that comes is shown',
   async () => {
     const { computer } = await start({ key: 'address' })
     const address = 'Address and search bar'
@@ -2551,6 +2551,12 @@ test(
       type: {
         row,
         value,
+      },
+    })
+    const emptied = ({ row }: { row: number }) => ({
+      set: {
+        row,
+        value: '',
       },
     })
     const enter = { key: 'enter' }
@@ -2595,6 +2601,7 @@ test(
         enter,
       ],
     })).resolves.toEqual([
+      emptied({ row: 5 }),
       typedAt({
         row: 5,
         value: 'news.example',
@@ -2620,12 +2627,7 @@ test(
         enter,
       ],
     })).resolves.toEqual([
-      {
-        set: {
-          row: 5,
-          value: '',
-        },
-      },
+      emptied({ row: 5 }),
       { click: { row: 7 } },
       typedAt({
         row: 7,
@@ -2641,6 +2643,7 @@ test(
         enter,
       ],
     })).resolves.toEqual([
+      emptied({ row: 7 }),
       typedAt({
         row: 7,
         value: 'news.example',
