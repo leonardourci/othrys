@@ -2629,7 +2629,6 @@ test(
       ],
     })).resolves.toEqual([
       emptied({ row: 5 }),
-      { click: { row: 7 } },
       typedAt({
         row: 7,
         value: 'shop.example',
@@ -2651,6 +2650,46 @@ test(
       }),
       enter,
     ])
+  },
+)
+
+test(
+  'an address is typed though the agent presses the field first and that press swaps it',
+  async () => {
+    const { computer } = await start({ key: 'pressed-address' })
+    const address = 'Address and search bar'
+    await computer.look()
+    driver.write({
+      name: 'swaps',
+      text: address,
+    })
+
+    for (const target of [
+      { name: address },
+      { row: 5 },
+    ]) {
+      const heard = await computer.act({
+        actions: [
+          { click: target },
+          {
+            type: {
+              ...target,
+              value: 'news.example',
+            },
+          },
+          { key: 'enter' },
+        ],
+      })
+      expect(heard).toMatchObject({ isError: false })
+      expect(driver.steps().slice(-2)
+        .map(({ kind }) => kind)).toEqual([
+        'type',
+        'key',
+      ])
+    }
+
+    await computer.act({ actions: [{ click: { name: address } }] })
+    expect(driver.steps().at(-1)?.kind).toBe('click')
   },
 )
 

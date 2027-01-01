@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withoutClickOnAddress, withScheme } from './address.ts'
 import { barQuery, bookmarksBar, mayHoldBar, paintedOver, withoutBar } from './bookmarks.ts'
 import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
@@ -2333,7 +2333,10 @@ export function createComputerService({
     use.isCovered = false
     const result = await callComputer({
       use,
-      args,
+      args: withoutClickOnAddress({
+        args,
+        rows: use.rows,
+      }),
     })
 
     return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {

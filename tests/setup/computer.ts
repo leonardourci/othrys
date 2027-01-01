@@ -137,6 +137,7 @@ export function fakeDriver() {
         'fades',
         'fading',
         'profiles',
+        'swaps',
         'menu',
         'hides',
         'asked',
