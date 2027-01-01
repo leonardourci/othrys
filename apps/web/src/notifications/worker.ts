@@ -57,10 +57,6 @@ async function showNotice({
 
 // KEEP: Listing notices makes Chrome forget one it is still putting on the screen; pressing that notice then does nothing.
 async function shownNotices() {
-  while (showing.size > 0) {
-    await Promise.allSettled(showing)
-  }
-
   return worker.registration.getNotifications()
 }
 
@@ -303,10 +299,6 @@ async function openNotice({ url }: { url: string }) {
       })) {
         return
       }
-    }
-
-    if (windows.length > 0) {
-      return
     }
   } finally {
     clearTimeout(timer)
