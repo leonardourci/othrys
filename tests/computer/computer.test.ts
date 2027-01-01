@@ -2654,6 +2654,7 @@ test(
 )
 
 test(
+<<<<<<< HEAD
   'an address is typed though the agent presses the field first and that press swaps it',
   async () => {
     const { computer } = await start({ key: 'pressed-address' })
@@ -2690,6 +2691,39 @@ test(
 
     await computer.act({ actions: [{ click: { name: address } }] })
     expect(driver.steps().at(-1)?.kind).toBe('click')
+=======
+  'an agent can close its window while the address is empty, also when the list ends before the buttons',
+  async () => {
+    const { computer } = await start({ key: 'close-empty' })
+    await computer.tool({
+      name: 'apps',
+      args: { select: 1369 },
+    })
+    const opened = await computer.tool({
+      name: 'window',
+      args: { new: true },
+    })
+    const own = /Window (\d+)/.exec(opened.text)?.[1]
+    driver.write({
+      name: `window-${own}`,
+      text: [
+        `Current view 0 · window ${own}`,
+        '- [0] AXWindow "Start Page"',
+        '- [1] AXTextField "Address and search bar"',
+        '- [2] AXLink "Favourite of the owner"',
+        'Partial accessibility context. Use query to find omitted controls by text.',
+        ' - [3] AXButton',
+        ' - [4] AXButton [help="this button also has an action to zoom the window"]',
+        ' - [5] AXButton',
+      ].join('\n'),
+    })
+    const seen = await computer.tool({ name: 'computer' })
+    expect(seen.text).toContain('names no page yet')
+    expect(seen.text).toContain('[3] AXButton "Close window"')
+    expect(seen.text).not.toContain('Favourite')
+    driver.write({ name: 'closes' })
+    await expect(computer.act({ actions: [{ click: { name: 'Close window' } }] })).resolves.toMatchObject({ text: expect.stringContaining('Your window is closed') })
+>>>>>>> 874d21826 (fix(computer): offer the window's buttons when a start page ends the list before them)
   },
 )
 
