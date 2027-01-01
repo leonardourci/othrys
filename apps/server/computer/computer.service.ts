@@ -6,7 +6,7 @@ import type { SettingsDocument } from '#settings/file.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { OTHRYS_ACTOR, PAGE_ACTOR } from '#titan/actors.ts'
-import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withScheme } from './address.ts'
+import { opensAddress, pageIn, pageRowIn, stoppedInAddress, typesOnlyAddress, withoutClickOnAddress, withScheme } from './address.ts'
 import { barQuery, bookmarksBar, mayHoldBar, paintedOver, withoutBar } from './bookmarks.ts'
 import { isSeen, screensNow, spotBehindCorner } from './covered.ts'
 import { connectDriver, DriverRefused, LinkClosed, type DriverLink, type ToolResult } from './driver-link.ts'
@@ -22,7 +22,7 @@ import { decisionFor, isOver, keepDecision } from './decisions.ts'
 import { callFor, type OwnerInput } from './owner-input.ts'
 import { ownerSaid, pressId, reachOf } from './owner-said.ts'
 import { checkSteps, type OnePress, type Refusal } from './rules.ts'
-import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowOf, rowTextAsDriverWritesIt, usesCaret, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
+import { byRow, confirmedByWindow, isWindowButton, namesControl, readRows, readSteps, rowOf, rowTextAsDriverWritesIt, usesCaret, WINDOW_BUTTON_NAMES, windowButtonNames, windowInFront, withWindowButtons, type Element, type Row, type Step } from './steps.ts'
 import { CUT_LIST, ofItsWindow } from './passed-on.ts'
 import { readTerminal } from './terminal.ts'
 import { answer, refused, TOLD } from './told.ts'
@@ -1650,16 +1650,15 @@ export function createComputerService({
       .find(text => addressField({ rows: readRows({ text }) }))
   }
 
-  const namelessWindowButtonsFor = async ({
+  const windowButtonsMissingFrom = async ({
     use,
-    query,
+    names,
     result,
   }: {
     use: Use
-    query: string
+    names: string[]
     result: ToolResult
   }): Promise<string[]> => {
-    const names = windowButtonNames({ query })
     const window = windowOf({ result })
 
     if (!names.length || window === undefined) {
@@ -2098,9 +2097,9 @@ export function createComputerService({
       isPart: query !== undefined || args.image_only === true,
     })
 
-    const windowButtons = typeof args.query === 'string' ? await namelessWindowButtonsFor({
+    const windowButtons = typeof args.query === 'string' ? await windowButtonsMissingFrom({
       use,
-      query: args.query,
+      names: windowButtonNames({ query: args.query }),
       result,
     }) : []
 
@@ -2162,9 +2161,24 @@ export function createComputerService({
     }
 
     if (use.closed === TOLD.emptyAddress) {
+      // KEEP: They come last, so a start page full of favourites cuts them off.
+      const cutOff = await windowButtonsMissingFrom({
+        use,
+        names: WINDOW_BUTTON_NAMES,
+        result,
+      })
+      use.rows = [
+        ...use.rows.filter(row => !use.rowsFromWindow.includes(row) || !isWindowButton(row)),
+        ...readRows({ text: cutOff.join('\n') }),
+      ]
+
       return onlyItsAddress({
         use,
-        text: `${text}\n${address}`,
+        text: [
+          text,
+          address,
+          ...cutOff,
+        ].join('\n'),
         isError: result.isError === true,
       })
     }
@@ -2333,7 +2347,10 @@ export function createComputerService({
     use.isCovered = false
     const result = await callComputer({
       use,
-      args,
+      args: withoutClickOnAddress({
+        args,
+        rows: use.rows,
+      }),
     })
 
     return use.isCovered && !textOf({ result }).includes(TOLD.windowHidden) ? {
