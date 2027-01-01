@@ -338,8 +338,11 @@ const testNoticeResults = async ({
 }) => {
   const outbound: { result: 'accepted' | 'offline' | 'failed' } = { result: 'accepted' }
   const upstream = await vi.importActual<typeof import('web-push')>('web-push')
-  push.send.mockImplementation(async (...call) => {
-    const payload = call[1]
+  // eslint-disable-next-line othrys/object-params -- web-push owns this callback's positional arguments.
+  push.send.mockImplementation(async (
+    _subscription,
+    payload,
+  ) => {
     const notification = JSON.parse(String(payload)).notification
     const thisTest = notification.data.target.id === TITAN_CARD
       && new URL(notification.navigate).pathname === `/titan/${titan.id}/`
