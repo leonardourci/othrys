@@ -1703,6 +1703,7 @@ test(
       vi.unstubAllEnvs()
     })
     let clockFails = false
+    let unansweredClockReads = new Set<string>()
     const noon = new Date(
       2030,
       5,
@@ -1746,17 +1747,30 @@ test(
           /\/ws(\?|$)/,
           socket => {
             const server = socket.connectToServer()
+            const unanswered = new Set<string>()
+            unansweredClockReads = unanswered
+            server.onMessage(message => {
+              unanswered.delete(JSON.parse(String(message)).id)
+              socket.send(message)
+            })
             socket.onMessage(message => {
               const request = JSON.parse(String(message))
+              const readsClock = request.name === 'hypnos' && request.args?.includes('--clock')
 
-              if (clockFails && request.name === 'hypnos' && request.args?.includes('--clock')) {
+              if (readsClock && clockFails) {
                 server.send(JSON.stringify({
                   ...request,
                   args: ['--invalid-clock-read'],
                 }))
-              } else {
-                server.send(message)
+
+                return
               }
+
+              if (readsClock) {
+                unanswered.add(request.id)
+              }
+
+              server.send(message)
             })
           },
         )
@@ -1833,8 +1847,13 @@ test(
       what: 'the sky to catch up on return',
       check: async () => await body.getAttribute('style') !== first,
     })
-    const synced = await body.getAttribute('style')
     clockFails = true
+    // A page that heard nothing since the jump reconnects on return, and its clock read can follow the change seen above.
+    await until({
+      what: 'the clock reads already sent to be answered',
+      check: () => unansweredClockReads.size === 0,
+    })
+    const synced = await body.getAttribute('style')
     serverClock.set({ at: new Date(Date.parse(noon) - 12 * 60 * 60_000).toISOString() })
     await page.clock.fastForward(60_000)
     await until({
