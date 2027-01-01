@@ -1756,7 +1756,7 @@ export function createComputerService({
     }) ? 'moved' : 'covered'
   }
 
-  // KEEP: The driver refuses steps when the window moved since the look they belong to. So Othrys looks again itself, and they go on only while every control they name is still the same.
+  // KEEP: The driver refuses steps when the window moved since the look they belong to. So Othrys looks again itself, and they go on only while every control they name is still the same. A point in the picture names none, and what is there now nobody has seen, so it never goes on.
   const viewAfterMove = async ({
     use,
     link,
@@ -1772,13 +1772,13 @@ export function createComputerService({
       args: { query: use.query },
     })
     const rows = await rowsStillThere({ use })
-    const isSame = steps.every(step => {
+    const isSame = steps.every(({ target }) => {
       const row = rowOf({
-        target: step.target,
+        target,
         rows,
       })
 
-      return !namesControl(step) || row !== undefined && !row.doubtful
+      return target === undefined || row !== undefined && !row.doubtful
     })
 
     return page && isSame ? viewOf({ result: page }) : undefined

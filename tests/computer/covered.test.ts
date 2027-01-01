@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { agentsAtWork, fakeDriver, type askComputer } from '../setup/computer.ts'
-import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const SCREEN = {
   x: 0,
@@ -192,6 +192,57 @@ test(
     expect(heard).toMatchObject({
       isError: true,
       text: expect.stringContaining('Amount'),
+    })
+    expect(moves()).toHaveLength(1)
+    expect(driver.steps()).toEqual([])
+  },
+)
+
+test(
+  'a press on a point is not sent after such a move, though the owner allowed it',
+  async () => {
+    const press = {
+      click: {
+        point: [
+          10,
+          10,
+        ],
+      },
+    }
+    await openOwn()
+    await look()
+    const { text } = await computer.act({ actions: [press] })
+    await titan.owner({
+      args: [
+        'reply',
+        'covered',
+        '--text',
+        'Yes, press that point in the window',
+      ],
+    })
+    await until({
+      what: 'the owner\'s words to count',
+      check: async () => {
+        const said = await computer.tool({
+          name: 'owner_said',
+          args: {
+            press: /“(.+?)”/.exec(text)?.[1],
+            quote: 'Yes, press that point in the window',
+          },
+        })
+
+        return said.isError === false
+      },
+    })
+    driver.windows({
+      windows: [
+        OWN,
+        COVER,
+      ],
+    })
+    await expect(computer.act({ actions: [press] })).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining('Nothing was sent'),
     })
     expect(moves()).toHaveLength(1)
     expect(driver.steps()).toEqual([])
