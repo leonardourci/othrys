@@ -31,6 +31,11 @@ export const REPORT_OPTIONS: Options = {
 
 const LINE_BREAKS = /\s*[\r\n]+\s*/g
 
+const joinLines = ({ text }: { text: string }) => text.trim().replace(
+  LINE_BREAKS,
+  ' ',
+)
+
 const USAGE: Record<string, string> = {
   status: `othrys task status <${STATES.join('|')}> "<text>" --about <kind> [--until <ISO time|minutes>]`,
   note: 'othrys task note "<text>" --about <kind>',
@@ -146,11 +151,7 @@ function reportLine({
     })
   }
 
-  // worker.log holds one report per line.
-  return `${code}: ${lineText}`.replace(
-    LINE_BREAKS,
-    ' ',
-  )
+  return joinLines({ text: `${code}: ${lineText}` })
 }
 
 export function reportCommand({

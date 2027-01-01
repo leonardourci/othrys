@@ -167,19 +167,23 @@ export async function restoreCheckout({
   }
 }
 
-// The pool gives the folder of a removed copy to the next task, while the old task keeps its session.
-function gaveFolderBack({
+function usesFolderOfRemovedCopy({
   state,
   session,
 }: {
   state: TitanState
   session: AgentSession
 }): boolean {
-  const copy = state.cards[session.taskId!]?.copy
+  const cwd = session.agent.cwd
+  const copy = session.taskId ? state.cards[session.taskId]?.copy : undefined
 
-  return copy?.state === 'removed' && within({
+  if (!cwd || copy?.state !== 'removed') {
+    return false
+  }
+
+  return within({
     root: copy.path,
-    path: session.agent.cwd!,
+    path: cwd,
   })
 }
 
@@ -196,9 +200,9 @@ export const otherWorkers = ({
 
   return Object.values(current.sessions ?? {})
     .filter(s => (id !== titanId || s.id !== session.id) && s.taskId && s.agent.cwd && s.activity !== 'ended')
-    .filter(session => !gaveFolderBack({
+    .filter(other => !usesFolderOfRemovedCopy({
       state: current,
-      session,
+      session: other,
     }))
 })
 
