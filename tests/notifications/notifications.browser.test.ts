@@ -1566,6 +1566,10 @@ test(
   'Off survives an unconfirmed server removal and cleanup retries without enrolling again',
   async () => {
     const titan = await othrys.titan()
+    const enrollment: {
+      id?: string
+      release?(): void
+    } = {}
     const removal: { release?(): void } = {}
     const pictures = join(
       othrysHome(),
@@ -1583,6 +1587,7 @@ test(
         page,
         port: othrys.port(),
         loseRemove: true,
+        holdEnroll: enrollment,
         holdRemove: removal,
         delayDeviceChanges: true,
       }),
@@ -1594,13 +1599,48 @@ test(
     )
     await toggle.click()
     await until({
+      what: 'enrollment held before confirmation',
+      check: () => Boolean(enrollment.release),
+    })
+    const id = enrollment.id!
+    await page.evaluate(
+      ({ id }) => {
+        const browser = Reflect.get(
+          window,
+          'notificationTest',
+        ) as {
+          holdDeviceChanges(): void
+          watchDevice({
+            id,
+            present,
+          }: {
+            id: string
+            present: boolean
+          }): void
+        }
+        browser.holdDeviceChanges()
+        browser.watchDevice({
+          id,
+          present: true,
+        })
+      },
+      { id },
+    )
+    enrollment.release!()
+    await until({
       what: 'device enabled',
       check: async () => await page.getByRole(
         'button',
         { name: 'Send a test notice' },
       ).isEnabled(),
     })
-    const id = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    await until({
+      what: 'the page refreshed after confirmed enrollment',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceStatusRead(): boolean }).deviceStatusRead()),
+    })
     await until({
       what: 'enrollment completion ready',
       check: () => page.evaluate(() => (Reflect.get(
@@ -1608,10 +1648,6 @@ test(
         'notificationTest',
       ) as { deviceChangePending(): boolean }).deviceChangePending()),
     })
-    await page.evaluate(() => (Reflect.get(
-      window,
-      'notificationTest',
-    ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
     await toggle.click()
     await page.getByRole('alert').filter({ hasText: 'could not be confirmed' })
       .waitFor()
@@ -1621,6 +1657,16 @@ test(
       window,
       'notificationTest',
     ) as { subscribed(): Promise<boolean> }).subscribed())).toBe(false)
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(notificationPage()?.devices).toContain(id)
+    expect(await page.getByRole('alert').isVisible()).toBe(true)
     await page.evaluate(() => dispatchEvent(new Event('focus')))
     await until({
       what: 'cleanup retry held before server confirmation',
@@ -1653,10 +1699,19 @@ test(
           'notificationTest',
         ) as {
           holdDeviceChanges(): void
-          watchRemoval({ id }: { id: string }): void
+          watchDevice({
+            id,
+            present,
+          }: {
+            id: string
+            present: boolean
+          }): void
         }
         browser.holdDeviceChanges()
-        browser.watchRemoval({ id })
+        browser.watchDevice({
+          id,
+          present: false,
+        })
       },
       { id },
     )
@@ -1670,7 +1725,7 @@ test(
       check: () => page.evaluate(() => (Reflect.get(
         window,
         'notificationTest',
-      ) as { removedStatusRead(): boolean }).removedStatusRead()),
+      ) as { deviceStatusRead(): boolean }).deviceStatusRead()),
     })
     await until({
       what: 'cleanup completion ready after the page refresh',

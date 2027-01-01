@@ -43,7 +43,10 @@ export async function browserNotifications({
     id?: string
     release?(): void
   }
-  holdEnroll?: { release?(): void }
+  holdEnroll?: {
+    id?: string
+    release?(): void
+  }
   holdRemove?: { release?(): void }
   delayDeviceChanges?: boolean
 }) {
@@ -88,6 +91,7 @@ export async function browserNotifications({
         }
 
         if (holdEnroll && request.name === 'notifications' && request.args?.[0] === 'enroll') {
+          holdEnroll.id = JSON.parse(request.args[1]).id
           holdEnroll.release = () => socket.send(message)
           holdEnroll = undefined
 
@@ -225,10 +229,11 @@ export async function browserNotifications({
       let unsubscribePending = false
       let letUnsubscribe = () => {}
       let statusRead = false
-      let removedStatusRead = false
-      let removedDevice = ''
-      let removalArmed = false
-      let projectedRemoval = false
+      let deviceStatusRead = false
+      let watchedDevice = ''
+      let wantedPresence = false
+      let projectedDevice = false
+      let holdHomeFrames = false
       let watchGeneration = 0
       let holdDeviceChanges = delayDeviceChanges
       const deviceChanges: (() => void)[] = []
@@ -242,8 +247,6 @@ export async function browserNotifications({
         ])
         const channels = new Set<DeviceChannel>()
         const heldFrames: (() => void)[] = []
-        const redelivered = new WeakSet<Event>()
-        let completionCaptured = false
 
         class DeviceChannel extends BroadcastChannel {
           closed = false
@@ -268,8 +271,8 @@ export async function browserNotifications({
             const data = structuredClone(value)
             const recipientsAtSend = [...channels].filter(channel => channel !== this)
 
-            if (removalArmed) {
-              completionCaptured = true
+            if (holdHomeFrames) {
+              holdHomeFrames = false
               queueMicrotask(() => heldFrames.splice(0).forEach(deliver => deliver()))
             }
 
@@ -306,9 +309,8 @@ export async function browserNotifications({
               'message',
               event => {
                 const frame = JSON.parse(String(event.data))
-                const waitsForCompletion = removalArmed && !completionCaptured
                 const isHomeFrame = HOME_FRAMES.has(frame.type)
-                const holdsFrame = waitsForCompletion && isHomeFrame && !redelivered.has(event)
+                const holdsFrame = holdHomeFrames && isHomeFrame
                 let devices: unknown
 
                 if (holdsFrame) {
@@ -318,7 +320,6 @@ export async function browserNotifications({
                       'message',
                       { data: event.data },
                     )
-                    redelivered.add(again)
                     this.dispatchEvent(again)
                   })
 
@@ -333,8 +334,8 @@ export async function browserNotifications({
                   devices = notificationSet?.devices ?? notificationPatch?.set?.devices
                 }
 
-                if (removedDevice && Array.isArray(devices)) {
-                  projectedRemoval = !devices.includes(removedDevice)
+                if (watchedDevice && Array.isArray(devices)) {
+                  projectedDevice = devices.includes(watchedDevice) === wantedPresence
                 }
               },
             )
@@ -431,16 +432,16 @@ export async function browserNotifications({
         },
         pushManager: {
           getSubscription: async () => {
-            const afterRemoval = projectedRemoval
+            const afterProjection = projectedDevice
             const generation = watchGeneration
             const subscription = subscriptionOf(await push())
 
             if (generation > 0 && generation === watchGeneration) {
               statusRead = true
-            }
 
-            if (afterRemoval) {
-              removedStatusRead = true
+              if (afterProjection) {
+                deviceStatusRead = true
+              }
             }
 
             return subscription
@@ -525,22 +526,32 @@ export async function browserNotifications({
           },
           holdDeviceChanges: () => {
             holdDeviceChanges = true
+            holdHomeFrames = true
           },
           deviceChangePending: () => deviceChanges.length > 0,
           releaseDeviceChanges: () => {
             holdDeviceChanges = false
             deviceChanges.splice(0).forEach(deliver => deliver())
           },
-          watchRemoval: ({ id }: { id: string }) => {
-            removedDevice = id
-            removalArmed = true
+          watchDevice: ({
+            id,
+            present,
+          }: {
+            id: string
+            present: boolean
+          }) => {
+            watchedDevice = id
+            wantedPresence = present
+            projectedDevice = false
+            deviceStatusRead = false
+            watchGeneration += 1
           },
           watchStatusRead: () => {
             watchGeneration += 1
             statusRead = false
           },
           statusRead: () => statusRead,
-          removedStatusRead: () => removedStatusRead,
+          deviceStatusRead: () => deviceStatusRead,
           shown: ({ id }: { id: string }) => {
             localStorage.setItem(
               `notification-test-shown:${id}`,
