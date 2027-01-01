@@ -824,14 +824,14 @@ test(
     await until({
       what: 'the legacy wait check and the other items to finish their reminders',
       check: () => {
-        const pending = reports({
+        const notes = reports({
           titan,
           task: task.id,
         })
 
-        return pending.some(note => note.episode === alarm && note.shown)
-          && pending.some(note => note.text.includes('Synthetic pending result') && note.deliveries === 2)
-          && pending.some(note => note.wake?.kind === 'not confirmed' && note.deliveries === 2)
+        return notes.some(note => note.episode === alarm && note.shown)
+          && notes.some(note => note.text.includes('Synthetic pending result') && note.deliveries === 2)
+          && notes.some(note => note.wake?.kind === 'not confirmed' && note.deliveries === 2)
       },
     })
     const afterReminders = heard({ titan }).length
