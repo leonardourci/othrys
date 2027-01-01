@@ -278,7 +278,7 @@ test(
     await schedules.getByRole(
       'button',
       {
-        name: 'Close Schedules',
+        name: 'Close',
         exact: true,
       },
     ).click()
@@ -702,7 +702,7 @@ test(
       await schedules.getByRole(
         'button',
         {
-          name: 'Close Schedules',
+          name: 'Close',
           exact: true,
         },
       ).click()
