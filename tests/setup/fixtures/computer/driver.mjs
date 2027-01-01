@@ -438,6 +438,7 @@ async function serveAgent() {
     }
 
     const found = []
+    const nameless = []
     let insideText = false
     const windowButtons = [
       'AXCloseButton',
@@ -461,18 +462,30 @@ async function serveAgent() {
       ] = insideText ? [] : /^\s*- \[(\d+)\] (\S+)(?: "(.*?)")?(?: = "(.*?)")?/.exec(line) ?? []
 
       if (number !== undefined) {
-        found.push({
+        const element = {
           element_index: Number(number),
           role,
-          subrole: /^ - \[\d+\] AXButton(?: \[|$)/.test(line) ? windowButtons.shift() : undefined,
           title,
           value,
-        })
+        }
+        found.push(element)
+
+        if (/^ - \[\d+\] AXButton(?: \[|$)/.test(line)) {
+          nameless.push(element)
+        }
       }
 
       if (line.split('"').length % 2 === 0) {
         insideText = !insideText
       }
+    }
+
+    // KEEP: The window's own buttons come last.
+    for (const [
+      index,
+      button,
+    ] of nameless.slice(-windowButtons.length).entries()) {
+      button.subrole = windowButtons[index]
     }
 
     const terms = typeof query === 'string' ? query.toLowerCase().split('|') : undefined
