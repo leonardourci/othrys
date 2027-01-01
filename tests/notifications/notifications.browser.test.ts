@@ -1566,6 +1566,7 @@ test(
   'Off survives an unconfirmed server removal and cleanup retries without enrolling again',
   async () => {
     const titan = await othrys.titan()
+    const removal: { release?(): void } = {}
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -1573,6 +1574,8 @@ test(
         page,
         port: othrys.port(),
         loseRemove: true,
+        holdRemove: removal,
+        delayDeviceChanges: true,
       }),
     })
     await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
@@ -1589,16 +1592,84 @@ test(
       ).isEnabled(),
     })
     const id = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    await until({
+      what: 'enrollment completion ready',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceChangePending(): boolean }).deviceChangePending()),
+    })
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
     await toggle.click()
     await page.getByRole('alert').filter({ hasText: 'could not be confirmed' })
       .waitFor()
     expect(await toggle.getAttribute('aria-checked')).toBe('false')
     expect(notificationPage()?.devices).toContain(id)
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { subscribed(): Promise<boolean> }).subscribed())).toBe(false)
     await page.evaluate(() => dispatchEvent(new Event('focus')))
+    await until({
+      what: 'cleanup retry held before server confirmation',
+      check: () => Boolean(removal.release),
+    })
+    await page.evaluate(() => {
+      (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { watchStatusRead(): void }).watchStatusRead()
+      dispatchEvent(new StorageEvent('storage'))
+    })
+    await until({
+      what: 'settings refreshed while removal is unconfirmed',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { statusRead(): boolean }).statusRead()),
+    })
+    expect(notificationPage()?.devices).toContain(id)
+    expect(await page.getByRole('alert').isVisible()).toBe(true)
+    await page.evaluate(
+      ({ id }) => {
+        const browser = Reflect.get(
+          window,
+          'notificationTest',
+        ) as {
+          holdDeviceChanges(): void
+          watchRemoval({ id }: { id: string }): void
+        }
+        browser.holdDeviceChanges()
+        browser.watchRemoval({ id })
+      },
+      { id },
+    )
+    removal.release!()
     await until({
       what: 'unconfirmed removal cleaned on return',
       check: () => !notificationPage()?.devices.includes(id),
     })
+    await until({
+      what: 'the page refreshed after receiving the confirmed removal',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { removedStatusRead(): boolean }).removedStatusRead()),
+    })
+    await until({
+      what: 'cleanup completion ready after the page refresh',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { deviceChangePending(): boolean }).deviceChangePending()),
+    })
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { releaseDeviceChanges(): void }).releaseDeviceChanges())
     expect(await toggle.getAttribute('aria-checked')).toBe('false')
     await page.getByRole('alert').waitFor({ state: 'hidden' })
     expect(await page.evaluate(() => (Reflect.get(
