@@ -1772,13 +1772,13 @@ export function createComputerService({
       args: { query: use.query },
     })
     const rows = await rowsStillThere({ use })
-    const isSame = steps.every(({ target }) => {
+    const isSame = steps.every(step => {
       const row = rowOf({
-        target,
+        target: step.target,
         rows,
       })
 
-      return target === undefined || row !== undefined && !row.doubtful
+      return !namesControl(step) || row !== undefined && !row.doubtful
     })
 
     return page && isSame ? viewOf({ result: page }) : undefined
