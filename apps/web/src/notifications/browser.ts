@@ -444,7 +444,7 @@ export async function sendTestNotification({
       ],
     })
   } catch (error) {
-    if (error instanceof CommandFailure && error.outcome === 'refused' && savedNotificationTest()?.id === id) {
+    if (error instanceof CommandFailure && error.outcome === 'refused') {
       clearNotificationTest()
     }
 

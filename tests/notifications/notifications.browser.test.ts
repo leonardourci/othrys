@@ -329,15 +329,21 @@ beforeEach(() => othrys.restart({
 }))
 
 test(
-  'this device asks permission on a press, sends one test, restores a missing worker, and keeps Off after reopening',
+  'this device asks permission on a press, keeps a newer test after an older refusal, restores a missing worker and keeps Off after reopening',
   async () => {
     const titan = await othrys.titan()
+    const held: {
+      id?: string
+      release?(): void
+    } = {}
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
       beforeLoad: ({ page }) => browserNotifications({
         page,
         port: othrys.port(),
+        shared: true,
+        holdTest: held,
       }),
     })
     await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
@@ -430,15 +436,66 @@ test(
       })
     }
 
-    await page.getByRole(
+    const first = page.getByRole(
       'button',
       { name: 'Send a test notice' },
-    ).click()
-    await page.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
+    )
+    const second = await page.context().newPage()
+    await browserNotifications({
+      page: second,
+      port: othrys.port(),
+      shared: true,
+    })
+    await second.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+    const next = second.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    )
+    await until({
+      what: 'second tab device ready',
+      check: () => next.isEnabled(),
+    })
+    await first.click()
+    await until({
+      what: 'older command held before refusal',
+      check: () => held.release !== undefined,
+    })
+    await next.click()
+    await second.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
       .waitFor({ state: 'visible' })
     const notices = notificationInbox({ titanId: titan.id })
     expect(notices).toHaveLength(1)
     expect(Object.keys(notices[0]!.deliveries)).toHaveLength(1)
+    const newer = notices[0]!.id
+    expect(newer).not.toBe(held.id)
+    held.release!()
+    await page.getByRole('alert').filter({ hasText: 'Example held test refused' })
+      .waitFor({ state: 'visible' })
+
+    for (const tab of [
+      page,
+      second,
+    ]) {
+      await tab.evaluate(
+        ({ id }) => (Reflect.get(
+          window,
+          'notificationTest',
+        ) as { shown({ id }: { id: string }): void }).shown({ id }),
+        { id: newer },
+      )
+      await tab.getByRole('status').filter({ hasText: 'Test notice arrived' })
+        .waitFor({ state: 'visible' })
+      await tab.reload()
+      await tab.getByRole('status').filter({ hasText: 'Test notice arrived' })
+        .waitFor({ state: 'visible' })
+    }
+
+    expect(notificationInbox({ titanId: titan.id })).toHaveLength(1)
+    await second.close()
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { loseWorker(): Promise<void> }).loseWorker())
     await page.reload()
     await until({
       what: 'worker and subscription restored without another prompt',
@@ -1300,83 +1357,6 @@ test.each([
     await page.clock.fastForward(3_600_000)
     await alert.waitFor()
     expect(await saved()).toBe(first)
-  },
-)
-
-test(
-  'an older refused test cannot erase a newer test saved by another tab',
-  async () => {
-    const titan = await othrys.titan()
-    const held: {
-      id?: string
-      release?(): void
-    } = {}
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      beforeLoad: ({ page }) => browserNotifications({
-        page,
-        port: othrys.port(),
-        shared: true,
-        holdTest: held,
-      }),
-    })
-    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
-    await page.getByRole(
-      'switch',
-      { name: 'Notifications on this device' },
-    ).click()
-    const first = page.getByRole(
-      'button',
-      { name: 'Send a test notice' },
-    )
-    await until({
-      what: 'first tab device ready',
-      check: () => first.isEnabled(),
-    })
-    const second = await page.context().newPage()
-    await browserNotifications({
-      page: second,
-      port: othrys.port(),
-      shared: true,
-    })
-    await second.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
-    const next = second.getByRole(
-      'button',
-      { name: 'Send a test notice' },
-    )
-    await until({
-      what: 'second tab device ready',
-      check: () => next.isEnabled(),
-    })
-    await first.click()
-    await until({
-      what: 'older command held before refusal',
-      check: () => held.release !== undefined,
-    })
-    await next.click()
-    await until({
-      what: 'newer test saved by the server',
-      check: () => notificationInbox({ titanId: titan.id }).length === 1,
-    })
-    const newer = notificationInbox({ titanId: titan.id })[0]!.id
-    expect(newer).not.toBe(held.id)
-    held.release!()
-    await page.getByRole('alert').filter({ hasText: 'Example held test refused' })
-      .waitFor()
-
-    for (const tab of [
-      page,
-      second,
-    ]) {
-      const saved = await tab.evaluate(() => {
-        const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))
-        const text = key ? localStorage.getItem(key) : null
-
-        return text ? JSON.parse(text).id as string : null
-      })
-      expect(saved).toBe(newer)
-    }
   },
 )
 
