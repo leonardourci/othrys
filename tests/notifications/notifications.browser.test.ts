@@ -329,13 +329,14 @@ beforeEach(() => othrys.restart({
 }))
 
 test(
-  'this device asks permission on a press, keeps a newer test after an older refusal, restores a missing worker and keeps Off after reopening',
+  'this device asks permission on a press, keeps newer test results, leaves no result after a refused test, retries a lost reply once, restores a missing worker and keeps Off after reopening',
   async () => {
     const titan = await othrys.titan()
     const held: {
       id?: string
       release?(): void
     } = {}
+    const testReply: { failure?: 'refused' | 'lost' } = {}
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -344,6 +345,7 @@ test(
         port: othrys.port(),
         shared: true,
         holdTest: held,
+        testReply,
       }),
     })
     await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
@@ -492,6 +494,61 @@ test(
 
     expect(notificationInbox({ titanId: titan.id })).toHaveLength(1)
     await second.close()
+    testReply.failure = 'refused'
+    await first.click()
+    await page.getByRole('alert').filter({ hasText: 'Example refused test' })
+      .waitFor({ state: 'visible' })
+    await page.reload()
+    await until({
+      what: 'test device ready after reopening',
+      check: () => first.isEnabled(),
+    })
+    const access = page.getByRole(
+      'region',
+      {
+        name: 'Access',
+        exact: true,
+      },
+    )
+    await access.waitFor({ state: 'visible' })
+    expect(await access.getByRole('status').allTextContents()).toEqual([])
+    expect(notificationInbox({ titanId: titan.id })).toHaveLength(1)
+    await page.clock.install({ time: new Date('2026-12-28T15:00:00Z') })
+    await page.clock.pauseAt(new Date('2026-12-28T15:00:01Z'))
+    testReply.failure = 'lost'
+    await first.click()
+    await page.getByRole('alert').filter({ hasText: 'Send interrupted' })
+      .waitFor({ state: 'visible' })
+    const committed = notificationInbox({ titanId: titan.id })
+    expect(committed).toHaveLength(2)
+    const interrupted = committed.find(notice => notice.id !== newer)!
+    expect(Object.keys(interrupted.deliveries)).toHaveLength(1)
+    expect(await first.isDisabled()).toBe(true)
+    await page.clock.resume()
+    await until({
+      what: 'test command can retry after reconnect',
+      check: () => first.isEnabled(),
+    })
+    await first.click()
+    await until({
+      what: 'retried test command confirmed',
+      check: () => first.isEnabled(),
+    })
+    await page.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
+      .waitFor({ state: 'visible' })
+    expect(notificationInbox({ titanId: titan.id })).toHaveLength(2)
+    await page.evaluate(
+      ({ id }) => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { shown({ id }: { id: string }): void }).shown({ id }),
+      { id: interrupted.id },
+    )
+    await page.getByRole('status').filter({ hasText: 'Test notice arrived' })
+      .waitFor({ state: 'visible' })
+    await page.reload()
+    await page.getByRole('status').filter({ hasText: 'Test notice arrived' })
+      .waitFor({ state: 'visible' })
     await page.evaluate(() => (Reflect.get(
       window,
       'notificationTest',
@@ -1297,66 +1354,6 @@ test.each([
       )
       await status.filter({ hasText: 'Test notice arrived' }).waitFor()
     }
-  },
-)
-
-test.each([
-  { failure: 'refused' },
-  { failure: 'unknown' },
-] as const)(
-  'a $failure test command keeps only an uncertain saved test for retry',
-  async ({ failure }) => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      beforeLoad: ({ page }) => browserNotifications({
-        page,
-        port: othrys.port(),
-        failTest: failure,
-      }),
-    })
-    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
-    await page.clock.install({ time: new Date('2026-12-28T15:00:00Z') })
-    await page.getByRole(
-      'switch',
-      { name: 'Notifications on this device' },
-    ).click()
-    const button = page.getByRole(
-      'button',
-      { name: 'Send a test notice' },
-    )
-    await until({
-      what: 'test device enabled',
-      check: () => button.isEnabled(),
-    })
-    const saved = () => page.evaluate(() => {
-      const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))
-
-      return key ? JSON.parse(localStorage.getItem(key)!).id as string : null
-    })
-    const waiting = page.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
-
-    if (failure === 'refused') {
-      await button.click()
-      await page.getByRole('alert').filter({ hasText: 'Example refused test' })
-        .waitFor()
-      expect(await saved()).toBeNull()
-      expect(await waiting.count()).toBe(0)
-
-      return
-    }
-
-    await button.click()
-    await page.clock.fastForward(3_600_000)
-    const alert = page.getByRole('alert').filter({ hasText: 'could not be confirmed' })
-    await alert.waitFor()
-    const first = await saved()
-    expect(first).not.toBeNull()
-    await button.click()
-    await page.clock.fastForward(3_600_000)
-    await alert.waitFor()
-    expect(await saved()).toBe(first)
   },
 )
 

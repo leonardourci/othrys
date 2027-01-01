@@ -131,6 +131,7 @@ export function NotificationSettings({
       await testNotice.send({ id })
       testId.current = undefined
     } catch (error) {
+      testId.current = undefined
       setError(error instanceof Error ? error.message : 'The test notice could not be queued.')
     } finally {
       setPending(false)

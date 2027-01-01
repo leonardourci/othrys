@@ -23,7 +23,7 @@ export async function browserNotifications({
   uncertainOpen = false,
   failArrival = false,
   failStatus = false,
-  failTest,
+  testReply,
   holdTest,
   holdEnroll,
   holdRemove,
@@ -38,7 +38,7 @@ export async function browserNotifications({
   uncertainOpen?: boolean
   failArrival?: boolean
   failStatus?: boolean | { active: boolean }
-  failTest?: 'refused' | 'unknown'
+  testReply?: { failure?: 'refused' | 'lost' }
   holdTest?: {
     id?: string
     release?(): void
@@ -71,6 +71,7 @@ export async function browserNotifications({
         { origin: 'https://othrys.example' },
       )
       const pending: (string | Buffer)[] = []
+      let lostTestReply: string | undefined
       sockets.add(socket)
       route.onMessage(message => {
         const request = JSON.parse(String(message))
@@ -98,8 +99,11 @@ export async function browserNotifications({
           return
         }
 
-        if (failTest && request.name === 'notifications' && request.args?.[0] === 'test') {
-          if (failTest === 'refused') {
+        if (testReply?.failure && request.name === 'notifications' && request.args?.[0] === 'test') {
+          const failure = testReply.failure
+          testReply.failure = undefined
+
+          if (failure === 'refused') {
             route.send(JSON.stringify({
               type: 'error',
               id: request.id,
@@ -107,9 +111,11 @@ export async function browserNotifications({
               code: 'VALIDATION_ERROR',
               error: 'Example refused test',
             }))
+
+            return
           }
 
-          return
+          lostTestReply = request.id
         }
 
         const statusBlocked = typeof failStatus === 'object' ? failStatus.active : failStatus
@@ -171,7 +177,17 @@ export async function browserNotifications({
       )
       socket.on(
         'message',
-        message => route.send(String(message)),
+        message => {
+          const response = JSON.parse(String(message))
+
+          if (response.type === 'receipt' && response.id === lostTestReply) {
+            route.close()
+
+            return
+          }
+
+          route.send(String(message))
+        },
       )
       route.onClose(() => socket.close())
       socket.on(
