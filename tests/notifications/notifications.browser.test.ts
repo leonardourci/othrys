@@ -523,6 +523,7 @@ test(
     expect(committed).toHaveLength(2)
     const interrupted = committed.find(notice => notice.id !== newer)!
     expect(Object.keys(interrupted.deliveries)).toHaveLength(1)
+    expect(await first.isDisabled()).toBe(true)
     await page.clock.resume()
     await until({
       what: 'test command can retry after reconnect',
