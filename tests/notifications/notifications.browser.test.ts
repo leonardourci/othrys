@@ -521,6 +521,10 @@ test(
       check: () => first.isEnabled(),
     })
     await first.click()
+    await until({
+      what: 'retried test command confirmed',
+      check: () => first.isEnabled(),
+    })
     await page.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
       .waitFor({ state: 'visible' })
     expect(notificationInbox({ titanId: titan.id })).toHaveLength(2)
