@@ -49,6 +49,8 @@ A window is the agent's when
 
 An app that is running is never opened again, since macOS would then bring back the windows you hid. When all its windows are hidden, the agent is told so and uses another app. While you work in an app, no new window opens in it, since it would take your keyboard.
 
+For about half a second after an agent typed or pressed a key, the driver keeps the app in front where it is. An app you open in that moment by typing its name and pressing Enter can stay behind the others: open it once more. A click or a shortcut with a modifier key always brings it up.
+
 In a browser with several profiles the agent opens its window in the one it names: the one you said in the task, or the one your saved preferences name, such as “open browser windows in my work profile”. When it names none, Othrys tells it which there are and to ask you when you have not said. When the profile has no window yet, Othrys chooses it in the browser's Profiles menu, which brings the browser up for a moment. A key you press then would land there, so Othrys does it only after three seconds without a key or mouse, and until then the agent hears to try again. A window of that profile that you minimized or left on another desktop stays as it is: the agent asks you to show it. Where the browser's menu bar has no menu that begins like “Profiles”, as in Japanese, the agent asks you to open the first window. Othrys tells the profile by what the browser writes behind the title of its window. This covers Chrome, Edge, Brave, Vivaldi and Chromium. Safari, Firefox and Arc keep their profiles in ways Othrys does not read, so there an agent gets the profile that is in use.
 
 Your bookmarks bar stays yours, like a browser's start page. In every browser window an agent looks at, its own or one of yours, Othrys takes the bar's entries out of the list and paints a grey strip over its place in the agent's picture. Nothing changes on your screen, and no picture is saved for it. When the bar cannot be painted over, that look has no picture. This is checked with Chrome, Edge and Safari. In Firefox and browsers built on it the bar is looked for as in Chromium, which is untried. A sidebar of bookmarks you open in one of your own windows is not covered.
@@ -82,7 +84,7 @@ Othrys switches the driver's usage reports off, both when it starts it and in th
 
 ## The driver's version
 
-Othrys installs one version, with its size, SHA-256 and signer written in `apps/server/computer/driver.ts`. A download that differs is not installed. When a new Othrys knows a newer version and computer use is on, it installs that by itself; the two switches in System Settings stay on. A new version changes what agents read and what the rules see, so try it on a throwaway Mac before changing it there, and record the stand-in's answers in `tests/setup/fixtures/computer/recorded.json` again.
+Othrys installs one version, with its size, SHA-256 and signer written in `apps/server/computer/driver.ts`. A download that differs is not installed. When a new Othrys knows a newer version and computer use is on, it installs that by itself; the two switches in System Settings stay on. A new version changes what agents read and what the rules see, so [try it on a throwaway Mac](testing.md#computer-use-on-a-real-mac) before changing it there, and record the stand-in's answers in `tests/setup/fixtures/computer/recorded.json` again.
 
 `OTHRYS_COMPUTER_DRIVER` names another driver program in place of the installed one. The tests use it for their stand-in.
 

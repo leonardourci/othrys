@@ -79,6 +79,16 @@ It starts the `Quick tests` workflow for the pushed commit, waits for it and pri
 
 Linux is the default. Prefix `--mac` to run on GitHub's `macos-15-intel` machine, including the real `sandbox-exec` checks for guarded runner trials. The macOS job installs its browsers directly through Playwright; Ubuntu uses the shared apt-cache action. Both build the pushed commit, require the hook program and use the same test command.
 
+## Computer use on a real Mac
+
+The tests in `tests/computer/` use a stand-in for the driver, which knows only what somebody taught it. `tests/computer/real-driver/` runs Othrys with the real driver, Chrome, Edge and Safari on a throwaway GitHub Mac. It checks that an agent works in a window of its own behind the others, hears nothing of the person's windows and bookmarks, still sees its page when others cover it, and gets the browser profile it names. Start it by hand for the pushed branch, before a change of the driver's version and after a change of how Othrys reaches windows:
+
+```sh
+gh workflow run real-driver.yml --ref <branch>
+```
+
+It is no check of a pull request, and nothing waits for it. The run keeps what the agents heard and saw for five days. Safari draws no text on these Macs, so its pictures show an empty page while the list of controls is right. When GitHub has no Mac free or the Mac does not give the driver its two permissions, the run says so: start it again. `pnpm test:real-driver` is what the workflow runs, and it refuses to start on any other computer, since it drives windows and quits browsers.
+
 ## Tests that pass only when run again
 
 In CI, each part's Tests step runs its failed tests once more with Vitest's `--lastFailed`, in a fresh process with its own scratch home and server. A test that fails again fails the job; unhandled errors and failures without a reported failed test or file also fail it. `scripts/ci/name-retried-tests.ts` names each test that failed and then passed, with its file and first error, as a warning on the check and under "Passed only when run again" in the job summary. Local runs never retry.
