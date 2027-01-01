@@ -1235,7 +1235,7 @@ test(
       const url = String(input)
       const remote = new URL(url)
 
-      if (remote.hostname === 'homelab.tail1234.ts.net') {
+      if (remote.hostname === 'homelab.tail1234.ts.net' && remote.protocol === 'http:') {
         return realFetch(
           url.replace(
             remote.origin,
