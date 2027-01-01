@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { Button, Switch } from '#web-shared/ui/controls.tsx'
 import { SettingStack } from '#web-shared/ui/setting-row.tsx'
@@ -58,41 +58,33 @@ export function NotificationSettings({
     }
   }
 
-  const refreshFromEvent = useEffectEvent(refresh)
-
   useEffect(
     () => {
+      refresh()
       const stop = onNotificationDeviceChange({
         changed: () => {
-          setError(''); refreshFromEvent()
+          setError(''); refresh()
         },
       })
       addEventListener(
         'focus',
-        refreshFromEvent,
+        refresh,
       )
       addEventListener(
         'storage',
-        refreshFromEvent,
+        refresh,
       )
 
       return () => {
         stop()
         removeEventListener(
           'focus',
-          refreshFromEvent,
+          refresh,
         ); removeEventListener(
           'storage',
-          refreshFromEvent,
+          refresh,
         )
       }
-    },
-    [],
-  )
-
-  useEffect(
-    () => {
-      refreshFromEvent()
     },
     [page.devices],
   )
