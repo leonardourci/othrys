@@ -1182,6 +1182,7 @@ test(
       }),
     ])
 
+    await computer.tool({ name: 'computer' })
     await expect(press({ name: 'Make window full screen' })).resolves.toMatchObject({ text: expect.stringContaining('needs the owner\'s own words') })
     await expect(press({ name: 'Minimize window' })).resolves.toMatchObject({ isError: false })
     expect(driver.steps().at(-1)?.action).toEqual({ click: { row: 5 } })
