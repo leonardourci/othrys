@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -36,12 +36,26 @@ const pageFile = join(
   import.meta.dirname,
   'page.html',
 )
+
+// KEEP: A window that closes can cut off what its page is just telling.
+const toldBy = async ({ request }: { request: IncomingMessage }): Promise<Told[]> => {
+  try {
+    return [JSON.parse(await text(request)) as Told]
+  } catch (error) {
+    if (!request.complete) {
+      return []
+    }
+
+    throw error
+  }
+}
+
 const pages = createServer(async (
   request,
   response,
 ) => {
   if (request.method === 'POST') {
-    told.push(JSON.parse(await text(request)) as Told)
+    told.push(...await toldBy({ request }))
     response.end()
 
     return
