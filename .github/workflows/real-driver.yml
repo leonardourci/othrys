@@ -1,0 +1,43 @@
+name: Computer use on a real Mac
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-driver-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Real driver and browsers
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      REAL_DRIVER_PICTURES: ${{ github.workspace }}/real-driver-pictures
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test:real-driver
+
+      - name: Keep what the agents saw
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-driver-pictures
+          path: ${{ env.REAL_DRIVER_PICTURES }}
+          retention-days: 5
+          if-no-files-found: ignore
