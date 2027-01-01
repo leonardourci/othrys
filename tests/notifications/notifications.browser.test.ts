@@ -494,15 +494,19 @@ test(
 
     expect(notificationInbox({ titanId: titan.id })).toHaveLength(1)
     await second.close()
-    await page.clock.install({ time: new Date('2026-12-28T15:00:00Z') })
-    await page.clock.pauseAt(new Date('2026-12-28T15:00:01Z'))
     testReply.failure = 'refused'
     await first.click()
     await page.getByRole('alert').filter({ hasText: 'Example refused test' })
       .waitFor({ state: 'visible' })
-    await page.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
-      .waitFor({ state: 'hidden' })
+    await page.reload()
+    await until({
+      what: 'refused test has no result after reopening',
+      check: () => first.isEnabled(),
+    })
+    expect(await page.getByRole('status').count()).toBe(0)
     expect(notificationInbox({ titanId: titan.id })).toHaveLength(1)
+    await page.clock.install({ time: new Date('2026-12-28T15:00:00Z') })
+    await page.clock.pauseAt(new Date('2026-12-28T15:00:01Z'))
     testReply.failure = 'lost'
     await first.click()
     await page.getByRole('alert').filter({ hasText: 'Send interrupted' })
