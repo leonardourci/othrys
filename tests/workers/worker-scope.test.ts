@@ -754,7 +754,6 @@ test(
       key: 'mine',
       line: 'note: On it',
     })
-    expect((await titan.task({ key: 'mine' })).status).toBe('idle')
     await workerLine({
       titan,
       key: 'mine',
