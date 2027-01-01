@@ -7,15 +7,11 @@ export async function androidNotifications({
   port,
   denied = false,
   failStatus = false,
-  oldApp = false,
-  silentArrival = false,
 }: {
   page: Page
   port: number
   denied?: boolean
-  failStatus?: boolean
-  oldApp?: boolean
-  silentArrival?: boolean
+  failStatus?: boolean | { active: boolean }
 }) {
   await browserNotifications({
     page,
@@ -28,8 +24,6 @@ export async function androidNotifications({
     ({
       p256dh,
       denied,
-      oldApp,
-      silentArrival,
     }) => {
       Object.defineProperty(
         navigator,
@@ -50,6 +44,7 @@ export async function androidNotifications({
       let permissionRequests = 0
       let permissionInGesture = false
       let heldStatusReplies: string[] | undefined
+      let arrivalMode: 'normal' | 'unknown' | 'silent' = 'normal'
       const host = {
         // eslint-disable-next-line othrys/object-params -- MessageEvent owns this callback signature.
         onmessage: null as ((event: MessageEvent<string>) => void) | null,
@@ -58,11 +53,11 @@ export async function androidNotifications({
           const request = JSON.parse(text)
           requests.push(request.action)
 
-          if (silentArrival && request.action === 'shown') {
+          if (arrivalMode === 'silent' && request.action === 'shown') {
             return
           }
 
-          if (oldApp && request.action === 'shown') {
+          if (arrivalMode === 'unknown' && request.action === 'shown') {
             queueMicrotask(() => host.onmessage?.(new MessageEvent(
               'message',
               {
@@ -137,11 +132,25 @@ export async function androidNotifications({
         {
           state: () => state,
           requests,
-          shown: ({ id }: { id: string }) => {
+          arrivalMode: ({ mode }: { mode: 'normal' | 'unknown' | 'silent' }) => {
+            arrivalMode = mode
+          },
+          shown: ({
+            id,
+            announce = true,
+          }: {
+            id: string
+            announce?: boolean
+          }) => {
             localStorage.setItem(
               `android-notification-shown:${id}`,
               'true',
             )
+
+            if (!announce) {
+              return
+            }
+
             host.onmessage?.(new MessageEvent(
               'message',
               { data: JSON.stringify({ type: 'changed' }) },
@@ -203,8 +212,6 @@ export async function androidNotifications({
     {
       p256dh: receiver.getPublicKey().toString('base64url'),
       denied,
-      oldApp,
-      silentArrival,
     },
   )
 }

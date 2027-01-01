@@ -21,7 +21,6 @@ export async function browserNotifications({
   failRegistration = false,
   loseRemove = false,
   uncertainOpen = false,
-  failArrival = false,
   failStatus = false,
   testReply,
   holdTest,
@@ -36,7 +35,6 @@ export async function browserNotifications({
   failRegistration?: boolean
   loseRemove?: boolean
   uncertainOpen?: boolean
-  failArrival?: boolean
   failStatus?: boolean | { active: boolean }
   testReply?: { failure?: 'refused' | 'lost' }
   holdTest?: {
@@ -225,7 +223,6 @@ export async function browserNotifications({
       denied,
       shared,
       failRegistration,
-      failArrival,
       delayDeviceChanges,
     }) => {
       if (failRegistration) {
@@ -236,6 +233,7 @@ export async function browserNotifications({
       }
 
       let registrationFails = failRegistration
+      let arrivalMode: 'normal' | 'unknown' | 'silent' = 'normal'
       let unreadableId: string | undefined
       const storedPermission = localStorage.getItem('notification-test-permission')
       let permission: NotificationPermission = storedPermission === 'granted' || storedPermission === 'denied' ? storedPermission : 'default'
@@ -429,7 +427,13 @@ export async function browserNotifications({
             }
 
             if (message.type === 'othrys:notification-check') {
-              (ports?.[0] as MessagePort | undefined)?.postMessage(failArrival ? {} : { shown: localStorage.getItem(`notification-test-shown:${message.id}`) === 'true' })
+              if (arrivalMode === 'silent') {
+                return
+              }
+
+              const shown = localStorage.getItem(`notification-test-shown:${message.id}`) === 'true'
+              const port = ports?.[0] as MessagePort | undefined
+              port?.postMessage(arrivalMode === 'unknown' ? {} : { shown })
             }
 
             if (unreadableId && JSON.stringify(value).includes(unreadableId)) {
@@ -572,11 +576,25 @@ export async function browserNotifications({
           },
           statusRead: () => statusRead,
           deviceStatusRead: () => deviceStatusRead,
-          shown: ({ id }: { id: string }) => {
+          arrivalMode: ({ mode }: { mode: 'normal' | 'unknown' | 'silent' }) => {
+            arrivalMode = mode
+          },
+          shown: ({
+            id,
+            announce = true,
+          }: {
+            id: string
+            announce?: boolean
+          }) => {
             localStorage.setItem(
               `notification-test-shown:${id}`,
               'true',
             )
+
+            if (!announce) {
+              return
+            }
+
             const event = new MessageEvent(
               'message',
               {
@@ -602,7 +620,6 @@ export async function browserNotifications({
       denied,
       shared,
       failRegistration,
-      failArrival,
       delayDeviceChanges,
     },
   )
