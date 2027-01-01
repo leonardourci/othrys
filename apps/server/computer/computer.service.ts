@@ -1085,14 +1085,19 @@ export function createComputerService({
   const onlyItsAddress = ({
     use,
     text,
+    added,
     isError,
   }: {
     use: Use
     text: string
+    added: string[]
     isError: boolean
   }): ToolResult => {
     const field = addressField(use)
-    const lines = text.split('\n')
+    const lines = [
+      ...added,
+      ...text.split('\n'),
+    ]
     const page = pageRowIn(use)
 
     const isPageSeen = page?.label !== undefined && page.label === use.seenPage
@@ -2162,9 +2167,23 @@ export function createComputerService({
     }
 
     if (use.closed === TOLD.emptyAddress) {
+      const isListed = use.rows.some(row => !row.doubtful && isWindowButton(row))
+      // KEEP: With its bookmarks bar on, Safari's start page has more buttons without a name right before the window's own, so the list does not tell which are which. The window does.
+      const elements = isListed ? [] : await elementsOf({
+        use,
+        query,
+      })
+      const unlisted = elements.map(rowTextAsDriverWritesIt)
+        .filter(line => readRows({ text: line }).some(isWindowButton))
+      use.rows.push(...readRows({ text: unlisted.join('\n') }))
+
       return onlyItsAddress({
         use,
         text: `${text}\n${address}`,
+        added: [
+          ...windowButtons,
+          ...unlisted,
+        ],
         isError: result.isError === true,
       })
     }
