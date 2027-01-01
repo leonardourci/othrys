@@ -304,6 +304,10 @@ async function openNotice({ url }: { url: string }) {
         return
       }
     }
+
+    if (windows.length > 0) {
+      return
+    }
   } finally {
     clearTimeout(timer)
   }
