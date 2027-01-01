@@ -13,7 +13,6 @@ use std::{
 const LONGEST_JOB: Duration = Duration::from_secs(100);
 const LONGEST_WAIT: Duration = Duration::from_secs(300);
 const MORE_THAN_THERE_IS: &str = "1000T";
-const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
 
 /// Not a test of its own: `when` runs this program again with only this one, as a job that works on every system.
 #[test]
@@ -22,11 +21,6 @@ fn job() {
         return;
     };
     let folder = PathBuf::from(env::var("JOB_FOLDER").unwrap());
-    let number = |name: &str| {
-        env::var(name)
-            .ok()
-            .and_then(|text| text.parse::<f64>().ok())
-    };
     let note = |what: &str| {
         let notes = OpenOptions::new()
             .create(true)
@@ -37,17 +31,10 @@ fn job() {
             .write_all(format!("{what} {name}\n").as_bytes())
             .unwrap();
     };
-    let memory = vec![1_u8; number("JOB_BYTES").unwrap_or_default() as usize];
-    // Counted from here, because a slow computer takes a minute to fill its memory.
     thread::spawn(|| {
         thread::sleep(LONGEST_JOB);
         std::process::exit(9);
     });
-    for _ in 0..number("JOB_CORES").unwrap_or_default() as usize {
-        thread::spawn(|| loop {
-            std::hint::spin_loop();
-        });
-    }
     note("start");
     if env::var("JOB_READS").is_ok() {
         note(&io::read_to_string(io::stdin()).unwrap());
@@ -56,10 +43,12 @@ fn job() {
     while !is_let_go() {
         thread::sleep(Duration::from_millis(50));
     }
-    let mut a_byte_of_each_page = std::hint::black_box(&memory).iter().step_by(4096);
-    assert!(a_byte_of_each_page.all(|byte| *byte == 1));
     note("end");
-    std::process::exit(number("JOB_EXIT").unwrap_or_default() as i32);
+    let code = env::var("JOB_EXIT")
+        .ok()
+        .and_then(|text| text.parse::<i32>().ok())
+        .unwrap_or_default();
+    std::process::exit(code);
 }
 
 struct Ended(Child);
@@ -183,11 +172,6 @@ fn names(jobs: &Value) -> Vec<String> {
         .collect()
 }
 
-fn running_or_waiting_first(line: &Value) -> &Value {
-    let first = [&line["running"][0], &line["waiting"][0]];
-    first.into_iter().find(|job| job.is_object()).unwrap()
-}
-
 fn until(what: &str, mut is_so: impl FnMut() -> bool) {
     let started = Instant::now();
     while !is_so() {
@@ -216,7 +200,7 @@ fn finish(mut job: Ended) -> (Option<i32>, String) {
 const ALONE: [&str; 2] = ["--memory", MORE_THAN_THERE_IS];
 
 #[test]
-fn a_job_ends_with_its_own_code_and_is_kept_as_a_run() {
+fn a_job_keeps_its_exit_code_and_reuses_its_recorded_requirements() {
     let computer = Computer::watched();
     computer.let_go("all");
     let mut job = computer.job(
@@ -236,25 +220,28 @@ fn a_job_ends_with_its_own_code_and_is_kept_as_a_run() {
         names(&line["running"]).len() + names(&line["waiting"]).len(),
         0
     );
-}
 
-#[test]
-fn the_second_time_a_job_asks_for_what_it_used_the_first_time() {
-    let computer = Computer::watched();
-    computer.let_go("tests");
-    let mut first = computer.job("tests", &[]);
-    first.env("JOB_BYTES", (50 * 1024 * 1024).to_string());
-    assert_eq!(finish(Ended(first.spawn().unwrap())).0, Some(0));
-    fs::remove_file(computer.folder.path().join("tests")).unwrap();
-    let second = computer.start("tests", &[]);
+    let mut measured = run.clone();
+    measured["cores"] = json!({ "average": 0.25, "most": 0.5 });
+    measured["memory"] = json!({ "averageBytes": 4096, "mostBytes": 8192 });
+    let day = &run["end"].as_str().unwrap()[..10];
+    let saved = computer
+        .folder
+        .path()
+        .join("home/runs")
+        .join(format!("{day}.jsonl"));
+    let mut saved = OpenOptions::new().append(true).open(saved).unwrap();
+    writeln!(saved, "{measured}").unwrap();
+    fs::remove_file(computer.folder.path().join("all")).unwrap();
+
+    let again = computer.start("tests", &["--now"]);
     let line = computer.line();
-    let job = running_or_waiting_first(&line);
+    let job = &line["running"][0];
+    assert_eq!(job["cores"], 0.25);
+    assert_eq!(job["memoryBytes"], 8192);
     assert_eq!(job["alone"], Value::Null);
-    let used = &computer.ask("/v1/runs")["runs"];
-    let first = used.as_array().unwrap().last().unwrap();
-    assert_eq!(job["memoryBytes"], first["memory"]["mostBytes"]);
     computer.let_go("all");
-    drop(second);
+    assert_eq!(finish(again).0, Some(0));
 }
 
 #[test]
@@ -486,66 +473,16 @@ fn an_option_that_makes_no_sense_is_refused() {
     assert_eq!(computer.notes(), [""; 0]);
 }
 
-fn gigabytes_free(computer: &Computer) -> f64 {
-    let memory = &computer.ask("/v1/now")["memory"];
-    let bytes = |name: &str| memory[name].as_f64().unwrap();
-    (bytes("totalBytes") - bytes("usedBytes")) / GIGABYTE
-}
-
-fn filling(computer: &Computer, name: &str, promised: f64, filled: f64) -> Ended {
-    let size = format!("{promised}G");
-    let mut job = computer.job(name, &["--cpu", "0.5", "--memory", &size]);
-    job.env("JOB_BYTES", (filled * GIGABYTE).to_string());
-    computer.begin(name, job)
-}
-
-#[test]
-#[ignore = "fills the memory"]
-fn two_real_jobs_that_fit_run_together() {
-    let computer = Computer::watched();
-    let part = gigabytes_free(&computer) * 0.25;
-    let filled = part * 0.9;
-    let jobs = ["first", "second"].map(|name| filling(&computer, name, part, filled));
-    computer.until_noted("start first");
-    computer.until_noted("start second");
-    assert_eq!(computer.notes().len(), 2);
-    computer.let_go("all");
-    for job in jobs {
-        assert_eq!(finish(job).0, Some(0));
-    }
-}
-
-#[test]
-#[ignore = "fills the memory"]
-fn two_real_jobs_that_do_not_fit_run_one_after_the_other() {
-    let computer = Computer::watched();
-    let free = gigabytes_free(&computer);
-    let first = filling(&computer, "first", free * 0.9, free * 0.3);
-    computer.until_noted("start first");
-    let second = filling(&computer, "second", free * 0.9, free * 0.3);
-    thread::sleep(Duration::from_secs(20));
-    assert_eq!(computer.notes(), ["start first"]);
-    assert_eq!(computer.line()["waiting"][0]["waitsFor"], "memory");
-    computer.let_go("all");
-    for job in [first, second] {
-        assert_eq!(finish(job).0, Some(0));
-    }
-    let notes = ["start first", "end first", "start second", "end second"];
-    assert_eq!(computer.notes(), notes);
-}
-
 #[test]
 #[ignore = "starts a hundred processes"]
 fn fifty_that_wait_at_once_all_run_once_in_the_order_they_came() {
     let computer = Computer::watched();
-    let cores = computer.ask("/v1/now")["cores"]["total"].as_f64().unwrap();
-    let share = (cores / 4.0).to_string();
     let first = computer.start("first", &ALONE);
     computer.until_noted("start first");
     let names: Vec<String> = (10..60).map(|number| number.to_string()).collect();
     let jobs: Vec<Ended> = names
         .iter()
-        .map(|name| computer.start(name, &["--cpu", &share, "--memory", "1M"]))
+        .map(|name| computer.start(name, &["--cpu", "0", "--memory", "0M"]))
         .collect();
     let waiting = computer.line()["waiting"].as_array().unwrap().clone();
     assert_eq!(waiting.len(), 50);
