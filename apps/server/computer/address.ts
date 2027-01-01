@@ -98,24 +98,6 @@ export const opensAddress = ({
   rows,
 }))
 
-export const leavesAddress = ({
-  steps,
-  rows,
-  isError,
-}: Sent & { isError?: boolean }) => {
-  const sent = {
-    steps,
-    rows,
-  }
-
-  const mayHaveTypedInAddress = steps.some(step => isOnAddress({
-    step,
-    rows,
-  }))
-
-  return isError === true ? mayHaveTypedInAddress : isInAddress(sent) && !opensAddress(sent)
-}
-
 export const typesOnlyAddress = ({
   steps,
   rows,

@@ -498,10 +498,6 @@ test(
         ENTER,
       ],
       [
-        type({ row: 1 }),
-        { key: 'return' },
-      ],
-      [
         type({ row: 4 }),
         ENTER,
         { key: 'space' },
@@ -515,6 +511,14 @@ test(
     ]) {
       await expect(sent({ actions })).resolves.toBe(SENT)
     }
+
+    await expect(sent({
+      actions: [
+        type({ row: 1 }),
+        { key: 'return' },
+      ],
+      extra: 1,
+    })).resolves.toBe(SENT)
   },
 )
 
@@ -1153,14 +1157,6 @@ test(
       pictures: 1,
     })
     await expect(sent({ actions: [click({ row: 2 })] })).resolves.toBe(SENT)
-    await expect(sent({ actions: go })).resolves.toBe(SENT)
-    expect(driver.steps().map(({ kind }) => kind)).not.toContain('set')
-    await expect(sent({
-      actions: go.slice(
-        0,
-        1,
-      ),
-    })).resolves.toBe(SENT)
     await expect(sent({
       actions: go,
       extra: 1,
