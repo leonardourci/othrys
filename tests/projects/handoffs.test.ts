@@ -598,6 +598,97 @@ if (branch === 'hercules/next-chart-3' && existsSync(${JSON.stringify(failureMar
   RESTART_FLOW_TIMEOUT_MS,
 )
 
+test(
+  'a queued task takes over its worker in a folder that an older, finished task used before',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+
+    const start = async ({ key }: { key: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          key,
+          '--key',
+          key,
+          '--project',
+          'shop',
+        ],
+      })
+      const started = await titan.owner({
+        args: [
+          'task',
+          'start',
+          key,
+        ],
+      })
+      const folder = started.agent.folder as string
+      await titan.agent({ cwd: folder })
+
+      return folder
+    }
+
+    const full = async ({ key }: { key: string }) => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        key,
+        '--full',
+      ],
+    })).task
+    const finish = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'outcome',
+        key,
+        'done',
+      ],
+    })
+
+    const folder = await start({ key: 'older' })
+    await finish({ key: 'older' })
+    await until({
+      what: 'the finished task gives its folder back',
+      check: async () => (await full({ key: 'older' })).copy?.state === 'removed',
+    })
+    expect(await start({ key: 'lead' })).toBe(folder)
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Follow',
+        '--key',
+        'follow',
+        '--project',
+        'shop',
+        '--brief',
+        'Follow the lead',
+        '--behind',
+        'lead',
+      ],
+    })
+    const [worker] = (await full({ key: 'lead' })).sessionIds
+    await finish({ key: 'lead' })
+    const follow = await until({
+      what: 'the queued task leaves the queue',
+      check: async () => {
+        const task = await full({ key: 'follow' })
+
+        return !task.queue && task
+      },
+    })
+    expect(follow.queueNote).toBeUndefined()
+    expect(follow.sessionIds).toEqual([worker])
+    expect(follow.copy?.path).toBe(folder)
+  },
+)
+
 test.each([
   { first: 'source' },
   { first: 'target' },

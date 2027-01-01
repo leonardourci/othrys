@@ -11,6 +11,7 @@ import { loadTitan, reloadTitan } from '#store/store.ts'
 import { readEvents } from '#store/event-log.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
+import { within } from '#store/paths.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { nativeFact, nativeReferences, reduceNative, type NativeState } from '#store/native-state.ts'
 import { taskFiles } from '#store/file-home.ts'
@@ -166,6 +167,22 @@ export async function restoreCheckout({
   }
 }
 
+// The pool gives the folder of a removed copy to the next task, while the old task keeps its session.
+function gaveFolderBack({
+  state,
+  session,
+}: {
+  state: TitanState
+  session: AgentSession
+}): boolean {
+  const copy = state.cards[session.taskId!]?.copy
+
+  return copy?.state === 'removed' && within({
+    root: copy.path,
+    path: session.agent.cwd!,
+  })
+}
+
 export const otherWorkers = ({
   titanId,
   state,
@@ -179,6 +196,10 @@ export const otherWorkers = ({
 
   return Object.values(current.sessions ?? {})
     .filter(s => (id !== titanId || s.id !== session.id) && s.taskId && s.agent.cwd && s.activity !== 'ended')
+    .filter(session => !gaveFolderBack({
+      state: current,
+      session,
+    }))
 })
 
 interface HandoffIntent {
