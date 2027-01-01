@@ -6432,6 +6432,79 @@ const keptCopies = async ({
 }
 
 test(
+  'a task started while Othrys checks a spare copy waits for it and gets that copy',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const create = async ({ title }: { title: string }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+        '--project',
+        'shop',
+      ],
+    })).card.id as string
+    const start = async ({ task }: { task: string }) => (await titan.owner({
+      args: [
+        'task',
+        'start',
+        task,
+      ],
+    })).agent.folder as string
+    const older = await create({ title: 'Older' })
+    const spare = await start({ task: older })
+    await titan.owner({
+      args: [
+        'outcome',
+        older,
+        'done',
+      ],
+    })
+    await until({
+      what: 'the finished task gives its copy back',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[older]?.copy?.state === 'removed',
+    })
+    const newer = await create({ title: 'Newer' })
+    const bin = titan.folder({ name: 'held-check' })
+    let gate: Awaited<ReturnType<typeof pauseGit>> | undefined
+
+    try {
+      await othrys.restart({
+        whileStopped: async () => {
+          gate = await pauseGit({
+            cwd: spare,
+            bin,
+          })
+        },
+      })
+      await gate!.entered
+      const starting = start({ task: newer })
+      await until({
+        what: 'the start to reach its choice of a copy',
+        check: () => git({
+          cwd: project,
+          args: [
+            'branch',
+            '--list',
+            '*newer*',
+          ],
+        }) !== '',
+      })
+      gate!.release()
+      expect(await starting).toBe(spare)
+    } finally {
+      await gate?.close()
+    }
+  },
+)
+
+test(
   'a server asked to stop while Git hangs exits, names the unfinished work in its log and leaves the copy whole',
   async () => {
     const titan = await othrys.titan()

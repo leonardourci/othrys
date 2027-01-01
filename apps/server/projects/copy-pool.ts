@@ -402,7 +402,13 @@ export async function take({
     const held = claims.get(path) ?? reserved
     const remaining = deadline - Date.now()
 
-    if (!waitForRelease || !held || remaining <= 0) {
+    if (!held || remaining <= 0) {
+      return false
+    }
+
+    const startMeetsTrim = card !== undefined && held.task === undefined
+
+    if (!waitForRelease && !startMeetsTrim) {
       return false
     }
 
