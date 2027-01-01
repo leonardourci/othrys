@@ -29,6 +29,15 @@ const browsers = new Map<Engine, Promise<Browser>>()
 const contexts = new Set<BrowserContext>()
 
 afterEach(async () => {
+  // A route still answering when its page closes would otherwise reject outside any test and fail the whole run.
+  // It is not awaited: a frozen page never confirms it, and the errors are ignored from the call on.
+  for (const routed of [...contexts].flatMap(context => [
+    context,
+    ...context.pages(),
+  ])) {
+    routed.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined)
+  }
+
   await Promise.all([...contexts].map(context => context.close()))
   contexts.clear()
 })
