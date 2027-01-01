@@ -185,10 +185,12 @@ export const namesOnlyOf = ({
 }: {
   profile: BrowserProfile
   profiles: BrowserProfile[]
-}): string[] => [...new Set([
-  profile.name,
-  ...profile.otherNames,
-])].filter(name => profileNamed({
+}): string[] => [
+  ...new Set([
+    profile.name,
+    ...profile.otherNames,
+  ]),
+].filter(name => profileNamed({
   profiles,
   name,
 }) === profile)
