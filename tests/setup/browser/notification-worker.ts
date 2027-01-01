@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import type { Page, Worker } from 'playwright-core'
-import { NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
 import { workerClock } from '../clock.ts'
 
 export async function registerNotificationWorker({ page }: { page: Page }): Promise<Worker> {
@@ -86,14 +86,21 @@ export async function holdWorkerDisplay({ worker }: { worker: Worker }) {
     const list = registration.getNotifications.bind(registration)
     const progress = {
       started: false,
-      listedWhileHeld: 0,
     }
     let held = true
+    let lostData = false
     let release = () => {}
     const released = new Promise<void>(resolve => {
       release = () => {
         held = false
         resolve()
+        Object.assign(
+          registration,
+          {
+            showNotification: show,
+            getNotifications: list,
+          },
+        )
       }
     })
 
@@ -104,15 +111,24 @@ export async function holdWorkerDisplay({ worker }: { worker: Worker }) {
     ) => {
       progress.started = true
       await released
+      const displayed = { ...options }
+
+      if (lostData) {
+        delete displayed.data
+      }
+
       await show(
         title,
-        options,
+        displayed,
       )
     }
 
     // eslint-disable-next-line othrys/object-params -- ServiceWorkerRegistration owns getNotifications' filter argument.
     const getNotifications: typeof list = async filter => {
-      progress.listedWhileHeld += held ? 1 : 0
+      // Chrome can lose an arriving notice's data when listing overlaps its display.
+      if (held) {
+        lostData = true
+      }
 
       return list(filter)
     }
@@ -135,6 +151,59 @@ export async function holdWorkerDisplay({ worker }: { worker: Worker }) {
     progress: () => hold.evaluate(({ progress }) => progress),
     release: () => hold.evaluate(({ release }) => release()),
   }
+}
+
+export async function markWorkerNotificationRead({
+  page,
+  id,
+}: {
+  page: Page
+  id: string
+}) {
+  await page.evaluate(
+    async ({
+      path,
+      readMessage,
+      checkMessage,
+      id,
+    }) => {
+      const registration = await navigator.serviceWorker.getRegistration(path)
+      const active = registration?.active
+
+      if (!active) {
+        throw new Error('Notification worker is not active')
+      }
+
+      const channel = new MessageChannel()
+      const answered = new Promise<void>(resolve => {
+        channel.port1.onmessage = () => resolve()
+      })
+
+      try {
+        active.postMessage({
+          type: readMessage,
+          ids: [id],
+        })
+        // The following check waits behind the read's marker transaction.
+        active.postMessage(
+          {
+            type: checkMessage,
+            id,
+          },
+          [channel.port2],
+        )
+        await answered
+      } finally {
+        channel.port1.close()
+      }
+    },
+    {
+      path: NOTIFICATION_WORKER_PATH,
+      readMessage: NOTIFICATION_READ_MESSAGE,
+      checkMessage: NOTIFICATION_CHECK_MESSAGE,
+      id,
+    },
+  )
 }
 
 export async function clickWorkerNotification({
