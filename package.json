@@ -29,6 +29,7 @@
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css && pnpm run changelog check && node scripts/ci/test-scope.ts --check",
     "test": "pnpm run build && vitest run",
     "test:quick": "node scripts/ci/quick-tests.ts",
+    "test:real-driver": "vitest run --config tests/computer/real-driver/vitest.config.ts",
     "ci:share-machines": "node --conditions=source scripts/ci/share-machines.ts",
     "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config apps/web/vite.config.ts",
     "dev": "OTHRYS_HOME=${OTHRYS_DEV_HOME:-$HOME/.othrys-dev} pnpm run \"/^(dev:server|web:dev)$/\"",

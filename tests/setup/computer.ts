@@ -14,6 +14,7 @@ interface Server {
 interface Content {
   type: string
   text?: string
+  data?: string
 }
 
 interface Start {
