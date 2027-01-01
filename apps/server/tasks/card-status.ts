@@ -96,7 +96,7 @@ export function cardStatus({
     return {
       kind: cause === 'failed' || cause === 'died' ? 'failed' : 'stopped',
       text: 'stopped',
-      reason: cause && STOP_REASONS[cause],
+      reason: cause === 'failed' ? card.turnError ?? STOP_REASONS.failed : cause && STOP_REASONS[cause],
       at: card.stoppedAt ?? card.turnEndedAt,
     }
   }
