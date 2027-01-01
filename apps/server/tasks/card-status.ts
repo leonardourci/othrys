@@ -1,6 +1,7 @@
 import type { Card, TaskStatus } from './model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { agentActivity, type StopCause } from '#workers/activity.ts'
+import { clip } from '#oracle/text.ts'
 import { stoppedByLimit } from '#pauses/gate.ts'
 import { waitingUntil } from './worker-wait.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
@@ -21,10 +22,18 @@ const STOP_REASONS: Record<StopCause, string> = {
   failed: 'the turn failed',
   died: 'the agent died',
 }
-const WAIT_TIME = /\s*\buntil\s+\S.*$/i
+const FAILED_REASON_SIZE = 300
+const WAIT_TIME =/\s*\buntil\s+\S.*$/i
 const WAIT_PARTY = /^(Titan|owner):/
 
-export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
+const failedReason = ({ card }: { card: Card }) => card.turnError
+  ? clip({
+    text: card.turnError,
+    size: FAILED_REASON_SIZE,
+  })
+  : STOP_REASONS.failed
+
+export const isParked =({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
 
 export function cardStatus({
   card,
@@ -96,7 +105,7 @@ export function cardStatus({
     return {
       kind: cause === 'failed' || cause === 'died' ? 'failed' : 'stopped',
       text: 'stopped',
-      reason: cause === 'failed' ? card.turnError ?? STOP_REASONS.failed : cause && STOP_REASONS[cause],
+      reason: cause === 'failed' ? failedReason({ card }) : cause && STOP_REASONS[cause],
       at: card.stoppedAt ?? card.turnEndedAt,
     }
   }
