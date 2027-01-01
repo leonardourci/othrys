@@ -1,7 +1,8 @@
 name: Computer use on a real Mac
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [try/5741f278-real-barnew]
 
 permissions:
   contents: read
