@@ -28,14 +28,13 @@ beforeAll(async () => {
   othrys = await startOthrys({ heatCheckMs: 100 })
 })
 
-const useMachines = async ({
+const setMachines = async ({
   here,
   others = [],
 }: {
   here: string
   others?: string[]
 }) => {
-  const titan = await othrys.titan()
   editSettings({
     change: ({ document }) => {
       document.global.machines = {
@@ -46,7 +45,29 @@ const useMachines = async ({
   })
   await until({
     what: 'the machines in the page settings',
-    check: () => othrys.home().settings.settings.machines.here === here,
+    check: () => {
+      const machines = othrys.home().settings.settings.machines
+
+      return machines.here === here && machines.others.length === others.length
+        && machines.others.every((
+          address,
+          index,
+        ) => address === others[index])
+    },
+  })
+}
+
+const useMachines = async ({
+  here,
+  others = [],
+}: {
+  here: string
+  others?: string[]
+}) => {
+  const titan = await othrys.titan()
+  await setMachines({
+    here,
+    others,
   })
 
   return titan
@@ -1161,10 +1182,6 @@ test(
   async () => {
     const vitals = await fakeVitals()
     const homelab = 'https://homelab.tail1234.ts.net:4748'
-    const titan = await useMachines({
-      here: vitals.address,
-      others: ['https://old-mac.tail1234.ts.net:4748'],
-    })
     const peer = ({
       name,
       os = 'linux',
@@ -1216,15 +1233,24 @@ test(
       init,
     ) => {
       const url = String(input)
+      const remote = new URL(url)
+
+      if (remote.hostname === 'withheld-homelab.tail1234.ts.net' && remote.protocol === 'http:') {
+        return realFetch(
+          url.replace(
+            remote.origin,
+            vitals.address,
+          ),
+          init,
+        )
+      }
+
+      if (remote.hostname.endsWith('.tail1234.ts.net')) {
+        return Promise.reject(new TypeError('synthetic machine is unavailable'))
+      }
 
       return realFetch(
-        url.startsWith(homelab) ? url.replace(
-          homelab,
-          vitals.address,
-        ) : url.replace(
-          'https://bare.tail1234.ts.net:4748',
-          NOBODY,
-        ),
+        input,
         init,
       )
     }
@@ -1233,7 +1259,14 @@ test(
       'fetch',
       reroutedFetch,
     )
-    onTestFinished(() => void vi.unstubAllGlobals())
+    onTestFinished(async () => {
+      await setMachines({ here: NOBODY })
+      vi.unstubAllGlobals()
+    })
+    const titan = await useMachines({
+      here: vitals.address,
+      others: ['https://old-mac.tail1234.ts.net:4748'],
+    })
 
     const {
       tailscale,
