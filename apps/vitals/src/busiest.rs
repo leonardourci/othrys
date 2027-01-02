@@ -44,11 +44,7 @@ fn used_with_children_that_ended(
     let Some(earlier) = before.same_process_as(process) else {
         return process.cpu();
     };
-    let counted_under_their_own_name: Duration = before
-        .children_of(process.id)
-        .filter(|child| after.same_process_as(child).is_none())
-        .map(Process::cpu)
-        .sum();
+    let counted_under_their_own_name = before.cpu_of_ended_below(process.id, after);
     let ended = process
         .ended_children
         .saturating_sub(earlier.ended_children);
