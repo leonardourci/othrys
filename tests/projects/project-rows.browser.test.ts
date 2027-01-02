@@ -521,14 +521,10 @@ test(
     ])
     const openBefore = await header.getAttribute('aria-expanded')
     await header.focus()
-    await page.keyboard.press('Space')
-    await page.locator('[data-drag-preview]').waitFor()
-    // dnd-kit starts listening for arrow keys just after it shows the preview.
-    await nextFrames({
-      page,
-      count: SETTLING_FRAMES,
-    })
+    await page.keyboard.down('Space')
     await page.keyboard.press('ArrowDown')
+    await page.keyboard.up('Space')
+    await page.locator('[data-drag-preview]').waitFor()
     await until({
       what: 'the arrow key to move the lifted row down',
       check: async () => await shownOrder() === back,
