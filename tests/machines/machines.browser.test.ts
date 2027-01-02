@@ -5,6 +5,7 @@ import { CHART_POINTS, TAILNET_NAME, VITALS_PORT } from '#machines/model.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { makeThisTheDefaultHome } from '../setup/default-home.ts'
+import { freezePageDate } from '../setup/clock.ts'
 import { remoteComputer } from '../setup/remote-computer.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
@@ -53,10 +54,12 @@ async function openMachines({
   here,
   others = [],
   phone = false,
+  beforeLoad,
 }: {
   here?: Vitals
   others?: Vitals[]
   phone?: boolean
+  beforeLoad?({ page }: { page: Page }): Promise<void>
 }) {
   editSettings({
     change: ({ document }) => {
@@ -84,6 +87,7 @@ async function openMachines({
     touch: phone,
     engine: 'chromium',
     reducedMotion: true,
+    beforeLoad,
   })
   await page.getByRole(
     'button',
@@ -764,39 +768,123 @@ test(
     const {
       page,
       usage,
-    } = await openMachines({ here })
+    } = await openMachines({
+      here,
+      beforeLoad: ({ page }) => freezePageDate({
+        page,
+        at: '2026-01-05T11:00:00Z',
+      }),
+    })
     const listCharts = usage.locator('.machine-row svg path')
-    const ownCharts = usage.locator('.machine-charts:not(.opacity-40) [data-plot] svg path')
+    const timeline = usage.getByRole(
+      'group',
+      {
+        name: 'Timeline',
+        exact: true,
+      },
+    )
+    const heatChart = timeline.getByRole(
+      'img',
+      {
+        name: 'Heat',
+        exact: true,
+      },
+    )
+    const share = 0.512
     const times = [
-      'Day',
-      '30 days',
-      'Hour',
+      {
+        name: 'Day',
+        heat: '51 °C',
+        cores: '11 of 15',
+        memory: '11 of 48 GB',
+      },
+      {
+        name: '30 days',
+        heat: '45 °C',
+        cores: '5 of 15',
+        memory: '5 of 48 GB',
+      },
+      {
+        name: 'Hour',
+        heat: '48 °C',
+        cores: '8 of 15',
+        memory: '8 of 48 GB',
+      },
     ]
     await listCharts.first().waitFor()
     await openMachine({ usage })
 
-    for (const name of times) {
-      const before = historiesAsked({ vitals: here })
+    for (const {
+      name,
+      heat,
+      cores,
+      memory,
+    } of times) {
       await chooseTime({
         usage,
         name,
       })
+      await heatChart.waitFor()
       await until({
-        what: `the charts of ${name} for the list and the page`,
-        check: () => historiesAsked({ vitals: here }) >= before + 2,
+        what: `the chart of ${name}`,
+        check: () => timeline.evaluate(element => getComputedStyle(element).opacity === '1'),
       })
-      await ownCharts.first().waitFor()
+      await heatChart.scrollIntoViewIfNeeded()
+      const chart = await plotOf({ usage })
+      await page.mouse.move(
+        chart.x + chart.width * share,
+        chart.y + 20,
+      )
+      await timeline.getByText(
+        heat,
+        { exact: true },
+      ).waitFor()
+      expect(await timeline.getByText(
+        cores,
+        { exact: true },
+      ).isVisible()).toBe(true)
+      expect(await timeline.getByText(
+        memory,
+        { exact: true },
+      ).isVisible()).toBe(true)
     }
 
     await chooseTime({
       usage,
       name: 'Day',
     })
-    const detailedLine = usage.locator('.machine-line').first()
+    await usage.getByRole(
+      'button',
+      {
+        name: 'All machines',
+        exact: true,
+      },
+    ).click()
+    await listCharts.first().waitFor()
+    await openMachine({ usage })
+    await heatChart.waitFor()
     await until({
-      what: 'the detailed chart of the day',
-      check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
+      what: 'the chart of the day before holding sends',
+      check: () => timeline.evaluate(element => getComputedStyle(element).opacity === '1'),
     })
+    await heatChart.scrollIntoViewIfNeeded()
+    const dayPlot = await plotOf({ usage })
+    await page.mouse.move(
+      dayPlot.x + dayPlot.width * share,
+      dayPlot.y + 20,
+    )
+    await timeline.getByText(
+      '51 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '11 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '11 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
     const sendHeld = await holdSends({ page })
     await page.keyboard.press('Escape')
     await usage.waitFor({ state: 'detached' })
@@ -813,10 +901,33 @@ test(
       usage,
       name: 'Day',
     })
-    expect((await detailedLine.getAttribute('d'))!.split(' L').length).toBeGreaterThan(CHART_POINTS.list)
+    await heatChart.waitFor()
+    await until({
+      what: 'the retained chart of the day while sends are held',
+      check: () => timeline.evaluate(element => getComputedStyle(element).opacity === '1'),
+    })
+    await heatChart.scrollIntoViewIfNeeded()
+    const reopenedPlot = await plotOf({ usage })
+    await page.mouse.move(
+      reopenedPlot.x + reopenedPlot.width * share,
+      reopenedPlot.y + 20,
+    )
+    await timeline.getByText(
+      '51 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '11 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '11 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
     await sendHeld()
     here.holdHistory()
     const soon = { timeout: OTHRYS_GIVES_UP_MS / 2 }
+    const soonCondition = { timeoutMs: soon.timeout }
     await page.reload()
     await page.getByRole(
       'button',
@@ -829,20 +940,40 @@ test(
     await listCharts.first().waitFor(soon)
     await openMachine({ usage })
 
-    for (const name of times) {
+    for (const {
+      name,
+      heat,
+      cores,
+      memory,
+    } of times) {
       await chooseTime({
         usage,
         name,
       })
-      await ownCharts.first().waitFor(soon)
-
-      if (name === 'Day') {
-        await until({
-          what: 'the retained detailed chart after reopening',
-          check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
-        })
-      }
-
+      await heatChart.waitFor(soon)
+      await until({
+        what: `the retained chart of ${name} after reloading`,
+        check: () => timeline.evaluate(element => getComputedStyle(element).opacity === '1'),
+        ...soonCondition,
+      })
+      await heatChart.scrollIntoViewIfNeeded()
+      const chart = await plotOf({ usage })
+      await page.mouse.move(
+        chart.x + chart.width * share,
+        chart.y + 20,
+      )
+      await timeline.getByText(
+        heat,
+        { exact: true },
+      ).waitFor(soon)
+      expect(await timeline.getByText(
+        cores,
+        { exact: true },
+      ).isVisible()).toBe(true)
+      expect(await timeline.getByText(
+        memory,
+        { exact: true },
+      ).isVisible()).toBe(true)
       await usage.getByText('Android build').waitFor(soon)
       expect(await usage.getByText('Reading its history…').count()).toBe(0)
     }
