@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/web/src/chat
-// Holds: samples Titan's chat after animation frames. Replies, status updates and image chips preserve the end or the rows the reader is viewing. Jump to latest and sending from history take the reader to the end. Multiline drafts and attachments preserve the reader's position on desktop, a touch-emulated phone and WebKit at phone width. The two phone-width cases also resize the viewport to simulate opening and closing the keyboard. The composer stays at the bottom and keeps the same editor. Wheel and touch scrolling through older pages check for row movement, skipped rendering and removed messages, with WebKit running the wheel case at phone width. A slow scroll up from the end that wobbles back a pixel now and then keeps visible rows moving with the reader while status changes, and ordinary scrolling back to the end resumes following. Desktop and touch cover idle and changing Titan status, and WebKit covers changing status. The composer does not move while the chat opens and fills, in Chrome and WebKit, on desktop and at phone width. As hundreds of messages arrive, the number of elements stays level, older messages come back in order by scrolling up, a reader who leaves the end meanwhile keeps their place, and a commented message or an open tool call stays.
+// Holds: samples Titan's chat after animation frames. Replies, status updates and image chips preserve the end or the rows the reader is viewing. Jump to latest and sending from history take the reader to the end. Multiline drafts and attachments preserve the reader's position on a touch-emulated phone and in WebKit at phone width. The two phone-width cases also resize the viewport to simulate opening and closing the keyboard. The composer stays at the bottom and keeps the same editor. Wheel and touch scrolling through older pages check for row movement, skipped rendering and removed messages, with WebKit running the wheel case at phone width. A slow scroll up from the end that wobbles back a pixel now and then keeps visible rows moving with the reader while status changes, and ordinary scrolling back to the end resumes following. Desktop and touch cover idle and changing Titan status, and WebKit covers changing status. The composer does not move while the chat opens and fills, in Chrome and WebKit, on desktop and at phone width. As hundreds of messages arrive, the number of elements stays level, older messages come back in order by scrolling up, a reader who leaves the end meanwhile keeps their place, and a commented message or an open tool call stays.
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type AgentSession, type Titan, type Othrys } from '../setup/othrys.ts'
@@ -413,11 +413,7 @@ async function typeComposerLines({
   const field = composer({ page })
   const newLineKey = device.touch ? 'Enter' : 'Shift+Enter'
 
-  if (device.touch) {
-    await field.tap()
-  } else {
-    await field.click()
-  }
+  await field.focus()
 
   await field.evaluate(element => {
     const selection = element.ownerDocument.getSelection()
@@ -753,6 +749,8 @@ test.each([
     const firstImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
+    await page.keyboard.type('Ready to ship.')
+    expect(await field.innerText()).toMatch(/and tell the team\s+Image 1\s+Ready to ship\.\s*$/)
 
     await nextFrames({
       page,
@@ -796,6 +794,8 @@ test.each([
     const secondImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
+    await page.keyboard.type('Keep the report.')
+    expect(await field.innerText()).toMatch(/from the weekly report\s+Image 2\s+Keep the report\.\s*$/)
 
     await nextFrames({
       page,
@@ -826,7 +826,7 @@ test.each([
       expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
     }
 
-    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2/)
+    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s+Ready to ship\.\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2\s+Keep the report\./)
     const images = await field.locator('[data-source^="[image: "]').all()
     const imageSources = await Promise.all(images.map(image => image.getAttribute('data-source')))
     expect(imageSources).toEqual([
@@ -848,7 +848,7 @@ test.each([
     await chat.getByText('Shipping now.').filter({ visible: true })
       .waitFor()
     const received = turn.received()
-    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])/)
+    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s+Ready to ship\.\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])\s+Keep the report\./)
     expect(sentImages?.[1]).toBe(firstImage)
     expect(sentImages?.[2]).toBe(secondImage)
     await nextFrames({
