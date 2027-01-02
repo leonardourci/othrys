@@ -405,29 +405,15 @@ async function typeComposerLines({
   page,
   device,
   lines,
-  inspect,
 }: {
   page: Page
   device: Device
   lines: string[]
-  inspect?({ step }: { step: string }): Promise<void>
 }) {
   const field = composer({ page })
   const newLineKey = device.touch ? 'Enter' : 'Shift+Enter'
 
-  if (inspect) {
-    await inspect({ step: 'before focus action' })
-  }
-
-  if (device.touch) {
-    await field.tap()
-  } else {
-    await field.click()
-  }
-
-  if (inspect) {
-    await inspect({ step: 'after focus action' })
-  }
+  await field.focus()
 
   await field.evaluate(element => {
     const selection = element.ownerDocument.getSelection()
@@ -438,10 +424,6 @@ async function typeComposerLines({
     selection?.addRange(draft)
   })
 
-  if (inspect) {
-    await inspect({ step: 'after selection reset' })
-  }
-
   const hasDraft = Boolean(await field.textContent())
 
   for (const [
@@ -450,17 +432,9 @@ async function typeComposerLines({
   ] of lines.entries()) {
     if (index > 0 || hasDraft) {
       await page.keyboard.press(newLineKey)
-
-      if (inspect) {
-        await inspect({ step: `after new line ${index}` })
-      }
     }
 
     await page.keyboard.type(line)
-
-    if (inspect) {
-      await inspect({ step: `after typing line ${index}` })
-    }
   }
 }
 
@@ -815,87 +789,6 @@ test.each([
         'and the dashboard numbers',
         'from the weekly report',
       ],
-      inspect: async ({ step }) => {
-        const state = await field.evaluate(element => {
-          const doc = element.ownerDocument
-          const box = element.getBoundingClientRect()
-          const x = (Math.max(
-            0,
-            box.left,
-          ) + Math.min(
-            innerWidth,
-            box.right,
-          )) / 2
-          const y = (Math.max(
-            0,
-            box.top,
-          ) + Math.min(
-            innerHeight,
-            box.bottom,
-          )) / 2
-          const target = doc.elementFromPoint(
-            x,
-            y,
-          )
-          const button = target?.closest('button')
-          const active = doc.activeElement
-          const selection = doc.getSelection()
-
-          return {
-            text: element.textContent,
-            connected: element.isConnected,
-            focused: active === element,
-            active: {
-              tag: active?.tagName,
-              role: active?.getAttribute('role'),
-              label: active?.getAttribute('aria-label'),
-              buttonText: active?.matches('button') ? active.textContent?.slice(
-                0,
-                80,
-              ) : undefined,
-            },
-            center: {
-              x,
-              y,
-              tag: target?.tagName,
-              buttonLabel: button?.getAttribute('aria-label'),
-              buttonText: button?.textContent?.slice(
-                0,
-                80,
-              ),
-            },
-            selection: {
-              anchorInField: selection?.anchorNode ? element.contains(selection.anchorNode) : false,
-              focusInField: selection?.focusNode ? element.contains(selection.focusNode) : false,
-              anchorOffset: selection?.anchorOffset,
-              focusOffset: selection?.focusOffset,
-            },
-            dialogs: [...doc.querySelectorAll('[role=dialog], dialog')]
-              .filter(dialog => dialog.getClientRects().length)
-              .map(dialog => ({
-                label: dialog.getAttribute('aria-label'),
-                heading: dialog.querySelector('h1, h2, [role=heading]')?.textContent,
-                imageControls: Boolean(dialog.querySelector('[role=group][aria-label="Image zoom and pan"]')),
-                buttons: [...dialog.querySelectorAll('button')].map(control => ({
-                  label: control.getAttribute('aria-label'),
-                  text: control.textContent?.slice(
-                    0,
-                    80,
-                  ),
-                  focused: control === active,
-                })),
-              })),
-          }
-        })
-        console.info(
-          'RESIZE_TYPING_STATE',
-          JSON.stringify({
-            device: device.device,
-            step,
-            ...state,
-          }),
-        )
-      },
     })
     expect(await field.innerText()).toMatch(/and the dashboard numbers\s*\n\s*from the weekly report/)
     const secondImage = await attachImage({ page })
