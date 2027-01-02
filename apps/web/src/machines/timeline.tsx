@@ -91,6 +91,7 @@ export function Timeline({
 
   const release = () => {
     setPin(undefined)
+    setAt({ at: span.to })
   }
 
   const pinAt = ({ at: time }: { at: number }) => {
@@ -186,7 +187,7 @@ export function Timeline({
           0,
           Math.min(
             available.length - 1,
-            current + (event.key === 'ArrowLeft' ? -1 : 1),
+            current,
           ),
         )
         const step = available[index]
