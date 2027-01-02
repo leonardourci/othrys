@@ -5,7 +5,6 @@ import { composing } from '#web-shared/ime.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Fragment, createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { useOutsideDismissal } from './outside-dismissal.ts'
 import { sliderValue } from './slider-value.ts'
 import { MenuOption } from './menu-option.tsx'
 
@@ -436,12 +435,30 @@ export function Select({
   }>({ done: false })
   const chosen = options.find(o => o.value === value)
   const triggerIcon = chosen?.icon ?? fallbackIcon
-  useOutsideDismissal({
-    surface: root,
-    close: closeOpen,
-    enabled: open,
-    trackFocus: false,
-  })
+  useEffect(
+    () => {
+      if (!open) {
+        return
+      }
+
+      const close = (e: PointerEvent) => {
+        if (!root.current?.contains(e.target as Node)) {
+          closeOpen()
+        }
+      }
+
+      document.addEventListener(
+        'pointerdown',
+        close,
+      )
+
+      return () => document.removeEventListener(
+        'pointerdown',
+        close,
+      )
+    },
+    [open],
+  )
 
   useEffect(
     () => {

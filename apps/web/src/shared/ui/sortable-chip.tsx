@@ -1,5 +1,4 @@
 import type { ComponentProps, KeyboardEventHandler } from 'react'
-import type { DraggableAttributes } from '@dnd-kit/core'
 import { Button } from './controls.tsx'
 import { useSortItem, type SortItem } from './sortable.tsx'
 
@@ -16,7 +15,7 @@ export function useSortableProps({
     item,
     disabled: disabledSort,
   })
-  const attributes: Partial<DraggableAttributes> = disabledSort ? {} : sort.attributes
+  const attributes = disabledSort ? {} : sort.attributes
 
   return {
     className: `${className} ${sort.isDragging ? 'opacity-0' : ''}`,

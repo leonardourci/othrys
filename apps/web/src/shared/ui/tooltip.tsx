@@ -1,6 +1,5 @@
 import { isTouch } from '#web-shared/screen.ts'
 import { applyRuntimeStyle } from './runtime-style.ts'
-import { listenOutsideDismissal } from './outside-dismissal.ts'
 import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
 export const HOVER_CLAIM = 'othrys-tooltip'
@@ -244,13 +243,18 @@ export function Tooltip({
       )
 
       if (pressable) {
-        listenOutsideDismissal({
-          surface: panel,
-          containsOpener: ({ target }) => currentTarget.contains(target),
-          close: hide,
-          trackFocus: false,
-          signal: controller.signal,
-        })
+        document.addEventListener(
+          'pointerdown',
+          ({ target }) => {
+            const inside = target instanceof Node
+              && (currentTarget.contains(target) || panel.current?.contains(target))
+
+            if (!inside) {
+              hide()
+            }
+          },
+          { signal: controller.signal },
+        )
       }
     }
 
