@@ -297,7 +297,7 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
     overflow: row.scrollWidth - row.clientWidth,
   }))
 
-  const oneLine = space.height <= ONE_LINE_HEIGHT
+  const oneLine = space.height > 0 && space.height <= ONE_LINE_HEIGHT
   const onScreen = space.pastScreen <= SUBPIXEL
   const nothingOverflows = space.overflow <= SUBPIXEL
 
@@ -575,6 +575,8 @@ test(
           what: `the working bar on one line at ${width}px`,
           check: () => fitsOneLine({ bar }),
         })
+        await bar.locator('.action-words').first()
+          .waitFor({ state: 'visible' })
         await until({
           what: `the action's verb uncut at ${width}px`,
           check: () => bar.locator('.action-words').first()
