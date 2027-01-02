@@ -92,11 +92,11 @@ interface TurnPlan {
   reminded?(): Promise<void>
   beforeStop?(): void
   commandEnds?: Promise<void>
-  // Codex starts a sub-agent that finishes within the turn, in the events codex-cli 0.175 sends.
   subAgent?: {
     waitedFor?: boolean
     unnamed?: boolean
     commandEnds?: Promise<void>
+    ends?: Promise<void>
   }
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
@@ -1625,6 +1625,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             waitedFor,
             unnamed,
             commandEnds,
+            ends,
           } = plan.subAgent
           const child = randomUUID()
           const childCommand = {
@@ -1735,14 +1736,22 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
               }))
             }
 
-            activity({ kind: 'completed' })
-            childStatus({ type: 'idle' })
+            const finish = () => {
+              activity({ kind: 'completed' })
+              childStatus({ type: 'idle' })
 
-            if (waitedFor) {
-              agentCall({
-                tool: 'wait',
-                method: 'item/completed',
-              })
+              if (waitedFor) {
+                agentCall({
+                  tool: 'wait',
+                  method: 'item/completed',
+                })
+              }
+            }
+
+            if (ends) {
+              void ends.then(finish)
+            } else {
+              finish()
             }
           }
         }

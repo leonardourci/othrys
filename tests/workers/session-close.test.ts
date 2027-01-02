@@ -211,6 +211,7 @@ const codexWithSubAgent = async ({
     waitedFor?: boolean
     unnamed?: boolean
     commandEnds?: Promise<void>
+    ends?: Promise<void>
   }
 }) => {
   const titan = await othrys.titan()
@@ -236,8 +237,7 @@ const codexWithSubAgent = async ({
   }
 }
 
-// This worker went idle later, so once it closed, one that only waited out its idle delay has closed too.
-const laterWorkerCloses = async ({ key }: { key: string }) => {
+const anotherIdleWorkerCloses = async ({ key }: { key: string }) => {
   const { worker } = await codexWithSubAgent({
     key,
     subAgent: {},
@@ -289,12 +289,35 @@ test(
       what: 'the turn to finish',
       check: () => worker.answered === worker.received.length,
     })
-    await laterWorkerCloses({ key: 'after-agent-command' })
+    await anotherIdleWorkerCloses({ key: 'after-agent-command' })
     expect(worker.closed).toBe(false)
 
     command.resolve()
     await until({
       what: 'the worker to close after the command',
+      check: () => worker.closed,
+    })
+  },
+)
+
+test(
+  'a Codex worker stays open while its sub-agent still runs',
+  async () => {
+    const ends = Promise.withResolvers<void>()
+    const { worker } = await codexWithSubAgent({
+      key: 'running-agent',
+      subAgent: { ends: ends.promise },
+    })
+    await until({
+      what: 'the turn to finish',
+      check: () => worker.answered === worker.received.length,
+    })
+    await anotherIdleWorkerCloses({ key: 'after-running-agent' })
+    expect(worker.closed).toBe(false)
+
+    ends.resolve()
+    await until({
+      what: 'the worker to close after the sub-agent',
       check: () => worker.closed,
     })
   },
@@ -314,7 +337,7 @@ test(
       what: 'the turn to finish',
       check: () => worker.answered === worker.received.length,
     })
-    await laterWorkerCloses({ key: 'after-unnamed-agent' })
+    await anotherIdleWorkerCloses({ key: 'after-unnamed-agent' })
     expect(worker.closed).toBe(false)
 
     const { id } = await titan.task({ key: 'unnamed-agent' })
