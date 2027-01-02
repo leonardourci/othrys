@@ -2,6 +2,7 @@
 // Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets, repeated opener activation and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
+import type { ViewPreferences } from '#preferences/model.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
@@ -626,6 +627,20 @@ test(
       ),
     })).resolves.toBe(true)
     await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
+    const hearth = await titan.owner({
+      args: [
+        'project',
+        'show',
+        folders[0]!,
+      ],
+    })
+    const ember = await titan.owner({
+      args: [
+        'project',
+        'show',
+        folders[1]!,
+      ],
+    })
     const from = await rows.nth(1).boundingBox()
     const to = await rows.first().boundingBox()
 
@@ -646,14 +661,24 @@ test(
     await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
     await page.mouse.up()
     await until({
-      what: 'the dragged project order to survive a reload',
+      what: 'the dragged project order to be saved',
       check: async () => {
-        await page.reload()
-        await segment.click({ button: 'right' })
+        const shown = await titan.owner({
+          args: [
+            'view',
+            'show',
+          ],
+        })
+        const order = (shown.view as ViewPreferences).workspace.projectOrder
+        const emberPosition = order.findIndex(project => project === ember.project)
+        const hearthPosition = order.findIndex(project => project === hearth.project)
 
-        return (await firstProjectIs({ name: /^ember\b/ })) === 1
+        return emberPosition >= 0 && hearthPosition > emberPosition
       },
     })
+    await page.reload()
+    await segment.click({ button: 'right' })
+    await expect.poll(() => firstProjectIs({ name: /^ember\b/ })).toBe(1)
 
     await page.keyboard.press('Home')
 
