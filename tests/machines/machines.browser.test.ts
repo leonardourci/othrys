@@ -953,6 +953,7 @@ test(
       await until({
         what: `the retained chart of ${name} after reloading`,
         check: () => timeline.evaluate(element => getComputedStyle(element).opacity === '1'),
+        timeoutMs: soon.timeout,
       })
       await heatChart.scrollIntoViewIfNeeded()
       const chart = await plotOf({ usage })
