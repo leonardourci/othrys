@@ -194,7 +194,12 @@ export function useHistory({
   })
 
   return {
-    view: shown.value,
+    view: shown.pale && shown.value
+      ? {
+        ...shown.value,
+        points: [],
+      }
+      : shown.value,
     pale: shown.pale,
     error: view ? undefined : error,
   }
