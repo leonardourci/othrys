@@ -91,7 +91,6 @@ export function Timeline({
 
   const release = () => {
     setPin(undefined)
-    setAt({ at: span.to })
   }
 
   const pinAt = ({ at: time }: { at: number }) => {
