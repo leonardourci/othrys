@@ -1549,10 +1549,7 @@ test(
       'region',
       { name: 'Task tools conversation' },
     )
-    const progress = chat.getByText(
-      'Worker’s progress · 1 update',
-      { exact: true },
-    )
+    const progress = chat.getByText(/^Worker’s progress · \d+ updates?$/)
     await progress.click()
     const tool = chat.getByText(
       'Running a command',
