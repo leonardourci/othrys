@@ -1639,6 +1639,10 @@ for (const phone of [
       })
       await page.clock.install({ time: new Date('2026-01-05T11:00:00Z') })
       await openMachine({ usage })
+      await chooseTime({
+        usage,
+        name: 'Hour',
+      })
       await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
       await rowOf({
         usage,
@@ -1657,6 +1661,11 @@ for (const phone of [
         'combobox',
         { name: 'Search what ran here' },
       )
+      const rows = usage.locator('.ran-row')
+      const unpin = usage.getByRole(
+        'button',
+        { name: 'Unpin time' },
+      )
 
       const clickStep = async ({ share = 0.5 }: { share?: number } = {}) => {
         const box = (await plot.boundingBox())!
@@ -1673,12 +1682,9 @@ for (const phone of [
       }
 
       await clickStep()
-      await usage.getByRole(
-        'button',
-        { name: 'Unpin time' },
-      ).waitFor()
+      await unpin.waitFor()
       const time = await moment.innerText()
-      expect(await usage.locator('.ran-row').allTextContents()).toEqual([
+      expect(await rows.allTextContents()).toEqual([
         'Morning build',
         'Morning checks',
         'Task pinned',
@@ -1696,9 +1702,9 @@ for (const phone of [
       )
       await search.fill('build')
       expect(await moment.innerText()).toBe(time)
-      expect(await usage.locator('.ran-row').allTextContents()).toEqual(['Morning build'])
+      expect(await rows.allTextContents()).toEqual(['Morning build'])
       await search.fill('Evening')
-      expect(await usage.locator('.ran-row').count()).toBe(0)
+      expect(await rows.count()).toBe(0)
       await search.fill('')
       await rowOf({
         usage,
@@ -1710,42 +1716,126 @@ for (const phone of [
       ).waitFor()
       expect(await moment.innerText()).toBe(time)
 
+      await clickStep({ share: 0.808 })
+      await unpin.waitFor()
+      await chart.getByText(
+        '54 °C',
+        { exact: true },
+      ).waitFor()
+      expect(await chart.getByText(
+        '14 of 15',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      expect(await chart.getByText(
+        '14 of 48 GB',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      await expect.poll(() => rows.allTextContents()).toEqual(['Evening build'])
+      const keyboardTime = await moment.innerText()
+      await chart.focus()
+      await chart.press('ArrowLeft')
+      await chart.getByText(
+        '53 °C',
+        { exact: true },
+      ).waitFor()
+      expect(await chart.getByText(
+        '13 of 15',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      expect(await chart.getByText(
+        '13 of 48 GB',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      await expect.poll(() => rows.allTextContents()).toEqual([])
+      expect(await moment.innerText()).not.toBe(keyboardTime)
+      expect(await unpin.isVisible()).toBe(true)
+      await chart.press('ArrowRight')
+      await chart.getByText(
+        '54 °C',
+        { exact: true },
+      ).waitFor()
+      expect(await chart.getByText(
+        '14 of 15',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      expect(await chart.getByText(
+        '14 of 48 GB',
+        { exact: true },
+      ).isVisible()).toBe(true)
+      await expect.poll(() => rows.allTextContents()).toEqual(['Evening build'])
+      expect(await moment.innerText()).toBe(keyboardTime)
+      expect(await unpin.isVisible()).toBe(true)
+      await clickStep()
+      await expect.poll(() => rows.allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+      ])
+      expect(await moment.innerText()).toBe(time)
+
       const reads = historiesAsked({ vitals: here })
       await page.clock.fastForward(2 * MINUTE_MS)
       await expect.poll(() => historiesAsked({ vitals: here })).toBeGreaterThan(reads)
       expect(await moment.innerText()).toBe(time)
 
       await search.press('Escape')
-      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await expect.poll(() => unpin.count()).toBe(0)
+      await expect.poll(() => moment.innerText()).toBe('Now · 1 running')
+      await expect.poll(() => rows.allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+        'Evening build',
+      ])
       expect(await usage.isVisible()).toBe(true)
       await clickStep()
-      await usage.getByRole(
-        'button',
-        { name: 'Unpin time' },
-      ).click()
-      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await unpin.click()
+      await expect.poll(() => unpin.count()).toBe(0)
+      await expect.poll(() => moment.innerText()).toBe('Now · 1 running')
+      await expect.poll(() => rows.allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+        'Evening build',
+      ])
       await clickStep()
+      await unpin.waitFor()
       await clickStep()
-      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await expect.poll(() => unpin.count()).toBe(0)
+      await expect.poll(() => moment.innerText()).toBe('Now · 1 running')
+      await expect.poll(() => rows.allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+        'Evening build',
+      ])
       await clickStep()
       await clickStep({ share: 0.9 })
-      expect(await usage.locator('.ran-row').allTextContents()).toEqual(['Evening build'])
-      await chart.focus()
-      const later = Number(await chart.getAttribute('data-pinned-at'))
-      await chart.press('ArrowLeft')
-      expect(Number(await chart.getAttribute('data-pinned-at'))).toBeLessThan(later)
-      await chart.press('ArrowRight')
-      expect(Number(await chart.getAttribute('data-pinned-at'))).toBeGreaterThan(later - MINUTE_MS)
+      expect(await rows.allTextContents()).toEqual(['Evening build'])
       await chooseTime({
         usage,
         name: '6 hours',
       })
-      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await expect.poll(() => chosenTime({ usage })).toBe('6 hours')
+      await expect.poll(() => unpin.count()).toBe(0)
+      await expect.poll(() => rows.allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+        'Evening build',
+      ])
       await chooseTime({
         usage,
         name: 'Hour',
       })
-      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await expect.poll(() => chosenTime({ usage })).toBe('Hour')
+      await expect.poll(() => unpin.count()).toBe(0)
+      await expect.poll(() => rows.allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+        'Evening build',
+      ])
       await chooseTime({
         usage,
         name: 'All time',
@@ -1764,10 +1854,7 @@ for (const phone of [
         { steps: 5 },
       )
       await page.mouse.up()
-      expect(await usage.getByRole(
-        'button',
-        { name: 'Unpin time' },
-      ).count()).toBe(0)
+      expect(await unpin.count()).toBe(0)
     },
   )
 }
