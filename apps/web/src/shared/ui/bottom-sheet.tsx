@@ -1,11 +1,14 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { FloatingPanel } from './floating-panel.tsx'
 
 export function BottomSheet({
+  id,
   label,
   close,
   children,
 }: {
+  id: string
+  opener: RefObject<HTMLElement | null>
   label: string
   close(): void
   children({ close }: { close(): void }): ReactNode
@@ -25,6 +28,7 @@ export function BottomSheet({
   return (
     <FloatingPanel
       ref={sheet}
+      id={id}
       popover="auto"
       role="dialog"
       tabIndex={-1}
