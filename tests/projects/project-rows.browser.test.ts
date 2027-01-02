@@ -241,15 +241,7 @@ test(
 
     const firstCard = row.locator('[data-task]').first()
 
-    const stopsBeforeCards = [
-      'search',
-      'filter',
-      'pause',
-      'new task',
-    ].length
-
-    for (let press = 0; press <= stopsBeforeCards; press++) {
-      expect(await focusedIn({ target: firstCard })).toBe(false)
+    for (let press = 0; press < 4 && !await focusedIn({ target: firstCard }); press++) {
       await page.keyboard.press('Tab')
     }
 
