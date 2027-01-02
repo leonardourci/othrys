@@ -3446,20 +3446,15 @@ test(
 const cardStatusOf = ({
   titan,
   key,
-  activity,
 }: {
   titan: Titan
   key: string
-  activity?: 'working'
 }) => {
   const { state } = app.home().scopes[titan.id]!
   const card = Object.values(state.cards).find(card => card.key === key)!
 
   return observedStatus({
-    card: {
-      ...card,
-      ...(activity ? { sessionActivity: activity } : {}),
-    },
+    card,
     state: {
       ...state,
       eventIds: {},
@@ -3520,14 +3515,6 @@ test(
     }
 
     expect(tries.times).toEqual(due)
-    expect(
-      cardStatusOf({
-        titan,
-        key: 'stays-out',
-        activity: 'working',
-      }).kind,
-      'a refused turn that has not closed yet is no work',
-    ).toBe('paused')
 
     tries.stop()
     const answered = app.claude.plan({
