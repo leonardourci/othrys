@@ -158,8 +158,7 @@ export const chatLog = async ({
       const log = (window as unknown as { chatLog: ChatLog }).chatLog
 
       return {
-        frames: log.frames.filter(frame => frame.label === chatLabel && frame.index >= sinceFrame)
-          .filter(frame => sinceFrame === 0 || frame.index <= sinceFrame),
+        frames: log.frames.filter(frame => frame.label === chatLabel && frame.index >= sinceFrame),
         removed: log.removed.filter(row => row.frame >= sinceFrame),
       }
     },

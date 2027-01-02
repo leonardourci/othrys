@@ -363,12 +363,18 @@ function holdTurn({
   }
 }
 
-const imageReply = ({ session }: { session: Parameters<typeof appendRecords>[0]['session'] }) => appendRecords({
+const imageReply = ({
+  session,
+  summary = 'The summary follows the image.',
+}: {
+  session: Parameters<typeof appendRecords>[0]['session']
+  summary?: string
+}) => appendRecords({
   session,
   records: [
     {
       type: 'assistant',
-      content: 'Here is the release page:\n\n[image: /tmp/release.png]\n\nThe summary follows the image.',
+      content: `Here is the release page:\n\n[image: /tmp/release.png]\n\n${summary}`,
     },
   ],
 })
@@ -484,7 +490,7 @@ async function resizeForPhoneKeyboard({ page }: { page: Page }) {
 }
 
 test(
-  'on a phone, at the end of Titan\'s chat, sending, thinking, tool calls, the streamed reply and an image keep the end in view and every message on the page',
+  'on a phone, sending follows the end, incoming replies and images keep the reader’s place in history, and Jump to latest returns to the end',
   async () => {
     const device = PHONE_TOUCH
     const {
@@ -496,144 +502,136 @@ test(
       device,
     })
     const chat = conversation({ page })
-    const since = await lastSampledFrame({ page })
-    const turn = holdTurn({
-      titan,
-      text: 'Ship',
-    })
 
-    await typeComposerLines({
-      page,
-      device,
-      lines: ['Ship the release'],
-    })
-    await send({
-      page,
-      device,
-    })
-
-    const sent = chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'Ship' })
-    await sent.waitFor()
-    const sentBubble = await sent.elementHandle()
-    await chat.getByText('Shipping now.').filter({ visible: true })
-      .waitFor()
-    await titanStatus({ page }).waitFor()
-    turn.release()
-    await titanStatus({ page }).waitFor({ state: 'detached' })
-    await chat.getByText('The tag is pushed and the release notes are published.').filter({ visible: true })
-      .waitFor()
-    await imageReply({ session })
-    await chat.getByText('The summary follows the image.').filter({ visible: true })
-      .waitFor()
-
-    await nextFrames({
-      page,
-      count: SETTLING_FRAMES,
-    })
-    const {
-      frames,
-      removed,
-    } = await chatLog({
-      page,
-      label: TITAN_CHAT,
-      since,
-    })
-    expect(frames.length).toBeGreaterThan(SETTLING_FRAMES)
-    expect(offEnd({ frames })).toEqual([])
-    expect(blanks({ frames })).toEqual([])
-    expect(frames.filter(frame => frame.away)).toEqual([])
-    expect(removed).toEqual([])
-    expect(await sentBubble?.evaluate(bubble => bubble.isConnected)).toBe(true)
-    expect(await jumpButton({ page }).count()).toBe(0)
-  },
-)
-
-test(
-  'on a phone, reading back in Titan\'s chat, incoming messages, status changes and an image move nothing on screen, and Jump to latest takes the reader to the end',
-  async () => {
-    const device = PHONE_TOUCH
-    const {
-      titan,
-      session,
-      page,
-    } = await openWorkday({
-      turns: LIVE_CHAT_HISTORY_TURNS,
-      device,
-    })
-    const chat = conversation({ page })
-    expect(await jumpButton({ page }).count()).toBe(0)
-    const latestScrollTop = await chat.evaluate(element => element.scrollTop)
-
-    for (let step = 0; step < 3; step++) {
-      await scrollChat({
-        page,
-        chat,
-        input: device.input,
-        towardHistory: true,
+    {
+      const since = await lastSampledFrame({ page })
+      const turn = holdTurn({
+        titan,
+        text: 'Ship',
       })
+
+      await typeComposerLines({
+        page,
+        device,
+        lines: ['Ship the release'],
+      })
+      await send({
+        page,
+        device,
+      })
+
+      const sent = chat.locator('[data-entry-id][aria-label="You"]').filter({ hasText: 'Ship' })
+      await sent.waitFor()
+      const sentBubble = await sent.elementHandle()
+      await chat.getByText('Shipping now.').filter({ visible: true })
+        .waitFor()
+      await titanStatus({ page }).waitFor()
+      turn.release()
+      await titanStatus({ page }).waitFor({ state: 'detached' })
+      await chat.getByText('The tag is pushed and the release notes are published.').filter({ visible: true })
+        .waitFor()
+      await imageReply({ session })
+      await chat.getByText('The summary follows the image.').filter({ visible: true })
+        .waitFor()
+
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+      const {
+        frames,
+        removed,
+      } = await chatLog({
+        page,
+        label: TITAN_CHAT,
+        since,
+      })
+      expect(frames.length).toBeGreaterThan(SETTLING_FRAMES)
+      expect(offEnd({ frames })).toEqual([])
+      expect(blanks({ frames })).toEqual([])
+      expect(frames.filter(frame => frame.away)).toEqual([])
+      expect(removed).toEqual([])
+      expect(await sentBubble?.evaluate(bubble => bubble.isConnected)).toBe(true)
+      expect(await jumpButton({ page }).count()).toBe(0)
     }
 
-    expect(
-      await chat.evaluate(element => element.scrollTop),
-      'Scrolling into history',
-    ).toBeLessThan(latestScrollTop)
-    await jumpButton({ page }).waitFor()
-    await nextFrames({
-      page,
-      count: SETTLING_FRAMES,
-    })
-    const since = await lastSampledFrame({ page })
-    const turn = holdTurn({
-      titan,
-      text: 'Ship it while I read',
-    })
-    await titan.chat({ text: 'Ship it while I read' })
-    await titanStatus({ page }).waitFor()
+    {
+      const latestScrollTop = await chat.evaluate(element => element.scrollTop)
 
-    turn.release()
-    await titanStatus({ page }).waitFor({ state: 'detached' })
-    await imageReply({ session })
-    await chat.getByText('The summary follows the image.').waitFor({ state: 'attached' })
-    await nextFrames({
-      page,
-      count: SETTLING_FRAMES,
-    })
-    const {
-      frames,
-      removed,
-    } = await chatLog({
-      page,
-      label: TITAN_CHAT,
-      since,
-    })
-    expect(frames.length).toBeGreaterThan(SETTLING_FRAMES)
-    expect(jumps({
-      frames,
-      direction: 'still',
-    })).toEqual([])
-    expect(new Set(frames.map(frame => frame.top)).size).toBe(1)
-    expect(frames.filter(frame => !frame.away)).toEqual([])
-    expect(removed).toEqual([])
-    expect(blanks({ frames })).toEqual([])
+      for (let step = 0; step < 3; step++) {
+        await scrollChat({
+          page,
+          chat,
+          input: device.input,
+          towardHistory: true,
+        })
+      }
 
-    const reading = await lastSampledFrame({ page })
+      expect(
+        await chat.evaluate(element => element.scrollTop),
+        'Scrolling into history',
+      ).toBeLessThan(latestScrollTop)
+      await jumpButton({ page }).waitFor()
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+      const since = await lastSampledFrame({ page })
+      const turn = holdTurn({
+        titan,
+        text: 'Ship it while I read',
+      })
+      await titan.chat({ text: 'Ship it while I read' })
+      await titanStatus({ page }).waitFor()
 
-    await jumpButton({ page }).tap()
+      turn.release()
+      await titanStatus({ page }).waitFor({ state: 'detached' })
+      await imageReply({
+        session,
+        summary: 'The reading summary follows the image.',
+      })
+      await chat.getByText('The reading summary follows the image.').waitFor({ state: 'attached' })
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+      const {
+        frames,
+        removed,
+      } = await chatLog({
+        page,
+        label: TITAN_CHAT,
+        since,
+      })
+      expect(frames.length).toBeGreaterThan(SETTLING_FRAMES)
+      expect(jumps({
+        frames,
+        direction: 'still',
+      })).toEqual([])
+      expect(new Set(frames.map(frame => frame.top)).size).toBe(1)
+      expect(frames.filter(frame => !frame.away)).toEqual([])
+      expect(removed).toEqual([])
+      expect(blanks({ frames })).toEqual([])
 
-    await jumpButton({ page }).waitFor({ state: 'detached' })
-    await nextFrames({
-      page,
-      count: SETTLING_FRAMES,
-    })
-    const afterJump = await chatLog({
-      page,
-      label: TITAN_CHAT,
-      since: reading,
-    })
-    const reached = afterJump.frames.findIndex(frame => frame.fromBottom <= 1)
-    expect(reached).toBeGreaterThanOrEqual(0)
-    expect(offEnd({ frames: afterJump.frames.slice(reached) })).toEqual([])
-    expect(afterJump.removed).toEqual([])
+      const reading = await lastSampledFrame({ page })
+
+      await jumpButton({ page }).tap()
+
+      await jumpButton({ page }).waitFor({ state: 'detached' })
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+      const afterJump = await chatLog({
+        page,
+        label: TITAN_CHAT,
+        since: reading,
+      })
+      const reached = afterJump.frames.findIndex(frame => frame.fromBottom <= 1)
+      expect(reached).toBeGreaterThanOrEqual(0)
+      expect(offEnd({ frames: afterJump.frames.slice(reached) })).toEqual([])
+      expect(afterJump.removed).toEqual([])
+    }
   },
 )
 
@@ -755,6 +753,8 @@ test.each([
     const firstImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
+    await page.keyboard.type('Ready to ship.')
+    expect(await field.innerText()).toMatch(/and tell the team\s+Image 1\s+Ready to ship\.\s*$/)
 
     await nextFrames({
       page,
@@ -798,6 +798,8 @@ test.each([
     const secondImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
+    await page.keyboard.type('Keep the report.')
+    expect(await field.innerText()).toMatch(/from the weekly report\s+Image 2\s+Keep the report\.\s*$/)
 
     await nextFrames({
       page,
@@ -828,7 +830,7 @@ test.each([
       expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
     }
 
-    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2/)
+    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s+Ready to ship\.\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2\s+Keep the report\./)
     const images = await field.locator('[data-source^="[image: "]').all()
     const imageSources = await Promise.all(images.map(image => image.getAttribute('data-source')))
     expect(imageSources).toEqual([
@@ -850,7 +852,7 @@ test.each([
     await chat.getByText('Shipping now.').filter({ visible: true })
       .waitFor()
     const received = turn.received()
-    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])/)
+    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s+Ready to ship\.\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])\s+Keep the report\./)
     expect(sentImages?.[1]).toBe(firstImage)
     expect(sentImages?.[2]).toBe(secondImage)
     await nextFrames({
