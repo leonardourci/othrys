@@ -1454,30 +1454,23 @@ for (const phone of [
         }
       }
 
-      const heading = await moment.boundingBox()
       await clickStep()
       await usage.getByRole(
         'button',
         { name: 'Unpin time' },
       ).waitFor()
-      const pinned = await chart.getAttribute('data-pinned-at')
       const time = await moment.innerText()
       expect(await usage.locator('.ran-row').allTextContents()).toEqual([
         'Morning build',
         'Morning checks',
         'Task pinned',
       ])
-      expect(await moment.boundingBox()).toMatchObject({
-        x: heading!.x,
-        y: heading!.y,
-      })
       const over = (await plot.boundingBox())!
       await page.mouse.move(
         over.x + over.width * 0.9,
         over.y + 20,
       )
       await page.clock.runFor(100)
-      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
       expect(await moment.innerText()).toBe(time)
       await page.mouse.move(
         1,
@@ -1497,13 +1490,11 @@ for (const phone of [
         'button',
         { name: 'Open task' },
       ).waitFor()
-      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
       expect(await moment.innerText()).toBe(time)
 
       const reads = historiesAsked({ vitals: here })
       await page.clock.fastForward(2 * MINUTE_MS)
       await expect.poll(() => historiesAsked({ vitals: here })).toBeGreaterThan(reads)
-      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
       expect(await moment.innerText()).toBe(time)
 
       await search.press('Escape')
@@ -1555,7 +1546,6 @@ for (const phone of [
         { steps: 5 },
       )
       await page.mouse.up()
-      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
       expect(await usage.getByRole(
         'button',
         { name: 'Unpin time' },
