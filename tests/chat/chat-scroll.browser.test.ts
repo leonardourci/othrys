@@ -1554,6 +1554,7 @@ test(
       { exact: true },
     )
     await progress.click()
+    const originalProgress = await progress.elementHandle()
     const tool = chat.getByText(
       'Running a command',
       { exact: true },
@@ -1581,9 +1582,38 @@ test(
     })
     expect(await input.innerText()).toContain('echo 0')
 
+    const progressState = async () => ({
+      original: await originalProgress?.evaluate(element => ({
+        connected: element.isConnected,
+        text: element.textContent,
+      })),
+      matchingOriginal: await progress.count(),
+      titles: [...new Set(await chat.getByText(/^Worker’s progress ·/).allTextContents())],
+      toolCount: await tool.count(),
+      inputCount: await input.count(),
+      openProgress: await chat.getByRole(
+        'button',
+        {
+          name: /^Worker’s progress ·/,
+          expanded: true,
+        },
+      ).allTextContents(),
+    })
+    const beforeClose = await progressState()
     await tool.click()
     await input.waitFor({ state: 'hidden' })
-    await progress.click()
+
+    try {
+      await progress.click()
+    } catch (failure) {
+      throw new Error(
+        `Owner control diagnostic: ${JSON.stringify({
+          beforeClose,
+          afterClose: await progressState(),
+        })}`,
+        { cause: failure },
+      )
+    }
 
     if (await jump.count()) {
       await jump.click()
