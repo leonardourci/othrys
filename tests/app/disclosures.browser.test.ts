@@ -1,5 +1,5 @@
 // Runs for: apps/web/src/app, apps/web/src/shared, apps/web/src/settings, apps/web/src/tasks, apps/web/src/titan
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
@@ -7,6 +7,8 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+beforeEach(() => othrys.restart())
 
 for (const activation of [
   'click',
