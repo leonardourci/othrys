@@ -236,6 +236,18 @@ const codexWithSubAgent = async ({
   }
 }
 
+// This worker went idle later, so once it closed, one that only waited out its idle delay has closed too.
+const laterWorkerCloses = async ({ key }: { key: string }) => {
+  const { worker } = await codexWithSubAgent({
+    key,
+    subAgent: {},
+  })
+  await until({
+    what: 'the later worker to close',
+    check: () => worker.closed,
+  })
+}
+
 test.each([
   {
     how: 'finished by itself',
@@ -277,7 +289,7 @@ test(
       what: 'the turn to finish',
       check: () => worker.answered === worker.received.length,
     })
-    await observeStallPolls()
+    await laterWorkerCloses({ key: 'after-agent-command' })
     expect(worker.closed).toBe(false)
 
     command.resolve()
@@ -302,7 +314,7 @@ test(
       what: 'the turn to finish',
       check: () => worker.answered === worker.received.length,
     })
-    await observeStallPolls()
+    await laterWorkerCloses({ key: 'after-unnamed-agent' })
     expect(worker.closed).toBe(false)
 
     const { id } = await titan.task({ key: 'unnamed-agent' })
