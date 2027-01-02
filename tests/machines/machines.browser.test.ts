@@ -1,7 +1,7 @@
 // Runs for: apps/server/machines, apps/vitals/tests/recorded/answers, apps/web/src/accounts, apps/web/src/machines
 // Holds: the Machines tab over a stand-in for `othrys-vitals`: one window size and one chosen time everywhere, historical readings following the pointer, the pale chart while another time loads, All time asking only for what is in view, what ran below the charts with its count, the long commands of a clicked moment and the way to the task, the heat line in a chat that opens the machine at its moment, the charts of a machine in its first minute and the time a new one opens with, the same without the program, naming in place, adding a machine that later goes away, the line about a nearly full disk, the install click, its failure and the removal, and Install on another computer with its steps, the user name and the line to paste. Words search what ran, and Enter opens the first hit.
 import type { Locator, Page } from 'playwright-core'
-import { CHART_POINTS, TAILNET_NAME, VITALS_PORT } from '#machines/model.ts'
+import { TAILNET_NAME, VITALS_PORT } from '#machines/model.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { makeThisTheDefaultHome } from '../setup/default-home.ts'
@@ -723,18 +723,62 @@ test(
   'the last chart stays, pale, until the readings of a time never read before are there',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
-    const release = here.holdHistory({
-      longerThanMs: 60 * MINUTE_MS,
-      points: CHART_POINTS.page,
+    const release = here.holdHistory({ longerThanMs: 60 * MINUTE_MS })
+    const {
+      page,
+      usage,
+    } = await openMachines({
+      here,
+      beforeLoad: ({ page }) => freezePageDate({
+        page,
+        at: '2026-01-05T11:00:00Z',
+      }),
     })
-    const { usage } = await openMachines({ here })
     await openMachine({ usage })
-    const charts = usage.locator('.machine-charts')
-    await charts.waitFor()
-    const opacity = () => charts.evaluate(element => Number(getComputedStyle(element).opacity))
-    const line = () => usage.locator('.machine-line').first()
-      .getAttribute('d')
-    const hour = await line()
+    await chooseTime({
+      usage,
+      name: 'Hour',
+    })
+    const timeline = usage.getByRole(
+      'group',
+      {
+        name: 'Timeline',
+        exact: true,
+      },
+    )
+    const heatChart = timeline.getByRole(
+      'img',
+      {
+        name: 'Heat',
+        exact: true,
+      },
+    )
+    const opacity = () => timeline.evaluate(element => Number(getComputedStyle(element).opacity))
+    const share = 0.512
+    await heatChart.waitFor()
+    await until({
+      what: 'the chart of the hour',
+      check: async () => await opacity() === 1,
+    })
+    await heatChart.scrollIntoViewIfNeeded()
+    const hourPlot = await plotOf({ usage })
+    await page.mouse.move(
+      hourPlot.x + hourPlot.width * share,
+      hourPlot.y + 20,
+    )
+    await timeline.getByText(
+      '48 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '8 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '8 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
+
     await chooseTime({
       usage,
       name: 'Day',
@@ -743,13 +787,56 @@ test(
       what: 'the pale chart',
       check: async () => await opacity() < 1,
     })
-    expect(await line()).toBe(hour)
+    await heatChart.waitFor()
+    await heatChart.scrollIntoViewIfNeeded()
+    const palePlot = await plotOf({ usage })
+    await page.mouse.move(
+      palePlot.x + palePlot.width * share,
+      palePlot.y + 20,
+    )
+    await timeline.getByText(
+      '48 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '8 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '8 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await opacity()).toBeLessThan(1)
 
     release()
     await until({
       what: 'the chart of the day',
-      check: async () => await opacity() === 1 && await line() !== hour,
+      check: async () => await opacity() === 1,
     })
+    await page.mouse.move(
+      1,
+      1,
+    )
+    await heatChart.waitFor()
+    await heatChart.scrollIntoViewIfNeeded()
+    const dayPlot = await plotOf({ usage })
+    await page.mouse.move(
+      dayPlot.x + dayPlot.width * share,
+      dayPlot.y + 20,
+    )
+    await timeline.getByText(
+      '51 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '11 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '11 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await opacity()).toBe(1)
   },
 )
 
