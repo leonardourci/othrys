@@ -123,7 +123,14 @@ export function ProgressTrace({
         }
       }}
     >
-      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-0 py-1 [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&_strong]:shrink-0 [&_strong]:font-medium [&::-webkit-details-marker]:hidden [&:focus-within_.trace-copy]:opacity-100 [&:hover_.trace-copy]:opacity-100 [&>svg]:size-5 [&>svg]:rounded-full [&>svg]:bg-raised [&>svg]:p-0.75">
+      <summary
+        className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-0 py-1 [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&_strong]:shrink-0 [&_strong]:font-medium [&::-webkit-details-marker]:hidden [&:focus-within_.trace-copy]:opacity-100 [&:hover_.trace-copy]:opacity-100 [&>svg]:size-5 [&>svg]:rounded-full [&>svg]:bg-raised [&>svg]:p-0.75"
+        onClick={event => {
+          if (opened && event.isTrusted) {
+            event.preventDefault()
+          }
+        }}
+      >
         <Icon name={label.icon} size={ICON_SIZE.inline} />
         <span className="trace-label">{words}</span>
         <CopyButton className="trace-copy ml-auto opacity-0 [@media(hover:none)]:opacity-100" label="Copy" text={copyText} />
