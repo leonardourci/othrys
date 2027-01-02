@@ -849,9 +849,9 @@ test.each([
     await chat.getByText('Shipping now.').filter({ visible: true })
       .waitFor()
     const received = turn.received()
-    expect(received).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+\[image: [^\]\n]+\]\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+\[image: [^\]\n]+\]/)
-    expect(received).toContain(firstImage)
-    expect(received).toContain(secondImage)
+    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])/)
+    expect(sentImages?.[1]).toBe(firstImage)
+    expect(sentImages?.[2]).toBe(secondImage)
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
