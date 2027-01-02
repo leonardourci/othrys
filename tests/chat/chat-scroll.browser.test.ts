@@ -413,11 +413,7 @@ async function typeComposerLines({
   const field = composer({ page })
   const newLineKey = device.touch ? 'Enter' : 'Shift+Enter'
 
-  if (device.touch) {
-    await field.tap()
-  } else {
-    await field.click()
-  }
+  await field.focus()
 
   await field.evaluate(element => {
     const selection = element.ownerDocument.getSelection()
