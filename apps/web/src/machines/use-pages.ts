@@ -258,7 +258,7 @@ export function useLastShown<T>({
     value: newest,
   }
   const last = drawn?.range === range ? drawn : opened ?? drawn
-  const received = value ?? fallback
+  const received = value ?? (newest ? undefined : fallback)
 
   if (received && received !== shown?.value) {
     setShown({
