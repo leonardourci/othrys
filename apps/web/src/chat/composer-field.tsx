@@ -230,34 +230,6 @@ export function ComposerField({
   const mentionList = `mentions-${fieldKey}`
   const suggestionList = `suggestions-${fieldKey}`
   const input = useRef<HTMLDivElement>(null)
-
-  useEffect(
-    () => {
-      const displaceCaret = () => {
-        const field = input.current
-
-        if (field && field.ownerDocument.activeElement === field) {
-          select({
-            field,
-            anchor: 0,
-            focus: 0,
-          })
-        }
-      }
-
-      window.addEventListener(
-        'resize',
-        displaceCaret,
-      )
-
-      return () => window.removeEventListener(
-        'resize',
-        displaceCaret,
-      )
-    },
-    [],
-  )
-
   const hostsByKey = useRef(new Map<string, HTMLElement>())
   let hosts = chipHosts({
     view,

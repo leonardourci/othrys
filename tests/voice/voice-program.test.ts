@@ -1,9 +1,14 @@
 // Runs for: apps/server/programs, apps/server/voice, apps/voice-server, scripts/voice-server
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { processStart } from '#store/process-identity.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 const FIXTURE = readFileSync(
   join(
@@ -103,7 +108,7 @@ test(
 )
 
 test(
-  'a restart keeps an unchanged voice server running, and a build with another one replaces it and clears what older versions downloaded',
+  'rejected voice processes stay untouched, a restart keeps an unchanged server, and a changed build replaces it and clears old downloads',
   async () => {
     const downloaded = join(
       programs,
@@ -132,6 +137,180 @@ test(
       ),
       { recursive: true },
     )
+
+    const stranger = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.on('message', () => process.send('alive'))",
+      ],
+      {
+        stdio: [
+          'ignore',
+          'ignore',
+          'ignore',
+          'ipc',
+        ],
+      },
+    )
+    let contacts = 0
+    const endpoint = createServer((
+      _request,
+      response,
+    ) => {
+      contacts++
+      response.writeHead(
+        200,
+        { 'content-type': 'application/json' },
+      ).end('{}')
+    })
+
+    const closeEndpoint = async () => {
+      endpoint.closeAllConnections()
+      await new Promise<void>(resolve => endpoint.close(() => resolve()))
+    }
+
+    const stopStranger = async () => {
+      if (stranger.pid && stranger.exitCode === null && stranger.signalCode === null) {
+        stranger.kill()
+        await until({
+          what: 'the test-owned unrelated process to exit',
+          check: () => stranger.exitCode !== null || stranger.signalCode !== null,
+        })
+      }
+    }
+
+    onTestFinished(async () => {
+      const cleaned = await Promise.allSettled([
+        othrys.stop(),
+        closeEndpoint(),
+        stopStranger(),
+      ])
+      const failed = cleaned.find(result => result.status === 'rejected')
+
+      if (failed) {
+        throw failed.reason
+      }
+    })
+    await once(
+      stranger,
+      'spawn',
+    )
+    await new Promise<void>(resolve => endpoint.listen(
+      0,
+      '127.0.0.1',
+      resolve,
+    ))
+    const address = endpoint.address()
+
+    if (!address || typeof address === 'string') {
+      throw new Error('The unrelated program endpoint has no port')
+    }
+
+    const start = await processStart({ pid: stranger.pid! })
+    expect(start).toBeDefined()
+    const record = {
+      pid: stranger.pid!,
+      start: start!,
+      home: realpathSync(process.env.OTHRYS_HOME!),
+      url: `http://127.0.0.1:${address.port}`,
+      checksum: createHash('sha256').update(FIXTURE)
+        .digest('hex'),
+    }
+    const otherHome = join(
+      process.env.TMPDIR!,
+      'another-voice-home',
+    )
+    mkdirSync(
+      otherHome,
+      { recursive: true },
+    )
+
+    const alive = async () => {
+      let answer: unknown
+
+      // eslint-disable-next-line othrys/object-params -- Node's message listener receives the IPC value directly.
+      const receive = (message: unknown) => {
+        answer = message
+      }
+
+      stranger.once(
+        'message',
+        receive,
+      )
+
+      try {
+        expect(stranger.connected).toBe(true)
+        stranger.send(
+          'ping',
+          // eslint-disable-next-line othrys/object-params -- Node's send callback receives a positional error.
+          error => {
+            if (error) {
+              answer = error.message
+            }
+          },
+        )
+        await until({
+          what: 'the unrelated program to answer after Othrys leaves it alone',
+          check: () => {
+            const exited = stranger.exitCode !== null || stranger.signalCode !== null
+
+            return answer !== undefined || exited
+          },
+        })
+        expect(answer).toBe('alive')
+      } finally {
+        stranger.off(
+          'message',
+          receive,
+        )
+      }
+    }
+
+    const rejected = async ({ saved }: { saved: typeof record }) => {
+      await othrys.stop()
+      mkdirSync(
+        programs,
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          programs,
+          'running.json',
+        ),
+        JSON.stringify(saved),
+      )
+      await othrys.start()
+      await othrys.restart()
+      await othrys.stop()
+      expect(contacts).toBe(0)
+      await alive()
+      await othrys.start()
+      await (await call({ path: 'status' })).arrayBuffer()
+      expect(contacts).toBe(0)
+      await alive()
+      expect(await running()).not.toBe(stranger.pid)
+    }
+
+    await rejected({
+      saved: {
+        ...record,
+        start: 'another process start',
+      },
+    })
+    await rejected({
+      saved: {
+        ...record,
+        home: realpathSync(otherHome),
+      },
+    })
+    await rejected({
+      saved: {
+        ...record,
+        url: `http://localhost:${address.port}`,
+      },
+    })
+
     const first = await running()
     expect(existsSync(downloaded)).toBe(false)
     await othrys.restart()
