@@ -48,41 +48,30 @@ test(
       },
     )
 
-    await trigger.click()
-    await menu.waitFor()
-    await trigger.click()
-    await menu.waitFor({ state: 'hidden' })
-    expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    await trigger.click()
-    await menu.waitFor()
-    await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'hidden' })
+    for (const activation of [
+      'click',
+      'Enter',
+      'Space',
+    ] as const) {
+      const press = async () => {
+        if (activation === 'click') {
+          await trigger.click()
+        } else {
+          await trigger.focus()
+          await trigger.press(activation)
+        }
+      }
 
-    await trigger.focus()
-    await trigger.press('Enter')
-    await menu.waitFor()
-    await trigger.focus()
-    await trigger.press('Enter')
-    await menu.waitFor({ state: 'hidden' })
-    expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    await trigger.focus()
-    await trigger.press('Enter')
-    await menu.waitFor()
-    await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'hidden' })
-
-    await trigger.focus()
-    await trigger.press('Space')
-    await menu.waitFor()
-    await trigger.focus()
-    await trigger.press('Space')
-    await menu.waitFor({ state: 'hidden' })
-    expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    await trigger.focus()
-    await trigger.press('Space')
-    await menu.waitFor()
-    await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'hidden' })
+      await press()
+      await menu.waitFor()
+      await press()
+      await menu.waitFor({ state: 'hidden' })
+      expect(await trigger.getAttribute('aria-expanded')).toBe('false')
+      await press()
+      await menu.waitFor()
+      await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
+    }
   },
 )
 
