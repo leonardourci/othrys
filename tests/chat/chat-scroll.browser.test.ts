@@ -753,6 +753,8 @@ test.each([
     const firstImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
+    await page.keyboard.type('Ready to ship.')
+    expect(await field.innerText()).toMatch(/and tell the team\s+Image 1\s+Ready to ship\.\s*$/)
 
     await nextFrames({
       page,
@@ -796,6 +798,8 @@ test.each([
     const secondImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
+    await page.keyboard.type('Keep the report.')
+    expect(await field.innerText()).toMatch(/from the weekly report\s+Image 2\s+Keep the report\.\s*$/)
 
     await nextFrames({
       page,
@@ -826,7 +830,7 @@ test.each([
       expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
     }
 
-    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2/)
+    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s+Ready to ship\.\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2\s+Keep the report\./)
     const images = await field.locator('[data-source^="[image: "]').all()
     const imageSources = await Promise.all(images.map(image => image.getAttribute('data-source')))
     expect(imageSources).toEqual([
@@ -848,7 +852,7 @@ test.each([
     await chat.getByText('Shipping now.').filter({ visible: true })
       .waitFor()
     const received = turn.received()
-    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])/)
+    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s+Ready to ship\.\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])\s+Keep the report\./)
     expect(sentImages?.[1]).toBe(firstImage)
     expect(sentImages?.[2]).toBe(secondImage)
     await nextFrames({
