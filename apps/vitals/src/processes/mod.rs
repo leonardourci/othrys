@@ -90,9 +90,25 @@ impl Processes {
         (found.started == process.started).then_some(found)
     }
 
-    pub fn children_of(&self, id: u32) -> impl Iterator<Item = &Process> {
+    fn children_of(&self, id: u32) -> impl Iterator<Item = &Process> {
         let children = self.children.get(&id).into_iter().flatten();
         children.filter_map(|child| self.by_id.get(child))
+    }
+
+    pub fn cpu_of_ended_below(&self, root: u32, later: &Self) -> Duration {
+        let mut cpu = Duration::ZERO;
+        let mut seen = HashSet::from([root]);
+        let mut waiting = vec![root];
+        while let Some(id) = waiting.pop() {
+            for child in self.children_of(id) {
+                let ended = later.same_process_as(child).is_none();
+                if ended && seen.insert(child.id) {
+                    cpu += child.cpu();
+                    waiting.push(child.id);
+                }
+            }
+        }
+        cpu
     }
 
     pub fn tree(&self, root: u32) -> Option<Tree> {

@@ -79,6 +79,17 @@ fn the_time_of_a_child_seen_before_is_not_counted_twice() {
 }
 
 #[test]
+fn the_time_of_a_whole_tree_seen_before_is_not_counted_twice() {
+    let before = vec![
+        process(1, 0, "tmux", 0, 0),
+        process(2, 1, "zsh", 6, 0),
+        process(3, 2, "node", 840, 0),
+    ];
+    let after = vec![process(1, 0, "tmux", 0, 876)];
+    assert_eq!(busiest(before, after), named(&[("tmux", 0.5)]));
+}
+
+#[test]
 fn a_later_process_with_the_same_id_starts_from_zero() {
     let before = vec![process(1, 0, "old", 500, 0)];
     let mut later = process(1, 0, "new", 60, 0);
