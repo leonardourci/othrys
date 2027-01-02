@@ -22,8 +22,7 @@ const CORNER = 'absolute -top-2 -right-2.5'
 const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface [[data-drag-preview]_&]:px-2'
 
 export interface NavigationSheet {
-  id: string
-  open({ opener }: { opener: HTMLElement }): void
+  open(): void
   expanded: boolean
   onlyWhenTitansHidden: boolean
 }
@@ -300,8 +299,6 @@ function TitanSegment({
         aria-label={label}
         aria-haspopup={navigation ? 'dialog' : undefined}
         aria-expanded={navigation ? navigation.expanded : undefined}
-        aria-controls={navigation?.id}
-        aria-describedby={navigation ? undefined : sortable['aria-describedby']}
         onContextMenu={event => {
           event.preventDefault()
           openMenu({
@@ -338,7 +335,7 @@ function TitanSegment({
           }
 
           currentTarget.focus({ preventScroll: true })
-          navigation.open({ opener: currentTarget })
+          navigation.open()
         }}
       >
         <span className={`inline-flex ${current ? 'text-slate' : 'text-muted'}`}><Icon name={titan.icon ?? TITAN_MARK} size={ICON_SIZE.control} /></span>
@@ -367,10 +364,9 @@ function MoreTitans({
       aria-label={`${titans.length} more Titans${waitingWords}`}
       aria-haspopup="dialog"
       aria-expanded={navigation.expanded}
-      aria-controls={navigation.id}
       onClick={({ currentTarget }) => {
         currentTarget.focus({ preventScroll: true })
-        navigation.open({ opener: currentTarget })
+        navigation.open()
       }}
     >+{titans.length}
       <span className={CORNER}><WaitingCount count={waiting} /></span>
