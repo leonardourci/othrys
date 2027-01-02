@@ -71,7 +71,7 @@ async function isOurs({
   pid,
   start,
 }: Pick<ProgramProcess, 'pid' | 'start'>): Promise<boolean> {
-  return await processStart({ pid }) === start && await processOwner({ pid }) === process.getuid?.()
+  return start.length > 0 && await processOwner({ pid }) === process.getuid?.()
 }
 
 const kill = ({
