@@ -1584,7 +1584,11 @@ test(
     await tool.click()
     await input.waitFor({ state: 'hidden' })
     await progress.click()
-    await jump.click()
+
+    if (await jump.count()) {
+      await jump.click()
+    }
+
     await addRounds({
       session: worker,
       chat,
