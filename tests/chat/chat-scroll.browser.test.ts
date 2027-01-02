@@ -333,9 +333,18 @@ function holdTurn({
   titan: Titan
   text: string
 }) {
+  let received: string | undefined
   const turn = othrys.claude.plan({
     titan: titan.id,
-    match: ({ text: prompt }) => prompt.includes(text),
+    match: ({ text: prompt }) => {
+      const matches = prompt.includes(text)
+
+      if (matches) {
+        received = prompt
+      }
+
+      return matches
+    },
     partial: 'Shipping now. ',
     reply: `Shipping now. ${'The tag is pushed and the release notes are published. '.repeat(12)}`,
     tool: {
@@ -347,7 +356,10 @@ function holdTurn({
   })
   onTestFinished(() => turn.release())
 
-  return turn
+  return {
+    ...turn,
+    received: () => received,
+  }
 }
 
 const imageReply = ({ session }: { session: Parameters<typeof appendRecords>[0]['session'] }) => appendRecords({
@@ -446,7 +458,15 @@ async function attachImage({ page }: { page: Page }) {
   const chips = field.locator('[data-source^="[image: "]:not([data-source*="/pending-image/"])')
   const attached = await chips.count()
   await pasteImage({ field })
-  await chips.nth(attached).waitFor()
+  const chip = chips.nth(attached)
+  await chip.waitFor()
+  const source = await chip.getAttribute('data-source')
+
+  if (!source) {
+    throw new Error('The accepted image has no message token')
+  }
+
+  return source
 }
 
 async function resizeForPhoneKeyboard({ page }: { page: Page }) {
@@ -731,7 +751,7 @@ test.each([
       ],
     })
     expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team/)
-    await attachImage({ page })
+    const firstImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
 
@@ -774,7 +794,7 @@ test.each([
       ],
     })
     expect(await field.innerText()).toMatch(/and the dashboard numbers\s*\n\s*from the weekly report/)
-    await attachImage({ page })
+    const secondImage = await attachImage({ page })
 
     await resizeForPhoneKeyboard({ page })
 
@@ -807,6 +827,14 @@ test.each([
       expect(frames.at(-1)?.viewportHeight).toBe(PHONE.height)
     }
 
+    expect(await field.innerText()).toMatch(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+Image 1\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+Image 2/)
+    const images = await field.locator('[data-source^="[image: "]').all()
+    const imageSources = await Promise.all(images.map(image => image.getAttribute('data-source')))
+    expect(imageSources).toEqual([
+      firstImage,
+      secondImage,
+    ])
+
     const turn = holdTurn({
       titan,
       text: 'and the dashboard numbers',
@@ -820,6 +848,10 @@ test.each([
       .waitFor()
     await chat.getByText('Shipping now.').filter({ visible: true })
       .waitFor()
+    const received = turn.received()
+    const sentImages = received?.match(/Ship the release\s*\n\s*after the migration\s*\n\s*and tell the team\s+(\[image: [^\]\n]+\])\s*\n\s*and the dashboard numbers\s*\n\s*from the weekly report\s+(\[image: [^\]\n]+\])/)
+    expect(sentImages?.[1]).toBe(firstImage)
+    expect(sentImages?.[2]).toBe(secondImage)
     await nextFrames({
       page,
       count: SETTLING_FRAMES,
