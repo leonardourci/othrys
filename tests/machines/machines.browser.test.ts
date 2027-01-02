@@ -927,6 +927,7 @@ test(
     await sendHeld()
     here.holdHistory()
     const soon = { timeout: OTHRYS_GIVES_UP_MS / 2 }
+    const soonCondition = { timeoutMs: soon.timeout }
     await page.reload()
     await page.getByRole(
       'button',
@@ -953,7 +954,7 @@ test(
       await until({
         what: `the retained chart of ${name} after reloading`,
         check: () => timeline.evaluate(element => getComputedStyle(element).opacity === '1'),
-        timeoutMs: soon.timeout,
+        ...soonCondition,
       })
       await heatChart.scrollIntoViewIfNeeded()
       const chart = await plotOf({ usage })
