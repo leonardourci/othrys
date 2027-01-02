@@ -167,7 +167,7 @@ export function MachineCharts({
   }) : shownAt({
     point: pointAt({
       view,
-      at: view.span.to - 1,
+      at: moment,
     }),
     measures,
   })
