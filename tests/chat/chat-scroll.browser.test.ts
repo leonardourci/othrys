@@ -17,6 +17,7 @@ beforeEach(() => othrys.restart())
 
 const TITAN_CHAT = 'Titan conversation'
 const SETTLING_FRAMES = 10
+const MIN_POST_ACTION_FRAMES = 2
 const PHONE = {
   width: 390,
   height: 844,
@@ -1234,6 +1235,33 @@ const answersShown = async ({ chat }: { chat: Locator }) => {
 
 const elementsIn = ({ chat }: { chat: Locator }) => chat.evaluate(element => element.querySelectorAll('*').length)
 
+async function chatLogAfterAction({
+  page,
+  since,
+}: {
+  page: Page
+  since: number
+}) {
+  await until({
+    what: 'painted chat frames after the action',
+    check: async () => {
+      const { frames } = await chatLog({
+        page,
+        label: TITAN_CHAT,
+        since,
+      })
+
+      return frames.filter(frame => frame.index > since).length >= MIN_POST_ACTION_FRAMES
+    },
+  })
+
+  return chatLog({
+    page,
+    label: TITAN_CHAT,
+    since,
+  })
+}
+
 async function addRounds({
   session,
   chat,
@@ -1299,9 +1327,8 @@ test.each([
       page,
       count: SETTLING_FRAMES,
     })
-    const waiting = await chatLog({
+    const waiting = await chatLogAfterAction({
       page,
-      label: TITAN_CHAT,
       since: atEnd,
     })
     expect(offEnd({ frames: waiting.frames })).toEqual([])
@@ -1327,9 +1354,8 @@ test.each([
       _,
       index,
     ) => answers[0]! + index))
-    const readBack = await chatLog({
+    const readBack = await chatLogAfterAction({
       page,
-      label: TITAN_CHAT,
       since: reading,
     })
     expect(jumps({
@@ -1434,9 +1460,8 @@ test(
       page,
       count: SETTLING_FRAMES,
     })
-    const { frames } = await chatLog({
+    const { frames } = await chatLogAfterAction({
       page,
-      label: TITAN_CHAT,
       since: reading,
     })
     expect(jumps({
