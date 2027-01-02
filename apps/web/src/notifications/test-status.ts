@@ -97,7 +97,7 @@ export function useTestNotification({
             return
           }
 
-          if (shown && test.id === '') {
+          if (shown) {
             again = false
             const arrived = rememberTestArrival({ id: test.id })
 

@@ -3,7 +3,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { appendRecords } from '../setup/transcripts.ts'
@@ -64,6 +64,7 @@ beforeAll(async () => {
     ),
   })
 })
+beforeEach(() => othrys.restart())
 
 async function titanWithTasks({ project }: { project: string }) {
   const titan = await othrys.titan()
@@ -296,7 +297,7 @@ const fitsOneLine = async ({ bar }: { bar: Locator }) => {
     overflow: row.scrollWidth - row.clientWidth,
   }))
 
-  const oneLine = space.height <= ONE_LINE_HEIGHT
+  const oneLine = space.height > 0 && space.height <= ONE_LINE_HEIGHT
   const onScreen = space.pastScreen <= SUBPIXEL
   const nothingOverflows = space.overflow <= SUBPIXEL
 
@@ -489,7 +490,7 @@ for (const engine of ENGINES) {
 }
 
 test(
-  'webkit phone: the working bar stays on one line, with the action, its task and the update count all in view, and a wide screen shows the whole action and no count',
+  'webkit phone: the working bar keeps actions, task names, update counts and long tool names on one line, with full actions and no count on a wide screen',
   async () => {
     const titan = await titanShowingTools()
     const key = 'observability-dashboard-rework'
@@ -511,6 +512,16 @@ test(
       titan: titan.id,
       match: ({ text }) => text.includes('Need the SFTP password'),
       tool: send,
+      hold: true,
+    })
+    const longTool = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Run the long tool'),
+      tool: {
+        id: 'phone_bar_long',
+        name: 'mcp__observability_warehouse_for_every_quarterly_dashboard__read',
+        input: {},
+      },
       hold: true,
     })
 
@@ -564,6 +575,8 @@ test(
           what: `the working bar on one line at ${width}px`,
           check: () => fitsOneLine({ bar }),
         })
+        await bar.locator('.action-words').first()
+          .waitFor({ state: 'visible' })
         await until({
           what: `the action's verb uncut at ${width}px`,
           check: () => bar.locator('.action-words').first()
@@ -593,6 +606,23 @@ test(
       })
       await bar.getByText(afterTask).waitFor()
       await bar.getByText(updateCount).waitFor({ state: 'hidden' })
+      reading.release()
+      await bar.getByText(afterTask).waitFor({ state: 'hidden' })
+      await titan.chat({ text: 'Run the long tool' })
+      const toolLabel = bar.getByText(/^Using Observability/)
+      await toolLabel.waitFor({ state: 'visible' })
+
+      for (const width of PHONE_WIDTHS) {
+        await page.setViewportSize({
+          width,
+          height: PHONE.height,
+        })
+        await toolLabel.waitFor({ state: 'visible' })
+        await until({
+          what: `a visible long tool name on one line at ${width}px`,
+          check: () => fitsOneLine({ bar }),
+        })
+      }
     } catch (error) {
       if (failureBar) {
         const geometry = await failureBar.evaluate(
@@ -636,6 +666,7 @@ test(
     } finally {
       first.release()
       reading.release()
+      longTool.release()
     }
   },
 )
@@ -754,45 +785,6 @@ test(
       what: 'the agent beside the actions button in the open card',
       check: () => agentClearOfActions({ shown: open }),
     })
-  },
-)
-
-test(
-  'webkit phone: a long tool name is cut short on the working bar’s one line',
-  async () => {
-    const titan = await titanShowingTools()
-    const turn = othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Run the long tool'),
-      tool: {
-        id: 'phone_bar_long',
-        name: 'mcp__observability_warehouse_for_every_quarterly_dashboard__read',
-        input: {},
-      },
-      hold: true,
-    })
-
-    try {
-      await titan.chat({ text: 'Run the long tool' })
-      const {
-        page,
-        bar,
-      } = await openWorkingBar({ titan })
-      await bar.getByText(/^Using Observability/).waitFor()
-
-      for (const width of PHONE_WIDTHS) {
-        await page.setViewportSize({
-          width,
-          height: PHONE.height,
-        })
-        await until({
-          what: `a long tool name on one line at ${width}px`,
-          check: () => fitsOneLine({ bar }),
-        })
-      }
-    } finally {
-      turn.release()
-    }
   },
 )
 
