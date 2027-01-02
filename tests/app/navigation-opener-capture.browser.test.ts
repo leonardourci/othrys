@@ -4,6 +4,7 @@ import { mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
+import { withWriter } from '#store/writer.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
@@ -23,14 +24,6 @@ beforeAll(async () => {
       'Synthetic review',
     ],
   })
-  const folder = titan.folder({ name: 'navigation-demo' })
-  await titan.owner({
-    args: [
-      'project',
-      'add',
-      folder,
-    ],
-  })
   await titan.owner({
     args: [
       'task',
@@ -39,8 +32,43 @@ beforeAll(async () => {
       '--key',
       'preview',
       '--title',
-      'Review navigation interactions',
-      '--project',
+      'Synthetic navigation preview',
+    ],
+  })
+  const task = await titan.task({ key: 'preview' })
+  await withWriter({
+    titanId: titan.id,
+    fn: ({ writer }) => writer.append({
+      event: {
+        v: 1,
+        id: crypto.randomUUID(),
+        seq: writer.state.seq + 1,
+        at: '2027-01-02T00:00:00Z',
+        actor: 'owner',
+        cardId: task.id,
+        type: 'task.edited',
+        data: {
+          key: task.key,
+          tags: ['Synthetic'],
+        },
+        labelColors: [
+          {
+            label: 'Synthetic',
+            color: 'blue',
+          },
+          {
+            label: 'navigation-demo',
+            color: 'blue',
+          },
+        ],
+      },
+    }),
+  })
+  const folder = titan.folder({ name: 'navigation-demo' })
+  await titan.owner({
+    args: [
+      'project',
+      'add',
       folder,
     ],
   })
@@ -52,7 +80,7 @@ beforeAll(async () => {
       '--file',
       '-',
     ],
-    input: JSON.stringify({ tags: ['Synthetic'] }),
+    input: JSON.stringify({ project: 'navigation-demo' }),
   })
 
   for (let index = 0; index < 40; index++) {
@@ -173,7 +201,7 @@ for (const theme of [
           'button',
           { name: /^navigation-demo/ },
         ).click()
-        await page.locator('.card').filter({ hasText: 'Review navigation interactions' })
+        await page.locator('.card').filter({ hasText: 'Synthetic navigation preview' })
           .scrollIntoViewIfNeeded()
         await capture({ name: 'initial' })
         await open()
@@ -218,6 +246,25 @@ for (const theme of [
         )
         await page.mouse.up()
         await capture({ name: 'cross-edge-drag' })
+        await open()
+        const reverse = await sheet.boundingBox()
+
+        if (!reverse) {
+          throw new Error('The reverse drag capture needs its sheet')
+        }
+
+        await page.mouse.move(
+          viewport.width - 10,
+          60,
+        )
+        await page.mouse.down()
+        await page.mouse.move(
+          viewport.width / 2,
+          reverse.y + 20,
+          { steps: 10 },
+        )
+        await page.mouse.up()
+        await capture({ name: 'reverse-cross-edge-drag' })
         await dismiss()
         await open()
         const target = await settings.boundingBox()
@@ -239,6 +286,18 @@ for (const theme of [
         }
 
         await capture({ name: 'backdrop-press' })
+        const closeSettings = header.getByRole(
+          'button',
+          {
+            name: 'Close Settings',
+            exact: true,
+          },
+        )
+
+        if (await closeSettings.isVisible()) {
+          await closeSettings.click()
+        }
+
         await dismiss()
         await open()
         await trigger.focus()
