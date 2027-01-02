@@ -9,7 +9,7 @@ import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 
-const stage = 'before'
+const stage = 'after'
 let othrys: Othrys
 let titan: Titan
 
