@@ -1,23 +1,13 @@
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
 import { inform } from '#cli/command-notices.ts'
-import { canonical, othrysHome } from '#store/paths.ts'
+import { isDefaultHome, othrysHome } from '#store/paths.ts'
 
 export function requireSetupHome({ allowCustomHome }: { allowCustomHome: boolean }) {
-  const home = canonical({ path: resolve(othrysHome()) })
-  const defaultHome = canonical({
-    path: join(
-      homedir(),
-      '.othrys',
-    ),
-  })
-
-  if (allowCustomHome || home === defaultHome) {
+  if (allowCustomHome || isDefaultHome()) {
     return
   }
 
   inform({
-    reason: `Setup changes user-wide configuration for custom home ${home}`,
+    reason: `Setup changes user-wide configuration for custom home ${othrysHome()}`,
     clear: 'Use othrys setup --preview to inspect the installation or othrys setup --remove to remove it',
   })
 }

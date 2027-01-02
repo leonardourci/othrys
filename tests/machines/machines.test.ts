@@ -1,8 +1,9 @@
 // Runs for: apps/server/machines, apps/server/setup, apps/vitals/tests/recorded/answers, apps/web/src/machines
-// Holds: `machines` and `machine` against a stand-in for `othrys-vitals` that replays the real program's answers: a machine that is away hides only itself, spans with gaps, a program too old for them, what ran joined from both sides under today's titles, turns told to the program and told again after it was away, the heat line in the chats at work with its hour and the red icon, a heat round that asks nothing without the program, adding by address, names, finding machines on Tailscale, installing, updating and removing the program Othrys brings along, with a pretend one in a scratch folder, and installing it on another computer: the real scripts over a stand-in for `ssh` that runs them in a home of their own, the pasted line, another user name, a changed key and a damaged copy.
+// Holds: `machines` and `machine` against a stand-in for `othrys-vitals` that replays the real program's answers: a machine that is away hides only itself, spans with gaps, a program too old for them, what ran joined from both sides under today's titles, turns told to the program and told again after it was away, and none from a home other than `~/.othrys`, the heat line in the chats at work with its hour and the red icon, a heat round that asks nothing without the program, adding by address, names, finding machines on Tailscale, installing, updating and removing the program Othrys brings along, with a pretend one in a scratch folder, and installing it on another computer: the real scripts over a stand-in for `ssh` that runs them in a home of their own, the pasted line, another user name, a changed key and a damaged copy.
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -24,7 +25,21 @@ const NOBODY = 'http://127.0.0.1:9'
 
 let othrys: Othrys
 
+const defaultHome = join(
+  homedir(),
+  '.othrys',
+)
+
+const makeThisTheDefaultHome = () => {
+  removeScratch({ path: defaultHome })
+  symlinkSync(
+    othrysHome(),
+    defaultHome,
+  )
+}
+
 beforeAll(async () => {
+  makeThisTheDefaultHome()
   othrys = await startOthrys({ heatCheckMs: 100 })
 })
 
@@ -605,6 +620,38 @@ test(
       check: () => kept({ task: told.id }).length === 2 && kept({ task: missed.id })[0]?.end,
     })
     expect(kept({ task: told.id })[0]).toEqual(firstTurn)
+  },
+)
+
+test(
+  'an Othrys on another home than ~/.othrys reads othrys-vitals and tells it nothing, not even after a restart',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    const titan = await useMachines({ here: vitals.address })
+    removeScratch({ path: defaultHome })
+    mkdirSync(defaultHome)
+    onTestFinished(makeThisTheDefaultHome)
+
+    const { id } = await workedTask({
+      titan,
+      key: 'on-a-trial-home',
+    })
+    const toldRuns = () => vitals.keptRuns().filter(run => run.ref === id)
+    await othrys.restart()
+    const { machines } = await titan.owner({ args: ['machines'] })
+    expect(machines[0].reading).toMatchObject({ name: 'studio' })
+    expect(toldRuns()).toEqual([])
+
+    makeThisTheDefaultHome()
+    await until({
+      what: 'the same turn told from the default home',
+      check: async () => {
+        await titan.owner({ args: ['machines'] })
+
+        return toldRuns().some(run => run.end)
+      },
+    })
   },
 )
 

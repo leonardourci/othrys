@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { log } from '#diagnostics/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { TitanError } from '#store/errors.ts'
+import { isDefaultHome } from '#store/paths.ts'
 import { pointerOf } from '#tasks/ran-days.ts'
 import { daysFilled, stretchesSaved } from '#tasks/times.ts'
 import { agentPid } from '#agents/agent-memory.ts'
@@ -117,7 +118,12 @@ const miss = ({ since }: { since: string }) => {
   missingSince = missingSince === undefined || since < missingSince ? since : missingSince
 }
 
+// KEEP: a trial on a home of its own shares this computer's othrys-vitals with the real Othrys.
 function addressHere(): string | undefined {
+  if (!isDefaultHome()) {
+    return undefined
+  }
+
   const [here] = machinesIn({ settings: readSettings().settings.machines })
   const installed = machineProgram()?.installed ?? true
 
