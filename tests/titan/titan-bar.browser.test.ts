@@ -271,6 +271,23 @@ test.each([
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
     await page.keyboard.press('Escape')
     await sheet.waitFor({ state: 'detached' })
+    expect(await opener.evaluate(element => document.activeElement === element)).toBe(true)
+
+    await badge.click()
+    await sheet.waitFor()
+    await opener.click()
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await badge.getAttribute('aria-expanded')).toBe('false')
+    await opener.click()
+    await sheet.waitFor()
+    await badge.click()
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await opener.getAttribute('aria-expanded')).toBe('false')
+    await badge.click()
+    await sheet.waitFor()
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await badge.evaluate(element => document.activeElement === element)).toBe(true)
 
     await badge.click()
     await button({
