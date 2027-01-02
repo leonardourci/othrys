@@ -605,7 +605,7 @@ export const TitanChat = memo(function TitanChat({
           />
         )}
       </SkyComposer>
-      <div hidden={showingHypnos}>
+      {!showingHypnos && (
         <WidthLine
           label="Resize Titan panel"
           field="titanWidth"
@@ -613,7 +613,7 @@ export const TitanChat = memo(function TitanChat({
           save={save}
           preview={({ value }) => setWidth(value)}
         />
-      </div>
+      )}
     </aside>
   )
 })
