@@ -4,6 +4,7 @@ import type { Locator, Page } from 'playwright-core'
 import { CHART_POINTS, TAILNET_NAME, VITALS_PORT } from '#machines/model.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { makeThisTheDefaultHome } from '../setup/default-home.ts'
 import { remoteComputer } from '../setup/remote-computer.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
@@ -13,6 +14,7 @@ import { holdSends, openTitan } from '../setup/browser/page.ts'
 let app: Othrys
 
 beforeAll(async () => {
+  makeThisTheDefaultHome()
   const originalFetch = fetch
 
   // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.

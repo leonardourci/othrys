@@ -8,6 +8,7 @@ import { compareVersions } from '#changelog/seen.ts'
 import { readSettings } from '#settings/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { builtFile } from '#store/installation.ts'
+import { isDefaultHome } from '#store/paths.ts'
 import type { MachineProgram } from './model.ts'
 
 const OWN_PLATFORM = `${process.platform}-${process.arch}`
@@ -92,6 +93,14 @@ async function run({
 }
 
 const refuseUnmanaged = () => {
+  if (!isDefaultHome()) {
+    throw new TitanError({
+      message: 'only the Othrys on ~/.othrys installs or removes the othrys-vitals of this computer',
+      code: 'VALIDATION_ERROR',
+      help: ['Run this in that Othrys, or make ~/.othrys a link to this home'],
+    })
+  }
+
   if (!managed()) {
     throw new TitanError({
       message: 'machines.here in settings.json names another othrys-vitals',
@@ -153,7 +162,7 @@ export async function updateProgram(): Promise<void> {
   const own = ownProgram()
   const installed = installedProgram()
 
-  if (!own || !managed() || !existsSync(installed)) {
+  if (!own || !managed() || !isDefaultHome() || !existsSync(installed)) {
     return
   }
 
