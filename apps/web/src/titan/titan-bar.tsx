@@ -324,10 +324,6 @@ function TitanSegment({
             return
           }
 
-          if (navigation && event.key === ' ') {
-            return
-          }
-
           sortable.onKeyDown?.(event)
         }}
         onClick={({ currentTarget }) => {
