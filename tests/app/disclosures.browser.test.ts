@@ -1,5 +1,5 @@
-// Runs for: apps/web/src/app, apps/web/src/shared, apps/web/src/settings, apps/web/src/tasks, apps/web/src/titan
-import { beforeAll, expect, test } from 'vitest'
+// Runs for: apps/web/src/accounts, apps/web/src/app, apps/web/src/chat, apps/web/src/oracle, apps/web/src/schedules, apps/web/src/shared, apps/web/src/settings, apps/web/src/tasks, apps/web/src/titan
+import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
@@ -8,49 +8,51 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-for (const activation of [
-  'click',
-  'Enter',
-  'Space',
-] as const) {
-  test(
-    `a start menu closes on repeated ${activation} and opens again`,
-    async () => {
-      const titan = await othrys.titan()
-      await titan.chat({ text: 'Planning release notes' })
-      const page = await openTitan({
-        port: othrys.port(),
-        titanId: titan.id,
-      })
-      await page.getByRole(
-        'button',
-        {
-          name: 'New task in Ideas',
-          exact: true,
-        },
-      ).click()
-      await page.getByRole(
-        'textbox',
-        {
-          name: 'Task title',
-          exact: true,
-        },
-      ).fill('Repeated activation')
-      const trigger = page.getByRole(
-        'button',
-        {
-          name: 'More start options',
-          exact: true,
-        },
-      ).first()
-      const menu = page.getByRole(
-        'menu',
-        {
-          name: 'Start options',
-          exact: true,
-        },
-      )
+beforeEach(() => othrys.restart())
 
+test(
+  'a start menu closes on repeated click, Enter and Space and opens again',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Planning release notes' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Repeated activation')
+    const trigger = page.getByRole(
+      'button',
+      {
+        name: 'More start options',
+        exact: true,
+      },
+    ).first()
+    const menu = page.getByRole(
+      'menu',
+      {
+        name: 'Start options',
+        exact: true,
+      },
+    )
+
+    for (const activation of [
+      'click',
+      'Enter',
+      'Space',
+    ] as const) {
       const press = async () => {
         if (activation === 'click') {
           await trigger.click()
@@ -69,30 +71,12 @@ for (const activation of [
       await menu.waitFor()
       await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'hidden' })
-    },
-  )
-}
-
-test(
-  'the Settings shortcut closes the current Settings page on its second press',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.chat({ text: 'Planning release notes' })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const shortcut = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+,' : 'Control+,')
-    await page.keyboard.press(shortcut)
-    await page.locator('.settings-route').waitFor()
-    await page.keyboard.press(shortcut)
-    await page.locator('.settings-route').waitFor({ state: 'hidden' })
-    expect(new URL(page.url()).pathname).toContain('/titan/')
+    }
   },
 )
 
 test(
-  'the Settings shortcut closes Settings that the Oracle opened with a search query',
+  'the Settings shortcut closes both directly opened and Oracle-opened Settings',
   async () => {
     const titan = await othrys.titan()
     await titan.chat({ text: 'Planning release notes' })
@@ -100,12 +84,40 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const shortcut = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+,' : 'Control+,')
+    const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform))
+    const shortcut = apple ? 'Meta+,' : 'Control+,'
+    const openSetting = apple ? 'Meta+Enter' : 'Control+Enter'
+    const settings = page.getByRole(
+      'region',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    )
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).waitFor()
+    await page.keyboard.press(shortcut)
+    await settings.waitFor()
+    await page.keyboard.press(shortcut)
+    await settings.waitFor({ state: 'hidden' })
+    expect(new URL(page.url()).pathname).toContain('/titan/')
+
     const oracle = page.getByRole(
       'dialog',
       { name: 'Oracle' },
     )
-    await page.locator('.oracle-trigger').click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Oracle',
+        exact: true,
+      },
+    ).click()
     await oracle.getByRole(
       'combobox',
       { name: 'Oracle' },
@@ -115,11 +127,10 @@ test(
       { name: /Models/ },
     ).first()
       .hover()
-    const openSetting = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : 'Control+Enter')
     await page.keyboard.press(openSetting)
-    await page.locator('.settings-route').waitFor()
+    await settings.waitFor()
     await page.keyboard.press(shortcut)
-    await page.locator('.settings-route').waitFor({ state: 'hidden' })
+    await settings.waitFor({ state: 'hidden' })
   },
 )
 
@@ -275,6 +286,13 @@ test(
         exact: true,
       },
     )
+    await page.getByRole(
+      'button',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    ).waitFor()
     await page.keyboard.press('Alt+KeyK')
     await schedules.waitFor()
     await page.keyboard.press('Alt+KeyK')
