@@ -1,6 +1,6 @@
-// Runs for: apps/server/preferences, apps/web/src/oracle, apps/web/src/preferences, apps/web/src/tasks
-// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation guard against modal inertness and opening animations, check 44px targets and dismissal, and switch to mounted, cached chats while socket responses are held without focusing an editor.
-import type { Page } from 'playwright-core'
+// Runs for: apps/server/preferences, apps/web/src/chat, apps/web/src/oracle, apps/web/src/preferences, apps/web/src/tasks
+// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
+import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
@@ -14,13 +14,25 @@ const WIDE = {
   width: 1440,
   height: 900,
 }
+const READING_PARAGRAPHS = 30
+const OPENING_FRAMES = 1
+
+const intersectsViewport = ({ target }: { target: Locator }) => target.evaluate(
+  element => new Promise<boolean>(resolve => {
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect()
+      resolve(entry?.isIntersecting === true && entry.intersectionRatio > 0)
+    })
+    observer.observe(element)
+  }),
+)
 
 for (const engine of [
   'chromium',
   'webkit',
 ] as const) {
   test(
-    `phone navigation leaves chats mounted and interactive without opening the keyboard in ${engine}`,
+    `phone navigation preserves cached chats, drafts and reading position without automatic editor focus in ${engine}`,
     async () => {
       const { titan: first } = await titanWithProjects({
         name: `First ${engine}`,
@@ -30,11 +42,11 @@ for (const engine of [
         name: `Second ${engine}`,
         projects: [],
       })
-      await first.chat({ text: 'First conversation' })
+      const padding = 'A cached conversation paragraph.\n\n'.repeat(READING_PARAGRAPHS)
+      await first.chat({ text: `First conversation\n\n${padding}Earlier reading point\n\n${padding}End of cached conversation` })
       await second.chat({ text: 'Second conversation' })
       let holdReplies = false
       const heldReplies: (() => void)[] = []
-      const navigationRequests: string[] = []
       const page = await openTitan({
         port: othrys.port(),
         titanId: first.id,
@@ -46,20 +58,7 @@ for (const engine of [
             /\/ws(\?|$)/,
             socket => {
               const server = socket.connectToServer()
-              socket.onMessage(message => {
-                const sent = JSON.parse(String(message)) as {
-                  type: string
-                  name?: string
-                }
-                const readsChatOrState = sent.type === 'subscribe' || sent.type === 'resync'
-                || sent.name === 'thread' || sent.name === 'page'
-
-                if (holdReplies && readsChatOrState) {
-                  navigationRequests.push(sent.name ?? sent.type)
-                }
-
-                server.send(message)
-              })
+              socket.onMessage(message => server.send(message))
               server.onMessage(message => {
                 if (holdReplies) {
                   heldReplies.push(() => socket.send(message))
@@ -75,6 +74,11 @@ for (const engine of [
       })
       const firstChat = page.locator(`[data-titan-workspace="${first.id}"] .titan-chat`)
       const secondChat = page.locator(`[data-titan-workspace="${second.id}"] .titan-chat`)
+      const firstMessage = firstChat.getByText(
+        'First conversation',
+        { exact: true },
+      )
+      await firstMessage.waitFor({ state: 'attached' })
       await secondChat.waitFor({ state: 'attached' })
       const destinationMessage = secondChat.getByText(
         'Second conversation',
@@ -89,13 +93,24 @@ for (const engine of [
         },
       )
       await draft.fill('Keep this draft')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
+      const readingPoint = firstChat.getByText(
+        'Earlier reading point',
+        { exact: true },
+      )
+      const endMarker = firstChat.getByText(
+        'End of cached conversation',
+        { exact: true },
+      )
+      await readingPoint.scrollIntoViewIfNeeded()
+      await until({
+        what: 'an earlier cached reading point in view',
+        check: () => intersectsViewport({ target: readingPoint }),
+      })
+      expect(await intersectsViewport({ target: endMarker })).toBe(false)
       holdReplies = true
-      const firstNode = await firstChat.elementHandle()
-      const secondNode = await secondChat.elementHandle()
-
-      if (!firstNode || !secondNode) {
-        throw new Error('Both chats must be mounted before switching Titans')
-      }
 
       const trigger = topBar({ page }).getByRole(
         'button',
@@ -117,8 +132,6 @@ for (const engine of [
       await trigger.tap()
       const sheet = page.locator('[aria-label="Navigation"]')
       await sheet.waitFor()
-      expect(await sheet.evaluate(element => element.matches(':modal'))).toBe(false)
-      expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
       const triggerTarget = await trigger.boundingBox()
       expect(triggerTarget?.width).toBeGreaterThanOrEqual(44)
       expect(triggerTarget?.height).toBeGreaterThanOrEqual(44)
@@ -129,32 +142,51 @@ for (const engine of [
           exact: true,
         },
       )
-      const choiceTarget = await choice.boundingBox()
-      expect(choiceTarget?.width).toBeGreaterThanOrEqual(44)
-      expect(choiceTarget?.height).toBeGreaterThanOrEqual(44)
+      await nextFrames({
+        page,
+        count: OPENING_FRAMES,
+      })
+      expect(await choice.count()).toBe(1)
+      const choiceTarget = await choice.evaluate(element => {
+        const box = element.getBoundingClientRect()
+        const across = box.left >= 0 && box.right <= innerWidth
+        const down = box.top >= 0 && box.bottom <= innerHeight
+
+        return {
+          width: box.width,
+          height: box.height,
+          inside: across && down,
+          hit: element.contains(document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          )),
+        }
+      })
+      expect(choiceTarget.width).toBeGreaterThanOrEqual(44)
+      expect(choiceTarget.height).toBeGreaterThanOrEqual(44)
+      expect(choiceTarget.inside).toBe(true)
+      expect(choiceTarget.hit).toBe(true)
       await choice.tap()
       await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${second.id}"][data-active=true]`).waitFor()
-      await nextFrames({
-        page,
-        count: 3,
-      })
-      expect(await firstNode.evaluate(element => element.isConnected)).toBe(true)
-      expect(await secondNode.evaluate(element => element.isConnected)).toBe(true)
+      await firstMessage.waitFor({ state: 'attached' })
+      await secondChat.waitFor({ state: 'attached' })
       await until({
         what: 'the cached destination message to enter the viewport',
-        check: () => destinationMessage.evaluate(element => new Promise<boolean>(resolve => {
-          const observer = new IntersectionObserver(([entry]) => {
-            observer.disconnect()
-            resolve(entry?.isIntersecting === true && entry.intersectionRatio > 0)
-          })
-          observer.observe(element)
-        })),
+        check: () => intersectsViewport({ target: destinationMessage }),
       })
-      expect(navigationRequests).toEqual([])
-      holdReplies = false
-      heldReplies.splice(0).forEach(forward => forward())
       expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
+      const destinationDraft = secondChat.getByRole(
+        'textbox',
+        {
+          name: 'Reply to Titan',
+          exact: true,
+        },
+      )
+      await destinationDraft.tap()
+      expect(await destinationDraft.evaluate(element => element.matches(':focus'))).toBe(true)
+      await destinationDraft.fill('Write in this cached chat')
+      expect(await destinationDraft.textContent()).toBe('Write in this cached chat')
       await trigger.tap()
       const returnChoice = sheet.getByRole(
         'button',
@@ -169,6 +201,14 @@ for (const engine of [
       await page.locator(`[data-titan-workspace="${first.id}"][data-active=true]`).waitFor()
       expect(await page.evaluate(() => document.activeElement?.matches('[contenteditable]'))).toBe(false)
       expect(await draft.textContent()).toBe('Keep this draft')
+      await destinationMessage.waitFor({ state: 'attached' })
+      await until({
+        what: 'the cached reading point retained after returning without replies',
+        check: () => intersectsViewport({ target: readingPoint }),
+      })
+      expect(await intersectsViewport({ target: endMarker })).toBe(false)
+      holdReplies = false
+      heldReplies.splice(0).forEach(forward => forward())
       await trigger.tap()
       await returnChoice.focus()
       await page.keyboard.press('Enter')

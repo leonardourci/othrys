@@ -227,6 +227,20 @@ export function TitanView({
     setLayer,
   ] = useState<HTMLDivElement | null>(null)
 
+  useLayoutEffect(
+    () => {
+      const messages = layer?.querySelector<HTMLElement>('.titan-chat .chat-messages')
+
+      if (active && messages) {
+        messages.scrollTop = messages.scrollHeight
+      }
+    },
+    [
+      active,
+      layer,
+    ],
+  )
+
   useEffect(
     () => {
       if (!notice) {
