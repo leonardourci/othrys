@@ -2,10 +2,12 @@ import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-export const configuredHome = (): string => process.env.OTHRYS_HOME || resolve(
+const defaultHome = () => resolve(
   homedir(),
   '.othrys',
 )
+
+export const configuredHome = (): string => process.env.OTHRYS_HOME || defaultHome()
 
 function realFolder({ path }: { path: string }): string {
   try {
@@ -112,6 +114,8 @@ export function canonical({ path }: { path: unknown }): string | undefined {
     return path
   }
 }
+
+export const isDefaultHome = (): boolean => othrysHome() === canonical({ path: defaultHome() })
 
 export const homeScoped = ({ titanId }: { titanId: string }) => {
   const home = resolve(othrysHome())
