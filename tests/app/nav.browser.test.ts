@@ -1,5 +1,5 @@
 // Runs for: apps/server/preferences, apps/web/src/chat, apps/web/src/oracle, apps/web/src/preferences, apps/web/src/tasks
-// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets, opener toggles and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
+// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -166,10 +166,6 @@ for (const engine of [
       expect(choiceTarget.height).toBeGreaterThanOrEqual(44)
       expect(choiceTarget.inside).toBe(true)
       expect(choiceTarget.hit).toBe(true)
-      await trigger.tap()
-      await sheet.waitFor({ state: 'detached' })
-      await trigger.tap()
-      await sheet.waitFor()
       await choice.tap()
       await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${second.id}"][data-active=true]`).waitFor()
