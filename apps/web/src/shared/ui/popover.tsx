@@ -4,6 +4,7 @@ import { useAnchoredPanel } from './use-anchored-panel.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { FloatingPanel } from './floating-panel.tsx'
 import { modalHost } from './modal-host.ts'
+import { useOutsideDismissal } from './outside-dismissal.ts'
 import { useId, useLayoutEffect, useRef, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { Button } from './controls.tsx'
 
@@ -49,6 +50,12 @@ export function Popover({
   const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()
+  useOutsideDismissal({
+    surface: panel,
+    containsOpener: ({ target }) => !!root.current?.contains(target),
+    close: closeOpen,
+    enabled: open,
+  })
 
   const close = () => {
     closeOpen(); button.current?.focus()
@@ -83,26 +90,6 @@ export function Popover({
       if (!element.contains(document.activeElement)) {
         element.focus()
       }
-
-      const outside = (event: PointerEvent) => {
-        const target = event.target as Node
-
-        if (!root.current?.contains(target) && !panel.current?.contains(target)) {
-          closeOpen()
-        }
-      }
-
-      document.addEventListener(
-        'pointerdown',
-        outside,
-      )
-
-      return () => {
-        document.removeEventListener(
-          'pointerdown',
-          outside,
-        )
-      }
     },
     [
       open,
@@ -128,17 +115,6 @@ export function Popover({
     <Root
       className={`popover relative min-w-0 ${className}`}
       ref={root}
-      onBlur={({
-        relatedTarget,
-        currentTarget,
-      }) => {
-        const inside = relatedTarget && (currentTarget.contains(relatedTarget)
-          || panel.current?.contains(relatedTarget))
-
-        if (relatedTarget && !inside) {
-          closeOpen()
-        }
-      }}
       // eslint-disable-next-line othrys/object-params -- React owns this keyboard-event signature.
       onKeyDown={event => {
         if (event.key === 'Escape' && open) {
@@ -163,7 +139,7 @@ export function Popover({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => toggleOpen()}
+        onClick={toggleOpen}
       >
         {trigger}
         {chevronSize !== undefined && <DisclosureChevron expanded={open} size={chevronSize} />}

@@ -1,6 +1,6 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/preferences, apps/server/titan, apps/web/src/preferences, apps/web/src/tasks
 // Holds: dragging the line that ends the project rows sets their width, which survives a reload and resets on a double click, and the next Titan starts where they end. Rows saved wider than the window keep that line in it, clear of the cards. With two Titans in view, using one opens it and the page stays still; a click in a Titan partly in the window still works and brings it in whole. A phone ignores the saved width. An open card's left edge drags to a width both open cards share, never one that closes a card or covers the chat, and the line under its summary drags up and down and leaves the message box whole; this device keeps both, a double click resets them, the keys move them and a phone has neither.
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, beforeEach, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -11,6 +11,8 @@ let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
+
+beforeEach(() => othrys.restart())
 
 const HEIGHT = 900
 const ROOM_FOR_TWO = {
