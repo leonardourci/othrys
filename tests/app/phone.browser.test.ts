@@ -3,7 +3,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { appendRecords } from '../setup/transcripts.ts'
@@ -64,6 +64,7 @@ beforeAll(async () => {
     ),
   })
 })
+beforeEach(() => othrys.restart())
 
 async function titanWithTasks({ project }: { project: string }) {
   const titan = await othrys.titan()
