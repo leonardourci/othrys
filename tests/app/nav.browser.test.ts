@@ -627,6 +627,13 @@ test(
       ),
     })).resolves.toBe(true)
     await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
+    const hearth = await titan.owner({
+      args: [
+        'project',
+        'show',
+        folders[0]!,
+      ],
+    })
     const ember = await titan.owner({
       args: [
         'project',
@@ -662,9 +669,11 @@ test(
             'show',
           ],
         })
-        const view = shown.view as ViewPreferences
+        const order = (shown.view as ViewPreferences).workspace.projectOrder
+        const emberPosition = order.findIndex(project => project === ember.project)
+        const hearthPosition = order.findIndex(project => project === hearth.project)
 
-        return view.workspace.projectOrder[0] === ember.project
+        return emberPosition >= 0 && hearthPosition > emberPosition
       },
     })
     await page.reload()
