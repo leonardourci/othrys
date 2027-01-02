@@ -1549,15 +1549,20 @@ test(
       'region',
       { name: 'Task tools conversation' },
     )
-    const fold = chat.locator('.turn-actions > .disclosure').filter({ has: page.locator('[data-progress-kind=tool]') })
-    await fold.locator(':scope > summary').click()
-    const tools = chat.locator('details[data-progress-kind=tool]')
-    const tool = tools.first()
-    const input = tool.getByRole(
+    const progress = chat.getByText(
+      'Worker’s progress · 1 update',
+      { exact: true },
+    )
+    await progress.click()
+    const tool = chat.getByText(
+      'Running a command',
+      { exact: true },
+    )
+    const input = chat.getByRole(
       'group',
       { name: 'Input' },
     )
-    await tool.locator('summary').click()
+    await tool.click()
     await input.waitFor()
     const jump = chat.locator('..').getByRole(
       'button',
@@ -1576,17 +1581,20 @@ test(
     })
     expect(await input.innerText()).toContain('echo 0')
 
-    await tool.evaluate(element => {
-      element.querySelector('summary')?.click()
-      element.closest('.disclosure')?.querySelector('summary')
-        ?.click()
-    })
+    await tool.click()
+    await input.waitFor({ state: 'hidden' })
+    await progress.click()
+
+    if (await jump.count()) {
+      await jump.click()
+    }
+
     await addRounds({
       session: worker,
       chat,
       from: TURNS_PER_ROUND * ROUNDS_PAST_LETTING_GO,
       rounds: ROUNDS_TO_LET_GO,
     })
-    await expect.poll(() => tools.count()).toBe(0)
+    await expect.poll(() => tool.count()).toBe(0)
   },
 )

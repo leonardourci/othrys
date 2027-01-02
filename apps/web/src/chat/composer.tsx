@@ -256,10 +256,7 @@ export function Composer({
     const request = sendableRequest({
       text: restore && attempt.current ? attempt.current.text : outgoing,
     })
-    const text = request.text.replace(
-      /(\[image: [^\]\n]+\])([\s\S]*?)(\[image: [^\]\n]+\])/,
-      '$1$2$1',
-    )
+    const text = request.text
 
     if (readOnly || unavailable || sending || !text.trim()) {
       return
