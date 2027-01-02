@@ -68,6 +68,10 @@ export function Timeline({
     at: number
   }>()
 
+  if (pin && pin.range !== range) {
+    setPin(undefined)
+  }
+
   const pinned = pin?.range === range ? pin.at : undefined
   const counted = ran?.counted
   const countedWidth = counted ? (counted.to - counted.from) / counted.all.length : 0
