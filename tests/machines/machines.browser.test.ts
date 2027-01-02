@@ -1,7 +1,7 @@
 // Runs for: apps/server/machines, apps/vitals/tests/recorded/answers, apps/web/src/accounts, apps/web/src/machines
 // Holds: the Machines tab over a stand-in for `othrys-vitals`: one window size and one chosen time everywhere, historical readings following the pointer, the pale chart while another time loads, All time asking only for what is in view, what ran below the charts with its count, the long commands of a clicked moment and the way to the task, the heat line in a chat that opens the machine at its moment, the charts of a machine in its first minute and the time a new one opens with, the same without the program, naming in place, adding a machine that later goes away, the line about a nearly full disk, the install click, its failure and the removal, and Install on another computer with its steps, the user name and the line to paste. Words search what ran, and Enter opens the first hit.
 import type { Locator, Page } from 'playwright-core'
-import { CHART_POINTS } from '#machines/model.ts'
+import { CHART_POINTS, TAILNET_NAME, VITALS_PORT } from '#machines/model.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { remoteComputer } from '../setup/remote-computer.ts'
@@ -13,6 +13,29 @@ import { holdSends, openTitan } from '../setup/browser/page.ts'
 let app: Othrys
 
 beforeAll(async () => {
+  const originalFetch = fetch
+
+  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+  const guardedFetch: typeof fetch = async (
+    input,
+    init,
+  ) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    const tailnet = url.hostname.endsWith(TAILNET_NAME)
+    const localVitals = url.hostname === '127.0.0.1' && url.port === String(VITALS_PORT)
+
+    if (tailnet || localVitals) {
+      throw new TypeError('fetch failed')
+    }
+
+    return originalFetch(
+      input,
+      init,
+    )
+  }
+
+  // Case mocks restore this guard while old history reads can still finish.
+  globalThis.fetch = guardedFetch
   app = await startOthrys()
 })
 
