@@ -2,6 +2,7 @@
 // Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets, repeated opener activation and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
+import type { ViewPreferences } from '#preferences/model.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { columnOf } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
@@ -626,6 +627,20 @@ test(
       ),
     })).resolves.toBe(true)
     await expect(firstProjectIs({ name: /^hearth\b/ })).resolves.toBe(1)
+    const hearth = await titan.owner({
+      args: [
+        'project',
+        'show',
+        folders[0]!,
+      ],
+    })
+    const ember = await titan.owner({
+      args: [
+        'project',
+        'show',
+        folders[1]!,
+      ],
+    })
     const from = await rows.nth(1).boundingBox()
     const to = await rows.first().boundingBox()
 
@@ -646,14 +661,24 @@ test(
     await expect(page.locator('.workspace-axis').getAttribute('data-dragging')).resolves.toBe('project')
     await page.mouse.up()
     await until({
-      what: 'the dragged project order to survive a reload',
+      what: 'the dragged project order to be saved',
       check: async () => {
-        await page.reload()
-        await segment.click({ button: 'right' })
+        const shown = await titan.owner({
+          args: [
+            'view',
+            'show',
+          ],
+        })
+        const order = (shown.view as ViewPreferences).workspace.projectOrder
+        const emberPosition = order.findIndex(project => project === ember.project)
+        const hearthPosition = order.findIndex(project => project === hearth.project)
 
-        return (await firstProjectIs({ name: /^ember\b/ })) === 1
+        return emberPosition >= 0 && hearthPosition > emberPosition
       },
     })
+    await page.reload()
+    await segment.click({ button: 'right' })
+    await expect.poll(() => firstProjectIs({ name: /^ember\b/ })).toBe(1)
 
     await page.keyboard.press('Home')
 
@@ -993,7 +1018,21 @@ test(
         })
       },
     })
-    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const chat = workspace.getByRole(
+      'complementary',
+      {
+        name: 'Titan’s chat',
+        exact: true,
+      },
+    )
+    const rows = workspace.getByRole(
+      'list',
+      {
+        name: 'Projects',
+        exact: true,
+      },
+    )
     const chatIsAligned = async () => Math.abs((await chat.boundingBox())?.x ?? Infinity) <= 1
     await until({
       what: 'the active phone chat to align before resizing',
@@ -1038,27 +1077,22 @@ test(
       page,
       count: 3,
     })
-    const rowsPage = await chat.evaluate(chat => {
-      const axis = chat.closest<HTMLElement>('.workspace-axis')
-
-      if (!axis) {
-        throw new Error('The active chat must be inside the workspace scroll container')
-      }
-
-      const before = axis.scrollLeft
-      axis.scrollLeft = before + axis.clientWidth
-      const applied = axis.scrollLeft - before
+    const rowsPage = await rows.evaluate(rows => {
+      rows.scrollIntoView({
+        behavior: 'instant',
+        block: 'nearest',
+        inline: 'start',
+      })
       dispatchEvent(new Event('release-resizes'))
+      const box = rows.getBoundingClientRect()
 
       return {
-        applied,
-        preserved: axis.scrollLeft - before,
+        left: box.left,
+        width: box.width,
       }
     })
-    expect(rowsPage.applied).toBeGreaterThan(0)
-    expect(rowsPage.preserved).toBe(rowsPage.applied)
-
-    const rows = page.locator(`[data-titan-workspace="${titan.id}"] .titan-main`)
+    expect(Math.abs(rowsPage.left)).toBeLessThanOrEqual(1)
+    expect(Math.round(rowsPage.width)).toBe(375)
 
     for (const width of [
       390,

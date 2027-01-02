@@ -445,7 +445,7 @@ export function App() {
           return 0
         }
 
-        return phonePage.width === surface.clientWidth ? pageShown() : phonePage.index
+        return phonePage.index
       }
 
       const fillPhone = () => {

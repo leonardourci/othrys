@@ -77,7 +77,10 @@ function boundedWork({
         ),
         total: work.background.tasks.length,
       }
-      : { knowledge: 'unknown' },
+      : {
+        knowledge: 'unknown',
+        reason: work.background.reason,
+      },
     totals: {
       runningTurns: work.runningTurns.length,
       runningTools: work.runningTools.length,
