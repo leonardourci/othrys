@@ -44,6 +44,13 @@ const VIEW_ITEMS = [
   'exitedReviewMode',
   'contextCompaction',
 ]
+const ENDED_AGENT_STATUSES = [
+  'completed',
+  'errored',
+  'interrupted',
+  'shutdown',
+  'notFound',
+]
 const REQUEST_TIMEOUT_MS = 30_000
 const MCP_TOOL_TIMEOUT_SECONDS = 180
 // Opening a thread first starts every configured MCP server and plugin, which can take minutes.
@@ -111,6 +118,7 @@ function connection({
   }>()
   const unknownItems = new Map<string, string>()
   const openCommands = new Set<string>()
+  const childThreads = new Set<string>()
 
   const reportBackground = () => {
     if (unknownItems.size) {
@@ -136,6 +144,62 @@ function connection({
     }
   }
 
+  const markRunning = ({
+    id,
+    type,
+  }: {
+    id: string
+    type: string
+  }) => background.set(
+    id,
+    {
+      id,
+      type,
+    },
+  )
+
+  const followChild = ({
+    thread,
+    running,
+  }: {
+    thread: string
+    running: boolean
+  }) => {
+    if (childThreads.has(thread)) {
+      return
+    }
+
+    childThreads.add(thread)
+
+    if (running) {
+      markRunning({
+        id: `agent:${thread}`,
+        type: 'agent',
+      })
+    }
+  }
+
+  const observeChildStatus = ({ params }: { params: ObjectValue }) => {
+    const thread = params.threadId
+
+    if (typeof thread !== 'string' || !childThreads.has(thread)) {
+      return
+    }
+
+    const id = `agent:${thread}`
+
+    if (object({ value: params.status }).type === 'active') {
+      markRunning({
+        id,
+        type: 'agent',
+      })
+    } else {
+      background.delete(id)
+    }
+
+    reportBackground()
+  }
+
   const observeWork = ({
     params,
     completed,
@@ -143,7 +207,9 @@ function connection({
     params: ObjectValue
     completed: boolean
   }) => {
-    if (params.threadId !== activeThread) {
+    const fromChild = childThreads.has(String(params.threadId))
+
+    if (params.threadId !== activeThread && !fromChild) {
       return
     }
 
@@ -154,6 +220,12 @@ function connection({
     if (completed) {
       unknownItems.delete(unknownId)
       openCommands.delete(unknownId)
+      background.delete(`command:${unknownId}`)
+    } else if (item.type === 'commandExecution' && fromChild) {
+      markRunning({
+        id: `command:${unknownId}`,
+        type: 'command',
+      })
     } else if (item.type === 'commandExecution') {
       openCommands.add(unknownId)
     }
@@ -169,48 +241,33 @@ function connection({
         }
 
         const status = object({ value: states[receiver] }).status
-        const id = `agent:${receiver}`
+        followChild({
+          thread: receiver,
+          running: !ENDED_AGENT_STATUSES.includes(String(status)),
+        })
 
         if (status === 'shutdown' || status === 'notFound') {
-          background.delete(id)
-        } else {
-          // A completed child turn can still own native queued or background work.
-          background.set(
-            id,
-            {
-              id,
-              type: 'agent',
-            },
-          )
+          background.delete(`agent:${receiver}`)
         }
       }
 
-      if (receivers.length === 0 && item.status !== 'failed') {
+      if (item.tool === 'spawnAgent' && receivers.length === 0 && item.status !== 'failed') {
         unknownWork = 'Codex did not identify the child agents of a collaboration call'
       }
     } else if (item.type === 'subAgentActivity' && typeof item.agentThreadId === 'string') {
-      const id = `agent:${item.agentThreadId}`
-      background.set(
-        id,
-        {
-          id,
-          type: 'agent',
-        },
-      )
+      followChild({
+        thread: item.agentThreadId,
+        running: item.kind === 'started',
+      })
     } else if (item.type === 'commandExecution' && completed && typeof item.id === 'string') {
-      const id = `command:${item.id}`
+      const ended = typeof item.exitCode === 'number' || item.status === 'failed' || item.status === 'declined'
 
-      if (typeof item.exitCode === 'number' || item.status === 'failed' || item.status === 'declined') {
-        background.delete(id)
-      } else if (typeof item.processId === 'string') {
-        background.set(
-          id,
-          {
-            id,
-            type: 'command',
-          },
-        )
-      } else if (item.status !== 'completed') {
+      if (!ended && typeof item.processId === 'string') {
+        markRunning({
+          id: `command:${item.id}`,
+          type: 'command',
+        })
+      } else if (!ended && item.status !== 'completed') {
         unknownWork = 'Codex did not report whether a command stopped'
       }
     } else if (!completed && (typeof item.type !== 'string' || ![
@@ -239,13 +296,10 @@ function connection({
     }
 
     for (const id of openCommands) {
-      background.set(
-        `command:${id}`,
-        {
-          id: `command:${id}`,
-          type: 'command',
-        },
-      )
+      markRunning({
+        id: `command:${id}`,
+        type: 'command',
+      })
     }
 
     openCommands.clear()
@@ -344,6 +398,8 @@ function connection({
 
             events.push(params)
             wake?.()
+          } else if (message.method === 'thread/status/changed') {
+            observeChildStatus({ params: object({ value: message.params }) })
           } else if (message.method === 'thread/tokenUsage/updated' || message.method === 'account/rateLimits/updated' || message.method === 'turn/started') {
             if (message.method === 'account/rateLimits/updated') {
               rateLimits = object({ value: message.params }).rateLimits
