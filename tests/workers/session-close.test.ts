@@ -202,6 +202,124 @@ test(
   },
 )
 
+const codexWithSubAgent = async ({
+  key,
+  subAgent,
+}: {
+  key: string
+  subAgent: {
+    waitedFor?: boolean
+    unnamed?: boolean
+    commandEnds?: Promise<void>
+  }
+}) => {
+  const titan = await othrys.titan()
+  await titan.startTask({
+    key,
+    harness: 'codex',
+  })
+  const text = `Ask a sub-agent about ${key}`
+  othrys.codex.plan({
+    titan: titan.id,
+    match: ({ text: prompt }) => prompt.includes(text),
+    subAgent,
+  })
+  const worker = await codexHears({
+    titan,
+    key,
+    text,
+  })
+
+  return {
+    titan,
+    worker,
+  }
+}
+
+test.each([
+  {
+    how: 'finished by itself',
+    key: 'finished-agent',
+    subAgent: {},
+  },
+  {
+    how: 'was waited for',
+    key: 'awaited-agent',
+    subAgent: { waitedFor: true },
+  },
+])(
+  'a Codex worker closes when idle after its sub-agent $how',
+  async ({
+    key,
+    subAgent,
+  }) => {
+    const { worker } = await codexWithSubAgent({
+      key,
+      subAgent,
+    })
+
+    await until({
+      what: 'the idle worker to close',
+      check: () => worker.closed,
+    })
+  },
+)
+
+test(
+  'a Codex worker stays open while a command of its finished sub-agent goes on',
+  async () => {
+    const command = Promise.withResolvers<void>()
+    const { worker } = await codexWithSubAgent({
+      key: 'agent-command',
+      subAgent: { commandEnds: command.promise },
+    })
+    await until({
+      what: 'the turn to finish',
+      check: () => worker.answered === worker.received.length,
+    })
+    await observeStallPolls()
+    expect(worker.closed).toBe(false)
+
+    command.resolve()
+    await until({
+      what: 'the worker to close after the command',
+      check: () => worker.closed,
+    })
+  },
+)
+
+test(
+  'a Codex worker stays open after an unnamed sub-agent, and debug health says why',
+  async () => {
+    const {
+      titan,
+      worker,
+    } = await codexWithSubAgent({
+      key: 'unnamed-agent',
+      subAgent: { unnamed: true },
+    })
+    await until({
+      what: 'the turn to finish',
+      check: () => worker.answered === worker.received.length,
+    })
+    await observeStallPolls()
+    expect(worker.closed).toBe(false)
+
+    const { id } = await titan.task({ key: 'unnamed-agent' })
+    const { native } = await titan.owner({
+      args: [
+        'debug',
+        'health',
+      ],
+    })
+    const session = native.sessions.find(({ taskId }: { taskId: string }) => taskId === id)
+    expect(session.work.background).toEqual({
+      knowledge: 'unknown',
+      reason: 'Codex did not identify the child agents of a collaboration call',
+    })
+  },
+)
+
 test(
   'a hidden Titan closes its session and hears nothing until shown, and the owner\'s message shows it',
   async () => {

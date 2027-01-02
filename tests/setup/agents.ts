@@ -92,6 +92,12 @@ interface TurnPlan {
   reminded?(): Promise<void>
   beforeStop?(): void
   commandEnds?: Promise<void>
+  // Codex starts a sub-agent that finishes within the turn, in the events codex-cli 0.175 sends.
+  subAgent?: {
+    waitedFor?: boolean
+    unnamed?: boolean
+    commandEnds?: Promise<void>
+  }
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   withoutReceipt?: boolean
@@ -1612,6 +1618,133 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
               exitCode: 137,
             },
           }))
+        }
+
+        if (replay && plan?.subAgent) {
+          const {
+            waitedFor,
+            unnamed,
+            commandEnds,
+          } = plan.subAgent
+          const child = randomUUID()
+          const childCommand = {
+            id: `${child}:command`,
+            type: 'commandExecution',
+            command: 'pnpm dev',
+            commandActions: [],
+            processId: '4243',
+          }
+          const report = ({
+            thread = session.id,
+            method,
+            params,
+          }: {
+            thread?: string
+            method: string
+            params: Message
+          }) => send({
+            message: {
+              method,
+              params: {
+                threadId: thread,
+                ...params,
+              },
+            },
+          })
+          const activity = ({ kind }: { kind: string }) => [
+            'item/started',
+            'item/completed',
+          ].forEach(method => report({
+            method,
+            params: {
+              item: {
+                id: `${child}:${kind}`,
+                type: 'subAgentActivity',
+                kind,
+                agentThreadId: child,
+              },
+            },
+          }))
+          const agentCall = ({
+            tool,
+            method,
+          }: {
+            tool: string
+            method: string
+          }) => report({
+            method,
+            params: {
+              item: {
+                id: `${child}:${tool}`,
+                type: 'collabAgentToolCall',
+                tool,
+                status: method === 'item/started' ? 'inProgress' : 'completed',
+                receiverThreadIds: [],
+                agentsStates: {},
+              },
+            },
+          })
+          const childStatus = ({ type }: { type: string }) => report({
+            thread: child,
+            method: 'thread/status/changed',
+            params: { status: { type } },
+          })
+
+          if (unnamed) {
+            agentCall({
+              tool: 'spawnAgent',
+              method: 'item/started',
+            })
+            agentCall({
+              tool: 'spawnAgent',
+              method: 'item/completed',
+            })
+          } else {
+            activity({ kind: 'started' })
+            childStatus({ type: 'active' })
+
+            if (waitedFor) {
+              agentCall({
+                tool: 'wait',
+                method: 'item/started',
+              })
+            }
+
+            if (commandEnds) {
+              report({
+                thread: child,
+                method: 'item/started',
+                params: {
+                  item: {
+                    ...childCommand,
+                    status: 'inProgress',
+                    exitCode: null,
+                  },
+                },
+              })
+              void commandEnds.then(() => report({
+                thread: child,
+                method: 'item/completed',
+                params: {
+                  item: {
+                    ...childCommand,
+                    status: 'completed',
+                    exitCode: 0,
+                  },
+                },
+              }))
+            }
+
+            activity({ kind: 'completed' })
+            childStatus({ type: 'idle' })
+
+            if (waitedFor) {
+              agentCall({
+                tool: 'wait',
+                method: 'item/completed',
+              })
+            }
+          }
         }
 
         const answer = plan?.reply ?? reply
