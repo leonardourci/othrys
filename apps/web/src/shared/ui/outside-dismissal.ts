@@ -48,7 +48,6 @@ export function listenOutsideDismissal({
     }
 
     if (consumePointer) {
-      event.preventDefault()
       event.stopPropagation()
     } else {
       close()
@@ -65,6 +64,19 @@ export function listenOutsideDismissal({
   )
 
   if (consumePointer) {
+    document.addEventListener(
+      'mousedown',
+      event => {
+        if (pressedOutside) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      },
+      {
+        signal,
+        capture: true,
+      },
+    )
     document.addEventListener(
       'pointerup',
       event => {
