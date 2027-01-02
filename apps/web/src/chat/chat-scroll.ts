@@ -4,6 +4,8 @@ import { MESSAGE_SCROLL } from './comment-motion.ts'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 const TWO_PICTURES_PX = 408
+const PROOF_READING_NUDGE_PX = 8
+const PROOF_REMAINING_GUARD_PX = 32
 const OPENING_KEYS = new Set([
   'Enter',
   ' ',
@@ -142,6 +144,10 @@ export function useChatScroll({ followLatest = true }: { followLatest?: boolean 
 
     if (!follow.following() || selectionOrFocusInside.current) {
       keepAnchor()
+
+      if (!follow.following() && remainingBelow({ element }) > PROOF_REMAINING_GUARD_PX) {
+        element.scrollTop += PROOF_READING_NUDGE_PX
+      }
     } else {
       scrollToEnd()
     }
