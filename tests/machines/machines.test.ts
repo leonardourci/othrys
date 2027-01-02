@@ -1,9 +1,8 @@
 // Runs for: apps/server/machines, apps/server/setup, apps/vitals/tests/recorded/answers, apps/web/src/machines
-// Holds: `machines` and `machine` against a stand-in for `othrys-vitals` that replays the real program's answers: a machine that is away hides only itself, spans with gaps, a program too old for them, what ran joined from both sides under today's titles, turns told to the program and told again after it was away, and none from a home other than `~/.othrys`, the heat line in the chats at work with its hour and the red icon, a heat round that asks nothing without the program, adding by address, names, finding machines on Tailscale, installing, updating and removing the program Othrys brings along, with a pretend one in a scratch folder, and installing it on another computer: the real scripts over a stand-in for `ssh` that runs them in a home of their own, the pasted line, another user name, a changed key and a damaged copy.
+// Holds: `machines` and `machine` against a stand-in for `othrys-vitals` that replays the real program's answers: a machine that is away hides only itself, spans with gaps, a program too old for them, what ran joined from both sides under today's titles, turns told to the program and told again after it was away, and none from a home other than `~/.othrys`, the heat line in the chats at work with its hour and the red icon, a heat round that asks nothing without the program, adding by address, names, finding machines on Tailscale, installing, updating and removing the program Othrys brings along, with a pretend one in a scratch folder, which an Othrys on another home leaves alone, and installing it on another computer: the real scripts over a stand-in for `ssh` that runs them in a home of their own, the pasted line, another user name, a changed key and a damaged copy.
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -14,6 +13,7 @@ import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { makeAnotherHomeTheDefault, makeThisTheDefaultHome } from '../setup/default-home.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { remoteComputer } from '../setup/remote-computer.ts'
@@ -24,19 +24,6 @@ import { holdTurn, MINUTE_MS, minutesFrom, workedTask } from '../setup/worked-ta
 const NOBODY = 'http://127.0.0.1:9'
 
 let othrys: Othrys
-
-const defaultHome = join(
-  homedir(),
-  '.othrys',
-)
-
-const makeThisTheDefaultHome = () => {
-  removeScratch({ path: defaultHome })
-  symlinkSync(
-    othrysHome(),
-    defaultHome,
-  )
-}
 
 beforeAll(async () => {
   makeThisTheDefaultHome()
@@ -629,9 +616,7 @@ test(
     const vitals = await fakeVitals()
     vitals.keepRuns({ runs: [] })
     const titan = await useMachines({ here: vitals.address })
-    removeScratch({ path: defaultHome })
-    mkdirSync(defaultHome)
-    onTestFinished(makeThisTheDefaultHome)
+    makeAnotherHomeTheDefault()
 
     const { id } = await workedTask({
       titan,
@@ -1458,6 +1443,37 @@ test(
       installed: false,
       offered: false,
     })
+  },
+)
+
+test(
+  'an Othrys on another home than ~/.othrys never updates, installs or removes othrys-vitals',
+  async () => {
+    const program = fakeVitalsProgram()
+    const titan = await useMachines({ here: '' })
+    await titan.owner(machine({ step: 'install' }))
+    const installed = program.installed()
+    program.bring({ version: '0.10.0' })
+    makeAnotherHomeTheDefault()
+
+    await updateProgram()
+
+    for (const step of [
+      'install',
+      'uninstall',
+    ] as const) {
+      expect(await titan.ownerRefused(machine({ step }))).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        error: expect.stringContaining('~/.othrys'),
+      })
+    }
+
+    expect(program.installed()).toBe(installed)
+    expect(program.calls()).toEqual(['install'])
+
+    makeThisTheDefaultHome()
+    await updateProgram()
+    expect(program.installed()).toBe(program.own())
   },
 )
 
