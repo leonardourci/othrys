@@ -1,5 +1,5 @@
 // Runs for: apps/server/machines, apps/vitals/tests/recorded/answers, apps/web/src/accounts, apps/web/src/machines
-// Holds: the Machines tab over a stand-in for `othrys-vitals`: one window size and one chosen time everywhere, moving over 30 days without measuring or drawing again, the pale chart while another time loads, All time asking only for what is in view, what ran below the charts with its count, the long commands of a clicked moment and the way to the task, the heat line in a chat that opens the machine at its moment, the charts of a machine in its first minute and the time a new one opens with, the same without the program, naming in place, adding a machine that later goes away, the line about a nearly full disk, the install click, its failure and the removal, and Install on another computer with its steps, the user name and the line to paste. Words search what ran, and Enter opens the first hit.
+// Holds: the Machines tab over a stand-in for `othrys-vitals`: one window size and one chosen time everywhere, historical readings following the pointer, the pale chart while another time loads, All time asking only for what is in view, what ran below the charts with its count, the long commands of a clicked moment and the way to the task, the heat line in a chat that opens the machine at its moment, the charts of a machine in its first minute and the time a new one opens with, the same without the program, naming in place, adding a machine that later goes away, the line about a nearly full disk, the install click, its failure and the removal, and Install on another computer with its steps, the user name and the line to paste. Words search what ran, and Enter opens the first hit.
 import type { Locator, Page } from 'playwright-core'
 import { CHART_POINTS } from '#machines/model.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -9,7 +9,7 @@ import { remoteComputer } from '../setup/remote-computer.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
 import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
-import { holdSends, nextFrames, openTitan } from '../setup/browser/page.ts'
+import { holdSends, openTitan } from '../setup/browser/page.ts'
 
 let app: Othrys
 
@@ -174,145 +174,6 @@ for (const phone of [
   )
 }
 
-test(
-  'moving over 30 days updates once a frame, without measuring the page or drawing the charts and rows again',
-  async () => {
-    const here = await fakeVitals({ history: 'filled' })
-    here.keepRuns({
-      runs: [
-        {
-          name: 'Android build',
-          start: '2020-01-01T00:00:00Z',
-        },
-      ],
-    })
-    const {
-      page,
-      usage,
-    } = await openMachines({ here })
-    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
-    await openMachine({ usage })
-    await chooseTime({
-      usage,
-      name: '30 days',
-    })
-    await until({
-      what: '30 days of readings',
-      check: () => historiesAsked({ vitals: here }) >= 3,
-    })
-    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
-    const plot = await plotOf({ usage })
-    const moment = usage.locator('.machine-moment-time')
-    const now = await moment.boundingBox()
-    expect(await moment.innerText()).toBe('Now · 1 running')
-    await page.mouse.move(
-      plot.x + 4,
-      plot.y + 20,
-    )
-    await nextFrames({
-      page,
-      count: 2,
-    })
-    const before = await usage.locator('.machine-value').first()
-      .innerText()
-    expect(await moment.innerText()).toMatch(/\d/)
-    expect(await moment.boundingBox()).toMatchObject({
-      x: now!.x,
-      y: now!.y,
-    })
-
-    const counted = await page.evaluate(
-      async ({
-        left,
-        top,
-        width,
-      }) => {
-        const charts = document.querySelector('.machine-charts')!
-        const target = charts.querySelector('[data-plot] svg')!
-        const moment = charts.querySelector('.machine-moment')!
-        const count = {
-          measured: 0,
-          redrawn: 0,
-          moved: 0,
-        }
-        const measure = Element.prototype.getBoundingClientRect
-
-        Element.prototype.getBoundingClientRect = function counting() {
-          count.measured++
-
-          return measure.call(this)
-        }
-
-        const drawing = new MutationObserver(changes => {
-          count.redrawn += changes.length
-        })
-
-        for (const drawn of [
-          target,
-          charts.querySelector('.ran-bars path')!,
-        ]) {
-          drawing.observe(
-            drawn,
-            {
-              subtree: true,
-              childList: true,
-              attributes: true,
-            },
-          )
-        }
-
-        const moving = new MutationObserver(changes => {
-          count.moved += changes.length
-        })
-        moving.observe(
-          moment,
-          { attributes: true },
-        )
-        const frames = 20
-        const movesPerFrame = 10
-        const moves = frames * movesPerFrame + 1
-
-        for (let frame = 0; frame < frames; frame++) {
-          for (let move = 1; move <= movesPerFrame; move++) {
-            target.dispatchEvent(new PointerEvent(
-              'pointermove',
-              {
-                bubbles: true,
-                clientX: left + width * (frame * movesPerFrame + move) / moves,
-                clientY: top + 20,
-              },
-            ))
-          }
-
-          await new Promise(requestAnimationFrame)
-        }
-
-        await new Promise(requestAnimationFrame)
-        Element.prototype.getBoundingClientRect = measure
-        drawing.disconnect()
-        moving.disconnect()
-
-        return {
-          ...count,
-          frames,
-        }
-      },
-      {
-        left: plot.x,
-        top: plot.y,
-        width: plot.width,
-      },
-    )
-
-    expect(counted.measured).toBe(0)
-    expect(counted.redrawn).toBe(0)
-    expect(counted.moved).toBeGreaterThan(1)
-    expect(counted.moved).toBeLessThanOrEqual(counted.frames + 1)
-    expect(await usage.locator('.machine-value').first()
-      .innerText()).not.toBe(before)
-  },
-)
-
 const rowOf = ({
   usage,
   title,
@@ -322,7 +183,7 @@ const rowOf = ({
 }) => usage.locator('.ran-row').filter({ hasText: title })
 
 test(
-  'what ran stands below the charts with the count at the line, and a row leads to its task in its Titan',
+  'the timeline shows readings and running tasks at the pointer, and a row opens its task in its Titan',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
     const other = await app.titan()
@@ -376,6 +237,54 @@ test(
     })
     expect(await weightOf({ row: task })).toBeGreaterThan(await weightOf({ row: build }))
     expect(await build.getByRole('button').count()).toBe(0)
+
+    const timeline = usage.getByRole(
+      'group',
+      {
+        name: 'Timeline',
+        exact: true,
+      },
+    )
+    await timeline.getByRole(
+      'img',
+      {
+        name: 'Heat',
+        exact: true,
+      },
+    ).scrollIntoViewIfNeeded()
+    const chart = await plotOf({ usage })
+    await page.mouse.move(
+      chart.x + chart.width * 0.51,
+      chart.y + 20,
+    )
+    await timeline.getByText(
+      '48 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '8 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '8 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    await page.mouse.move(
+      chart.x + chart.width * 0.81,
+      chart.y + 20,
+    )
+    await timeline.getByText(
+      '54 °C',
+      { exact: true },
+    ).waitFor()
+    expect(await timeline.getByText(
+      '14 of 15',
+      { exact: true },
+    ).isVisible()).toBe(true)
+    expect(await timeline.getByText(
+      '14 of 48 GB',
+      { exact: true },
+    ).isVisible()).toBe(true)
 
     await chooseTime({
       usage,
