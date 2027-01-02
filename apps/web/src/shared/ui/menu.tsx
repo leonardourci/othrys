@@ -1,7 +1,8 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { FloatingPanel } from './floating-panel.tsx'
 import { useAnchoredPanel } from './use-anchored-panel.ts'
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useOutsideDismissal } from './outside-dismissal.ts'
 
 interface Point {
   x: number
@@ -126,36 +127,16 @@ export function ContextMenu({
     },
     [at],
   )
-  useEffect(
-    () => {
-      const outside = (event: PointerEvent) => {
-        const target = event.target as Node
-        const reopening = event.button === 2 && contextOpener?.current?.contains(target)
-        const inside = menu.current?.contains(target)
-          || opener?.current?.contains(target)
-          || reopening
-
-        if (!inside) {
-          close()
-        }
-      }
-
-      document.addEventListener(
-        'pointerdown',
-        outside,
-      )
-
-      return () => document.removeEventListener(
-        'pointerdown',
-        outside,
-      )
-    },
-    [
-      close,
-      opener,
-      contextOpener,
-    ],
-  )
+  useOutsideDismissal({
+    surface: menu,
+    trackFocus: false,
+    containsOpener: ({
+      target,
+      button,
+    }) => !!opener?.current?.contains(target)
+      || (button === 2 && !!contextOpener?.current?.contains(target)),
+    close,
+  })
 
   return (
     <FloatingPanel
