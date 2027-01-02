@@ -221,7 +221,10 @@ test(
       process.env.TMPDIR!,
       'another-voice-home',
     )
-    mkdirSync(otherHome)
+    mkdirSync(
+      otherHome,
+      { recursive: true },
+    )
 
     const alive = async () => {
       let answer: unknown
