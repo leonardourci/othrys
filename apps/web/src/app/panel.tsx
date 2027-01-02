@@ -1,7 +1,7 @@
 import { activateDisclosure, useDisclosure } from '#web-shared/ui/disclosure.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { AboveModalCard } from '#web-shared/ui/modal-card.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
@@ -96,6 +96,14 @@ export function Panel({
     toggleSheetOpen,
     closeSheetOpen,
   ] = useDisclosure({ initial: false })
+  const sheetId = useId()
+  const sheetOpener = useRef<HTMLElement | null>(null)
+
+  const toggleSheet = ({ opener }: { opener: HTMLElement }) => {
+    sheetOpener.current = opener
+    toggleSheetOpen()
+  }
+
   const compact = hidden && (phone || !peeking)
   const touch = useTouch()
   const navOverlay = hidden && !phone && !touch
@@ -138,12 +146,18 @@ export function Panel({
   const navigation = ({
     onlyWhenTitansHidden,
   }: { onlyWhenTitansHidden: boolean }): NavigationSheet => ({
-    open: toggleSheetOpen,
+    id: sheetId,
+    open: toggleSheet,
     expanded: sheetOpen,
     onlyWhenTitansHidden,
   })
   const navigationSheet = sheetOpen && (
-    <BottomSheet label="Navigation" close={closeSheetOpen}>
+    <BottomSheet
+      id={sheetId}
+      label="Navigation"
+      opener={sheetOpener}
+      close={closeSheetOpen}
+    >
       {sheet}
     </BottomSheet>
   )
@@ -189,10 +203,11 @@ export function Panel({
               label="Open navigation"
               aria-haspopup="dialog"
               aria-expanded={sheetOpen}
+              aria-controls={sheetId}
               icon="chevron_down"
               onClick={({ currentTarget }) => {
                 currentTarget.focus({ preventScroll: true })
-                toggleSheetOpen()
+                toggleSheet({ opener: currentTarget })
               }}
             />
           ) : bar({ navigation: navigation({ onlyWhenTitansHidden: false }) })}
