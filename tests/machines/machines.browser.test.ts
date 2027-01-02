@@ -2,7 +2,7 @@
 // Holds: the Machines tab over a stand-in for `othrys-vitals`: one window size and one chosen time everywhere, historical readings following the pointer, the pale chart while another time loads, All time asking only for what is in view, what ran below the charts with its count, the long commands of a clicked moment and the way to the task, the heat line in a chat that opens the machine at its moment, the charts of a machine in its first minute and the time a new one opens with, the same without the program, naming in place, adding a machine that later goes away, the line about a nearly full disk, the install click, its failure and the removal, and Install on another computer with its steps, the user name and the line to paste. Words search what ran, and Enter opens the first hit.
 import type { Locator, Page } from 'playwright-core'
 import { CHART_POINTS } from '#machines/model.ts'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { remoteComputer } from '../setup/remote-computer.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -15,6 +15,8 @@ let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
 })
+
+beforeEach(() => app.restart())
 
 type Vitals = Awaited<ReturnType<typeof fakeVitals>>
 
