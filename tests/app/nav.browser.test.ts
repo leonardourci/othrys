@@ -1,5 +1,5 @@
 // Runs for: apps/server/preferences, apps/web/src/chat, apps/web/src/oracle, apps/web/src/preferences, apps/web/src/tasks
-// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
+// Holds: hiding the nav is kept per layout and comes back from the chip, the top edge and the shortcut; a Titan's segment opens its menu from a right click, the context-menu key and Shift+F10, with its projects, live waiting counts, keyboard movement and project drag; below the 900px switch point the phone header opens Settings and the nav sheet and a task opens full screen with Summary, Chat and Activity, while at 900px the wide bar and inline tasks stay; on a touch screen a card's ⋯ opens its actions. Chromium and WebKit phone navigation check usable 44px targets, repeated opener activation and dismissal, and preserve mounted cached content, drafts and the reading point while socket replies are held; only an explicit composer tap focuses the editor.
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -166,6 +166,30 @@ for (const engine of [
       expect(choiceTarget.height).toBeGreaterThanOrEqual(44)
       expect(choiceTarget.inside).toBe(true)
       expect(choiceTarget.hit).toBe(true)
+      const projectHeading = sheet.getByRole(
+        'heading',
+        {
+          name: 'Projects',
+          exact: true,
+        },
+      )
+      await projectHeading.hover()
+      await page.mouse.down()
+      await page.mouse.move(
+        380,
+        60,
+      )
+      await page.mouse.up()
+      expect(await sheet.isVisible()).toBe(true)
+      await page.mouse.down()
+      await projectHeading.hover()
+      await page.mouse.up()
+      expect(await sheet.isVisible()).toBe(true)
+      await trigger.tap()
+      await sheet.waitFor({ state: 'hidden' })
+      expect(await trigger.getAttribute('aria-expanded')).toBe('false')
+      await trigger.tap()
+      await sheet.waitFor()
       await choice.tap()
       await sheet.waitFor({ state: 'detached' })
       await page.locator(`[data-titan-workspace="${second.id}"][data-active=true]`).waitFor()
@@ -209,6 +233,43 @@ for (const engine of [
       expect(await intersectsViewport({ target: endMarker })).toBe(false)
       holdReplies = false
       heldReplies.splice(0).forEach(forward => forward())
+      await trigger.press('Enter')
+      await sheet.waitFor()
+      await trigger.focus()
+      expect(await sheet.isVisible()).toBe(true)
+      await trigger.press('Enter')
+      await sheet.waitFor({ state: 'hidden' })
+      expect(await trigger.getAttribute('aria-expanded')).toBe('false')
+      await trigger.press('Space')
+      await sheet.waitFor()
+      await trigger.press('Space')
+      await sheet.waitFor({ state: 'hidden' })
+      expect(await trigger.getAttribute('aria-expanded')).toBe('false')
+      await trigger.tap()
+      await sheet.waitFor()
+      await trigger.focus()
+      await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'hidden' })
+      expect(await trigger.evaluate(element => document.activeElement === element)).toBe(true)
+      await trigger.tap()
+      await sheet.waitFor()
+      await trigger.focus()
+      const settings = topBar({ page }).getByRole(
+        'button',
+        {
+          name: 'Settings',
+          exact: true,
+        },
+      )
+      await settings.click()
+      await sheet.waitFor({ state: 'hidden' })
+      expect(await page.locator('.settings-route').isVisible()).toBe(false)
+      await trigger.tap()
+      await sheet.waitFor()
+      await trigger.focus()
+      await settings.focus()
+      await sheet.waitFor({ state: 'hidden' })
+      expect(await settings.evaluate(element => document.activeElement === element)).toBe(true)
       await trigger.tap()
       await returnChoice.focus()
       await page.keyboard.press('Enter')
@@ -680,6 +741,25 @@ test(
       'navigation',
       { name: 'Settings sections' },
     ).waitFor()
+    const settingsNavigation = header.getByRole(
+      'button',
+      {
+        name: 'Open navigation',
+        exact: true,
+      },
+    )
+    const settingsSheet = page.getByRole(
+      'dialog',
+      {
+        name: 'Navigation',
+        exact: true,
+      },
+    )
+    await settingsNavigation.click()
+    await settingsSheet.waitFor()
+    await settingsNavigation.click()
+    await settingsSheet.waitFor({ state: 'hidden' })
+    expect(await settingsNavigation.getAttribute('aria-expanded')).toBe('false')
     await header.getByRole(
       'button',
       { name: 'Close Settings' },
@@ -707,6 +787,24 @@ test(
       'button',
       { name: /^(Needs you|Settings)\b/ },
     ).count()).resolves.toBe(0)
+    const backgroundTitan = header.getByRole(
+      'group',
+      {
+        name: 'Titans',
+        exact: true,
+      },
+    )
+      .getByRole('button')
+      .first()
+    expect(await backgroundTitan.getAttribute('aria-current')).toBeNull()
+    await backgroundTitan.click({ button: 'right' })
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await page.getByRole('menu').count()).toBe(0)
+    await header.getByRole(
+      'button',
+      { name: 'open navigation' },
+    ).click()
+    await sheet.waitFor()
     await sheet.getByRole(
       'button',
       { name: /^gamma/ },
