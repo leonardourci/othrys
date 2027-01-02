@@ -305,6 +305,15 @@ const TEST_RESTRICTIONS = [
   },
 ]
 
+const WEB_SYNTAX_RESTRICTIONS = [
+  ...IMPORT_RESTRICTIONS,
+  ...STYLE_RESTRICTIONS,
+  CHIP_RESTRICTION,
+  FILTER_RESTRICTION,
+  DOM_STYLE_RESTRICTION,
+  HOVER_RESTRICTION,
+]
+
 export default tseslint.config(
   {
     ignores: [
@@ -795,12 +804,25 @@ export default tseslint.config(
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...IMPORT_RESTRICTIONS,
-        ...STYLE_RESTRICTIONS,
-        CHIP_RESTRICTION,
-        FILTER_RESTRICTION,
-        DOM_STYLE_RESTRICTION,
-        HOVER_RESTRICTION,
+        ...WEB_SYNTAX_RESTRICTIONS,
+      ],
+    },
+  },
+  {
+    files: ['apps/web/src/shared/ui/*.{ts,tsx}'],
+    ignores: [
+      RUNTIME_STYLE,
+      FILTER_BUTTON,
+      'apps/web/src/shared/ui/outside-dismissal.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...WEB_SYNTAX_RESTRICTIONS,
+        {
+          selector: 'CallExpression[callee.object.name="document"][callee.property.name="addEventListener"][arguments.0.value="pointerdown"]',
+          message: 'Dismiss floating controls through useOutsideDismissal in #web-shared/ui/outside-dismissal.ts so their openers stay inside.',
+        },
       ],
     },
   },

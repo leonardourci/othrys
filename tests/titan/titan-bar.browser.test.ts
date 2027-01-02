@@ -1,5 +1,5 @@
 // Runs for: apps/server/memory, apps/server/titan, apps/server/settings, apps/web/src/pauses, apps/web/src/titan
-// Holds: the top bar shows every Titan with its waiting count and marks the open one; where they do not fit, the others become one badge that opens the navigation sheet, as the open Titan does; the stop in the open Titan's segment asks first and its play resumes; the + makes a Titan with folders and accounts; a Titan's menu renames it and changes its icon in place, and a long press opens it on a phone; and Titans drag with the mouse and the keyboard.
+// Holds: the top bar shows every Titan with its waiting count and marks the open one; where they do not fit, the others become one badge that opens the navigation sheet, as the open Titan does, and pressing either opener again or Escape closes it with focus back on the opener; the stop in the open Titan's segment asks first and its play resumes; the + makes a Titan with folders and accounts; a Titan's menu renames it and changes its icon in place, and a long press opens it on a phone; and Titans drag with the mouse and the keyboard.
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
@@ -271,6 +271,23 @@ test.each([
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
     await page.keyboard.press('Escape')
     await sheet.waitFor({ state: 'detached' })
+    expect(await opener.evaluate(element => document.activeElement === element)).toBe(true)
+
+    await badge.click()
+    await sheet.waitFor()
+    await opener.click()
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await badge.getAttribute('aria-expanded')).toBe('false')
+    await opener.click()
+    await sheet.waitFor()
+    await badge.click()
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await opener.getAttribute('aria-expanded')).toBe('false')
+    await badge.click()
+    await sheet.waitFor()
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'hidden' })
+    expect(await badge.evaluate(element => document.activeElement === element)).toBe(true)
 
     await badge.click()
     await button({
